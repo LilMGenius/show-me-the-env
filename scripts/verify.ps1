@@ -453,13 +453,14 @@ if ($Mode -eq 'Live') {
     }
     # A second install of one tool drifts unseen: the command resolves to one copy while updates land in the other.
     if ($installed.Count) {
-        $npmRuns = (& npm -v).Trim()
-        Test-Check (-not $installed.ContainsKey('npm') -or $installed['npm'] -eq $npmRuns) ('the npm on PATH (' + $npmRuns + ') is the npm installed globally; a prefix copy the node shim never runs is removed or the bundled npm is updated')
         $desktopOcx = if ($IsWindows) { Join-Path $env:ProgramFiles 'OpenCodex\ocx.exe' }
         if ($manifest.opencodex.desktopOwnsRuntime -and $installed.ContainsKey($manifest.opencodex.package) -and $desktopOcx -and (Test-Path -LiteralPath $desktopOcx)) {
             $desktopVersion = ((& $desktopOcx --version) -split ' ')[-1]
             Test-Check ($installed[$manifest.opencodex.package] -eq $desktopVersion) ('opencodex npm copy matches the desktop runtime ' + $desktopVersion + '; repair: maintain.ps1 -Scope Npm -Mode Apply')
         }
+        $shadowed = @(Get-ShadowedNpmCommands -Names @($installed.Keys) -UpdatedDirs @(Get-UpdatedInstallDirs $manifest))
+        Test-Check ($shadowed.Count -eq 0) 'every command a global npm package declares runs that npm copy, or an install the same update keeps current; repair: keep one copy'
+        $shadowed | ForEach-Object { Write-Info ('shadowed: ' + $_.Command + ' (' + $_.Package + ') runs ' + $_.Runs) }
         $modules = Join-Path (& npm prefix -g) 'node_modules'
         $retired = @(Get-ChildItem -LiteralPath $modules -Directory -Force -Filter '.*-*') + @(Get-ChildItem -LiteralPath $modules -Directory -Filter '@*' | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Directory -Force -Filter '.*-*' })
         Test-Check ($retired.Count -eq 0) 'no retired npm folder holding a stopped update; repair: maintain.ps1 -Scope Npm -Mode Apply'

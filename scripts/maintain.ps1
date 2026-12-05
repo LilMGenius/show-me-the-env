@@ -39,7 +39,17 @@ if ($Scope -in 'All', 'Npm') {
     $listed = @($manifest.npmGlobals | ForEach-Object { $_.Substring(0, $_.LastIndexOf('@')) })
     $names = @($listed) + @($installed.PSObject.Properties.Name | Where-Object { $listed -notcontains $_ -and $_ -ne 'npm' })
     $failed = @()
+    # A package whose command another install answers first is never updated here: the update would
+    # report success on a copy nothing runs. The run fails naming both copies, since which one stays
+    # is a person's call.
+    $shadowed = @(Get-ShadowedNpmCommands -Names $names -UpdatedDirs @(Get-UpdatedInstallDirs $manifest))
+    foreach ($row in $shadowed) {
+        Write-Output "$($row.Package): command '$($row.Command)' runs $($row.Runs), not this npm copy; keep one copy (npm uninstall -g $($row.Package), or remove the other install)"
+    }
+    $shadowedNames = @($shadowed | ForEach-Object Package | Select-Object -Unique)
+    $failed += $shadowedNames
     foreach ($name in $names) {
+        if ($shadowedNames -contains $name) { continue }
         $spec = $manifest.npmGlobals | Where-Object { $_.StartsWith("$name@") -and $_.LastIndexOf('@') -eq $name.Length } | Select-Object -First 1
         $entry = $installed.PSObject.Properties[$name]
         if (-not $entry) { Write-Output "$name missing; use bootstrap to install"; continue }
