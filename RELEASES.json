@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.102.3",
+      "tag": "v0.102.3",
+      "at": "2026-12-06T06:20:02+09:00",
+      "through": "abeab068666468c947bde2261185da2216d00268",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "scope throttling to failed sessions and accounts",
+          "breaking": false,
+          "sha": "abeab068666468c947bde2261185da2216d00268"
+        }
+      ]
+    },
+    {
       "version": "0.102.2",
       "tag": "v0.102.2",
       "at": "2026-12-06T05:44:35+09:00",

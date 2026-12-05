@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.102.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "scope throttling to failed sessions and accounts",
+          "breaking": false,
+          "bullets": [
+            "Ignore recovered sessions and require corroboration for anonymous rate limits",
+            "Keep immediate hard-stop holds and persist cooldowns across watch passes"
+          ]
+        }
+      ]
+    },
     "0.102.2": {
       "commits": [
         {
