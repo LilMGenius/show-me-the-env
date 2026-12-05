@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.102.4",
+      "tag": "v0.102.4",
+      "at": "2026-12-06T06:44:44+09:00",
+      "through": "29d4b70db830a3c925da2939219d70ffa6421d5b",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "maintain",
+          "subject": "fail on a global command another install answers first",
+          "breaking": false,
+          "sha": "29d4b70db830a3c925da2939219d70ffa6421d5b"
+        }
+      ]
+    },
+    {
       "version": "0.102.3",
       "tag": "v0.102.3",
       "at": "2026-12-06T06:20:02+09:00",

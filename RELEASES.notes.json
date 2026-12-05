@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.102.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "maintain",
+          "subject": "fail on a global command another install answers first",
+          "breaking": false,
+          "bullets": [
+            "A global npm package whose command another install answers first was updated as if it ran: codex ran the standalone installer's 0.174.0 while npm kept @openai/codex 0.169.0",
+            "Verify compared only the npm and OpenCodex copies by name, so a third tool passed unseen",
+            "One check now reads every declared command's first PATH hit for maintain and verify, skips installs the same run updates (bun global, OpenCodex Desktop), and fails naming both copies instead of updating the dead one"
+          ]
+        }
+      ]
+    },
     "0.102.3": {
       "commits": [
         {
