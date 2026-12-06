@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.104.1",
+      "tag": "v0.104.1",
+      "at": "2026-12-06T19:22:27+09:00",
+      "through": "86f422d53b39a11ab5a4c736240eed216e50a1a8",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "qa",
+          "subject": "repo-split read the tests' sample home as a leaked path",
+          "breaking": false,
+          "sha": "86f422d53b39a11ab5a4c736240eed216e50a1a8"
+        }
+      ]
+    },
+    {
       "version": "0.104.0",
       "tag": "v0.104.0",
       "at": "2026-12-06T18:28:31+09:00",

@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.104.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "qa",
+          "subject": "repo-split read the tests' sample home as a leaked path",
+          "breaking": false,
+          "bullets": [
+            "history-canary-free failed the happy case on main since /home/<name> entered history in 37cc88f's keep-running tests",
+            "Example joins the synthetic home names beside runner, name and agenv, as the RFC 2606 example domains already do",
+            "repo-split happy passes and its failure variant still fails the three planted checks on a fresh clone"
+          ]
+        }
+      ]
+    },
     "0.104.0": {
       "commits": [
         {
