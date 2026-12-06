@@ -586,9 +586,9 @@ test('pass: a dispatch-held unit stays in the global backlog but counts for its 
   };
 
   const held = await pass();
-  assert.equal(held.preflightHeld.U1, 'exit 1, missing link');
-  assert.equal(held.lastPass.waiting, 2);
-  assert.deepEqual(held.lastPass.waitingFor, { 'RUNNER-A': 0, 'RUNNER-B': 1 });
+  const sample = JSON.parse(readFileSync(new URL('./fixtures/queue-waiting-for.json', import.meta.url), 'utf8'));
+  assert.match(held.lastPass.at, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  assert.deepEqual({ preflightHeld: held.preflightHeld, lastPass: { ...held.lastPass, at: sample.lastPass.at } }, sample);
 
   full = true;
   assert.deepEqual((await pass()).lastPass.waitingFor, { 'RUNNER-A': 0, 'RUNNER-B': 1 }, 'no slot to recheck does not clear the hold');
