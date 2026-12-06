@@ -82,17 +82,22 @@ function Get-CodexInstalledPlugins {
 
 function Test-CodexPlugins($Manifest, [switch]$ProbeCodexApps) {
     Write-Step 'Live Codex plugins'
+    $remote = @()
+    if ($Manifest.PSObject.Properties['codexPlugins'] -and $Manifest.codexPlugins -and
+        $Manifest.codexPlugins.PSObject.Properties['remote']) {
+        $remote = $Manifest.codexPlugins.remote
+    }
     $haveCodex = Get-CodexInstalledPlugins
     if ($null -ne $haveCodex) {
-        foreach ($id in $manifest.codexPlugins.remote) { Test-Check ($haveCodex -contains $id) ('codex remote plugin installed for this account: ' + $id) }
-        $undeclaredRemote = @($haveCodex | Where-Object { $_ -like '*@openai-curated-remote' -and $manifest.codexPlugins.remote -notcontains $_ })
+        foreach ($id in $remote) { Test-Check ($haveCodex -contains $id) ('codex remote plugin installed for this account: ' + $id) }
+        $undeclaredRemote = @($haveCodex | Where-Object { $_ -like '*@openai-curated-remote' -and $remote -notcontains $_ })
         Test-Check ($undeclaredRemote.Count -eq 0) 'every installed codex remote plugin is declared in codexPlugins.remote'
         $undeclaredRemote | ForEach-Object { Write-Info $_ }
         # The install list above also names an app whose authorization expired at the provider.
         if ($ProbeCodexApps) {
             . (Join-Path $PSScriptRoot '../codex-app-auth-check.ps1')
             $responses = [ordered]@{}
-            foreach ($id in $manifest.codexPlugins.remote) { if ($haveCodex -contains $id) { $responses[$id] = Invoke-CodexAppProbe -PluginId $id } }
+            foreach ($id in $remote) { if ($haveCodex -contains $id) { $responses[$id] = Invoke-CodexAppProbe -PluginId $id } }
             foreach ($r in @(Get-CodexAppAuthFindings -Responses $responses)) {
                 Test-Check ($r.Status -eq 'pass') ('codex remote app authorization holds: ' + $r.Id + $(if ($r.Guidance) { '; ' + $r.Guidance } else { '' })) -Optional:($r.Status -eq 'unknown')
             }
