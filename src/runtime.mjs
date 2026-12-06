@@ -186,29 +186,36 @@ function killTreePosix(child) {
 }
 
 function procStat(dir) {
-  try {
-    const f = readFileSync(dir + '/stat', 'utf8').replace(/^.*\) /s, '').split(' ');
-    return { state: f[0], parent: Number(f[1]), session: Number(f[3]), threads: Number(f[17]), start: f[19] };
-  } catch { return null; }
+  const f = readFileSync(dir + '/stat', 'utf8').replace(/^.*\) /s, '').split(' ');
+  return { state: f[0], parent: Number(f[1]), session: Number(f[3]), threads: Number(f[17]), start: f[19] };
 }
 
 async function killTreeProc(child, kill) {
-  const stat = (pid) => procStat('/proc/' + pid);
+  let readFailure;
+  // A process or thread can disappear between lookup and read. Other errors make the sweep
+  // incomplete; retain the first cause while finishing cleanup of the processes we can see.
+  const readProc = (read, fallback, mayVanish = true) => {
+    try { return read(); } catch (error) {
+      if (!mayVanish || (error.code !== 'ENOENT' && error.code !== 'ESRCH')) readFailure ??= error;
+      return fallback;
+    }
+  };
+  const stat = (pid) => readProc(() => procStat('/proc/' + pid), null);
   const dead = (s) => !s || (s.threads <= 1 && /^[ZX]$/.test(s.state));
   const stopped = (pid) => {
     const taskDir = '/proc/' + pid + '/task';
     // The leader can show T while another thread is still finishing a fork. Recheck the task
     // list too: a thread still stopping could have created a thread during the first read.
-    try {
+    return readProc(() => {
       const settled = new Set();
       for (const tid of readdirSync(taskDir)) {
-        const s = procStat(taskDir + '/' + tid);
+        const s = readProc(() => procStat(taskDir + '/' + tid), null);
         if (!s) continue;
         if (!/^[TtZX]$/.test(s.state)) return false;
         settled.add(tid);
       }
       return readdirSync(taskDir).every((tid) => settled.has(tid));
-    } catch { return false; }
+    }, false);
   };
   const root = stat(child.pid);
   let next = dead(root) ? [] : [[child.pid, root]];
@@ -224,7 +231,7 @@ async function killTreeProc(child, kill) {
       seen.set(pid, s.start);
       if (current(pid, s.start) && kill(pid, 'SIGSTOP')) tree.set(pid, s.start);
     }
-    while ([...tree].some(([pid, start]) => current(pid, start) && !stopped(pid))) await sleep(5);
+    while (!readFailure && [...tree].some(([pid, start]) => current(pid, start) && !stopped(pid))) await sleep(5);
     // Keep the stopped parents alive while the next generation is found. A reparented process
     // that stayed in a known session is still ours even if its original parent has already exited.
     live = new Map();
@@ -234,7 +241,7 @@ async function killTreeProc(child, kill) {
       if (s) { live.set(pid, s); sessions.add(s.session); }
     }
     next = [];
-    for (const name of readdirSync('/proc')) {
+    for (const name of readProc(() => readdirSync('/proc'), [], false)) {
       if (!/^\d+$/.test(name)) continue;
       const pid = Number(name);
       const s = stat(pid);
@@ -251,9 +258,13 @@ async function killTreeProc(child, kill) {
     for (const member of branch.reverse()) ordered.add(member);
   }
   for (const pid of [...ordered].reverse()) if (current(pid, tree.get(pid))) kill(pid, 'SIGKILL');
-  // SIGKILL is not proof of exit. A loaded machine can leave a killed process runnable for a
-  // while, so wait until every tracked identity is gone or has no live threads left.
-  while ([...tree].some(([pid, start]) => current(pid, start))) await sleep(10);
+  // SIGKILL is not proof of exit. Wait for every tracked identity, unless procfs could not
+  // verify the sweep; in that case signal the original process group and report the failure.
+  while (!readFailure && [...tree].some(([pid, start]) => current(pid, start))) await sleep(10);
+  if (readFailure) {
+    kill(-child.pid, 'SIGKILL');
+    throw readFailure;
+  }
 }
 
 function killTree(child, startedAt) {
@@ -303,6 +314,7 @@ export function run({ executable, args = [], cwd, env = process.env, timeoutMs =
     let outputHeldOpen = false;
     let afterExit = null;
     let treeGone = null;
+    let cleanupError = null;
     const startedAt = Date.now();
     const child = spawn(executable, args, { cwd, env, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
     // input is written to the program's standard input and closed; a program that stops reading early is not an error of ours.
@@ -310,7 +322,12 @@ export function run({ executable, args = [], cwd, env = process.env, timeoutMs =
       child.stdin.on('error', () => {});
       child.stdin.end(input);
     }
-    const timer = setTimeout(() => { timedOut = true; treeGone = killTree(child, startedAt); }, timeoutMs);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      treeGone = Promise.resolve().then(() => killTree(child, startedAt)).catch((cause) => {
+        cleanupError = 'timeout-cleanup-failed: ' + cause.message;
+      });
+    }, timeoutMs);
     // onData sees each chunk as it arrives, for a caller that shows a long run's output while it happens.
     child.stdout.on('data', (c) => { out.add(c); onData?.(c, 'stdout'); });
     child.stderr.on('data', (c) => { err.add(c); onData?.(c, 'stderr'); });
@@ -333,8 +350,8 @@ export function run({ executable, args = [], cwd, env = process.env, timeoutMs =
       if (status === 'satisfied' && parse === 'json') {
         try { parsed = JSON.parse(stdout.text); } catch { status = 'failed'; error = 'invalid-output'; }
       }
-      // A run past its deadline reports only once its whole tree is gone.
-      Promise.resolve(treeGone).then(() => resolve({ ...record, end: new Date().toISOString(), exit, signal, timedOut, error, status, stdout, stderr, ...(outputHeldOpen ? { outputHeldOpen } : {}), ...(parse === 'json' && status === 'satisfied' ? { parsed } : {}) }));
+      // Wait for timeout cleanup and preserve any failure to verify the whole tree is gone.
+      Promise.resolve(treeGone).then(() => resolve({ ...record, end: new Date().toISOString(), exit, signal, timedOut, error: cleanupError ?? error, status, stdout, stderr, ...(outputHeldOpen ? { outputHeldOpen } : {}), ...(parse === 'json' && status === 'satisfied' ? { parsed } : {}) }));
     });
   });
 }

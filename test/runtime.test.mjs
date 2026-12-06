@@ -281,6 +281,41 @@ test('a Linux deadline waits for a fork on a thread other than the stopped leade
   }
 });
 
+test('a Linux timeout distinguishes a vanished process from a failed procfs read', async (t) => {
+  const pid = 12345;
+  const file = '/proc/' + pid + '/stat';
+  const descriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: 'linux' });
+  let errno = 'ENOENT';
+  try {
+    t.mock.method(childProcess, 'spawn', () => {
+      const child = Object.assign(new EventEmitter(), { pid, stdout: new EventEmitter(), stderr: new EventEmitter() });
+      setTimeout(() => child.emit('close', null, 'SIGKILL'), 20);
+      return child;
+    });
+    const signal = t.mock.method(process, 'kill', () => true);
+    t.mock.method(fs, 'existsSync', () => true);
+    t.mock.method(fs, 'readdirSync', () => []);
+    t.mock.method(fs, 'readFileSync', () => { throw Object.assign(new Error(errno + ' reading ' + file), { code: errno }); });
+    syncBuiltinESMExports();
+    const vanished = await run({ executable: node, timeoutMs: 1 });
+    assert.equal(vanished.timedOut, true);
+    assert.equal(vanished.error, 'timeout');
+    assert.equal(signal.mock.callCount(), 0);
+
+    errno = 'EACCES';
+    const denied = await run({ executable: node, timeoutMs: 1 });
+    assert.equal(denied.status, 'failed');
+    assert.equal(denied.timedOut, true);
+    assert.equal(denied.error, 'timeout-cleanup-failed: EACCES reading ' + file);
+    assert.deepEqual(signal.mock.calls.map((call) => call.arguments), [[-pid, 'SIGKILL']]);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    Object.defineProperty(process, 'platform', descriptor);
+  }
+});
+
 test('output that should be JSON and is not fails as invalid output', async () => {
   const bad = await run({ executable: node, args: ['-e', 'process.stdout.write("not json")'], parse: 'json' });
   assert.equal(bad.status, 'failed');
