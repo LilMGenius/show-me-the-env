@@ -544,6 +544,22 @@ test('pass: a dispatch-held unit stays in the global backlog but counts for its 
   assert.deepEqual(cleared.lastPass.waitingFor, { 'RUNNER-A': 1, 'RUNNER-B': 1 });
 });
 
+test('pass: the only waiting unit is dispatch-held, so no runner counts anything it could take', async (t) => {
+  const w = world(t);
+  w.units([unit('U1')]);
+  const fleet = { ...w.fleet(), preflight: { command: ['node'] } };
+  const io = w.io({
+    readLoads: async () => ({ 'RUNNER-A': load(4), 'RUNNER-B': load(4) }),
+    preflight: async () => ({ ok: false, why: 'exit 1, missing link' }),
+    startSession: async () => ({ ok: false, message: 'runner refused the start' }),
+  });
+  await fillPass({ fleet, queueFile: w.queueFile, io });
+  const { preflightHeld, lastPass } = JSON.parse(readFileSync(fleet.state, 'utf8'));
+  assert.equal(preflightHeld.U1, 'exit 1, missing link');
+  assert.equal(lastPass.waiting, 1, 'the held unit stays in the global backlog');
+  assert.deepEqual(lastPass.waitingFor, { 'RUNNER-A': 0, 'RUNNER-B': 0 }, 'no runner has a unit it could take, so a board has no empty-slot alarm to raise');
+});
+
 test('wait alerts: consecutive holds survive restarts, show in the pass line, and clear on start or removal', async (t) => {
   const w = world(t);
   const entry = 'project TODO.rows.local.md P1-01';
