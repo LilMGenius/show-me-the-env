@@ -20,7 +20,7 @@ That runs the package's one command, `agenv`, with Node 22 or newer, and changes
 
 - `npm install -g show-me-the-env` keeps `agenv` on your PATH for the Quickstart below.
 - `npx -y skills@latest add LilMGenius/show-me-the-env --global --agent '*' --skill '*' -y` (bash or PowerShell) copies the skills below into the global skill folder of every coding agent the skills CLI finds, Claude Code and Codex among them.
-- [references/install.md](references/install.md) lists the native binaries and every other route, or hand your agent `https://github.com/LilMGenius/show-me-the-env` and ask it to set this up. For a web chat, use the [plain-text guide](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/llms.txt).
+- [references/install.md](references/install.md) lists the native binaries and every other route, or hand your agent `https://github.com/LilMGenius/show-me-the-env` and ask it to set this up. For a web chat, give it the raw address of the [plain-text guide](llms.txt), `https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/llms.txt`.
 
 ## Skills
 
