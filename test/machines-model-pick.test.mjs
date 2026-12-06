@@ -1,9 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
+import { once } from 'node:events';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
-import { liveModels, modelSettings, pick, THROTTLE_MS } from '../src/machines/model-pick.mjs';
+import { modelSettings, pick, THROTTLE_MS } from '../src/machines/model-pick.mjs';
 
 const astra = 'gpt-6.2-astra', sol = 'gpt-6.2-sol', grok = 'xai/grok-4.7';
 const now = Date.now();
@@ -137,8 +141,8 @@ test('a GPT row model opencodex serves is picked though its discovery rows list 
   const s = openaiUnlisted(t);
   const p = pick(mixed, s, { ...room, listModels: () => [sol, sol + '--fast', 'cpa/claude-opus-9', grok] });
   assert.deepEqual([p.model, p.held], [sol, false]);
-  const gone = pick(mixed, s, { ...room, listModels: () => ['gpt-6-luna'] });
-  assert.equal(gone.held, true); assert.match(gone.why, /gpt-6\.2-sol unavailable/);
+  const gone = pick(mixed, home(t), { ...room, listModels: () => ['cpa/claude-opus-9'] });
+  assert.equal(gone.held, true); assert.match(gone.why, /gpt-6\.2-sol unavailable.*live opencodex list/);
   assert.equal(pick({ ...mixed, model: 'gpt-6.1-sol' }, s, { ...room, listModels: () => ['gpt-6.1-sol'] }).held, true);
 });
 
@@ -154,9 +158,49 @@ test('an unreadable model list keeps the row model with an alert instead of hold
   assert.equal(pick(mixed, s, room).held, true);
 });
 
-test('liveModels answers null when opencodex does not answer', () => {
-  assert.equal(liveModels('http://127.0.0.1:9/v1', 0), null);
-  assert.equal(liveModels(null), null);
+// Let the fixture respond even when testing the old synchronous watcher client.
+async function readLive(base, token) {
+  const module = new URL('../src/machines/model-pick.mjs', import.meta.url).href;
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e',
+    `import { liveModels } from ${JSON.stringify(module)}; console.log(JSON.stringify(await liveModels(...JSON.parse(process.argv[1]))));`,
+    JSON.stringify([base, token])]);
+  return JSON.parse(stdout);
+}
+
+async function fakeList(t) {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    requests.push(req.url);
+    if (req.url !== '/v1/models') return res.writeHead(404).end();
+    if (req.headers.authorization !== 'Bearer fixture-token' || req.headers['x-api-key'] !== 'fixture-token') {
+      return res.writeHead(401).end('untrusted body');
+    }
+    res.end(JSON.stringify({ data: [{ id: astra }, { id: sol }] }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  return { base: 'http://127.0.0.1:' + server.address().port, server, requests };
+}
+
+test('liveModels reads the authenticated list from a base with or without /v1', async t => {
+  const { base, requests } = await fakeList(t);
+  for (const suffix of ['', '/v1/']) {
+    const read = await readLive(base + suffix, 'fixture-token');
+    assert.deepEqual(requests, Array(requests.length).fill('/v1/models'));
+    assert.deepEqual(read, { endpoint: base + '/v1/models', status: 200, ids: [astra, sol] });
+  }
+  assert.equal(requests.length, 2);
+});
+
+test('liveModels names unauthorized, unreachable and missing relay causes', async t => {
+  const { base, server } = await fakeList(t);
+  const rejected = await readLive(base, 'wrong-fixture-token');
+  assert.deepEqual(rejected, { endpoint: base + '/v1/models', status: 401, error: 'unauthorized' });
+  await new Promise(resolve => server.close(resolve));
+  const unreachable = await readLive(base, 'fixture-token');
+  assert.deepEqual(unreachable, { endpoint: base + '/v1/models', status: null, error: 'ECONNREFUSED' });
+  assert.deepEqual(await readLive(null, 'fixture-token'), { endpoint: null, status: null, error: 'no routes.gpt configured' });
 });
 
 // Founder rulings 2026-12-05 07:32, 07:41 and 07:42, against docs/daedal/MODEL-ROUTING.md.

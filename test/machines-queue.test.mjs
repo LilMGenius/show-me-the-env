@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import http from 'node:http';
+import { once } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
 import { applyOptions, candidatesFor, chooseUnits, fillPass, forRunners, namedSkills, overlaps, promptText, readFleet, runnerLimits, runNameOf, runnableBy, runPreflight, touched, waitingUnits, watchQueue } from '../src/machines/queue.mjs';
@@ -390,6 +392,40 @@ function world(t) {
   });
   return { base, home, workspace, queueFile, fleetFile, units, io, calls, fleet: () => readFleet(fleetFile, { queueFile, home }) };
 }
+
+test('a GPT probe uses the leader relay and holds GPT units if it answers as Claude', async t => {
+  const w = world(t);
+  const sol = 'gpt-6.2-sol', grok = 'xai/grok-4.7', claude = 'anthropic/claude-sonnet-9';
+  w.units([unit('U1', { model: sol }), unit('U2', { model: sol }), unit('U3', { kind: 'source-tidy', model: grok })]);
+  const requests = [];
+  const relay = http.createServer(async (req, res) => {
+    if (req.headers.authorization !== 'Bearer fixture-token') return res.writeHead(401).end();
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    requests.push([req.method, req.url, body ? JSON.parse(body) : null]);
+    if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: sol }, { id: grok }, { id: claude }] }));
+    if (req.url === '/v1/messages') return res.end(JSON.stringify({ model: claude }));
+    res.writeHead(404).end();
+  });
+  relay.listen(0, '127.0.0.1');
+  await once(relay, 'listening');
+  t.after(() => relay.close());
+  const fleet = w.fleet();
+  fleet.routes.gpt += '/v1/';
+  fleet.token = 'fixture-token';
+  fleet.tunnels = [{ runner: 'RUNNER-A', remote: 8, local: relay.address().port }];
+  const io = w.io({ readLoads: async () => ({ 'RUNNER-A': load(4), 'RUNNER-B': load(6) }) });
+  const result = await fillPass({ fleet, queueFile: w.queueFile, io });
+  const log = readFileSync(fleet.log, 'utf8');
+  assert.deepEqual(result.launched, ['U3'], log);
+  assert.deepEqual(requests.map(([method, url]) => [method, url]), [['GET', '/v1/models'], ['POST', '/v1/messages']]);
+  assert.equal(requests[1][2].model, sol);
+  assert.equal(requests[1][2].max_tokens, 1);
+  assert.match(log, /model list: .*\/v1\/models: HTTP 200/);
+  assert.match(log, /launch HELD U1: .*gpt-6\.2-sol answered by anthropic\/claude-sonnet-9/);
+  assert.match(log, /launch HELD U2: .*gpt-6\.2-sol answered by anthropic\/claude-sonnet-9/);
+  assert.doesNotMatch(log, /fixture-token/);
+});
 
 test('drain: a pass reports zero seats, leaves the live session alone, and resumes placement when the fleet flag clears', async (t) => {
   const w = world(t);

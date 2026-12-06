@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isVisual, liveModels, modelSettings, pick as pickModel, recordThrottle } from './model-pick.mjs';
+import { isGpt, isVisual, liveModels, modelSettings, pick as pickModel, probeGptModel, recordThrottle } from './model-pick.mjs';
 import { claudeAdmission, poolDepleted } from './claude-budget.mjs';
 import { run } from '../runtime.mjs';
 import { appendCandidates, requestCandidates } from './queue-autofill.mjs';
@@ -363,7 +363,7 @@ export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB
     }
     const sha = await commitOf(repo, ref);
     if (!sha) { notes.push('launch REFUSED ' + u.id + ': its base ' + u.base + ' resolves to no commit in ' + repo + ', even after fetching origin and the commit by its id; fix the base or retry the unit'); continue; }
-    const chosen = modelOf?.(u);
+    const chosen = await modelOf?.(u, runner);
     if (chosen?.held) { notes.push('launch HELD ' + u.id + ': ' + chosen.basis + '; ' + chosen.why); continue; }
     picks.push({ unit: u, runner, repo, sha, block, ...(chosen ? { chosen } : {}) });
     free[runner] -= 1;
@@ -541,8 +541,24 @@ function writeWaitAlerts(file, alerts) {
   fs.renameSync(tmp, file);
 }
 
+// routes.gpt is where the runner connects. The watcher is on the other end of the runner's reverse forward.
+function watcherGptBase(fleet, runner) {
+  const base = fleet.routes.gpt;
+  if (!base || !URL.canParse(base)) return base;
+  const url = new URL(base);
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return base;
+  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
+  const tunnel = fleet.tunnels?.find(t => t.runner === runner && t.remote === port);
+  if (!tunnel) return base;
+  url.hostname = '127.0.0.1';
+  url.port = String(tunnel.local);
+  return url.href;
+}
+
+const routeResult = ({ endpoint, status, error }) => [endpoint, status === null ? 'no HTTP response' : `HTTP ${status}`, error].filter(Boolean).join(': ');
+
 // One pass. io is the runner side (session.mjs) and git; a test passes its own. Returns what the pass did, or in shadow mode what it would.
-export async function fillPass({ fleet, queueFile, home = os.homedir(), options = {}, shadow = false, autofill = false, io, onLine = () => {}, staleCheck, countRunnerFailure = true }) {
+export async function fillPass({ fleet, queueFile, home = os.homedir(), options = {}, shadow = false, autofill = false, io, onLine = () => {}, staleCheck, countRunnerFailure = true, routeReads = new Map() }) {
   const say = (s) => { const line = stamp() + ' ' + (shadow ? 'shadow ' : '') + s; if (!shadow) fs.appendFileSync(fleet.log, line + '\n'); onLine(line); };
   const readUnits = () => JSON.parse(fs.readFileSync(queueFile, 'utf8')).units;
   const initialUnits = readUnits();
@@ -713,17 +729,40 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   const budget = (u, model, reserve) => claudeAdmission({ shareFile, ledgerFile: shareFile && shareFile + '.dispatch.json', launchPoints, model, minutes: u.minutes ?? 60, pacing, reserve });
   const depleted = poolDepleted(shareFile);
   const modelHeld = new Set();
-  let listAlerted = false;
+  const reported = new Set();
+  const observe = async (base, model, read, label) => {
+    const key = JSON.stringify([base, fleet.token, model]);
+    if (!routeReads.has(key)) {
+      // Shadow plans reuse real observations for the self-check but never spend model quota themselves.
+      if (shadow && model) return null;
+      routeReads.set(key, read());
+    }
+    const result = await routeReads.get(key);
+    if (!reported.has(key)) {
+      reported.add(key);
+      say(label + (result.error || result.claude ? ' alert: ' : ': ') + routeResult(result)
+        + (result.model ? '; ' + model + ' answered by ' + result.model : ''));
+    }
+    return result;
+  };
   let planned = 0;
-  const modelOf = u => {
+  const modelOf = async (u, runner) => {
     let needsClaudeAdmission = false;
     const admission = model => {
       needsClaudeAdmission = true;
       const quote = budget(u, model, false);
       return pacing && quote.ok && quote.available - planned < launchPoints ? { ok: false, why: 'daily allowance already allocated to earlier picks in this pass' } : quote;
     };
-    const chosen = pickModel(u, fleet.models, { admission, depleted, hasGptRoute: !!fleet.routes.gpt, effortPin: pins[u.id] ?? u.effort, throttled: st.throttled, throttledScopes: st.throttledScopes, listModels: () => liveModels(fleet.routes.gpt) });
-    if (chosen.alert && !listAlerted) { listAlerted = true; say('model list alert: ' + chosen.alert + ' (each unit this pass keeps its named model)'); }
+    const base = watcherGptBase(fleet, runner);
+    const list = await observe(base, null, () => liveModels(base, fleet.token), 'model list');
+    const chosen = pickModel(u, fleet.models, { admission, depleted, hasGptRoute: !!fleet.routes.gpt, effortPin: pins[u.id] ?? u.effort, throttled: st.throttled, throttledScopes: st.throttledScopes, listModels: () => list.ids ?? null });
+    if (!chosen.held && isGpt(chosen.model) && list.status !== null && ![401, 403].includes(list.status)) {
+      const probe = await observe(base, chosen.model, () => probeGptModel(base, fleet.token, chosen.model), 'GPT route probe');
+      if (probe?.claude) {
+        chosen.held = true;
+        chosen.why = `opencodex ${chosen.model} answered by ${probe.model}; holding GPT dispatch on this route`;
+      }
+    }
     if (chosen.held) modelHeld.add(u.id);
     else if (pacing && needsClaudeAdmission) planned += launchPoints;
     return { ...chosen, needsClaudeAdmission };
@@ -731,7 +770,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   const choice = await chooseUnits({ units, state: st, runners, loads, ...capacity, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
   const picks = choice.picks.map((p) => ({ id: p.unit.id, runner: p.runner }));
   // Compare before any launch can change the state a fresh shadow sees.
-  if (!shadow && staleCheck && await staleCheck(picks, say)) return { stale: true };
+  if (!shadow && staleCheck && await staleCheck(picks, say, routeReads)) return { stale: true };
   for (const n of choice.notes) say(n);
   st.leaderRefused = choice.leaderRefused;
   st.skillHeld = choice.skillHeld;
@@ -853,10 +892,10 @@ export async function watchQueue(ctx, { gapMs = WATCH_GAP_MS, signal, checkEvery
   let fleet = ctx.fleet, pass = 0;
   const readSettings = () => ctx.fleetFile ? readFleet(ctx.fleetFile, { queueFile: ctx.queueFile, home: ctx.home }) : ctx.fleet;
   const note = (text) => { const line = stamp() + ' ' + text; if (!ctx.shadow) fs.appendFileSync(fleet.log, line + '\n'); ctx.onLine?.(line); };
-  const staleCheck = async (picks, say) => {
+  const staleCheck = async (picks, say, routeReads) => {
     let fresh;
     try {
-      fresh = await fillPass({ ...ctx, fleet: readSettings(), options: each, shadow: true, onLine: undefined });
+      fresh = await fillPass({ ...ctx, fleet: readSettings(), options: each, shadow: true, onLine: undefined, routeReads });
     } catch (e) { say('watcher self-check failed: ' + e.message); return false; }
     const watched = new Set(picks.map((p) => p.id));
     const shadow = new Set(fresh.picks.map((p) => p.id));
