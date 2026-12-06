@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.104.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "win-hooks",
+          "subject": "restore emptied plugin roots after updates",
+          "breaking": false,
+          "bullets": [
+            "Repair empty and missing roots from the retained bundle or installed sibling and count only verified restores",
+            "Reconcile cache changes after the updater settles and on each periodic scan",
+            "Cover in-place emptying, repeated cleanup, and fallback without a notification"
+          ]
+        }
+      ]
+    },
     "0.104.3": {
       "commits": [
         {

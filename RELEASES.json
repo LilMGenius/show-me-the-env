@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.104.4",
+      "tag": "v0.104.4",
+      "at": "2026-12-06T20:47:42+09:00",
+      "through": "66d8fb9bb0e209b3352cbefcfeb29602707ab490",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "win-hooks",
+          "subject": "restore emptied plugin roots after updates",
+          "breaking": false,
+          "sha": "66d8fb9bb0e209b3352cbefcfeb29602707ab490"
+        }
+      ]
+    },
+    {
       "version": "0.104.3",
       "tag": "v0.104.3",
       "at": "2026-12-06T20:43:28+09:00",
