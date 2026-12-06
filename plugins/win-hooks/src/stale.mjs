@@ -31,7 +31,7 @@ import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readd
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { toPosix } from './env.mjs';
 import { oldestHostProcess } from './processes.mjs';
-import { beginRetention, fillEmptyRoot, forgetBundle, isRetainedRoot, restoreBundle, retainBundle, retainedBundle, verifyBundle } from './retention.mjs';
+import { captureBundles, fillEmptyRoot, forgetBundle, isRetainedRoot, restoreBundle, retainedBundle, verifyBundle } from './retention.mjs';
 
 // Keep a week's grace, and never expire a root a running host could still use.
 export const RECORD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -396,15 +396,10 @@ function copyInto({ root, current, currentVersion }, host) {
 // shadows the installed version or outlived its record; returns one line per root.
 export function restoreStaleRoots(host, { reap = true, now, processStart, capture = false, changed = new Set() } = {}) {
   const plan = rootPlan(host, { now, refresh: true, processStart: reap ? processStart : () => -Infinity });
-  const lines = [];
+  const { lines, retry } = capture && host.loadsHighestVersion
+    ? captureBundles(host, plan.installedRootsNow.map((root) => [root, rootKey(root)]), { reap, changed })
+    : { lines: [], retry: new Set() };
   let restored = 0;
-  if (capture && host.loadsHighestVersion) {
-    beginRetention(host);
-    for (const root of plan.installedRootsNow) {
-      const refresh = reap || changed.has(rootKey(root));
-      try { retainBundle(host, root, refresh); } catch (e) { lines.push('could not preserve ' + root + ' - ' + e.message); }
-    }
-  }
   for (const root of plan.expiredBundles) {
     try { forgetBundle(host, root); } catch (e) { lines.push('could not remove retained ' + root + ' - ' + e.message); }
   }
@@ -446,5 +441,5 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
         + ' as a copy of ' + s.currentVersion + ' for the sessions still running from it (' + s.marketplace + ')');
   }
   if (plan.changed || lines.length) writeRecords(host, plan.records);
-  return { lines, restored };
+  return { lines, restored, retry };
 }

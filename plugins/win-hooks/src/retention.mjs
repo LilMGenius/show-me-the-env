@@ -7,8 +7,21 @@ import { basename, dirname, join, relative } from 'node:path';
 const retained = (host, root) => join(host.stateDir, 'retained', relative(host.cacheDir, root));
 const identity = (info) => `${info.dev}-${info.ino}-${info.birthtimeNs}`;
 
-export function beginRetention(host) {
-  if (host.loadsHighestVersion) mkdirSync(join(host.stateDir, 'retained'), { recursive: true });
+export function captureBundles(host, roots, { reap, changed }) {
+  const lines = [];
+  const retry = new Set();
+  mkdirSync(join(host.stateDir, 'retained'), { recursive: true });
+  for (const [root, key] of roots) {
+    try {
+      if (retainBundle(host, root, reap || changed.has(key)) === 'retry') {
+        retry.add(key);
+        lines.push('bundle still changing; will retry preservation on the next scan: ' + root);
+      }
+    } catch (error) {
+      lines.push('could not preserve ' + root + ' - ' + error.message);
+    }
+  }
+  return { lines, retry };
 }
 
 function fileId(path) {
@@ -36,14 +49,40 @@ export function retainedBundle(host, root) {
 // must hold real files and directories and remain stable while we copy it.
 const generated = (name) => name === '.venv' || name === '__pycache__' || /\.(pyc|egg-info)$/.test(name);
 
-function fileState(root, hash = createHash('sha256')) {
-  const info = lstatSync(root, { bigint: true });
-  const dir = info.isDirectory();
-  if (!dir && !info.isFile()) throw new Error('unsupported entry in plugin bundle: ' + root);
-  hash.update(JSON.stringify([basename(root), identity(info), String(info.mtimeNs), String(info.ctimeNs), String(info.size), dir]));
-  if (dir) for (const name of readdirSync(root).filter((name) => !generated(name)).sort()) fileState(join(root, name), hash);
-  return hash;
+class BundleChanged extends Error {}
+
+function* bundleEntries(path) {
+  const info = lstatSync(path, { bigint: true });
+  if (!info.isDirectory() && !info.isFile()) throw new Error('unsupported entry in plugin bundle: ' + path);
+  yield [path, info];
+  if (info.isDirectory()) {
+    for (const name of readdirSync(path).filter((name) => !generated(name)).sort()) yield* bundleEntries(join(path, name));
+  }
 }
+
+function signatureOf(root) {
+  const hash = createHash('sha256');
+  for (const [path, info] of bundleEntries(root)) {
+    hash.update(JSON.stringify([basename(path), identity(info), String(info.mtimeNs), String(info.ctimeNs), String(info.size), info.isDirectory()]));
+  }
+  return hash.digest('hex');
+}
+
+function activityOf(root) {
+  let count = 0, size = 0n, newest = 0n;
+  for (const [, info] of bundleEntries(root)) {
+    if (!info.isFile()) continue;
+    count++;
+    size += info.size;
+    if (count === 1 || info.mtimeNs > newest) newest = info.mtimeNs;
+  }
+  return `${count}:${size}:${newest}`;
+}
+
+// Only contend with an updater on the observer's copy path, never on a hook.
+const QUIET_MS = 100;
+const waitWord = new Int32Array(new SharedArrayBuffer(4));
+const sourceChanging = (error) => error instanceof BundleChanged || ['ENOENT', 'ENOTDIR', 'EBUSY'].includes(error.code);
 
 function copyTree(source, target) {
   const before = lstatSync(source, { bigint: true });
@@ -56,19 +95,37 @@ function copyTree(source, target) {
   else throw new Error('unsupported entry in plugin bundle: ' + source);
   const after = lstatSync(source, { bigint: true });
   if (identity(before) !== identity(after) || before.size !== after.size || before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) {
-    throw new Error('plugin bundle changed while copying: ' + source);
+    throw new BundleChanged('plugin bundle changed while copying: ' + source);
   }
 }
 
-export function retainBundle(host, root, refresh) {
+function retainBundle(host, root, refresh) {
+  try {
+    preserveBundle(host, root, refresh);
+  } catch (error) {
+    if (!sourceChanging(error)) throw error;
+    try {
+      const before = activityOf(root);
+      Atomics.wait(waitWord, 0, 0, QUIET_MS);
+      if (activityOf(root) !== before) return 'retry';
+      preserveBundle(host, root, true);
+    } catch (retryError) {
+      if (!sourceChanging(retryError)) throw retryError;
+      return 'retry';
+    }
+  }
+}
+
+function preserveBundle(host, root, refresh) {
   const archive = retained(host, root);
-  const id = fileId(root);
+  const id = identity(lstatSync(root, { bigint: true }));
   const previous = basename(retainedBundle(host, root) ?? '');
-  if (!id || (!refresh && previous.startsWith(id + '-'))) return;
+  if (!refresh && previous.startsWith(id + '-')) return;
   // Codex discovers an explicit hooks entry or the conventional hooks file.
   const manifest = JSON.parse(readFileSync(join(root, host.manifestDir, 'plugin.json'), 'utf8'));
   if (!manifest.hooks && !existsSync(join(root, 'hooks/hooks.json'))) return;
-  const signature = fileState(root).digest('hex');
+  const signature = signatureOf(root);
+  if (fileId(root) !== id) throw new BundleChanged('plugin root was replaced: ' + root);
   const revision = id + '-' + signature;
   if (revision === previous) return;
   mkdirSync(archive, { recursive: true });
@@ -78,7 +135,7 @@ export function retainBundle(host, root, refresh) {
     if (!existsSync(bundle)) {
       const staged = join(temp, 'bundle');
       copyTree(root, staged);
-      if (fileState(root).digest('hex') !== signature) throw new Error('plugin version changed while copying: ' + root);
+      if (signatureOf(root) !== signature) throw new BundleChanged('plugin version changed while copying: ' + root);
       try { renameSync(staged, bundle); } catch (error) { if (!existsSync(bundle)) throw error; }
     }
     const pointer = join(temp, 'current');

@@ -859,6 +859,13 @@ test('CASE-40: the periodic scan restores an emptied root without a cache notifi
   assert(read(join(old, entry)) === read(join(installed, entry)), 'the copied script must match the installed one');
 });
 
+test('CASE-40: a changing bundle is retried without losing the last snapshot', () => {
+  const result = spawnSync(process.execPath, ['--test', join(REPO, 'test/retention-race.test.mjs')], {
+    encoding: 'utf8', windowsHide: true, timeout: 20_000,
+  });
+  assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
+});
+
 test('CASE-40: a resident repair restores the exact approved bundle after an upgrade', (sb) => {
   const result = spawnSync(process.execPath, [join(REPO, 'test/watch-probe.mjs'), sb.home], {
     encoding: 'utf8', windowsHide: true, timeout: 20_000,
