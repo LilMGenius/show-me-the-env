@@ -5,8 +5,8 @@
 // missing, and a missing path names the adapter that should own it: the adapter whose profile files
 // declare it, else the registered adapter its folder is named for, else none, which is a gap in the
 // registry itself. Nothing is copied: the ledger only classifies.
-import { neverSaved } from '../save.mjs';
 import { readProfileFiles } from './files.mjs';
+import { neverSaved } from './save-policy.mjs';
 
 export const EXCLUDED_NOTE = "kept in Q until the founder's migration session (task 46)";
 
@@ -23,7 +23,7 @@ export function parityLedger({ personal, snapshot, registry, table = readProfile
   };
   const rows = personal.filter((p) => /^(configs|secrets)\//.test(p)).sort().map((repo) => {
     if (inS.has(repo)) return { path: repo, status: 'reproduced' };
-    if (repo.startsWith('secrets/') || neverSaved(repo, repo) || /^configs\/gnupg\//.test(repo)) return { path: repo, status: 'excluded', reason: EXCLUDED_NOTE };
+    if (repo.startsWith('secrets/') || neverSaved(repo, repo) || (/^configs\/gnupg\//.test(repo) && !declared.has(repo))) return { path: repo, status: 'excluded', reason: EXCLUDED_NOTE };
     if (derived.has(repo)) return { path: repo, status: 'derived', reason: derived.get(repo) };
     const o = ownerOf(repo);
     const gap = o.adapter ? (o.declared ? o.adapter + ' declares this file, but the snapshot does not hold it; agenv save --select ' + o.adapter + ' adds it when this machine has it' : o.adapter + ' does not declare this file in adapters/profile-files.json') : 'no registered adapter owns ' + o.needs + '; its install, configure and detect cells are unverified until one exists';

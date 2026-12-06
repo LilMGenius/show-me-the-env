@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { save } from '../src/commands/save.mjs';
-import { neverSaved } from '../src/save.mjs';
+import { neverSaved } from '../src/profiles/save-policy.mjs';
 import { publishSnapshot } from '../src/snapshot.mjs';
 import { profileEntries, readProfileFiles } from '../src/profiles/files.mjs';
 import { fakeCommand } from './fixtures/fake-manager.mjs';

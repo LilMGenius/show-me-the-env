@@ -78,7 +78,7 @@ agenv ui --data-root ~/my-env
 | [Terminal](docs/SUPPORT-MATRIX.md#terminal) | 1 |  |  | 10 |
 | [Shell and prompt](docs/SUPPORT-MATRIX.md#shell-and-prompt) | 1 |  |  | 7 |
 | [Runtime and package manager](docs/SUPPORT-MATRIX.md#runtime-and-package-manager) | 4 | 1 | 7 | 10 |
-| [Tooling](docs/SUPPORT-MATRIX.md#tooling) | 2 | 2 | 6 | 13 |
+| [Tooling](docs/SUPPORT-MATRIX.md#tooling) | 2 | 3 | 5 | 13 |
 | [Cloud CLI](docs/SUPPORT-MATRIX.md#cloud-cli) |  | 1 |  | 10 |
 | [Secret manager](docs/SUPPORT-MATRIX.md#secret-manager) |  |  |  | 2 |
 | [API and database client](docs/SUPPORT-MATRIX.md#api-and-database-client) |  |  |  | 7 |

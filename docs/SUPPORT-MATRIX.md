@@ -184,7 +184,7 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | Podman | 🗓️ Planned | not installed here |
 | bat | 🗓️ Planned | not installed here |
 | lazygit | 🗓️ Planned | not installed here |
-| GnuPG | 👀 Detected | gpg-agent.conf is installed here; agenv save refuses it as a path inside the key store, and the signing keys travel with Git |
+| GnuPG | 🟡 Partial | Saves and restores the profile's gpg-agent.conf only; signing keys require a separate, explicit secrets entry |
 | Tailscale | 👀 Detected | installed; nothing saved |
 | zoxide | 🗓️ Planned | not installed here |
 | delta | 🗓️ Planned | git pager; lives in git config |

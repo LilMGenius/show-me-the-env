@@ -1040,9 +1040,9 @@
     {
       "name": "GnuPG",
       "category": "Tooling",
-      "level": "detect",
-      "what": "gpg-agent.conf is installed here; agenv save refuses it as a path inside the key store, and the signing keys travel with Git",
-      "captures": []
+      "level": "partial",
+      "what": "Saves and restores the profile's gpg-agent.conf only; signing keys require a separate, explicit secrets entry",
+      "captures": ["files:configs/gnupg/gpg-agent.conf"]
     },
     {
       "name": "Tailscale",

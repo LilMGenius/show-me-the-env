@@ -58,8 +58,7 @@ export function claimProblems(claims, { exists, revisionOk, declared }) {
 
 // A capture the CLI declares: a settings file or folder in adapters/profile-files.json, or a
 // manifest section src/lists.mjs covers for save or load.
-function cliDeclared() {
-  const adapters = JSON.parse(read('adapters/profile-files.json')).adapters;
+function cliDeclared(adapters = JSON.parse(read('adapters/profile-files.json')).adapters) {
   const files = new Set(Object.values(adapters).flatMap((a) => (a.files ?? []).map((f) => f.repo)));
   const dirs = new Set(Object.values(adapters).flatMap((a) => (a.dirs ?? []).map((d) => d.repo)));
   return (ref) => {
@@ -111,7 +110,9 @@ test('the real gate is red on a revision older than the CLI and on the PowerShel
   assert.equal(gitRevision(git('rev-parse', CLI_BASE + '^')), false, 'the parent of the CLI commit predates it');
   // The registry and roadmap as they stood before this gate: no ✅ program named evidence, and no Done row a proof.
   const before = realClaims({ roadmap: git('show', '5dc783c:docs/ROADMAP.md'), registry: JSON.parse(git('show', '5dc783c:support.json')) });
-  const red = claimProblems(before, real());
+  // A setting declared today was not necessarily declared when the claim was made.
+  const historicalAdapters = JSON.parse(git('show', '5dc783c:adapters/profile-files.json')).adapters;
+  const red = claimProblems(before, { ...real(), declared: cliDeclared(historicalAdapters) });
   assert.ok(red.some((p) => /GnuPG: files:configs\/gnupg\/gpg-agent\.conf/.test(p)), red.join('\n'));
   assert.ok(red.some((p) => /omo \(LazyCodex\): key:tasks\.omoShims/.test(p)));
   assert.ok(red.some((p) => /^ROADMAP 4 .*: no evidence/.test(p)));
