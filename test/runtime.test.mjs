@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import childProcess, { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import fs, { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { RuntimeError, createRuntime, expandTokens, run, selectDataRoot, uniqueRoots } from '../src/runtime.mjs';
 
 const node = process.execPath;
@@ -23,6 +24,52 @@ function profile(t) {
   writeFileSync(path.join(dir, 'manifest.json'), '{}');
   return dir;
 }
+
+test('native cache distinguishes missing or changed files from read failures', async (t) => {
+  const dir = tmp(t, 'native');
+  const entry = path.join(dir, 'native-main.mjs');
+  const digest = '0'.repeat(64);
+  const rel = 'resource.txt';
+  const cache = path.join(dir, 'cache');
+  const installed = path.join(cache, digest.slice(0, 16));
+  const file = path.join(installed, rel);
+  const contents = 'payload resource';
+  const sha256 = createHash('sha256').update(contents).digest('hex');
+  copyFileSync(new URL('../packaging/native-main.mjs', import.meta.url), entry);
+  writeFileSync(path.join(dir, 'payload.json'), JSON.stringify({ payloadDigest: digest, files: { [rel]: { sha256 } } }));
+  mkdirSync(installed, { recursive: true });
+  const launch = (args = []) => run({ executable: node, args: [...args, entry, '--native-info'], env: { ...process.env, AGENV_NATIVE_CACHE: cache } });
+
+  const missing = await launch();
+  assert.equal(missing.exit, 5, missing.stderr.text);
+  assert.match(missing.stderr.text, /resource\.txt .*found no file/);
+
+  writeFileSync(file, 'changed bytes');
+  const changed = await launch();
+  assert.equal(changed.exit, 5, changed.stderr.text);
+  assert.match(changed.stderr.text, /resource\.txt .*found [a-f0-9]{64}/);
+
+  writeFileSync(file, contents);
+  const intact = await launch();
+  assert.equal(intact.exit, 0, intact.stderr.text);
+  assert.equal(JSON.parse(intact.stdout.text).verified, true);
+
+  // Inject a read denial only for the installed file, independent of host privileges and ACLs.
+  const preload = path.join(dir, 'deny-read.mjs');
+  writeFileSync(preload, `import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    const read = fs.readFileSync;
+    fs.readFileSync = (file, ...args) => {
+      if (file === ${JSON.stringify(file)}) throw Object.assign(new Error('synthetic read denial'), { code: 'EACCES' });
+      return read(file, ...args);
+    };
+    syncBuiltinESMExports();`);
+  const denied = await launch(['--import', pathToFileURL(preload).href]);
+  assert.equal(denied.exit, 5, denied.stderr.text);
+  assert.ok(denied.stderr.text.includes(file), denied.stderr.text);
+  assert.match(denied.stderr.text, /EACCES.*synthetic read denial/);
+  assert.doesNotMatch(denied.stderr.text, /found no file|Delete /);
+});
 
 test('roots are explicit absolute directories', (t) => {
   assert.throws(() => createRuntime({}), code('root-missing'));

@@ -4,7 +4,7 @@
 // is checked against the sha256 recorded at build on every launch, and the CLI runs from there.
 // A copy that no longer matches is refused, since the CLI would otherwise run a changed script.
 import { createHash } from "node:crypto"
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
@@ -25,7 +25,10 @@ function mismatches(dir) {
   const bad = []
   for (const [rel, { sha256: expected }] of Object.entries(payload.files)) {
     let actual = null
-    try { actual = sha256(readFileSync(path.join(dir, rel))) } catch {}
+    const file = path.join(dir, rel)
+    try { actual = sha256(readFileSync(file)) } catch (cause) {
+      if (cause.code !== "ENOENT") throw new Error("cannot verify " + file + ": " + cause.message, { cause })
+    }
     if (actual !== expected) bad.push({ file: rel, expected, actual })
   }
   return bad
@@ -57,12 +60,19 @@ function refuse(dir, { bad, source }) {
 }
 
 const dir = path.join(cacheRoot(process.env), payload.payloadDigest.slice(0, 16))
-let state = existsSync(dir) ? { bad: mismatches(dir), extracted: false } : extract(dir)
-if (state.bad.length) refuse(dir, state)
-else if (process.argv[2] === "--native-info") {
+let state
+try {
+  state = statSync(dir, { throwIfNoEntry: false }) ? { bad: mismatches(dir), extracted: false } : extract(dir)
+} catch (error) {
+  const code = error.cause?.code ?? error.code
+  process.stderr.write("agenv: native cache at " + dir + ": " + (code ? code + ": " : "") + error.message + "\n")
+  process.exitCode = FAILURE
+}
+if (state?.bad.length) refuse(dir, state)
+else if (state && process.argv[2] === "--native-info") {
   const { isSea } = await import("node:sea")
   process.stdout.write(JSON.stringify({ runtime: process.version, platform: process.platform, arch: process.arch, sea: isSea(), target: payload.target, commit: payload.commit, payloadDigest: payload.payloadDigest, files: Object.keys(payload.files).length, applicationRoot: dir, extracted: state.extracted, verified: true }, null, 2) + "\n")
-} else {
+} else if (state) {
   // bin/agenv.mjs runs itself when argv[1] names it, so the CLI keeps one entry for both deliveries.
   process.argv[1] = path.join(dir, "bin", "agenv.mjs")
   await import(pathToFileURL(process.argv[1]).href)
