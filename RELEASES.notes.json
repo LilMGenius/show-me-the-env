@@ -1,6 +1,47 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "two new links failed the qa channels and release-docs cases",
+          "breaking": false,
+          "bullets": [
+            "The agenv skill pointed at the repository's install anchor instead of references/install.md, which channels requires of every skill",
+            "README linked the raw plain-text guide by absolute address, which release-docs reads as a link outside the repository",
+            "The README links llms.txt in the repository and gives the raw address as text for a web chat"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "agenv",
+          "subject": "point first-time readers to install and approval rules",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "docs",
+          "scope": "release",
+          "subject": "a stored release bullet named a local evidence path",
+          "breaking": false,
+          "bullets": [
+            "verify's openness check failed from v0.104.3 on because one stored bullet pointed into the maintainers' local evidence folder",
+            "The bullet now names the gap table and its row without the path"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "lists",
+          "subject": "a comment in a public file named a closed repository",
+          "breaking": false,
+          "bullets": [
+            "src/lists.mjs measured the private-marketplace failure on a named closed repository; the comment now says what failed without naming it, since this public repository never links one that stays closed (daedal-games GAP.md M6, PROMPT-20261206-191742)"
+          ]
+        }
+      ]
+    },
     "0.105.0": {
       "commits": [
         {

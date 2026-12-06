@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.1",
+      "tag": "v0.105.1",
+      "at": "2026-12-06T21:14:33+09:00",
+      "through": "374ed979b5e571ade45c148846c14173eb835378",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "two new links failed the qa channels and release-docs cases",
+          "breaking": false,
+          "sha": "374ed979b5e571ade45c148846c14173eb835378"
+        }
+      ]
+    },
+    {
       "version": "0.105.0",
       "tag": "v0.105.0",
       "at": "2026-12-06T20:48:20+09:00",
