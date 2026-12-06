@@ -15,7 +15,7 @@ export async function collectResult({ fleet, io, runner, name, unitName = name }
     const source = path.join(stage, name);
     // On a retry the prompt may still name the original unit. Neither the wrapper nor either STATUS file may name a different one.
     for (const line of [result.last, statusLast(path.join(source, 'work', 'STATUS.md')), statusLast(path.join(source, 'STATUS.md'))]) {
-      const named = /^\s*DONE\s+(\S+)/.exec(String(line ?? ''))?.[1];
+      const named = /^\s*DONE\s+(\S+?)[,:.]?(?=\s|$)/.exec(String(line ?? ''))?.[1];
       if (named && named !== name && named !== unitName) {
         const observed = /^[a-z0-9][a-z0-9-]{0,47}$/.test(named) ? ': ' + named : '';
         return { rejected: 'result names another unit' + observed + ' (expected ' + name + (unitName === name ? '' : ' or ' + unitName) + ')' };
