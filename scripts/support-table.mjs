@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { readProfileFiles } from '../src/profiles/files.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const START = '<!-- support-table:start -->';
@@ -21,11 +22,12 @@ function lookup(obj, dotted) {
   return dotted.split('.').reduce((o, k) => (o && Object.hasOwn(o, k) ? o[k] : undefined), obj);
 }
 
-export function problems(registry, product) {
+export function problems(registry, product, adapterFiles = {}) {
   const out = [];
   const layout = product.profileLayout ?? {};
-  const files = new Set((layout.files ?? []).map((f) => f.repo));
-  const dirs = new Set((layout.dirs ?? []).map((d) => d.repo));
+  const owners = [layout, ...Object.values(adapterFiles)];
+  const files = new Set(owners.flatMap((owner) => (owner.files ?? []).map((f) => f.repo)));
+  const dirs = new Set(owners.flatMap((owner) => (owner.dirs ?? []).map((d) => d.repo)));
   const keys = new Set(layout.keys ?? []);
   const seen = new Set();
   // Rows of one category sit together and categories follow the declared order, so
@@ -52,7 +54,7 @@ export function problems(registry, product) {
         : kind === 'dirs' ? dirs.has(value)
         : kind === 'list' || kind === 'key' ? keys.has(value) || lookup(product, value) !== undefined
         : false;
-      if (!ok) out.push(p.name + ': ' + ref + ' is not in manifest.json');
+      if (!ok) out.push(p.name + ': ' + ref + ' is not in manifest.json or adapters/profile-files.json');
     }
   }
   return out;
@@ -105,7 +107,7 @@ export const renderSummary = (readme, registry) => fill(readme, SUMMARY_START, S
 if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const registry = JSON.parse(readFileSync(join(root, 'support.json'), 'utf8'));
   const product = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
-  const found = problems(registry, product);
+  const found = problems(registry, product, readProfileFiles());
   for (const [rel, draw] of [['docs/SUPPORT-MATRIX.md', render], ['docs/ROADMAP.md', renderProgress], ['README.md', renderSummary]]) {
     const path = join(root, rel);
     const current = readFileSync(path, 'utf8');

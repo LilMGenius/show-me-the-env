@@ -16,6 +16,7 @@ import { digest, sha256 } from './canonical.mjs';
 import { collectRecords } from './collect.mjs';
 import { TEXT_EXTENSIONS, toPortable } from './portable.mjs';
 import { pickPaths, stripPaths } from './profiles/files.mjs';
+import { gpgConfigHomePath, gpgConfigLive, gpgConfigRepo, plainGpgConfigPath } from './profiles/gpg-agent-config.mjs';
 import { redactString } from './redact.mjs';
 import { writeAtomic } from './rollback.mjs';
 import { expandTokens } from './runtime.mjs';
@@ -58,6 +59,7 @@ function listTree(root, include, rel = '') {
 // The person's file in the data root, followed through a link so the link itself survives.
 function targetIn(dataRoot, repo) {
   const p = path.join(dataRoot, repo);
+  if (repo === gpgConfigRepo) plainGpgConfigPath(dataRoot, repo);
   // A file that is not there yet is written at its path; any other failure to read the entry or
   // follow its link is real.
   let st;
@@ -71,8 +73,7 @@ export async function prepareSave(options) {
 
 // Files that hold identity or credentials by what they are, whatever a profile calls them: a person's
 // identity and login records, the GnuPG key store, private keys, and the credential files agents
-// keep. They are never saved, with secrets included or not; the person signs in again or carries
-// them by their own means.
+// keep. The one ordinary GnuPG agent settings file is handled separately from key material.
 const NEVER = [
   [/(^|[\\/])\.gnupg([\\/]|$)/i, 'the GnuPG key store'],
   [/(^|[\\/])(identity|logins)\.json$/i, 'identity and login records'],
@@ -95,10 +96,16 @@ function capture({ dataRoot, profile, home, includeSecrets = false, lists = {}, 
   const authRequirements = [];
   const skipped = [];
   const expand = (live) => expandTokens(live, { home, cliProxyApiHome, windows: platform === 'win32' });
-  const take = (repo, live, rewrite, omit = [], only = [], keyMaterial = false) => {
-    const never = neverSaved(live, repo, keyMaterial);
-    if (never) { refused.push({ repo, reason: never + ' is never saved' }); return; }
-    const got = readStable(live, retries, io);
+  const gpgIo = {
+    statSync: (file) => { plainGpgConfigPath(home, gpgConfigHomePath); return io.statSync(file); },
+    readFileSync: (file) => { plainGpgConfigPath(home, gpgConfigHomePath); return io.readFileSync(file); },
+  };
+  const take = (repo, live, rewrite, omit = [], only = [], keyMaterial = false, gpgConfig = false) => {
+    const never = gpgConfig ? null : neverSaved(live, repo, keyMaterial);
+    if (never || (repo === gpgConfigRepo && !gpgConfig)) {
+      refused.push({ repo, reason: (never ?? 'an alias for the GnuPG agent config') + ' is never saved' }); return;
+    }
+    const got = readStable(live, retries, gpgConfig ? gpgIo : io);
     if (!got) { conflicts.push({ repo, reason: 'kept changing while it was read' }); return; }
     let bytes = got.bytes;
     if (rewrite) bytes = Buffer.from(toPortable(bytes.toString('utf8'), home));
@@ -114,18 +121,24 @@ function capture({ dataRoot, profile, home, includeSecrets = false, lists = {}, 
       const text = bytes.toString('latin1');
       if (redactString(text) !== text) { refused.push({ repo, reason: 'carries a credential or planted canary' }); return; }
     }
-    entries.push({ repo, bytes, attempts: got.attempts, live, rewrite, omit, only, keyMaterial, seen: got.seen });
+    entries.push({ repo, bytes, attempts: got.attempts, live, rewrite, omit, only, keyMaterial, gpgConfig, seen: got.seen });
   };
   for (const f of profile.files ?? []) {
     if (f.windowsOnly && platform !== 'win32') { skipped.push({ repo: f.repo, reason: 'windows only' }); continue; }
     if (f.repo.startsWith('secrets/') && !includeSecrets) { authRequirements.push({ repo: f.repo, adapterId: f.repo.split('/')[1], kind: 'login' }); continue; }
     const live = expand(f.live);
-    if (!existsSync(live)) {
-      if (f.optional) { entries.push({ repo: f.repo, bytes: null }); continue; }
-      failures.push({ repo: f.repo, reason: 'missing live source ' + f.live });
-      continue;
+    const gpgConfig = f.repo === gpgConfigRepo && f.live === gpgConfigLive && !f.keyMaterial;
+    if (f.repo === gpgConfigRepo && !gpgConfig) {
+      refused.push({ repo: f.repo, reason: 'the GnuPG agent settings must use their declared live path' }); continue;
     }
-    try { take(f.repo, live, Boolean(f.rewritePaths), f.omit, f.only, Boolean(f.keyMaterial)); } catch (e) { failures.push({ repo: f.repo, reason: e.code ?? e.message }); }
+    try {
+      if (!(gpgConfig ? plainGpgConfigPath(home, gpgConfigHomePath) : existsSync(live))) {
+        if (f.optional) { entries.push({ repo: f.repo, bytes: null }); continue; }
+        failures.push({ repo: f.repo, reason: 'missing live source ' + f.live });
+        continue;
+      }
+      take(f.repo, live, Boolean(f.rewritePaths), f.omit, f.only, Boolean(f.keyMaterial), gpgConfig);
+    } catch (e) { failures.push({ repo: f.repo, reason: e.code ?? e.message }); }
   }
   for (const d of profile.dirs ?? []) {
     if (d.repo.startsWith('secrets/') && !includeSecrets) { authRequirements.push({ repo: d.repo, adapterId: d.repo.split('/')[1], kind: 'login' }); continue; }
@@ -139,11 +152,11 @@ function capture({ dataRoot, profile, home, includeSecrets = false, lists = {}, 
   // them have been read. A file that moved is read again, at most retries times, then it is a
   // conflict and leaves the snapshot.
   for (let round = 0; ; round++) {
-    const moved = entries.filter((e) => e.live && fingerprint(e.live, io) !== e.seen);
+    const moved = entries.filter((e) => e.live && fingerprint(e.live, e.gpgConfig ? gpgIo : io) !== e.seen);
     if (!moved.length) break;
     for (const e of moved) entries.splice(entries.indexOf(e), 1);
     if (round >= retries) { for (const e of moved) conflicts.push({ repo: e.repo, reason: 'changed while the save was taken' }); break; }
-    for (const e of moved) { try { take(e.repo, e.live, e.rewrite, e.omit, e.only, e.keyMaterial); } catch (err) { failures.push({ repo: e.repo, reason: err.code ?? err.message }); } }
+    for (const e of moved) { try { take(e.repo, e.live, e.rewrite, e.omit, e.only, e.keyMaterial, e.gpgConfig); } catch (err) { failures.push({ repo: e.repo, reason: err.code ?? err.message }); } }
   }
   return { entries, conflicts, refused, failures, authRequirements, skipped, lists, dataRoot, home, records, policy };
 }

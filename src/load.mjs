@@ -14,6 +14,7 @@ import { execute } from './executor.mjs';
 import { compilePlan } from './planner.mjs';
 import { fromPortable, TEXT_EXTENSIONS } from './portable.mjs';
 import { keepPaths, putPaths, readProfileFiles, sameAt, sameWithAppWrites } from './profiles/files.mjs';
+import { gpgConfigHomePath, gpgConfigLive, gpgConfigRepo, plainGpgConfigPath } from './profiles/gpg-agent-config.mjs';
 import { fileDigest, ownedWrite } from './rollback.mjs';
 import { expandTokens } from './runtime.mjs';
 
@@ -38,16 +39,20 @@ function listTree(root, rel = '') {
 
 function wanted({ dataRoot, profile, home, platform, includeSecrets }) {
   const out = [];
-  const add = (repo, live, rewrite, omit, only) => {
+  const add = (repo, live, rewrite, omit, only, gpgConfig = false) => {
     const src = path.join(dataRoot, repo);
-    if (!existsSync(src)) return;
+    if ((repo === gpgConfigRepo || live === gpgConfigLive) && !gpgConfig) {
+      throw new LoadError('gpg-agent-config-path', 'the GnuPG agent settings must use the declared file and live path');
+    }
+    if (!(gpgConfig ? plainGpgConfigPath(dataRoot, repo) : existsSync(src))) return;
     const raw = readFileSync(src);
-    out.push({ repo, live, omit, only, bytes: rewrite ? Buffer.from(fromPortable(raw.toString('utf8'), home)) : raw });
+    out.push({ repo, live, omit, only, gpgConfig, bytes: rewrite ? Buffer.from(fromPortable(raw.toString('utf8'), home)) : raw });
   };
   for (const f of profile.files ?? []) {
     if (f.windowsOnly && platform !== 'win32') continue;
     if (f.repo.startsWith('secrets/') && !includeSecrets) continue;
-    add(f.repo, f.live, Boolean(f.rewritePaths), f.omit, f.only);
+    const gpgConfig = f.repo === gpgConfigRepo && f.live === gpgConfigLive && !f.keyMaterial;
+    add(f.repo, f.live, Boolean(f.rewritePaths), f.omit, f.only, gpgConfig);
   }
   for (const d of profile.dirs ?? []) {
     if (d.repo.startsWith('secrets/') && !includeSecrets) continue;
@@ -96,6 +101,8 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
   for (const w of wanted({ dataRoot, profile, home, platform, includeSecrets })) {
     if (derivedRepos.has(w.repo)) { derived.push({ repo: w.repo, ...derivedRepos.get(w.repo) }); continue; }
     const target = expand(w.live);
+    const checkTarget = w.gpgConfig ? () => plainGpgConfigPath(home, gpgConfigHomePath) : null;
+    checkTarget?.();
     // A profile writes only under the home, or the CLIProxyAPI home it names; a live path that
     // climbs out or is absolute elsewhere is refused before anything is planned.
     if (![home, cliProxyApiHome].filter(Boolean).some((root) => within(root, target))) throw new LoadError('outside-home', w.repo + ' would be written to ' + target + ', outside the home this load writes to');
@@ -111,7 +118,7 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     const fresh = installing.has(ownerOf(w.repo));
     if (fresh) unchecked.add(key);
     observed[key] = { digest: fresh ? null : have };
-    files.set(key, { target, bytes: w.bytes });
+    files.set(key, { target, bytes: w.bytes, ...(checkTarget ? { checkTarget } : {}) });
     // The live file is a second resource key: two profile files may name one live file, and sharing
     // it keeps the executor from running both writes at once, so the later one in plan order finds
     // the file changed and stops as a conflict whatever --jobs is (scripts/benchmark.mjs plants this).
@@ -159,10 +166,17 @@ export async function applyLoad({ planned, approval, stateRoot, journal, jobs = 
   if (approval !== planned.digest) throw new LoadError('approval-mismatch', 'approval does not name this plan');
   const id = runId ?? 'load-' + planned.digest.slice(0, 12) + '-' + Date.now();
   const filesAdapter = {
-    async observe(keys) { return Object.fromEntries(keys.map((k) => [k, planned.files.has(k) && !planned.unchecked?.has(k) ? fileDigest(planned.files.get(k).target) : null])); },
+    async observe(keys) {
+      return Object.fromEntries(keys.map((k) => {
+        const file = planned.files.get(k);
+        file?.checkTarget?.();
+        return [k, file && !planned.unchecked?.has(k) ? fileDigest(file.target) : null];
+      }));
+    },
     async apply(action) {
       const key = action.resourceKeys.find((k) => planned.files.has(k));
-      const { target, bytes } = planned.files.get(key);
+      const { target, bytes, checkTarget } = planned.files.get(key);
+      checkTarget?.();
       const out = ownedWrite({ journal, stateRoot, runId: id, actionId: action.actionId, resourceKey: key, file: target, bytes });
       return { status: out.status, summary: 'wrote ' + action.inputs.repo, changedResources: out.status === 'changed' ? [key] : [], rollbackCapability: 'reversible' };
     },

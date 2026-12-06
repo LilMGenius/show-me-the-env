@@ -20,6 +20,12 @@ test('declared files, lists and keys pass', () => {
   assert.deepEqual(out, []);
 });
 
+test('a settings capture can be owned by an adapter instead of the legacy layout', () => {
+  const row = { name: 'Tool', category: 'IDE', level: 'partial', what: '', captures: ['files:configs/tool/settings.json'] };
+  assert.deepEqual(problems(reg([row]), manifest, { tool: { files: [{ repo: 'configs/tool/settings.json' }], dirs: [] } }), []);
+  assert.equal(problems(reg([row]), manifest).length, 1);
+});
+
 test('a category split across the list or placed out of order fails', () => {
   const two = { levels: ['full', 'partial', 'detect', 'planned'], categories: ['IDE', 'Editor'], programs: [] };
   const row = (name, category) => ({ name, category, level: 'planned', what: '', captures: [] });
