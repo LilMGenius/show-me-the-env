@@ -34,6 +34,15 @@ if printf '%s\n' "$text" | LC_ALL=C grep -q '[^[:print:][:blank:]]'; then
   echo 'commit-msg: the message carries a non-ASCII byte; subject and body are English'
   exit 1
 fi
+# A message file written on Windows can carry CR line ends, and Git for Windows' sed and grep drop the CR before the
+# byte check above reads it, so a CRLF message passed this hook and failed the same check on Linux CI (measured
+# 2026-11-13). The raw lines above the scissors are read through od, which keeps every byte on every platform.
+cut=$(grep -n '^# -* >8 -*$' "$msg" | sed -n '1s/:.*//p')
+if [ -n "$cut" ]; then raw=$(head -n "$((cut - 1))" "$msg" | od -An -c); else raw=$(od -An -c "$msg"); fi
+if printf '%s\n' "$raw" | grep -qF '\r'; then
+  echo 'commit-msg: the message has CR line ends; write it with LF'
+  exit 1
+fi
 body=$(printf '%s\n' "$text" | sed '1d')
 trailer='^[Cc]o-[Aa]uthored-[Bb]y: [^<>]+ <[^<> ]+@[^<> ]+>$'
 first=$(printf '%s\n' "$body" | grep -nE "$trailer" | sed -n '1s/:.*//p')
@@ -62,3 +71,72 @@ if [ -n "$stray" ]; then
   echo "  $stray"
   exit 1
 fi
+# A subject is the problem one commit solved, so a subject already in recent history tells the log reader nothing new.
+# Measured 2026-11-30 in daedal-games: a capture script wrote its commit message once and reused the file, and five commits
+# of different captures landed under one subject in 26 minutes, three more under another that afternoon. The subject is
+# compared with the last 50 commits it descends from, bot-authored commits left out on both sides, since a scheduled job
+# (a daily ledger) repeats its subject by design. 50: across daedal-games' 4,170 non-release commits every repeat under a
+# person's name but two sat within 25 commits of its twin, the nearest repeat that was not a mistake (a nightly record) sat
+# 173 apart, and the last 500 commits of daedal-games, LilMSkills and paperthin hold no other hit.
+recent=50
+from=''
+if [ -n "${COMMIT_MSG_REV+set}" ]; then
+  if [ -n "$COMMIT_MSG_REV" ]; then
+    author=$(git log -1 --format=%an "$COMMIT_MSG_REV" 2>/dev/null)
+    from=$(git rev-parse -q --verify "$COMMIT_MSG_REV^" 2>/dev/null)
+  fi
+else
+  author=$(git var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')
+  # HEAD is the parent unless this commit amends it. A HEAD no remote holds may be under amendment, so the check starts
+  # below it; a HEAD a remote holds is compared too, since a pushed commit is rewritten through re0-git, never amended.
+  if git rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    if [ -n "$(git for-each-ref --contains HEAD --count=1 refs/remotes 2>/dev/null)" ]; then
+      from=HEAD
+    else
+      from=$(git rev-parse -q --verify 'HEAD^' 2>/dev/null)
+    fi
+  fi
+fi
+case "$author" in *'[bot]') from='' ;; esac
+if [ -n "$from" ]; then
+  twin=$(git log -n "$recent" --no-merges --format='%h%x09%an%x09%s' "$from" 2>/dev/null | SUBJECT="$subject" awk -F '\t' '$2 !~ /\[bot\]$/ && $3 == ENVIRON["SUBJECT"] { print $1; exit }')
+  if [ -n "$twin" ]; then
+    echo "commit-msg: commit $twin, one of the last $recent this one descends from, already has this subject"
+    echo "  $subject"
+    echo '  state the problem this commit solved; a message file reused from an earlier commit carries its problem instead'
+    exit 1
+  fi
+fi
+# docs makes no release, so a code change typed docs ships with no version. Measured 2026-11-28: daedal-games cut no
+# version across 19 docs commits, one of which changed tools/residue.mjs. The diff is the staged index at commit time,
+# or the commit COMMIT_MSG_REV names when commit-range checks a pushed range (empty: a bare message, no diff); an amend
+# shows only its own change here, and the range check reads the whole commit. A file whose changed lines are all
+# comments or blank stays docs.
+case "$subject" in
+  docs\(*)
+    if [ -n "${COMMIT_MSG_REV+set}" ]; then
+      if [ -n "$COMMIT_MSG_REV" ]; then
+        diff=$(git -c core.quotePath=false show --format= -U0 --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ "$COMMIT_MSG_REV" -- 2>/dev/null)
+      else
+        diff=''
+      fi
+    else
+      diff=$(git -c core.quotePath=false diff --cached -U0 --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ 2>/dev/null)
+    fi
+    code=$(printf '%s\n' "$diff" | awk '
+      /^--- / { old = substr($0, 5); sub(/^a\//, "", old); next }
+      /^\+\+\+ / { file = substr($0, 5); sub(/^b\//, "", file); if (file == "/dev/null") file = old; next }
+      /^[-+]/ {
+        if (file !~ /\.(mjs|cjs|js|jsx|ts|tsx|ps1|sh|py)$/ && file !~ /^\.github\/workflows\//) next
+        line = substr($0, 2)
+        if (line ~ /^[[:space:]]*(\/\/|#|\/\*|\*|<#|$)/) next
+        if (!(file in seen)) { seen[file] = 1; print file }
+      }')
+    if [ -n "$code" ]; then
+      echo 'commit-msg: a docs commit changes code, and docs makes no release'
+      printf '%s\n' "$code" | sed 's/^/  /'
+      echo "  type it by what it changes for the repository's users: feat or fix when that changes, otherwise refactor, test or chore"
+      exit 1
+    fi
+    ;;
+esac
