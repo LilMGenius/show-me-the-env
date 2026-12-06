@@ -34,6 +34,10 @@ The 6 GiB memory default comes from four snapshots of 13 active sessions on a Wi
 
 The queue counts one CI job per GitHub Actions `Runner.Worker` process on the runner. Set `runners[].ciWsl` to also count workers in that runner's Linux distribution. With reservations enabled, an unread CI count pauses new starts there without stopping existing sessions. The pass log reports any cap reduction once in its runner summary. The default trades one session seat for one job: five concurrent CI shards saturated a runner at 22 sessions, so the default would leave 17 seats in that case. This is a starting reservation, not a measured memory ratio; raise the cost for heavier jobs.
 
+### Replacing the load and capacity sources
+
+The dispatcher uses one initial seat count per runner for both replenishment and planning. Before replacing its SSH load read and seat calculation, compare a shadow pass against the replacement using the same observations and register. The replacement must account for disk, memory reservations and CI as well as the session cap. It must not admit an unread, stale, unready, drained or leader machine. A seat count alone is not a session inventory: retain the session identities for reconciliation and the skill observations for preflight. An unread host must not make its sessions appear to have ended.
+
 ## The fleet settings
 
 Your own file: `--fleet <file>`, else `fleet.json` in agenv's state folder (`--state-root`). It holds every value of your machines; the product holds none.

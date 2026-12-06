@@ -273,19 +273,24 @@ function freeSlots({ runners, loads, ...capacity }) {
   }));
 }
 
+export function chooseUnits({ runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, capOverride = null, ...options }) {
+  const seats = freeSlots({ runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, capOverride });
+  return planUnits({ ...options, runners, loads, seats });
+}
+
 // The units of one pass, in queue order. Each unit that is not started, skipped or held, belongs to a runner, has a checkout and collides
 // with no running or picked unit takes the first candidate runner with a free slot whose sessions can load every skill its prompt names.
 // Skill preflight: a runner lacking a named skill does not take the unit, since a session there would follow only the prompt's paraphrase
 // of the skill. Every unit starts from the base the queue pins (commitOf): origin/main for @origin/main, the named commit otherwise, so a
 // relaunch pinned to its cut session's work starts on that work (leader, 2026-12-02 23:2x). Returns the picks, the free slots left, the skill holds and the units with no checkout, and the lines
-// to log in order. Memory and disk limit new starts independently of the cap, which --cap (capOverride) replaces for the pass.
+// to log in order. It consumes the pass's initial seat counts without recomputing capacity.
 // A ledger entry has one live dispatch unless the candidate and every running or picked peer on that entry may share it.
 // preflightOf, when the settings name a dispatch check, runs for a unit that has a runner, before it takes the slot: a unit it holds
 // keeps the slot free for the next unit, and its reason is logged once. A batch whose files name no path gives the check no surface to
 // compare, so it is passed over with a log line and the batch rule of overlaps decides what runs beside it (leader, 2026-12-02).
-export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
+async function planUnits({ units, state, runners, loads, seats, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
   const byId = Object.fromEntries(units.map((u) => [u.id, u]));
-  const free = freeSlots({ runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, capOverride });
+  const free = { ...seats };
   const picks = [], notes = [], waits = new Map(), placementHeld = new Map();
   const skillHeld = { ...(state.skillHeld ?? {}) }, preflightHeld = { ...(state.preflightHeld ?? {}) }, leaderRefused = { ...(state.leaderRefused ?? {}) };
   const noCheckout = [], previousNoCheckout = new Set(state.noCheckout ?? []);
@@ -677,12 +682,12 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   }
   // Runner probes and carries can take minutes. Select from the queue as it stands now, not the snapshot used to reconcile sessions.
   let units = readUnits();
+  const seats = freeSlots({ runners, loads, ...capacity });
   if (autofill && !shadow && !options.only && fleet.autofill) {
-    const free = freeSlots({ runners, loads, ...capacity });
-    const freeSeats = Object.values(free).reduce((a, b) => a + b, 0);
+    const freeSeats = Object.values(seats).reduce((a, b) => a + b, 0);
     const waiting = waitingUnits(units, st).filter((u) =>
       !st.preflightHeld?.[u.id] && !st.skillHeld?.[u.id] && !leaderPlacement(u, fleet.runners, place, fleet.leaders)
-      && candidatesFor(u, runners, free, place).some((id) => free[id] > 0)).length;
+      && candidatesFor(u, runners, seats, place).some((id) => seats[id] > 0)).length;
     if (waiting < freeSeats) {
       // One spare covers the next seat to open between observations without leaving a wave of speculative work queued.
       const limit = freeSeats + 1 - waiting;
@@ -768,7 +773,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     else if (pacing && needsClaudeAdmission) planned += launchPoints;
     return { ...chosen, needsClaudeAdmission };
   };
-  const choice = await chooseUnits({ units, state: st, runners, loads, ...capacity, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
+  const choice = await planUnits({ units, state: st, runners, loads, seats, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
   const picks = choice.picks.map((p) => ({ id: p.unit.id, runner: p.runner }));
   // Compare before any launch can change the state a fresh shadow sees.
   if (!shadow && staleCheck && await staleCheck(picks, say, routeReads)) return { stale: true };
