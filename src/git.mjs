@@ -11,5 +11,5 @@ export async function findGit(env = process.env) {
 
 export async function gitIn(git, cwd, args, env = process.env) {
   const r = await run({ executable: git, args, cwd, env, timeoutMs: 120_000 });
-  return { ok: r.exit === 0 && !r.error, out: r.stdout.text, err: r.stderr.text };
+  return { ok: r.exit === 0 && !r.error, out: r.stdout.text, err: r.stderr.text || (r.timedOut ? 'git timed out after 120 s' : r.error ?? '') };
 }

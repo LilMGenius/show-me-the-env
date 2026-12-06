@@ -7,6 +7,12 @@ import { findGit, gitIn } from '../git.mjs';
 
 const REMOTE_START = 'node --input-type=module -; exit $LASTEXITCODE';
 
+export const SSH_OPTIONS = Object.freeze(['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2']);
+// Bound control calls separately from bulk copies and checkouts that can make steady progress for longer.
+export const SSH_CALL_MS = 45_000;
+export const SSH_TRANSFER_MS = 120_000;
+export const sshCommand = (ssh) => '"' + ssh.replaceAll('\\', '/') + '" ' + SSH_OPTIONS.join(' ');
+
 // The ssh program to reach another machine with, or an error saying there is none: the one place that asks, for every command that needs it.
 export async function sshProgram(env = process.env) {
   const ssh = await findSsh(await findGit(env), env);
@@ -33,8 +39,8 @@ export function sshTransport({ host, root, repo, ssh }) {
     label: host,
     remoteUrl: host + ':' + slash + '/' + repo + '.git',
     pushArgs: ['--receive-pack=git receive-pack'],
-    pushEnv: { GIT_SSH_COMMAND: '"' + ssh.replaceAll('\\', '/') + '" -o BatchMode=yes' },
-    command: { executable: ssh, args: ['-o', 'BatchMode=yes', host, REMOTE_START] },
+    pushEnv: { GIT_SSH_COMMAND: sshCommand(ssh) },
+    command: { executable: ssh, args: [...SSH_OPTIONS, host, REMOTE_START] },
   };
 }
 
@@ -52,7 +58,7 @@ export async function transportFactory({ host, root, env = process.env }) {
 // read from standard input is parsed line by line and was seen to end silently with no output when started from a run's lane.
 export async function powershellCommand({ host, ssh, script, env = process.env }) {
   const args = ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')];
-  if (host !== 'local') return { executable: ssh, args: ['-o', 'BatchMode=yes', host, 'powershell ' + args.join(' ')] };
+  if (host !== 'local') return { executable: ssh, args: [...SSH_OPTIONS, host, 'powershell ' + args.join(' ')] };
   const system = env.SystemRoot ?? process.env.SystemRoot;
   const [onPath] = process.platform === 'win32' ? await whichAll('powershell', { env }) : [];
   const found = onPath ?? (system ? path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : null);
