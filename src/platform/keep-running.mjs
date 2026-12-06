@@ -19,6 +19,9 @@ const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PRODUCT = JSON.parse(readFileSync(path.join(APP, 'manifest.json'), 'utf8'));
 // One policy for every program agenv keeps running: the CPA task's.
 export const POLICY = (({ restartCount, restartInterval, runOnBattery, executionTimeLimit }) => ({ restartCount, restartInterval, runOnBattery, executionTimeLimit }))(PRODUCT.tasks.cliProxyApi);
+// Task names the product registers itself (tasks.*.taskName, the BrowserSkill daemon): a keepRunning entry with a start
+// command never takes one, so a profile cannot register a second copy of what the product or a program's own task keeps.
+export const RESERVED = new Set([...Object.values(PRODUCT.tasks).map((t) => t?.taskName), PRODUCT.machineKit?.browserSkill?.taskName].filter(Boolean).map((n) => n.toLowerCase()));
 export const WSCRIPT = 'C:\\Windows\\System32\\wscript.exe';
 // The product's hidden launcher and where it is installed, so the task names a file no update moves.
 export const LAUNCHER_SOURCE = path.join(APP, PRODUCT.tasks.keepRunning.launcherSource);
@@ -56,6 +59,7 @@ export function readEntry(raw, { home, platform }) {
     // The launcher receives the command as wscript arguments, which cannot carry a double quote.
     if (start?.some((w) => w.includes('"'))) throw new Error('start cannot hold a double quote; the hidden launcher cannot pass one on');
     if (!ownedBy && !start) throw new Error('an entry agenv registers names its start command');
+    if (start && RESERVED.has(ownedName(id))) throw new Error(ownedName(id) + ' is a task the product registers itself; name its owner in ownedBy so agenv only checks it');
     if (ownedBy && start) throw new Error('an entry its own service keeps running (ownedBy) has no start command for agenv to register');
     const replaces = [].concat(raw.replaces ?? []).map(String);
     if (replaces.some((n) => n.toLowerCase().startsWith(PREFIX))) throw new Error('replaces names a task agenv did not register; agenv- tasks follow the list itself');

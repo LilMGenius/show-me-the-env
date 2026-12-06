@@ -249,3 +249,50 @@ test('the check fails while an entry is unregistered, does not answer, or a remo
   tasks.push({ name: 'agenv-gone', description: MARK + 'gone', actions: 1 });
   assert.deepEqual(await rows(), [['sample', true], ['tailscale', true], ['agenv-gone', false]]);
 });
+
+// The ima2, bsk and Tailscale profile (LJ-P1-28): ima2 is the one program agenv registers; bsk and
+// Tailscale already have their own task or service, so agenv only checks them, never registers them.
+const IMA2 = { id: 'ima2', start: ['node', '{HOME}/ima2/server.mjs'], health: ['node', '{HOME}/ima2/server.mjs', 'ping'] };
+const BSK = { id: 'bsk', ownedBy: 'task agenv-bsk-daemon', health: ['node', 'bsk-doctor'] };
+const TS = { id: 'tailscale', ownedBy: 'Windows service Tailscale', health: ['node', 'tailscale-status'] };
+const ima2Profile = { keepRunning: [IMA2, BSK, TS] };
+
+test('ima2 is registered once as the agenv logon task; bsk and Tailscale get no task and a second load writes nothing', async () => {
+  const { h, tasks } = host({ answers: { 'server.mjs': true, 'bsk-doctor': true, 'tailscale-status': true } });
+  const first = await loadAll(ima2Profile, ctxOf(h));
+  assert.deepEqual(first.results.map((r) => [r.id, r.status]), [['list:keepRunning:ima2', 'changed']]);
+  assert.deepEqual(tasks.map((t) => t.name), ['agenv-ima2']);
+  assert.equal(tasks[0].description, MARK + 'ima2');
+  const before = h.calls.filter((c) => c[0] === 'register').length;
+  const again = await loadAll(ima2Profile, ctxOf(h));
+  assert.deepEqual(again.plan.desired, []);
+  assert.equal(h.calls.filter((c) => c[0] === 'register').length, before, 'a matching registration is not written again');
+  assert.deepEqual(tasks.map((t) => t.name), ['agenv-ima2'], 'no agenv-bsk or agenv-tailscale task exists');
+});
+
+test('the check names ima2, bsk and Tailscale separately and fails the one that is down', async () => {
+  const { h, answers } = host({ answers: { 'server.mjs': true, 'bsk-doctor': true, 'tailscale-status': true } });
+  await loadAll(ima2Profile, ctxOf(h));
+  const rows = async () => (await checkKeepRunning({ profile: ima2Profile, ctx: ctxOf(h) })).map((r) => [r.id, r.ok]);
+  assert.deepEqual(await rows(), [['ima2', true], ['bsk', true], ['tailscale', true]]);
+  answers['bsk-doctor'] = false;
+  assert.deepEqual(await rows(), [['ima2', true], ['bsk', false], ['tailscale', true]]);
+  answers['bsk-doctor'] = true;
+  answers['tailscale-status'] = false;
+  answers['server.mjs'] = false;
+  assert.deepEqual(await rows(), [['ima2', false], ['bsk', true], ['tailscale', false]]);
+});
+
+test('an entry cannot take a task name the product registers itself', async () => {
+  const { h, tasks } = host();
+  for (const id of ['bsk-daemon', 'cli-proxy-api', 'quota-guard', 'win-hooks-watch', 'skill-links']) {
+    const e = readEntry({ id, start: ['node', '{HOME}/x.mjs'] }, { home: HOME, platform: 'win32' });
+    assert.match(e.error, new RegExp('agenv-' + id + ' is a task the product registers itself'), id);
+  }
+  // The same name as an owner-checked entry registers nothing, so it stays allowed.
+  assert.equal(readEntry({ id: 'bsk-daemon', ownedBy: 'the BrowserSkill task', health: ['node', 'x'] }, { home: HOME, platform: 'win32' }).error, undefined);
+  const { plan } = await loadAll({ keepRunning: [{ id: 'bsk-daemon', start: ['node', '{HOME}/x.mjs'] }] }, ctxOf(h));
+  assert.equal(plan.desired[0].block.code, 'entry-invalid');
+  assert.deepEqual(tasks, []);
+  assert.ok(!h.calls.some((c) => c[0] === 'register'));
+});

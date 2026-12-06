@@ -680,7 +680,7 @@ export const LISTS = [
     read: (ctx, p) => readKeepRunning(ctx, p),
     saveRead: (ctx, p) => readKeepRunning(ctx, p, { health: false }),
     present: (e, r) => keepState(e, r).ok,
-    problem: (e, r) => { const s = keepState(e, r); return s.owned || s.missing ? s.why : null; },
+    problem: (e, r) => { if (e.block) return null; const s = keepState(e, r); return s.owned || s.missing ? s.why : null; },
     operation: 'configure', resource: (id) => 'config:keep-running/' + id, permissions: ['write-home'],
     apply: applyKeepRunning,
     save: (ctx, { declared, have }) => captureKeepRunning({ declared, tasks: have, home: ctx.home }),
