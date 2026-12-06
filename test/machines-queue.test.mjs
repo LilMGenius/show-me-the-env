@@ -833,6 +833,41 @@ test('watch: the settings are read again before each pass, so a cap changed ther
   assert.deepEqual(caps, ['6/6', '2/2']);
 });
 
+for (const setting of ['claudeLaunchPoints', 'claudePacing']) {
+  test(`watch: changing ${setting} takes effect on the next Claude admission pass`, async (t) => {
+    const w = world(t), stop = new AbortController();
+    w.units([unit('U1', { kind: 'creative-design' })]);
+    const settings = JSON.parse(readFileSync(w.fleetFile, 'utf8'));
+    settings.models.claudeLaunchPoints = 4;
+    writeFileSync(w.fleetFile, JSON.stringify(settings));
+    const at = new Date().toISOString(), day = 86_400_000, until = Date.parse(at) + 3_600_000;
+    const weekly = setting === 'claudeLaunchPoints' ? 26 : 20;
+    writeFileSync(settings.models.shareFile, JSON.stringify({ hist: [{ at }], last: {
+      example: { at, weekly, pace: { ready: true, days: 7, opening: 28, fable: 20, reset: until + 6 * day, until } },
+    } }));
+    const fleet = w.fleet();
+    const launches = [];
+    const onLine = line => {
+      if (!line.includes('pass done:')) return;
+      launches.push(JSON.parse(readFileSync(fleet.state, 'utf8')).lastPass.launched);
+      if (launches.length === 2) stop.abort();
+    };
+    const io = w.io({ readLoads: async () => {
+      // Change settings after the first pass has read them, but before it starts picking units.
+      if (!launches.length) {
+        settings.models[setting] = setting === 'claudeLaunchPoints' ? 1 : false;
+        writeFileSync(w.fleetFile, JSON.stringify(settings));
+      }
+      return { 'RUNNER-A': load(5), 'RUNNER-B': load(6) };
+    } });
+    await watchQueue({ fleet, fleetFile: w.fleetFile, home: w.home, queueFile: w.queueFile, io, onLine }, { gapMs: 1, signal: AbortSignal.any([stop.signal, AbortSignal.timeout(5000)]) });
+    assert.deepEqual(launches, [[], ['U1']]);
+    const ledger = settings.models.shareFile + '.dispatch.json';
+    if (setting === 'claudeLaunchPoints') assert.equal(JSON.parse(readFileSync(ledger, 'utf8'))[0].points, 1);
+    else assert.equal(existsSync(ledger), false);
+  });
+}
+
 test('watch: a drain change takes effect on the next pass without restarting the watcher', async (t) => {
   const w = world(t);
   w.units([unit('U1')]);

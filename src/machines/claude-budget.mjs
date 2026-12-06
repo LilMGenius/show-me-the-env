@@ -16,19 +16,27 @@ export function poolDepleted(file, now = Date.now()) {
   } catch { return false; }
 }
 
-// Quote without writing, or reserve immediately before dispatch. Every picker for the pool must name the same local ledger.
-// A reservation is an operator's estimated upper bound for a whole unit. Pacing is admission control, not a per-token cutoff.
-export function claudeAdmission({ shareFile, ledgerFile, launchPoints, model = 'opus', minutes, reserve = false, now = Date.now() }) {
-  if (!shareFile || !ledgerFile || !(Number.isFinite(launchPoints) && launchPoints > 0) || !(Number.isFinite(minutes) && minutes > 0)) return no('Claude pacing needs a quota guard reading, a dispatch ledger, session minutes and positive claudeLaunchPoints');
+// Check weekly share without writing, or pace against a shared ledger and reserve immediately before dispatch.
+// A reservation is an estimate for a whole unit, not a per-token cutoff.
+export function claudeAdmission({ shareFile, ledgerFile, launchPoints, model = 'opus', minutes, pacing = true, reserve = false, now = Date.now() }) {
+  const daily = pacing !== false;
+  if (daily && (!shareFile || !ledgerFile || !(Number.isFinite(launchPoints) && launchPoints > 0) || !(Number.isFinite(minutes) && minutes > 0))) return no('Claude pacing needs a quota guard reading, a dispatch ledger, session minutes and positive claudeLaunchPoints');
+  if (!shareFile) return no('Claude weekly admission needs a quota guard reading');
   const lock = ledgerFile + '.lock';
   let locked = false;
   try {
     // Exclusive mkdir serializes even two watcher processes on the leader. A crashed holder's lock fails closed.
-    if (reserve) { fs.mkdirSync(lock); locked = true; }
+    if (daily && reserve) { fs.mkdirSync(lock); locked = true; }
     const { last, hist } = json(shareFile);
     const sample = hist.at(-1)?.at, sampledAt = Date.parse(sample);
     if (!Number.isFinite(sampledAt) || sampledAt > now || now - sampledAt > 30 * minute) return no('Claude quota guard reading missing or older than two passes');
     let available = 0;
+    if (!daily) {
+      for (const { at, weekly, pace } of Object.values(last)) {
+        if (at === sample && pace?.ready === true && points(weekly)) available += weekly;
+      }
+      return { ok: available > 0, available, why: `Claude weekly remainder ${available.toFixed(2)} points available` };
+    }
     for (const { at, weekly, pace } of Object.values(last)) {
       if (!pace || !points(weekly) || !points(pace.opening)) continue;
       if (!(Number.isInteger(pace.days) && pace.days >= 1 && pace.days <= 7 && Number.isFinite(pace.reset) && pace.until === pace.reset - (pace.days - 1) * day && sampledAt >= pace.until - day && now < pace.until)) continue;
@@ -54,7 +62,8 @@ export function claudeAdmission({ shareFile, ledgerFile, launchPoints, model = '
     }
     return { ok, available, why: `Claude daily allowance ${available.toFixed(2)} weekly points available; ${launchPoints} requested` };
   } catch (e) {
-    return no('Claude pacing could not read or reserve the shared budget (' + (e.code ?? e.name) + ')');
+    const action = daily ? 'pacing could not read or reserve the shared budget' : 'weekly admission could not read the shared budget';
+    return no('Claude ' + action + ' (' + (e.code ?? e.name) + ')');
   } finally {
     if (locked) fs.rmdirSync(lock);
   }
