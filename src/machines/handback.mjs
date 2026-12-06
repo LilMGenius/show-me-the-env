@@ -3,7 +3,7 @@
 // changes nothing else: no checkout, no merge, no signature. Reading, signing and merging stay with the person. Reaching the machine
 // is the transport's job (transport.mjs), running git is git.mjs's.
 import { findGit, gitIn } from '../git.mjs';
-import { sshProgram } from './transport.mjs';
+import { sshCommand, sshProgram } from './transport.mjs';
 
 export const FULL_SHA = /^[0-9a-f]{40}$/;
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$/;
@@ -31,7 +31,7 @@ export async function fetchHandback({ repo, host, from, branch, sha, env = proce
   const gitEnv = { ...env };
   let source = from;
   if (host !== 'local') {
-    gitEnv.GIT_SSH_COMMAND = '"' + (await sshProgram(env)).replaceAll('\\', '/') + '" -o BatchMode=yes';
+    gitEnv.GIT_SSH_COMMAND = sshCommand(await sshProgram(env));
     source = host + ':' + from.replaceAll('\\', '/');
   }
   const ref = handbackRef(sha);
