@@ -7,7 +7,8 @@
                  regressions). With -DataRoot or AGENV_DATA_ROOT it also checks that profile's
                  snapshot integrity. Works anywhere.
   -Mode Live   : additionally compares the named profile against the live machine; it needs a
-                 data root and stops without one.
+                 data root and stops without one. -CodexAppProbe supplies a trusted read-only
+                 probe (see codex-app-auth-check.ps1); without one, app auth is not verified.
   Exit code 0 = all required checks pass.
 #>
 [CmdletBinding()]
@@ -15,7 +16,8 @@ param(
     [ValidateSet('Repo', 'Live')]
     [string]$Mode = 'Repo',
     [switch]$CheckTokenization,
-    [string]$DataRoot
+    [string]$DataRoot,
+    [scriptblock]$CodexAppProbe
 )
 
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -131,6 +133,8 @@ Test-Check ($LASTEXITCODE -eq 0) 'snapshot rewrites a manifest list to match the
 Test-Check ($LASTEXITCODE -eq 0) 'the Windows Update restart guard fails every planted unguarded state and passes the guarded one'
 & (Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })) -NoProfile -File (Join-Path $PSScriptRoot 'browser-priority.test.ps1')
 Test-Check ($LASTEXITCODE -eq 0) 'the automation browser priority fails every planted unset or raised state and passes the set one'
+& (Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })) -NoProfile -File (Join-Path $PSScriptRoot 'codex-app-auth-check.test.ps1')
+Test-Check ($LASTEXITCODE -eq 0) 'Codex app auth distinguishes successful reads, reconnection and unverified responses'
 & node (Join-Path $PSScriptRoot 'support-table.mjs') | ForEach-Object { Write-Info $_ }
 Test-Check ($LASTEXITCODE -eq 0) 'every supported program names a profile layout entry and the generated tables match support.json'
 
@@ -326,10 +330,24 @@ if ($Mode -eq 'Live') {
     Write-Step 'Live parity (repo snapshot vs installed machine)'
     $haveCodex = Get-CodexInstalledPlugins
     if ($null -ne $haveCodex) {
-        foreach ($id in $manifest.codexPlugins.remote) { Test-Check ($haveCodex -contains $id) ('codex remote plugin installed for this account: ' + $id) }
+        . (Join-Path $PSScriptRoot 'codex-app-auth-check.ps1')
+        foreach ($id in $manifest.codexPlugins.remote) {
+            $installed = $haveCodex -contains $id
+            Test-Check $installed ('codex remote plugin installed for this account: ' + $id)
+            if (-not $installed) { continue }
+            foreach ($auth in (Get-CodexAppAuthChecks -PluginId $id -Probe $CodexAppProbe)) {
+                switch ($auth.State) {
+                    'Skip' { Write-Skip $auth.Label }
+                    default { Test-Check ($auth.State -eq 'Pass') $auth.Label }
+                }
+            }
+        }
         $undeclaredRemote = @($haveCodex | Where-Object { $_ -like '*@openai-curated-remote' -and $manifest.codexPlugins.remote -notcontains $_ })
         Test-Check ($undeclaredRemote.Count -eq 0) 'every installed codex remote plugin is declared in codexPlugins.remote'
         $undeclaredRemote | ForEach-Object { Write-Info $_ }
+    } elseif (@($manifest.codexPlugins.remote).Count -gt 0) {
+        $label = 'codex app auth: could not verify; Codex CLI is unavailable'
+        if ($CodexAppProbe) { Test-Check $false $label } else { Write-Skip $label }
     }
     $script:loadPlan = $null
     foreach ($f in $manifest.files) {
