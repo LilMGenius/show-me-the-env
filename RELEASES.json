@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.3",
+      "tag": "v0.105.3",
+      "at": "2026-12-07T02:25:59+09:00",
+      "through": "8448db41712bd1b857597937d9f76c30b116c1f8",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "honor runner pins and exclusions",
+          "breaking": false,
+          "sha": "8448db41712bd1b857597937d9f76c30b116c1f8"
+        }
+      ]
+    },
+    {
       "version": "0.105.2",
       "tag": "v0.105.2",
       "at": "2026-12-07T01:58:01+09:00",

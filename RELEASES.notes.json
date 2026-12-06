@@ -1,6 +1,17 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "honor runner pins and exclusions",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.105.2": {
       "commits": [
         {
