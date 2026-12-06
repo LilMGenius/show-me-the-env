@@ -2,6 +2,56 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.103.0",
+      "tag": "v0.103.0",
+      "at": "2026-12-06T15:06:21+09:00",
+      "through": "fefbb7863f5a931b5b4a586ab9c01208717db574",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "an entry its own service takes over drops its agenv task",
+          "breaking": false,
+          "sha": "fefbb7863f5a931b5b4a586ab9c01208717db574"
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "a removed entry's launcher stops restarting its program",
+          "breaking": false,
+          "sha": "0ebde31ef440c21fffb73ce647bf079c6202c047"
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "a kept-running program that exits is started again",
+          "breaking": false,
+          "sha": "9c5eb2ead4bebaa11874523b85a36f50d55c4730"
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "a kept-running program stays up after its task starts",
+          "breaking": false,
+          "sha": "99191c9b503bdce089baeaa0aa4d4bbd9914e329"
+        },
+        {
+          "type": "feat",
+          "scope": "contract",
+          "subject": "verify fails while a kept-running program is down",
+          "breaking": false,
+          "sha": "ca9f079027dd502d5d845951357a5008b5739416"
+        },
+        {
+          "type": "feat",
+          "scope": "lists",
+          "subject": "keep the profile's background programs running",
+          "breaking": false,
+          "sha": "37cc88f287d84dc36369280eea11ab5c446b36c4"
+        }
+      ]
+    },
+    {
       "version": "0.102.7",
       "tag": "v0.102.7",
       "at": "2026-12-06T14:05:29+09:00",

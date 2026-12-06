@@ -1,6 +1,98 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.103.0": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "an entry its own service takes over drops its agenv task",
+          "breaking": false,
+          "bullets": [
+            "A marked task whose entry now names ownedBy is ended and unregistered on load",
+            "So ima2 moves to ima2 service by editing its entry, with no task left behind"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "lists",
+          "subject": "state what the launcher measurement showed",
+          "breaking": false,
+          "bullets": [
+            "The conhost result came from a detached start, not from a task run",
+            "The wscript launcher was the path measured to keep a program up in a task"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "a removed entry's launcher stops restarting its program",
+          "breaking": false,
+          "bullets": [
+            "Load ends the task with schtasks /End before it unregisters it",
+            "The program already running is left to end, as the contract now says"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "a kept-running program that exits is started again",
+          "breaking": false,
+          "bullets": [
+            "Task Scheduler restarts only a task that failed to start (measured: result 1, no restart)",
+            "The launcher now starts the program again one interval after any exit other than 0",
+            "Count and interval come from tasks.cliProxyApi, 999 and PT1M"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "a kept-running program stays up after its task starts",
+          "breaking": false,
+          "bullets": [
+            "Conhost --headless ended at once and its child never ran (measured on a runner)",
+            "The task now runs wscript with launchers/keep-running.vbs, the CPA way",
+            "The launcher starts the program with no window and returns its exit code",
+            "Load installs the launcher copy when it is missing or differs; verify checks it"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "contract",
+          "subject": "name the programs a profile keeps running",
+          "breaking": false,
+          "bullets": [
+            "keepRunning fields, the Windows logon task, removal, save capture and the verify check",
+            "macOS and Linux report a start entry unsupported; ownedBy entries are only checked",
+            "Routes keeper and queue watcher run once per settings file"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "contract",
+          "subject": "verify fails while a kept-running program is down",
+          "breaking": false,
+          "bullets": [
+            "scripts/keep-running-check.mjs reports one PASS, FAIL or SKIP line per keepRunning entry",
+            "verify.ps1 -Mode Live runs it for a profile that declares keepRunning",
+            "A health command naming an absolute program runs as named, not through PATH"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "lists",
+          "subject": "keep the profile's background programs running",
+          "breaking": false,
+          "bullets": [
+            "keepRunning lists the programs a person keeps running across reboots",
+            "On Windows each start entry is the hidden agenv-<id> logon task with the CPA 999/PT1M policy",
+            "A matching task is not written again; a task whose entry left is unregistered",
+            "An ownedBy entry (a service, the program's own task) is only checked by its health command",
+            "Save captures only tasks this list registered; object list entries compare by their JSON"
+          ]
+        }
+      ]
+    },
     "0.102.7": {
       "commits": [
         {
