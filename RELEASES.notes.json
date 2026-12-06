@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.103.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "autofill rows follow the model hold; marks survive saves",
+          "breaking": false,
+          "bullets": [
+            "An autofill row is written on the whenThrottled replacement while its model cools down",
+            "A throttled mark a person writes between passes is merged at save, the later value winning",
+            "docs/QUEUE.md says how to hold a model and when the hold ends"
+          ]
+        }
+      ]
+    },
     "0.103.0": {
       "commits": [
         {

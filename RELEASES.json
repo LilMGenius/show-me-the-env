@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.103.1",
+      "tag": "v0.103.1",
+      "at": "2026-12-06T17:03:28+09:00",
+      "through": "865792d2348cb6920b2ecb1a44804b095410876f",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "autofill rows follow the model hold; marks survive saves",
+          "breaking": false,
+          "sha": "865792d2348cb6920b2ecb1a44804b095410876f"
+        }
+      ]
+    },
+    {
       "version": "0.103.0",
       "tag": "v0.103.0",
       "at": "2026-12-06T15:06:21+09:00",
