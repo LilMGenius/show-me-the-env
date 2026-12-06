@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.104.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "qa",
+          "subject": "the repo-split comment spelled the home path verify refuses",
+          "breaking": false,
+          "bullets": [
+            "Verify failed on 86f422d because the comment naming the sample home wrote it as an absolute path",
+            "The comment now names the home without spelling the path"
+          ]
+        }
+      ]
+    },
     "0.104.1": {
       "commits": [
         {
