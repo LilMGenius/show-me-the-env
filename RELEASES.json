@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.103.2",
+      "tag": "v0.103.2",
+      "at": "2026-12-06T17:04:58+09:00",
+      "through": "ecd629babbc034a01ad13c491da98ba3178280f5",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "reject results that name another unit",
+          "breaking": false,
+          "sha": "ecd629babbc034a01ad13c491da98ba3178280f5"
+        }
+      ]
+    },
+    {
       "version": "0.103.1",
       "tag": "v0.103.1",
       "at": "2026-12-06T17:03:28+09:00",

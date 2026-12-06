@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.103.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "reject results that name another unit",
+          "breaking": false,
+          "bullets": [
+            "Check staged results before publishing artifacts or carrying commits",
+            "Refuse to start a wrapper in a checkout with existing result paths"
+          ]
+        }
+      ]
+    },
     "0.103.1": {
       "commits": [
         {
