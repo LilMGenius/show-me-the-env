@@ -55,14 +55,20 @@ jobs:
         run: |
           set -u
           rc=0
-          cases="repo-split qa-runner package-boundary schema runtime inventory plan executor recovery save load skill-links cli startup native-probe prerequisites vscode terminals desktop-ui cli-proxy-api opencodex claude-code codex lazycodex grok-build cursor win-hooks gajae-code performance agent-desktop release-candidate profiles follow openclaw contribute channels hermes kiro windows-terminal wsl architecture-evidence aside opencode gemini leak-canary release-docs desktop-shell"
+          cases="repo-split qa-runner package-boundary schema runtime inventory plan executor recovery save load skill-links cli startup native-probe prerequisites vscode terminals desktop-ui cli-proxy-api opencodex claude-code codex lazycodex grok-build cursor win-hooks gajae-code performance agent-desktop release-candidate profiles follow openclaw contribute channels hermes kiro windows-terminal wsl architecture-evidence aside opencode gemini leak-canary release-docs desktop-shell journey-follow-conflict"
           if [ "$RUNNER_OS" = Windows ]; then cases="$cases windows-path"; else cases="$cases posix-path"; fi
           for c in $cases; do
             for v in happy failure; do
               node scripts/qa.mjs --case "$c" --variant "$v" --evidence-dir "$RUNNER_TEMP/qa/$c" || rc=1
             done
           done
+          node scripts/qa.mjs --case f3-surface --variant happy --evidence-dir "$RUNNER_TEMP/qa/f3-surface" || rc=1
+          if [ "$RUNNER_OS" = Windows ]; then
+            # The fixture's copied binary lacks execute bits on POSIX.
+            node scripts/qa.mjs --case f3-surface --variant failure --evidence-dir "$RUNNER_TEMP/qa/f3-surface" || rc=1
+          fi
           node scripts/qa.mjs --case lab --variant failure --evidence-dir "$RUNNER_TEMP/qa/lab" || rc=1
+          node scripts/qa.mjs --case personal-migration --variant failure --evidence-dir "$RUNNER_TEMP/qa/personal-migration" || rc=1
           # retire-interim happy archives the founder's repository and runs only from his session.
           node scripts/qa.mjs --case retire-interim --variant failure --evidence-dir "$RUNNER_TEMP/qa/retire-interim" || rc=1
           exit $rc

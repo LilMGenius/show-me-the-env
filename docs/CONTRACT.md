@@ -24,6 +24,15 @@ show-me-the-env keeps two roots apart. The application root is this repository: 
 
 Use `-SkipInstall` to omit package and plugin installation, `-SkipSecrets` to omit authentication and signing-key restoration, and `-DryRun` to print the complete plan without changing the machine.
 
+## QA scenario boundaries
+
+`node scripts/qa.mjs --list` lists the registered cases. The [QA workflow](../.github/workflows/qa.yml) runs fixtures and uploads receipts; a fixture pass is not clean-guest evidence. The native `f3-surface` happy variant uses a locally built release candidate and Chrome or Edge, not a guest. Its failure variant currently runs on Windows only: its copied binary lacks execute bits on POSIX.
+
+- `journey-{contribution-preview,denied-consent,init,load,noop,save,update}` require a registered, restored guest and their `--live` mode. `journey-follow-conflict` also has both fixture variants in CI.
+- `freshness` and `review-queue` require `--param ontology=<path>` for the ontology checkout and its own checker. A product-only checkout cannot run either variant.
+- `lab` happy needs a Hyper-V host with access to a registered guest and a base snapshot. `personal-migration` happy needs the operator's personal and snapshot checkouts and authenticated access to verify snapshot visibility. `retire-interim` happy requires explicit archive approval and repository administration. CI runs only the failure variants for these three.
+- `windows-path` and `posix-path` run only on their matching platforms.
+
 ## Runtime chain
 
 - Claude Code connects directly to Anthropic.
