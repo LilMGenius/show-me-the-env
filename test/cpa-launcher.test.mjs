@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,9 +19,45 @@ test('the CPA service launcher source is a file the product package ships, not a
   assert.ok(existsSync(path.join(app, source)), 'launcherSource is missing from the product: ' + source);
   const shipped = read('packaging/allowlist.json').include;
   assert.ok(shipped.some((p) => (p.endsWith('/') ? source.startsWith(p) : source === p)), source + ' is outside packaging/allowlist.json');
-  const text = readFileSync(path.join(app, source), 'utf8');
-  assert.match(text, /ExpandEnvironmentStrings\("%CLI_PROXY_API_HOME%"\)/);
-  assert.match(text, /cli-proxy-api\.exe[\s\S]*config\.yaml[\s\S]*, 0, True\)/);
+});
+
+test('the Windows CPA service launcher passes its config, sets the working directory, and returns the program exit', {
+  skip: process.platform !== 'win32' && 'requires Windows Script Host',
+}, (t) => {
+  const sys = path.join(process.env.SystemRoot, 'System32');
+  const ps = path.join(sys, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv CPA release '));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const psRun = (command) => spawnSync(ps, ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(command, 'utf16le').toString('base64')], {
+    cwd: dir, encoding: 'utf8', timeout: 60_000, windowsHide: true,
+  });
+  const configured = psRun(`if ([Environment]::GetEnvironmentVariable('CLI_PROXY_API_HOME', 'User')) { exit 10 }`);
+  // The launcher checks the persistent setting first. Never start an installed CPA or change HKCU.
+  if (configured.status === 10) return t.skip('a persistent CPA home would override the fixture');
+  assert.equal(configured.status, 0, configured.error?.message ?? configured.stderr);
+
+  const source = read('manifest.json').tasks.cliProxyApi.launcherSource;
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'CLI_PROXY_API_HOME'));
+  const launch = () => spawnSync(path.join(sys, 'cscript.exe'), ['//Nologo', '//B', path.join(app, source)], {
+    cwd: app, env, encoding: 'utf8', timeout: 15_000, windowsHide: true,
+  });
+  const missing = launch();
+  assert.equal(missing.status, 2, missing.error?.message ?? missing.stderr);
+
+  writeFileSync(path.join(dir, 'probe.cs'), `using System; using System.IO;
+    public static class Probe { public static int Main(string[] args) {
+      File.WriteAllLines("observed.txt", new[] { Environment.CurrentDirectory });
+      File.AppendAllLines("observed.txt", args);
+      return 37;
+    } }`);
+  const built = psRun(`Add-Type -Path ./probe.cs -OutputAssembly ./cli-proxy-api.exe -OutputType ConsoleApplication`);
+  assert.equal(built.status, 0, built.error?.message ?? built.stderr);
+  const config = path.join(dir, 'config.yaml');
+  writeFileSync(config, '# fixture only\n');
+  env.CLI_PROXY_API_HOME = dir;
+  const ran = launch();
+  assert.equal(ran.status, 37, ran.error?.message ?? ran.stderr);
+  assert.deepEqual(readFileSync(path.join(dir, 'observed.txt'), 'utf8').trimEnd().split(/\r?\n/), [dir, '-config', config]);
 });
 
 // The restart launcher runs the PowerShell after its #PS marker from its own bytes, so a Desktop
