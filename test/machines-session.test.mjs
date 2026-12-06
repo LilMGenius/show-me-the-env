@@ -8,10 +8,13 @@ import { findGit, gitIn } from '../src/git.mjs';
 import { run } from '../src/runtime.mjs';
 
 // The runner side of the queue as seen from this machine: the parts decided by their inputs. Every value is invented.
-test('load: a runner reports sessions, free memory, skills and known or unknown CI job counts', () => {
-  assert.deepEqual(parseLoad('3 41.5 alpha,beta\r\nSKILLS one,two\r\nCI 2\r\n'), { running: 3, freeGB: 41.5, names: ['alpha', 'beta'], skills: new Set(['one', 'two']), lowered: 0, ciJobs: 2 });
-  assert.deepEqual(parseLoad('0 12 \r\nSKILLS \r\nCI 0\r\nLOWERED 4\r\n'), { running: 0, freeGB: 12, names: [], skills: new Set(), lowered: 4, ciJobs: 0 });
-  for (const ci of ['', 'CI ?\n', 'CI 3broken\n']) assert.equal(parseLoad('1 12 alpha\n' + ci).ciJobs, null);
+test('load: a runner reports sessions, free memory and disk, skills and known or unknown CI job counts', () => {
+  assert.deepEqual(parseLoad('3 41.5 alpha,beta\r\nSKILLS one,two\r\nDISK 41875931136\r\nCI 2\r\n'), { running: 3, freeGB: 41.5, diskFreeGB: 39, names: ['alpha', 'beta'], skills: new Set(['one', 'two']), lowered: 0, ciJobs: 2 });
+  assert.deepEqual(parseLoad('0 12 \r\nSKILLS \r\nDISK 0\r\nCI 0\r\nLOWERED 4\r\n'), { running: 0, freeGB: 12, diskFreeGB: 0, names: [], skills: new Set(), lowered: 4, ciJobs: 0 });
+  for (const unknown of ['', 'CI ?\nDISK ?\n', 'CI 3broken\nDISK 3broken\n']) {
+    const load = parseLoad('1 12 alpha\n' + unknown);
+    assert.deepEqual([load.ciJobs, load.diskFreeGB], [null, null]);
+  }
   assert.equal(parseLoad(''), null, 'an unreachable runner reads as unread');
   const script = loadScript('D:/runner', 'agent.exe');
   assert.match(script, /Name='agent\.exe'/);

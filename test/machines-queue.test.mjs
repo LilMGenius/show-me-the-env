@@ -8,7 +8,7 @@ import { applyOptions, candidatesFor, chooseUnits, fillPass, forRunners, namedSk
 // The queue's decisions, one test per decision point (docs/MACHINES.md, the queue). Every value is invented: runner ids, hosts and folders.
 const RUNNERS = [{ id: 'RUNNER-A', host: 'runner-a.example', machine: 'MACHINE-A', gpu: true }, { id: 'RUNNER-B', host: 'runner-b.example', machine: 'MACHINE-B', gpu: false }];
 const unit = (id, more = {}) => ({ id, name: id.toLowerCase(), repository: 'project', base: 'project@origin/main', machineClass: 'any runner', startNow: 'queued', files: ['src/' + id + '.mjs'], prompt: 'prompts/' + id + '.md', minutes: 30, ...more });
-const load = (running, more = {}) => ({ running, freeGB: 20, names: [], skills: new Set(['known-skill']), ...more });
+const load = (running, more = {}) => ({ running, freeGB: 20, diskFreeGB: 1000, names: [], skills: new Set(['known-skill']), ...more });
 const choose = (units, more = {}) => chooseUnits({ units, state: { launched: {}, skip: [], hold: [] }, runners: RUNNERS, loads: { 'RUNNER-A': load(0), 'RUNNER-B': load(0) }, cap: 6, minFreeGB: 3, hasCheckout: () => true, commitOf: async () => 'a'.repeat(40), wantsOf: () => [], ...more });
 
 test('overlap: two units of one repository collide when one touches a prefix of the other, out/ aside', () => {
@@ -204,10 +204,10 @@ test('visual reserve: a runner that avoids visual work takes no visual or GPU un
 });
 
 test('register: a runner\'s row in the register of machines sets its limits over the settings, and a bad value is refused', () => {
-  const defaults = { cap: 6, minFreeGB: 3 };
-  assert.deepEqual(runnerLimits({ id: 'A' }, null, defaults), { cap: 6, minFreeGB: 3, priority: null, avoidVisual: false });
-  assert.deepEqual(runnerLimits({ id: 'A', cap: 4, priority: 'Normal' }, { sessionCap: 5, reserveFreeGB: 16, sessionPriority: 'BelowNormal', avoidVisual: true }, defaults), { cap: 5, minFreeGB: 16, priority: 'BelowNormal', avoidVisual: true });
-  assert.deepEqual(runnerLimits({ id: 'A', cap: 4, minFreeGB: 8 }, { sessionCap: 2 }, defaults), { cap: 2, minFreeGB: 8, priority: null, avoidVisual: false });
+  const defaults = { cap: 6, minFreeGB: 3, sessionReserveGB: 51 };
+  assert.deepEqual(runnerLimits({ id: 'A' }, null, defaults), { ...defaults, priority: null, avoidVisual: false });
+  assert.deepEqual(runnerLimits({ id: 'A', cap: 4, priority: 'Normal' }, { sessionCap: 5, reserveFreeGB: 16, sessionPriority: 'BelowNormal', avoidVisual: true }, defaults), { ...defaults, cap: 5, minFreeGB: 16, priority: 'BelowNormal', avoidVisual: true });
+  assert.deepEqual(runnerLimits({ id: 'A', cap: 4, minFreeGB: 8 }, { sessionCap: 2 }, defaults), { ...defaults, cap: 2, minFreeGB: 8, priority: null, avoidVisual: false });
   assert.throws(() => runnerLimits({ id: 'A', priority: 'High' }, null, defaults), /priority is one of Idle, BelowNormal, Normal, AboveNormal/);
   assert.throws(() => runnerLimits({ id: 'A' }, { sessionCap: 2.5 }, defaults), /whole number/);
 });

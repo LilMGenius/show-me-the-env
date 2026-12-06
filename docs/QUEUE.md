@@ -20,7 +20,11 @@ A pass exits 0; a pass that could not read the queue or the state exits 1, and `
 
 ## A runner's limits
 
-Each runner has a session cap, a free memory floor, a priority class and whether it avoids visual work. Its row in your register wins over its entry in the settings, which wins over the settings' defaults, and `--watch` reads both files again before every pass, so a limit you change holds from the next pass. A runner someone plays or draws on keeps that person's machine responsive: a lower cap, a floor that leaves the memory they need, `priority` `BelowNormal` (or `Idle`) so its sessions start in that class and pass it on to what they run, every process of the runner folder still at Normal lowered to it at each pass, and `avoidVisual` so visual and GPU units go elsewhere. A priority class is one of `Idle`, `BelowNormal`, `Normal` and `AboveNormal`.
+Each runner has a session cap, a base free-space floor, a per-session disk reservation, a priority class and whether it avoids visual work. Its row in your register wins over its entry in the settings, which wins over the settings' defaults. `--watch` reads both files again before every pass. On a shared machine, a lower cap, a memory floor, `priority: "BelowNormal"` (or `Idle`) and `avoidVisual` keep sessions from getting in the way. The pass lowers runner processes still at Normal, and sessions pass their class on to what they start. The priority classes are `Idle`, `BelowNormal`, `Normal` and `AboveNormal`.
+
+The queue and `--session --runner auto` keep the `minFreeGB` RAM floor and also require free disk of at least `minFreeGB + sessionReserveGB × (running sessions + new starts)`. Free disk is the smaller reading from the Windows system drive and the drive containing `runnerRoot`, in GiB. Unread disk pauses new starts. The pass budgets each pick against the same reading and notes the disk floor once in its runner summary if it reduces room. This does not stop running sessions or change `--session --runner <id>`.
+
+The 51 GiB default rounds up 101.4 GB of Docker volumes divided by the two sessions active during a disk-full incident. The volume total includes older data; this is a conservative starting allowance, not measured per-build growth. Tune it to peak disk growth on your runners. `0` disables the per-session part, not the base disk floor.
 
 The queue counts one CI job per GitHub Actions `Runner.Worker` process on the runner. Set `runners[].ciWsl` to also count workers in that runner's Linux distribution. With reservations enabled, an unread CI count pauses new starts there without stopping existing sessions. The pass log reports any cap reduction once in its runner summary. The default trades one session seat for one job: five concurrent CI shards saturated a runner at 22 sessions, so the default would leave 17 seats in that case. This is a starting reservation, not a measured memory ratio; raise the cost for heavier jobs.
 
@@ -30,14 +34,15 @@ Your own file: `--fleet <file>`, else `fleet.json` in agenv's state folder (`--s
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `runners` | `[{ id, host, machine, gpu, cap, minFreeGB, priority, avoidVisual, drain }]`: `id` names the runner in the state and the log, `host` is its ssh host, `machine` is its machine name (a unit's start note may give it, and its register row has it as `host`), `gpu: true` takes the GPU units; `cap`, `minFreeGB`, `priority` and `avoidVisual` are the runner's own limits. Set `drain: true` or a maintenance record such as `{ by, since, reason }` to stop new queue starts there; remove it or set it to `false` to restore capacity at the next pass | required; `drain` is off by default |
-| `register` | Your register of machines (`agenv machine register`); a runner's row there sets its limits over its entry here: `sessionCap`, `reserveFreeGB`, `sessionPriority`, `avoidVisual` | none |
+| `runners` | `[{ id, host, machine, gpu, cap, minFreeGB, sessionReserveGB, priority, avoidVisual, drain }]`: `id` names the runner in the state and log; `host` is its SSH host; `machine` matches the register's `host`. `gpu: true` takes GPU units. `drain: true` (or `{ by, since, reason }`) stops new queue starts until cleared | required; `drain` is off by default |
+| `register` | A matching machine row can override `cap`, `minFreeGB`, `sessionReserveGB`, `priority` and `avoidVisual` with `sessionCap`, `reserveFreeGB`, `sessionReserveGB`, `sessionPriority` and `avoidVisual`, respectively | none |
 | `runnerRoot` | The folder on each runner that holds `sessions/`, `bin/`, `shared/` and the bare repositories | required |
 | `workspace` | The folder here that holds your repository checkouts by name | required |
 | `agentCli` | The agent CLI on the runners, absolute or under `runnerRoot`; its sessions count as its processes under `<runnerRoot>/agents` | required |
 | `routes` | `{ claude, gpt }`: the model routes a session reaches on its runner; GPT and Grok require `gpt` (opencodex) | `claude` required |
 | `routeToken` | The placeholder token the routes take | `relay` |
-| `cap`, `minFreeGB` | Sessions a runner takes, and the free memory under which it takes none, for a runner that sets neither | 6, 3 |
+| `cap`, `minFreeGB` | Session cap and minimum free RAM and base disk space, for runners that do not override them | 6, 3 |
+| `sessionReserveGB` | Additional disk space per running or new session; a nonnegative number in GiB | 51 |
 | `ciSeatCost` | Whole session seats reserved per running CI job; `0` disables the reservation | 1 |
 | `runners[].ciWsl` | Optional WSL distribution to query for additional CI jobs on that runner | Windows workers only |
 | `inputsRoot` | The folder a unit's `prompt` and input paths are read under | `workspace` |
@@ -83,7 +88,7 @@ Each decision a pass makes, and the test that holds it (`test/machines-queue.tes
 
 | Decision | Rule | Test |
 | --- | --- | --- |
-| Free slots | `--cap` replaces the base cap, then running CI jobs reserve `ciSeatCost` seats each. Subtract running sessions and stop at zero. No slots under the free memory floor or with unread load; each pick takes one, in queue order | slots, runner limits, `test/queue-ci-cap.test.mjs` |
+| Free slots | `--cap` replaces the base cap. Subtract CI reservations and running sessions, then limit starts to what the disk budget allows. No slots under the RAM floor or with unread load; each pick takes one, in queue order | slots, runner limits, `test/queue-ci-cap.test.mjs`, `test/queue-disk-floor.test.mjs` |
 | Leader | A runner whose register row or settings entry has a `role` saying leader, whose machine or ssh host a register leader row names (host `local` naming this machine), or that is this machine while the register names it the leader, has no slot whatever `--cap` says and is never a candidate; a unit `--place`, its class or its start note puts on the leader is refused with one log line while the reason stands and is never moved to another runner; `startSession` refuses the leader before anything is sent, and refuses a runner whose start check answers with a leader's `COMPUTERNAME` | leader (three), leader (`test/machines-session.test.mjs`, two) |
 | Drain | A draining runner has zero free slots even with `--cap`, takes no new units even with `--place`, and is named as draining in the pass log. Existing sessions keep running and are tracked as usual. Other eligible runners can still take work | drain |
 | Who waits | Launched, skipped and held units, units outside `--only`, and units for your own machine (class `leader`, or a start note saying leader lane) are passed over | selection, runner units |

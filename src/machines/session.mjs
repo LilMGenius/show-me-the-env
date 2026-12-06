@@ -57,7 +57,7 @@ async function scp(tools, args, timeoutMs = 1_800_000) {
   return { ok: r.exit === 0, timedOut: r.timedOut, err: r.stderr.text.trim() };
 }
 
-// The load probe reports agent CLIs under the runner folder, free GB, live wrapper names, available skills and running CI jobs.
+// The load probe reports agent CLIs under the runner folder, free memory and disk, live wrappers, skills and CI jobs.
 // A running session is a running agent CLI under the runner folder, the count the load line and the start check both read.
 const cliCount = (root, cliName) => '@(Get-CimInstance Win32_Process -Filter "Name=' + q(cliName) + '" | Where-Object { $_.ExecutablePath -like ' + q(win(root) + '\\agents\\*') + ' }).Count';
 // On a runner whose sessions run below Normal, every process of the runner folder still at Normal (a session started before the limit was
@@ -82,6 +82,9 @@ export function loadScript(root, cliName, priority = null, ciWsl = null) {
     + String.raw`$n = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*session-run.mjs*' } | ForEach-Object { if ($_.CommandLine -match 'sessions[\\/]([^\\/ "]+)') { $matches[1] } } | Sort-Object -Unique); `
     + '"$p $f " + ($n -join \',\'); '
     + String.raw`'SKILLS ' + (@(Get-ChildItem (Join-Path $HOME '.claude\skills') -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | ForEach-Object { $_.Name }) -join ',')`
+    + '; try { $runnerDrive = [IO.Path]::GetPathRoot(' + q(win(root)) + '); '
+    + '$disk = [Math]::Min([IO.DriveInfo]::new($runnerDrive).AvailableFreeSpace, [IO.DriveInfo]::new($env:SystemDrive).AvailableFreeSpace); '
+    + "'DISK ' + $disk } catch { 'DISK ?' }"
     + ciLoadScript(ciWsl)
     + (priority === 'Idle' || priority === 'BelowNormal' ? lowerScript(root, priority) : '');
 }
@@ -91,7 +94,9 @@ export function parseLoad(text) {
   const lowered = Number((String(text).match(/^LOWERED (\d+)/m) ?? [, 0])[1]);
   const count = Number(String(text).match(/^CI (\d+)\r?$/m)?.[1]);
   const ciJobs = Number.isSafeInteger(count) ? count : null;
-  return m ? { running: Number(m[1]), freeGB: Number(m[2]), names: m[3].trim() ? m[3].trim().split(',') : [], skills: s ? new Set(s[1].split(',').filter(Boolean)) : null, lowered, ciJobs } : null;
+  const diskBytes = Number(String(text).match(/^DISK (\d+)\r?$/m)?.[1]);
+  const diskFreeGB = Number.isSafeInteger(diskBytes) ? diskBytes / 2 ** 30 : null;
+  return m ? { running: Number(m[1]), freeGB: Number(m[2]), diskFreeGB, names: m[3].trim() ? m[3].trim().split(',') : [], skills: s ? new Set(s[1].split(',').filter(Boolean)) : null, lowered, ciJobs } : null;
 }
 
 // lower: false reads without lowering any priority, as a shadow pass does.

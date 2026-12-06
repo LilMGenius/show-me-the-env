@@ -10,6 +10,7 @@ import { runOnMachine, showLanes, summaryLine } from '../machines/remote-run.mjs
 import { fillPass, readFleet, watchQueue } from '../machines/queue.mjs';
 import { keepRoutes } from '../machines/routes.mjs';
 import { fetchSession, readLoads, runnerIo, runnerTools, sessionStatus, startSession } from '../machines/session.mjs';
+import { diskRoom } from '../machines/session-disk.mjs';
 import { gitIn } from '../git.mjs';
 import { acquire } from '../locks.mjs';
 import { installStepsOf, UsageError } from './context.mjs';
@@ -152,8 +153,11 @@ async function fleetCommand(values, m) {
   let runner;
   if (values.runner === 'auto') {
     const loads = await readLoads(fleet, io.tools);
-    const room = fleet.runners.filter((r) => loads[r.id] && loads[r.id].running < r.cap && loads[r.id].freeGB >= r.minFreeGB).sort((a, b) => loads[a.id].running - loads[b.id].running || loads[b.id].freeGB - loads[a.id].freeGB);
-    if (!room.length) return { status: 'failed', exitCode: 75, lines: ['Every runner is full (at its session cap or under its free memory floor); try again when one ends.'] };
+    const room = fleet.runners.filter((r) => {
+      const load = loads[r.id];
+      return load && load.running < r.cap && load.freeGB >= r.minFreeGB && diskRoom(load, r) > 0;
+    }).sort((a, b) => loads[a.id].running - loads[b.id].running || loads[b.id].freeGB - loads[a.id].freeGB);
+    if (!room.length) return { status: 'failed', exitCode: 75, lines: ['No runner has room (session cap, memory floor, disk floor, or unread load); try again when a session ends or space frees up.'] };
     runner = room[0];
   } else runner = runnerNamed(values.runner);
   let repoDir = null, sha = null;

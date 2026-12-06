@@ -11,6 +11,7 @@ import { isVisual, liveModels, modelSettings, pick as pickModel, recordThrottle 
 import { claudeAdmission, poolDepleted } from './claude-budget.mjs';
 import { run } from '../runtime.mjs';
 import { appendCandidates, requestCandidates } from './queue-autofill.mjs';
+import { DEFAULT_SESSION_RESERVE_GB, diskRoom } from './session-disk.mjs';
 
 // One minute between the end of a pass and the next: a pass reads the runners over SSH in a few seconds, and a free slot is filled within
 // about a minute of the unit before it ending.
@@ -38,20 +39,19 @@ const list = (v) => String(v ?? '').split(',').map((s) => s.trim()).filter(Boole
 // The priority classes a runner's sessions may start at; a busy person's machine keeps its own work ahead of the sessions.
 export const PRIORITIES = ['Idle', 'BelowNormal', 'Normal', 'AboveNormal'];
 
-// A runner's limits, from its row in the person's register of machines when the settings name one (the row whose host is the runner's
-// machine name), else from its entry in the settings: sessionCap, reserveFreeGB, sessionPriority and avoidVisual in the register; cap,
-// minFreeGB, priority and avoidVisual in the settings. The register wins, since it is where a machine's limits are recorded with their
-// reason, and it is read again at every pass.
+// The runner's register row (matched by machine name) wins over its settings entry and the fleet defaults.
 export function runnerLimits(runner, row, defaults) {
   const pick = (fromRow, fromSettings, fallback) => fromRow ?? fromSettings ?? fallback;
   const limits = {
     cap: pick(row?.sessionCap, runner.cap, defaults.cap),
     minFreeGB: pick(row?.reserveFreeGB, runner.minFreeGB, defaults.minFreeGB),
+    sessionReserveGB: pick(row?.sessionReserveGB, runner.sessionReserveGB, defaults.sessionReserveGB ?? DEFAULT_SESSION_RESERVE_GB),
     priority: pick(row?.sessionPriority, runner.priority, null),
     avoidVisual: pick(row?.avoidVisual, runner.avoidVisual, false) === true,
   };
   if (!(Number.isInteger(limits.cap) && limits.cap >= 0)) throw new Error('runner ' + runner.id + ': a session cap is a whole number, got ' + limits.cap);
-  if (!(typeof limits.minFreeGB === 'number' && limits.minFreeGB >= 0)) throw new Error('runner ' + runner.id + ': a free memory floor is a number of GB, got ' + limits.minFreeGB);
+  if (!(Number.isFinite(limits.minFreeGB) && limits.minFreeGB >= 0)) throw new Error('runner ' + runner.id + ': a free memory and disk floor is a nonnegative number of GB, got ' + limits.minFreeGB);
+  if (!(Number.isFinite(limits.sessionReserveGB) && limits.sessionReserveGB >= 0)) throw new Error('runner ' + runner.id + ': sessionReserveGB is a nonnegative number of GB, got ' + limits.sessionReserveGB);
   if (limits.priority !== null && !PRIORITIES.includes(limits.priority)) throw new Error('runner ' + runner.id + ': a priority is one of ' + PRIORITIES.join(', ') + ', got ' + limits.priority);
   return limits;
 }
@@ -108,7 +108,7 @@ export function readFleet(file, { queueFile, home = os.homedir(), hostname = os.
   const here = path.dirname(path.resolve(file));
   const homed = (p) => p.replace(/^~(?=[\\/]|$)/, home);
   const root = raw.runnerRoot.replaceAll('\\', '/').replace(/\/$/, '');
-  const defaults = { cap: raw.cap ?? 6, minFreeGB: raw.minFreeGB ?? 3 };
+  const defaults = { cap: raw.cap ?? 6, minFreeGB: raw.minFreeGB ?? 3, sessionReserveGB: raw.sessionReserveGB ?? DEFAULT_SESSION_RESERVE_GB };
   const ciSeatCost = raw.ciSeatCost === undefined ? DEFAULT_CI_SEAT_COST : raw.ciSeatCost;
   need(Number.isSafeInteger(ciSeatCost) && ciSeatCost >= 0, 'ciSeatCost, a nonnegative whole number of seats per CI job');
   const register = raw.register ? raw.register.replace(/^~(?=[\\/]|$)/, home) : null;
@@ -260,11 +260,11 @@ function seatCaps(runner, load, { cap, capOverride, ciSeatCost = DEFAULT_CI_SEAT
   return { base, effective };
 }
 
-function freeSlots({ runners, loads, minFreeGB, ...capacity }) {
+function freeSlots({ runners, loads, ...capacity }) {
   return Object.fromEntries(runners.map((r) => {
     const load = loads[r.id];
-    if (!acceptsQueueUnits(r) || !load || !(load.freeGB >= (r.minFreeGB ?? minFreeGB))) return [r.id, 0];
-    return [r.id, Math.max(0, seatCaps(r, load, capacity).effective - load.running)];
+    if (!acceptsQueueUnits(r) || !load || !(load.freeGB >= (r.minFreeGB ?? capacity.minFreeGB))) return [r.id, 0];
+    return [r.id, Math.min(Math.max(0, seatCaps(r, load, capacity).effective - load.running), diskRoom(load, r, capacity))];
   }));
 }
 
@@ -293,9 +293,9 @@ export function candidatesFor(u, runners, free, place = {}) {
 // preflightOf, when the settings name a dispatch check, runs for a unit that has a runner, before it takes the slot: a unit it holds
 // keeps the slot free for the next unit, and its reason is logged once. A batch whose files name no path gives the check no surface to
 // compare, so it is passed over with a log line and the batch rule of overlaps decides what runs beside it (leader, 2026-12-02).
-export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB, ciSeatCost, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
+export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB, sessionReserveGB, ciSeatCost, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
   const byId = Object.fromEntries(units.map((u) => [u.id, u]));
-  const free = freeSlots({ runners, loads, cap, minFreeGB, ciSeatCost, capOverride });
+  const free = freeSlots({ runners, loads, cap, minFreeGB, sessionReserveGB, ciSeatCost, capOverride });
   const picks = [], notes = [], waits = new Map();
   const skillHeld = { ...(state.skillHeld ?? {}) }, preflightHeld = { ...(state.preflightHeld ?? {}) }, leaderRefused = { ...(state.leaderRefused ?? {}) };
   const noCheckout = [], previousNoCheckout = new Set(state.noCheckout ?? []);
@@ -527,7 +527,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   const place = Object.fromEntries(list(options.place).map((x) => x.split('=')));
   for (const [id, runner] of Object.entries(place)) if (!runnerOf(runner)) throw new Error('--place ' + id + '=' + runner + ': no runner ' + runner + ' in the fleet settings');
   const pins = Object.fromEntries(list(options.effort).map((x) => x.split('=')));
-  const capacity = { cap: fleet.cap, minFreeGB: fleet.minFreeGB, ciSeatCost: fleet.ciSeatCost, capOverride: options.cap ? Number(options.cap) : null };
+  const capacity = { cap: fleet.cap, minFreeGB: fleet.minFreeGB, sessionReserveGB: fleet.sessionReserveGB, ciSeatCost: fleet.ciSeatCost, capOverride: options.cap ? Number(options.cap) : null };
   const loads = await io.readLoads(fleet, { lower: !shadow });
   for (const r of fleet.runners) if (loads[r.id]?.lowered) say('priority ' + r.priority + ': ' + loads[r.id].lowered + ' process(es) on ' + r.id + ' were at Normal and are lowered');
   const roster = io.roster();
@@ -647,7 +647,10 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     const { base, effective } = seatCaps(r, l, capacity);
     const ci = acceptsQueueUnits(r) && effective < base
       ? (l.ciJobs === null ? ', CI count unread' : ', CI jobs ' + l.ciJobs) + ': cap ' + base + ' -> ' + effective : '';
-    return r.id + ' ' + drain + l.running + '/' + (r.drain ? base : effective) + ' sessions (' + (l.names.join(',') || '-') + '), ' + l.freeGB + ' GB free' + ci;
+    const diskSeats = diskRoom(l, r, capacity);
+    const disk = acceptsQueueUnits(r) && diskSeats < effective - l.running
+      ? ', disk floor: ' + (l.diskFreeGB == null ? 'unread' : l.diskFreeGB.toFixed(1) + ' GB free') + ', ' + diskSeats + ' new seats' : '';
+    return r.id + ' ' + drain + l.running + '/' + (r.drain ? base : effective) + ' sessions (' + (l.names.join(',') || '-') + '), ' + l.freeGB + ' GB free' + ci + disk;
   }).join(' | '));
   // The commit a unit's base names in its checkout here, after this pass's fetch: origin/main when it names main, else the ref or commit it
   // pins. A pinned full commit id the checkout lacks (a cut session's work sits on a rescue ref) is fetched once by its id; still none is null.

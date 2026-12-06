@@ -50,7 +50,7 @@ async function world(t, units) {
   const fleet = readFleet(fleetFile, { queueFile, home: base });
   const live = [], status = {}, last = {};
   const io = {
-    readLoads: async () => ({ 'RUNNER-A': { running: 1, freeGB: 20, names: live, skills: new Set() } }),
+    readLoads: async () => ({ 'RUNNER-A': { running: 1, freeGB: 20, diskFreeGB: 1000, names: live, skills: new Set() } }),
     roster: () => ({ names: new Set(), spaces: new Set() }),
     sessionStatus: async (f, runner, name) => status[name] ?? '(no session)',
     doneSessions: async () => [],
@@ -186,7 +186,7 @@ test('cut mark: a session that ended on its own BLOCKED line is terminal: no cut
 test('ledger key: a cut note leaves the entry one unit serves, so one entry still has one dispatch, and the status line names a time limit', async () => {
   assert.equal(ledgerKey({ ledgerEntry: 'project TODO.local.md E; cut: MACHINE-A C:/runner/sessions/u1/work, abc (carried to refs/rescue/u1)' }), 'project TODO.local.md E');
   const units = [unit('U1', { ledgerEntry: 'project TODO.local.md E; cut: MACHINE-A C:/runner/sessions/u1/work, abc (carried to refs/rescue/u1)' }), unit('U2', { ledgerEntry: 'project TODO.local.md E' })];
-  const r = await chooseUnits({ units, state: { launched: { U1: { name: 'u1-r1' } } }, runners: [{ id: 'RUNNER-A', cap: 6 }], loads: { 'RUNNER-A': { running: 0, freeGB: 20, names: [], skills: null } }, cap: 6, minFreeGB: 3, running: ['U1'], hasCheckout: () => true, commitOf: async () => 'a'.repeat(40), wantsOf: () => [] });
+  const r = await chooseUnits({ units, state: { launched: { U1: { name: 'u1-r1' } } }, runners: [{ id: 'RUNNER-A', cap: 6 }], loads: { 'RUNNER-A': { running: 0, freeGB: 20, diskFreeGB: 1000, names: [], skills: null } }, cap: 6, minFreeGB: 3, running: ['U1'], hasCheckout: () => true, commitOf: async () => 'a'.repeat(40), wantsOf: () => [] });
   assert.deepEqual(r.picks, []);
   assert.match(statusScript('C:/runner', 'u1'), /time limit/);
 });
