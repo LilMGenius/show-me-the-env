@@ -1,6 +1,69 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.2": {
+      "commits": [
+        {
+          "type": "test",
+          "scope": "queue",
+          "subject": "verify relay alerts and recovery after a GPT hold",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "inspect the authenticated GPT relay before dispatch",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "test",
+          "scope": "queue",
+          "subject": "give the permissions fixture two memory seats",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "reserve physical memory for each new session",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "docs",
+          "scope": "router",
+          "subject": "define replay for broad rule reads",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "test",
+          "scope": "queue",
+          "subject": "lone dispatch-held unit leaves waitingFor at 0",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "docs",
+          "scope": "contract",
+          "subject": "move maintenance procedures to owner docs",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "chore",
+          "scope": "scripts",
+          "subject": "two scripts nothing ran stayed in the tree",
+          "breaking": false,
+          "bullets": [
+            "scripts/qa-scope.mjs and scripts/export-profile.mjs had no caller in the code, tests, workflows or docs",
+            "Root ruled the removal 2026-12-06 23:5x as a reversible cleanup of this repository"
+          ]
+        }
+      ]
+    },
     "0.105.1": {
       "commits": [
         {
