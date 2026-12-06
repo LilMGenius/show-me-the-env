@@ -14,9 +14,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const HOME = 'C:\\Users\\example';
+const WINDOWS_HOME = ['C:', 'Users', 'example'].join('\\');
+const POSIX_HOME = ['', 'home', 'example'].join('/');
+const HOME = WINDOWS_HOME;
 const NODE = 'C:\\Program Files\\nodejs\\node.exe';
-const LAUNCHER = 'C:\\Users\\example\\.local\\share\\show-me-the-env\\keep-running.vbs';
+const LAUNCHER = WINDOWS_HOME + '\\.local\\share\\show-me-the-env\\keep-running.vbs';
 
 const tag = (xml, name) => xml.match(new RegExp('<' + name + '>([^<]*)</' + name + '>'))?.[1];
 const unxml = (s) => s?.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -70,7 +72,7 @@ test('the task XML is a hidden current-user logon task with the CPA restart and 
   assert.equal(launcherPath(HOME), LAUNCHER);
   const want = desiredTask(e, NODE, launcherPath(HOME));
   assert.equal(want.name, 'agenv-sample');
-  assert.equal(want.arguments, '//B //NoLogo C:\\Users\\example\\.local\\share\\show-me-the-env\\keep-running.vbs 999 60 "C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\example\\tools\\sample server.mjs" --port 7');
+  assert.equal(want.arguments, '//B //NoLogo ' + LAUNCHER + ' 999 60 "C:\\Program Files\\nodejs\\node.exe" "' + WINDOWS_HOME + '\\tools\\sample server.mjs" --port 7');
   assert.deepEqual([seconds('PT1M'), seconds('PT1H30S'), seconds('PT45S')], [60, 3630, 45]);
   assert.throws(() => seconds('P1D'), /not a PT duration/);
   const xml = taskXml(want, 'EXAMPLE\\someone').text;
@@ -95,7 +97,7 @@ test('an entry names its program by a bare name, an absolute path or a {HOME} pa
   assert.match(readEntry({ id: 'x' }, { home: HOME, platform: 'win32' }).error, /names its start command/);
   assert.match(readEntry({ id: 'X Y', start: ['node'] }, { home: HOME, platform: 'win32' }).error, /plain lowercase/);
   assert.match(readEntry({ id: 'x', start: ['node'], replaces: ['agenv-cli-proxy-api'] }, { home: HOME, platform: 'win32' }).error, /did not register/);
-  assert.deepEqual(readEntry(sample, { home: '/home/example', platform: 'linux' }).start, ['node', '/home/example/tools/sample server.mjs', '--port', '7']);
+  assert.deepEqual(readEntry(sample, { home: POSIX_HOME, platform: 'linux' }).start, ['node', POSIX_HOME + '/tools/sample server.mjs', '--port', '7']);
 });
 
 test('load registers a missing entry, starts it until it answers, then removes the task it replaces', async () => {
