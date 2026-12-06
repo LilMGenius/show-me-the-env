@@ -1,6 +1,42 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.104.0": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "test",
+          "subject": "keep-running test held absolute home paths",
+          "breaking": false,
+          "bullets": [
+            "verify.ps1 failed on main since e876c63 on two home-path shapes in test/keep-running.test.mjs",
+            "The test builds its Windows and POSIX example homes from parts, so no tracked line holds one",
+            "keep-running tests 17 of 17, verify Repo with CheckTokenization passes over 563 files"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "keepRunning refuses product task names",
+          "breaking": false,
+          "bullets": [
+            "A start entry cannot take agenv-bsk-daemon or any tasks.* name, so ima2 is the one registered program and bsk and Tailscale stay owner-checked",
+            "An entry that fails to read is reported entry-invalid instead of throwing in planLists",
+            "Regression tests cover the ima2, bsk and Tailscale profile"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "verify",
+          "subject": "judge codex app authorization from injected responses",
+          "breaking": false,
+          "bullets": [
+            "codex-app-auth-check.ps1 sorts each app response into pass, reconnect or unknown, with an opt-in codex exec probe",
+            "Its planted-response test runs in verify Regressions; the Live probe runs behind -ProbeCodexApps"
+          ]
+        }
+      ]
+    },
     "0.103.2": {
       "commits": [
         {

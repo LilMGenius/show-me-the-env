@@ -2,6 +2,35 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.104.0",
+      "tag": "v0.104.0",
+      "at": "2026-12-06T18:28:31+09:00",
+      "through": "ee15babee950b8292dd1d662529ef0523e87a1c1",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "test",
+          "subject": "keep-running test held absolute home paths",
+          "breaking": false,
+          "sha": "ee15babee950b8292dd1d662529ef0523e87a1c1"
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "keepRunning refuses product task names",
+          "breaking": false,
+          "sha": "5a08930c8405ca42f07b47b1488f2829bf1823f3"
+        },
+        {
+          "type": "feat",
+          "scope": "verify",
+          "subject": "judge codex app authorization from injected responses",
+          "breaking": false,
+          "sha": "36382a9d8d9daed872e3b2e37c1dfc744f581193"
+        }
+      ]
+    },
+    {
       "version": "0.103.2",
       "tag": "v0.103.2",
       "at": "2026-12-06T17:04:58+09:00",
