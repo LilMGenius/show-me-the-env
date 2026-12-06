@@ -1,6 +1,99 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.5": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "profile",
+          "subject": "save and restore only the GnuPG agent settings",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "fix",
+          "scope": "install",
+          "subject": "link the agenv command from a checkout",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "test",
+          "scope": "queue",
+          "subject": "pin a synthetic per-runner waiting fixture",
+          "breaking": false,
+          "bullets": [
+            "Compare a dispatch pass against the same backlog and eligibility counts the board can replay"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "contract",
+          "subject": "codex drift checks stopped at Windows Update",
+          "breaking": false,
+          "bullets": [
+            "Add restore checks for desktop host, workspace OAuth, plugin cache and daemon identity, and distinguish owner restart checks from the automated Windows Update gate"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "lists",
+          "subject": "separate the keep-running list handler",
+          "breaking": false,
+          "bullets": [
+            "Keep the platform backend and public list and status calls unchanged"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "native",
+          "subject": "native cache read errors looked like missing files",
+          "breaking": false,
+          "bullets": [
+            "Cover missing, unreadable and changed cache members through the actual entry point, and run the synthetic migration and follow cases in CI"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "win-hooks",
+          "subject": "followed newer agenv installs from the watcher",
+          "breaking": false,
+          "bullets": [
+            "Kept the scheduled copy as a fallback while checking for newer installed CLI releases",
+            "Swapped workers without replacing the scheduled process or reusing stale modules"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "win-hooks",
+          "subject": "retried unstable bundle captures",
+          "breaking": false,
+          "bullets": [
+            "Waited for matching bundle activity before retrying a staged copy",
+            "Preserved the last snapshot and carried unsettled roots into the next scan"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "dispatch missed captures already on origin/main",
+          "breaking": false,
+          "bullets": [
+            "Read brief captures from fetched origin/main without moving the leader checkout",
+            "Covered scanned repositories, capture removal, and fetch failures with local Git fixtures"
+          ]
+        },
+        {
+          "type": "chore",
+          "scope": "repo",
+          "subject": "a PowerShell module cache showed as an untracked folder",
+          "breaking": false,
+          "bullets": [
+            "Ignore /Microsoft/, where Windows PowerShell writes its caches when started with a relative LOCALAPPDATA in the repository root (reproduced with LOCALAPPDATA=.)"
+          ]
+        }
+      ]
+    },
     "0.105.4": {
       "commits": [
         {
