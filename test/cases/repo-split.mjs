@@ -16,7 +16,7 @@ const PRIVATE_DIRS = ["secrets/", "configs/"]
 // (RFC 2606: git@git.example.com), a fixture file named after such an address
 // (claude-1-a@example.com.json), .invalid and GitHub noreply addresses are synthetic by definition,
 // as are the CI runner's account (any case, 8.3 alias included), the placeholders "name" and
-// "example" (the keep-running tests' sample home, /home/example, in history since 37cc88f) and agenv,
+// "example" (the sample home the keep-running tests used under /home from 37cc88f, still in history) and agenv,
 // the account the validation lab creates in its guests.
 const SYNTHETIC_USER = String.raw`(?!<|\{|%|\$|(?:[Rr][Uu][Nn][Nn][Ee][Rr]|[Nn][Aa][Mm][Ee]|agenv|example)(?![A-Za-z0-9._-]))`
 const HOME_PATH = new RegExp(String.raw`[A-Za-z]:\\Users\\${SYNTHETIC_USER}[A-Za-z0-9._-]+|/Users/${SYNTHETIC_USER}[A-Za-z0-9._-]+|/home/${SYNTHETIC_USER}[A-Za-z0-9._-]+`, "g")
