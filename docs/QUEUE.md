@@ -18,52 +18,9 @@ A runner session holds no sign-in, key or token. Its agent CLI reaches the model
 
 A pass exits 0; a pass that could not read the queue or the state exits 1, and `--watch` logs the failure and runs the next pass on time. `--session` and `--fetch` exit 70 when the runner could not take or give the session, and `--session --runner auto` exits 75 when every runner is full.
 
-## A runner's limits
+## A runner's limits and the fleet settings
 
-Each runner has a session cap, free memory and disk floors, reservations for memory and disk, a priority class and whether it avoids visual work. Its row in your register wins over its entry in the settings, which wins over the settings' defaults. `--watch` reads both files again before every pass. On a shared machine, a lower cap, a memory floor, `priority: "BelowNormal"` (or `Idle`) and `avoidVisual` keep sessions from getting in the way. The pass lowers runner processes still at Normal, and sessions pass their class on to what they start. The priority classes are `Idle`, `BelowNormal`, `Normal` and `AboveNormal`.
-
-The queue and `--session --runner auto` keep the `minFreeGB` RAM floor and also require free disk of at least `minFreeGB + sessionReserveGB × (running sessions + new starts)`. Free disk is the smaller reading from the Windows system drive and the drive containing `runnerRoot`, in GiB. Unread disk pauses new starts. The pass budgets each pick against the same reading and notes the disk floor once in its runner summary if it reduces room. This does not stop running sessions or change `--session --runner <id>`.
-
-The 51 GiB disk default rounds up 101.4 GB of Docker volumes divided by the two sessions active during a disk-full incident. The volume total includes older data; this is a conservative starting allowance, not measured per-build growth. Tune it to peak disk growth on your runners. `0` disables the per-session part, not the base disk floor.
-
-The queue also requires free physical memory of at least `minFreeGB + sessionReserveMemGB × new starts` for the pass. The reading already reflects live sessions, so only new picks count toward the reservation. The pass logs when memory limits starts. `0` disables the reservation, not the RAM floor. This is a snapshot budget, not a limit on how much memory a session can use later.
-
-The 6 GiB memory default comes from four snapshots of 13 active sessions on a Windows runner. The busiest session used 4.73 GiB of sampled private working set, including 2.10 GiB from `chrome-headless-shell`. The default rounds up and adds 1 GiB for shared pages and sampling gaps. Tune it for the workloads on your runners.
-
-The queue counts one CI job per GitHub Actions `Runner.Worker` process on the runner. Set `runners[].ciWsl` to also count workers in that runner's Linux distribution. With reservations enabled, an unread CI count pauses new starts there without stopping existing sessions. The pass log reports any cap reduction once in its runner summary. The default trades one session seat for one job: five concurrent CI shards saturated a runner at 22 sessions, so the default would leave 17 seats in that case. This is a starting reservation, not a measured memory ratio; raise the cost for heavier jobs.
-
-## The fleet settings
-
-Your own file: `--fleet <file>`, else `fleet.json` in agenv's state folder (`--state-root`). It holds every value of your machines; the product holds none.
-
-| Key | Meaning | Default |
-| --- | --- | --- |
-| `runners` | `[{ id, host, machine, gpu, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, priority, avoidVisual, drain }]`: `id` names the runner in the state and log; `host` is its SSH host; `machine` matches the register's `host`. `gpu: true` takes GPU units. `drain: true` (or `{ by, since, reason }`) stops new queue starts until cleared | required; `drain` is off by default |
-| `register` | A matching machine row can override `cap`, `minFreeGB`, `sessionReserveGB`, `sessionReserveMemGB`, `priority` and `avoidVisual` with `sessionCap`, `reserveFreeGB`, `sessionReserveGB`, `sessionReserveMemGB`, `sessionPriority` and `avoidVisual`, respectively | none |
-| `runnerRoot` | The folder on each runner that holds `sessions/`, `bin/`, `shared/` and the bare repositories | required |
-| `workspace` | The folder here that holds your repository checkouts by name | required |
-| `agentCli` | The agent CLI on the runners, absolute or under `runnerRoot`; its sessions count as its processes under `<runnerRoot>/agents` | required |
-| `routes` | `{ claude, gpt }`: the model routes a session reaches on its runner; GPT and Grok require `gpt` (opencodex) | `claude` required |
-| `routeToken` | The placeholder token the routes take | `relay` |
-| `cap`, `minFreeGB` | Session cap and minimum free RAM and base disk space, for runners that do not override them | 6, 3 |
-| `sessionReserveGB` | Additional disk space per running or new session; a nonnegative number in GiB | 51 |
-| `sessionReserveMemGB` | Additional free physical memory per new queued session; a nonnegative number in GiB | 6 |
-| `ciSeatCost` | Whole session seats reserved per running CI job; `0` disables the reservation | 1 |
-| `runners[].ciWsl` | Optional WSL distribution to query for additional CI jobs on that runner | Windows workers only |
-| `inputsRoot` | The folder a unit's `prompt` and input paths are read under | `workspace` |
-| `state`, `log` | The queue state and the pass log | `queue-state.json`, `queue-launch.log` beside the queue file |
-| `inputsDir`, `promptsDir`, `resultsDir` | Staged inputs, copies of the launched prompts, the results brought home | `session-inputs`, `launched-prompts`, `sessions` beside the queue file |
-| `cliVersion`, `runnerNode` | The CLI version a session records; node on the runners | none, `C:/Program Files/nodejs/node.exe` |
-| `sessionEnv`, `sessionPath` | Environment every session gets, and folders put first on its PATH | none |
-| `sessionPrompts` | `{ continuePrompt, routePrompt }`: your wording of the turns that continue a session | English wording |
-| `promptNotes`, `promptReplace` | Notes appended to every launched prompt, and `[from, to]` pairs replaced once | none |
-| `skipFolders` | Input folder names never copied, beside `node_modules`, `.git` and any `*.local` | none |
-| `preflight` | `{ command: [...], also: [[...]] }`: your dispatch check and any further checks, run for each unit about to take a slot (below) | none |
-| `sweep`, `alertFile` | `{ hours, skip }`: how far back a pass looks for finished sessions nobody brought home, and name patterns of sessions another pipeline brings home; the file for found results and active queue wait alerts | 24 and none; `queue-alerts.md` beside the state |
-| `models` | The model rule's files, below | below |
-| `relays` | `[{ port, upstream, key, logDir }]`: a relay on this machine's loopback `port` to the proxy `upstream` (an http address on this machine); `key` `cli-proxy-api` puts that proxy's key in the placeholder's place, none passes the placeholder on | none; `logDir` `relay-logs/<port>` beside the settings |
-| `tunnels` | `[{ runner, remote, local }]`: an ssh reverse forward from port `remote` on the runner's loopback to the relay port `local` here | none |
-| `routesLog` | The routes' log, one line per relay start and tunnel event | `routes.log` beside the settings |
+See [runner limits and fleet settings](./QUEUE-FLEET.md) for resource reservations, runner overrides and the settings schema.
 
 ## Replenish the queue during watch
 
@@ -99,39 +56,7 @@ After five consecutive observations, `queue-alerts.md` lists the unit ID, count 
 
 ## Decisions
 
-Each decision a pass makes, and the test that holds it (`test/machines-queue.test.mjs` unless named).
-
-| Decision | Rule | Test |
-| --- | --- | --- |
-| Free slots | `--cap` replaces the base cap. Subtract CI reservations and running sessions, then limit starts to what the disk budget allows. No slots under the RAM floor or with unread load; each pick takes one, in queue order | slots, runner limits, `test/queue-ci-cap.test.mjs`, `test/queue-disk-floor.test.mjs` |
-| Leader | A runner whose register row or settings entry has a `role` saying leader, whose machine or ssh host a register leader row names (host `local` naming this machine), or that is this machine while the register names it the leader, has no slot whatever `--cap` says and is never a candidate; a unit `--place`, its class or its start note puts on the leader is refused with one log line while the reason stands and is never moved to another runner; `startSession` refuses the leader before anything is sent, and refuses a runner whose start check answers with a leader's `COMPUTERNAME` | leader (three), leader (`test/machines-session.test.mjs`, two) |
-| Drain | A draining runner has zero free slots even with `--cap`, takes no new units even with `--place`, and is named as draining in the pass log. Existing sessions keep running and are tracked as usual. Other eligible runners can still take work | drain |
-| Who waits | Launched, skipped and held units, units outside `--only`, and units for your own machine (class `leader`, or a start note saying leader lane) are passed over | selection, runner units |
-| Collisions | Two units of one repository collide when one's files are a prefix of the other's, `out/` aside; both `parallelSafe` never collide; two batch units collide only on one ledger file or when either names none; a unit colliding with a running or picked unit waits | overlap (three), selection |
-| Surface | A files word that is no path (no slash, no file name, no glob) names no surface and collides with nothing | surface |
-| Ledger entry | A unit waits if a running or picked unit serves the same `ledgerEntry`, unless all of them have `parallelSafe: true` and declare only session output paths (`out/` in the checkout or `../out/` beside it) or no writes (`files: []`). Read-only judgment batches can fill free slots; repository edits and unspecified write scopes still run one at a time on the same entry. | ledger entry |
-| Dispatch check | With `preflight` set, a unit it holds waits with its reason logged once, and one it lets go carries its block; a batch whose files name no path starts without it, logged | dispatch check (three) |
-| Placement | Apply the class restriction and exclusions under Placing a unit. Without a `--place` override, prefer the start-note runner when it has a slot, or take the most free slots first (ties in settings order). GPU units try GPU runners in settings order. `avoidVisual` keeps out visual and GPU units unless `--place` names the runner | placement, visual reserve, `test/queue-placement.test.mjs` |
-| Skill preflight | A runner whose sessions lack a skill the prompt names (`$name` or `namespace:name`, among the skills this machine has) does not take the unit; the hold is logged once | skill preflight, skill names |
-| Checkout | A unit whose repository has no checkout in the workspace is logged once while missing and leaves the waiting count until its checkout is available | checkout |
-| Commit | A pick starts from the base the queue pins: `origin/main` (fetched once a pass) for `@origin/main`, otherwise the named ref or commit, a full commit id the checkout lacks fetched once by that id; a base that resolves to no commit is refused with a log line and keeps the slot free | commit |
-| Run names | `--retry` counts and forgets the launch, and the unit runs as `<name>-r<n>` | state options |
-| Prompt | A retry's branch follows its run name, your replacements apply, your notes are appended | prompt |
-| Autofill model | A row autofill adds is written with the model its kind names (`gpt-6.2-sol` at high; `xai/grok-4.7` at xhigh for clerical kinds; `fable` or `opus` for creative or architecture kinds). When that model is cooling down (`throttled`, `throttledScopes`), the row carries its `models.whenThrottled` replacement instead, following the chain while each next model is also cooling down and stopping at the first that is not, with that model's effort (grok-4.7 xhigh, otherwise high) and the original in `modelBeforeThrottle`. `pick()` refuses a pinned model outside the kind's routes unless it is a legacy `opus` or `sonnet` pin, so a Claude replacement the kind does not list is written without the explicit `kind` (the same kind is read again from the title and files), and a GPT or Grok replacement the kind does not list is not written: the row keeps its model and waits for the cooldown. The row keeps the replacement after the hold ends | autofill: a row is written on the whenThrottled replacement, autofill: the replacement chain |
-| State marks | A save merges `throttled` and `throttledScopes` as it merges `hold` and `skip` (Holding a model) | state marks |
-| Ended units | A unit no live wrapper holds and whose status is not running is fetched home and recorded; DONE never adds a cooldown. A failed 429, rate limit, overload or model-route failure cools down the named account or route for 30 minutes; without one, two distinct failed session ends less than 10 minutes apart cool down the model. Billing exhaustion and hard locks cool down the named scope immediately, or the model if none is named. The wrapper's terminal record can name `account` or `routeKey`, or its error can include `account=<id>` or `routeKey=<id>`. | pass: an ended unit, throttle |
-| Carry | Each live session, each session as it ends and four earlier ended ones a pass have their head carried to `refs/rescue/<name>` unless an origin branch holds it; no branch is made | carry (`test/machines-carry.test.mjs`) |
-| Cut mark | A session ended on its time limit, a non-zero exit, without DONE, or with its head on no remote gets the cut note and goes back to the queue under its next run name; three cuts hold it; a session that ended on its own BLOCKED line is never cut | cut mark (three), ledger key (`test/machines-carry.test.mjs`) |
-| Name taken | A session folder of the unit's name that this state never recorded is kept; with no live wrapper the unit runs next as `<name>-r<n>`, with a live one the session is recorded as the unit's | cut session, live session |
-| Results nobody fetched | A finished session (`out/DONE`) on a runner that no launch here recorded, no results folder here holds and no `sweep.skip` pattern names, finished within `sweep.hours`, is fetched home (three a pass), kept under `found` in the state and written as a line to the alert file; a shadow pass only names it | results |
-| Fetch | A fetch brings home the session's `out/` and prompt, its STATUS.md files and `work/out`, leaving on the runner each folder in `work/out` that holds a git work tree or repository, `node_modules` or a link (the rest is staged there and copied once), and names what it left; every copy of one fetch shares two minutes, so a slow copy cannot hold a pass | results (two, `test/machines-session.test.mjs`) |
-| Launch | Each pick gets its model, then its session; a failed start is not recorded and the unit waits | pass: an ended unit, pass: a unit whose session start fails |
-| Shadow | A shadow pass reports its picks and starts, writes, fetches and lowers nothing | shadow pass (two) |
-| Watch | A pass one minute after each pass ends; state options apply at the first. Selection rereads the queue after load and reconciliation. Before dispatch on every fifth pass, a fresh shadow compares picked unit IDs under the same watch filters. A mismatch logs `watcher stale` with the differing IDs, discards the plan and replans once from disk without clearing saved state. | watch, watch self-check |
-| Waiting by runner | `lastPass.waitingFor` counts the waiting units each runner could take with a slot. Units recorded in `preflightHeld` stay in the global `lastPass.waiting` count but not in any runner's count. A later successful dispatch check clears the hold. | runnable by runner, pass: a dispatch-held unit |
-| Settings | The settings must name runners, the runner folder, the workspace, the CLI and a route; a register row sets its runner's limits, and a cap, floor or priority out of range is refused | settings, register |
-| Priority | A session starts at its runner's priority class, and the runner's processes still at Normal are lowered to it each pass | priority, load (`test/machines-session.test.mjs`) |
-| Live settings | `--watch` reads the settings and the register again before each pass | watch: the settings are read again |
+See [queue decisions and their tests](./QUEUE-DECISIONS.md) for each dispatch rule.
 
 ## Carry and the cut mark
 
