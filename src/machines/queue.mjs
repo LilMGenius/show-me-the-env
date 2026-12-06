@@ -13,6 +13,7 @@ import { run } from '../runtime.mjs';
 import { appendCandidates, requestCandidates } from './queue-autofill.mjs';
 import { DEFAULT_SESSION_RESERVE_GB, diskRoom } from './session-disk.mjs';
 import { probeRunners } from './runner-health.mjs';
+import { collectResult } from './queue-results.mjs';
 
 // One minute between the end of a pass and the next: a pass reads the runners over SSH in a few seconds, and a free slot is filled within
 // about a minute of the unit before it ending.
@@ -631,8 +632,14 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     if (s.startsWith(UNREACHABLE)) loads[l.host] = null; // Do not send more work or probes after losing contact in this pass.
     if (/running since/.test(s) || s.startsWith(UNREACHABLE)) { running.push(id); continue; }
     if (shadow) continue;
-    const { endRecord, ...result } = runner ? await io.fetchEnded(fleet, runner, l.name) : {};
+    const { endRecord, rejected, ...result } = runner ? await collectResult({ fleet, io, runner, name: l.name, unitName: unitOf[id]?.name }) : {};
     Object.assign(l, { ended: stamp(), endStatus: s.slice(0, 300) }, result);
+    if (rejected) {
+      l.rejected = rejected;
+      markCut(id, l, { error: rejected }, rejected);
+      save();
+      continue;
+    }
     const throttle = recordThrottle(st, { ...l, endStatus: s, endRecord }, Date.now());
     if (throttle) say('throttled after ' + id + ' ended: ' + throttle);
     say('ended ' + id + ' ' + l.name + ' on ' + l.host + ': ' + (l.last || s.slice(0, 160)) + (l.fetch ? ' | ' + l.fetch + ' (tip ' + l.tip + ')' : ''));
@@ -651,7 +658,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     let backlog = CARRY_BACKLOG;
     for (const [id, l] of Object.entries(st.launched)) {
       if (backlog <= 0) break;
-      if (l.ended && !st.carried?.[l.name] && (loads[l.host] || !runnerOf(l.host))) { backlog -= 1; await carryOf(id, l); }
+      if (l.ended && !l.rejected && !st.carried?.[l.name] && (loads[l.host] || !runnerOf(l.host))) { backlog -= 1; await carryOf(id, l); }
     }
     save();
   }
@@ -826,9 +833,10 @@ export async function sweepResults({ fleet, st, loads, io, say, save, shadow = f
       if (known.has(s.name) || st.found?.[s.name] || s.doneAt < since || fleet.sweep.skip.some((re) => re.test(s.name)) || fs.existsSync(path.join(fleet.resultsDir, s.name, 'out'))) continue;
       if (shadow) { say('would fetch result ' + s.name + ' on ' + runner.id); continue; }
       budget -= 1;
-      const { endRecord, ...got } = await io.fetchEnded(fleet, runner, s.name);
+      const { endRecord, ...got } = await collectResult({ fleet, io, runner, name: s.name });
       (st.found ??= {})[s.name] = { host: runner.id, at: stamp(), doneAt: new Date(s.doneAt).toLocaleString('sv-SE'), ...got };
-      const line = 'found result ' + s.name + ' on ' + runner.id + ', done ' + st.found[s.name].doneAt + ', that nobody brought home: ' + (got.last || 'no STATUS.md line') + (got.fetch ? ' | ' + got.fetch + ' (tip ' + got.tip + ')' : '');
+      const line = got.rejected ? 'rejected result ' + s.name + ' on ' + runner.id + ': ' + got.rejected
+        : 'found result ' + s.name + ' on ' + runner.id + ', done ' + st.found[s.name].doneAt + ', that nobody brought home: ' + (got.last || 'no STATUS.md line') + (got.fetch ? ' | ' + got.fetch + ' (tip ' + got.tip + ')' : '');
       say(line);
       fs.appendFileSync(fleet.alertFile, '- ' + stamp() + ' ' + line + '\n');
       save();
