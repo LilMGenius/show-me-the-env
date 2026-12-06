@@ -363,7 +363,7 @@ function world(t) {
   writeFileSync(path.join(skills, 'model-ladder', 'scripts', 'ladder.mjs'), 'process.exit(0);\n');
   writeFileSync(path.join(skills, 'modelchk', 'SKILL.md'), '# modelchk\n');
   writeFileSync(path.join(home, '.omo', 'omo.jsonc'), '// invented\n' + JSON.stringify({ '[codex]': { agents: { 'lazycodex-worker-low': { model: 'claude-sonnet-9-9', reasoning: 'low' }, 'lazycodex-worker-medium': { model: 'claude-opus-9-9', reasoning: 'medium' }, 'lazycodex-worker-high': { model: 'claude-opus-9-9', reasoning: 'high' } } } }));
-  writeFileSync(path.join(home, '.opencodex', 'config.json'), JSON.stringify({ modelDiscovery: { knownModels: { route: { ids: ['claude-fable-9-1', 'claude-fable-9-2', 'gpt-6.2-astra', 'xai/grok-4.7'] } } } }));
+  writeFileSync(path.join(home, '.opencodex', 'config.json'), JSON.stringify({ modelDiscovery: { knownModels: { route: { ids: ['claude-fable-9-1', 'claude-fable-9-2', 'gpt-6.2-sol', 'gpt-6.2-astra', 'xai/grok-4.7'] } } } }));
   const workspace = path.join(base, 'work');
   mkdirSync(path.join(workspace, 'project', '.git'), { recursive: true });
   mkdirSync(path.join(workspace, 'prompts'), { recursive: true });
@@ -736,8 +736,9 @@ test('pass: an ended unit is fetched and recorded, and each pick launches with i
   assert.match(log, /pass done: launched U1,U2, 3 started so far, 0 waiting, free RUNNER-A 0 RUNNER-B 0/);
 });
 
-const pinned = (id, more) => unit(id, { model: 'gpt-6.2-astra', ...more });
-const failure = (name, more) => ({ name, host: 'RUNNER-A', model: 'gpt-6.2-astra', ...more });
+const throttleModel = 'gpt-6.2-sol';
+const pinned = (id, more) => unit(id, { model: throttleModel, ...more });
+const failure = (name, more) => ({ name, host: 'RUNNER-A', model: throttleModel, ...more });
 
 for (const [name, status, last] of [
   ['DONE with a 429', 'done exit 0, 3 turns, 9 s (done: STATUS.md ends with DONE)', 'DONE u0 after retrying API Error 429'],
@@ -765,6 +766,7 @@ for (const [gap, expected] of [[9, []], [10, ['Next']]]) {
     });
     const ctx = { fleet, queueFile: w.queueFile, io };
     await fillPass(ctx);
+    assert.equal(JSON.parse(readFileSync(fleet.state, 'utf8')).throttled?.[throttleModel], undefined, 'the first anonymous end alone does not hold the model');
     io.readLoads = w.io().readLoads;
 
     assert.deepEqual((await fillPass(ctx)).launched, expected);
@@ -791,7 +793,7 @@ for (const reason of ['billing exhausted', 'account hard-locked', 'account is bl
     const w = world(t), fleet = w.fleet();
     w.units([pinned('Next')]);
     writeFileSync(fleet.state, JSON.stringify({ launched: { U0: failure('u0') } }));
-    const io = w.io({ sessionStatus: async () => 'u0 | done exit 1, 1 turns, 3 s', fetchEnded: async () => ({ last: 'BLOCKED u0: ' + reason }) });
+    const io = w.io({ sessionStatus: async () => 'u0 | done exit 1, 1 turns, 3 s', fetchEnded: async () => ({ last: 'BLOCKED u0', endRecord: { error: reason } }) });
 
     assert.deepEqual((await fillPass({ fleet, queueFile: w.queueFile, io })).launched, []);
   });

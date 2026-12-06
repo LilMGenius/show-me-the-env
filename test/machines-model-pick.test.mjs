@@ -79,11 +79,11 @@ test('an explicit non-Claude row keeps its eligible route, even when it is the d
 
 test('throttle: a route-key hold skips that route only until cooldown, without falling off an explicit pin', t => {
   const s = home(t);
-  const row = { kind: 'source-tidy', model: sol, routeKey: 'relay-a' };
+  const row = { kind: 'source-tidy', model: grok, routeKey: 'relay-a' };
   const opts = { now, throttledScopes: { 'route:relay-a': now } };
   for (const [unit, at, held] of [[row, now, true], [{ ...row, routeKey: 'relay-b' }, now, false], [{ ...row, routeKey: undefined }, now, false], [row, now + THROTTLE_MS, false]]) {
     const picked = pick(unit, s, { ...opts, now: at });
-    assert.deepEqual([picked.model, picked.held], [sol, held]);
+    assert.deepEqual([picked.model, picked.held], [grok, held]);
   }
 });
 
