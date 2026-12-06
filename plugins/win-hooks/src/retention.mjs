@@ -1,6 +1,6 @@
 // Codex checks the approved bundle's bytes before it starts a hook. Preserve
 // a real install outside its cache, and keep our receipts out of those bytes.
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative } from 'node:path';
 
@@ -9,10 +9,6 @@ const identity = (info) => `${info.dev}-${info.ino}-${info.birthtimeNs}`;
 
 export function beginRetention(host) {
   if (host.loadsHighestVersion) mkdirSync(join(host.stateDir, 'retained'), { recursive: true });
-}
-
-export function originalsRequired(host) {
-  return host.loadsHighestVersion && existsSync(join(host.stateDir, 'retained'));
 }
 
 function fileId(path) {
@@ -56,7 +52,7 @@ function copyTree(source, target) {
     for (const name of readdirSync(source)) {
       if (!generated(name)) copyTree(join(source, name), join(target, name));
     }
-  } else if (before.isFile()) copyFileSync(source, target);
+  } else if (before.isFile()) copyFileSync(source, target, constants.COPYFILE_EXCL);
   else throw new Error('unsupported entry in plugin bundle: ' + source);
   const after = lstatSync(source, { bigint: true });
   if (identity(before) !== identity(after) || before.size !== after.size || before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) {
@@ -93,21 +89,56 @@ export function retainBundle(host, root, refresh) {
   }
 }
 
-export function restoreBundle(host, root, bundle) {
+// Verify destination bytes before publishing a receipt. Installed sources may
+// hold links; the restored tree must not, even when a link supplied its bytes.
+export function verifyBundle(source, target) {
+  const expected = statSync(source);
+  const actual = lstatSync(target);
+  if (expected.isDirectory() && actual.isDirectory()) {
+    const names = readdirSync(source);
+    if (names.length === readdirSync(target).length) {
+      for (const name of names) verifyBundle(join(source, name), join(target, name));
+      return;
+    }
+  } else if (expected.isFile() && actual.isFile() && readFileSync(source).equals(readFileSync(target))) return;
+  throw new Error('restored entry does not match its source: ' + target);
+}
+
+function present(path) {
+  try { return lstatSync(path); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+}
+
+// Restore a held directory in place. Publish an absent one as a complete tree.
+// populate must use exclusive writes for the in-place case.
+export function fillEmptyRoot(root, populate) {
+  const existing = present(root);
+  if (existing) {
+    if (!existing.isDirectory() || readdirSync(root).length) return false;
+    populate(root);
+    return true;
+  }
   mkdirSync(dirname(root), { recursive: true });
   const temp = mkdtempSync(join(dirname(root), '.win-hooks-'));
   try {
     const staged = join(temp, 'bundle');
-    copyTree(bundle, staged);
-    const receipts = join(retained(host, root), 'restored');
-    mkdirSync(receipts, { recursive: true });
-    writeFileSync(join(receipts, fileId(staged)), '');
-    if (existsSync(root)) return false;
+    mkdirSync(staged);
+    populate(staged);
+    if (present(root)) return false;
     renameSync(staged, root);
     return true;
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
+}
+
+export function restoreBundle(host, root, bundle) {
+  return fillEmptyRoot(root, (target) => {
+    for (const name of readdirSync(bundle)) copyTree(join(bundle, name), join(target, name));
+    verifyBundle(bundle, target);
+    const receipts = join(retained(host, root), 'restored');
+    mkdirSync(receipts, { recursive: true });
+    writeFileSync(join(receipts, fileId(target)), '');
+  });
 }
 
 export function forgetBundle(host, root) {

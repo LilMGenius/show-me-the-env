@@ -52,7 +52,7 @@ function maintainPluginRoots(host, { from = null, ...options } = {}) {
 export function observePluginRoots(except = []) {
   return Object.values(HOSTS).filter((host) => !except.includes(host.id)).flatMap((host) => {
     try {
-      return installedWinHooks(host) ? maintainPluginRoots(host) : [];
+      return installedWinHooks(host) ? maintainPluginRoots(host).lines : [];
     } catch (e) {
       return [host.label + ' root repair failed - ' + e.message];
     }
@@ -76,7 +76,7 @@ function record(host, fields, name = 'last-run.log') {
 }
 
 export function watchPass(host, { starting, reap, changed }) {
-  const lines = maintainPluginRoots(host, { capture: true, reap, changed });
+  const { lines } = maintainPluginRoots(host, { capture: true, reap, changed });
   const file = 'root-watch.log';
   if (starting) record(host, { pid: process.pid, state: 'watching' }, file);
   for (const line of lines) record(host, { pid: process.pid, event: line }, file);
@@ -125,19 +125,22 @@ export function heal(hostId, { changedOnly = false } = {}) {
   // Before the guard: an upgrade run by another process moves nothing the
   // guard watches. A prompt can restore roots, but only full passes consult
   // the process table to retire them (CASE-36).
-  const restored = [...maintainPluginRoots(host, { from: ROOT, reap: !changedOnly }), ...restoreSkills(host, SKILL_SOURCES)];
+  const roots = maintainPluginRoots(host, { from: ROOT, reap: !changedOnly });
+  const skills = restoreSkills(host, SKILL_SOURCES);
+  const repairs = [...roots.lines, ...skills];
+  const restored = roots.restored + skills.length;
   recordSkills(host);
   if (changedOnly && unchanged(host)) {
-    if (!restored.length) return null;
-    record(host, { dur: (Date.now() - started) + 'ms', restored: restored.length });
-    return { host, scanned: 0, patched: [], failed: [], settings: [], issues: [], fixes: restored };
+    if (!repairs.length) return null;
+    record(host, { dur: (Date.now() - started) + 'ms', restored });
+    return { host, scanned: 0, patched: [], failed: [], settings: [], issues: [], fixes: repairs };
   }
 
   const plugins = host.listPlugins();
   const { patched, failed } = patchAll(host, TEMPLATE_CMD, plugins);
   const settings = [...fixSettings(host.settingsFile, { fix: true }), ...fixUserHooks(host, { fix: true })];
   const { issues, fixes } = verify(host, { fix: true, templateCmd: TEMPLATE_CMD, plugins });
-  fixes.push(...restored);
+  fixes.push(...repairs);
 
   commit(host, plugins);
   record(host, {
@@ -147,7 +150,7 @@ export function heal(hostId, { changedOnly = false } = {}) {
     settings: settings.filter((s) => !s.manual).length,
     fixed: fixes.length,
     issues: issues.length,
-    restored: restored.length,
+    restored,
   });
 
   return { host, scanned: plugins.length, patched, failed, settings, issues, fixes };

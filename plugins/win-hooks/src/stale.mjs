@@ -27,11 +27,11 @@
 // holding any real file or directory and no mark is either a whole older
 // version or an install in progress.
 
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { toPosix } from './env.mjs';
 import { oldestHostProcess } from './processes.mjs';
-import { beginRetention, forgetBundle, isRetainedRoot, originalsRequired, restoreBundle, retainBundle, retainedBundle } from './retention.mjs';
+import { beginRetention, fillEmptyRoot, forgetBundle, isRetainedRoot, restoreBundle, retainBundle, retainedBundle, verifyBundle } from './retention.mjs';
 
 // Keep a week's grace, and never expire a root a running host could still use.
 export const RECORD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -310,16 +310,14 @@ function rootPlan(host, { now = Date.now(), refresh = false, processStart = olde
         const isRecorded = records.has(key) && !expired.has(key);
         const exact = isRetainedRoot(host, root);
         const copied = copiedVersion(root);
-        if (exact || (copied !== null && isRealDir(root))) {
+        if (isEmptied(root, host)) {
+          const shadows = current.same && outranks(host, name, current.version) && !isRecorded;
+          add(root, current, shadows ? 'shadowing' : expired.has(key) ? 'lapsed' : 'emptied');
+        } else if (exact || (copied !== null && isRealDir(root))) {
           // Missing state is not evidence that the copy has no users.
           const lapsed = expired.has(key) || (!isRecorded && !hasProcess(Infinity));
           if (!lapsed && !isRecorded) remember(root, current);
           add(root, current, lapsed ? 'lapsed' : exact || copied === current.version ? 'restored' : 'outdated', exact);
-          continue;
-        }
-        if (isEmptied(root, host)) {
-          const shadows = current.same && outranks(host, name, current.version) && !isRecorded;
-          add(root, current, shadows ? 'shadowing' : expired.has(key) ? 'lapsed' : 'emptied');
         } else if (isRecorded && lstatOf(root)?.isSymbolicLink()) add(root, current, 'missing');
       }
     }
@@ -357,12 +355,24 @@ function clear(root) {
 // place. The mark is written last.
 function copyInto({ root, current, currentVersion }, host) {
   const st = lstatOf(root);
-  if (st && !st.isSymbolicLink()) {
-    // An install may have finished since the scan. Don't clear its files.
+  if (!st || (st.isDirectory() && !readdirSync(root).length)) {
+    return fillEmptyRoot(root, (target) => {
+      for (const name of readdirSync(current)) {
+        cpSync(join(current, name), join(target, name), {
+          recursive: true, dereference: true, force: false, errorOnExist: true, mode: constants.COPYFILE_EXCL,
+        });
+      }
+      verifyBundle(current, target);
+      writeFileSync(join(target, COPY_MARK), currentVersion + '\n', { flag: 'wx' });
+    });
+  }
+  if (!st.isSymbolicLink()) {
+    // Legacy alias migration only. An install may have finished since the scan.
     const copied = copiedVersion(root);
     if (copied === currentVersion || (copied === null && !isEmptied(root, host))) return false;
     for (const name of childNames(root)) clear(join(root, name));
     cpSync(current, root, { recursive: true, dereference: true });
+    verifyBundle(current, root);
     writeFileSync(join(root, COPY_MARK), currentVersion + '\n');
   } else {
     mkdirSync(dirname(root), { recursive: true });
@@ -370,6 +380,7 @@ function copyInto({ root, current, currentVersion }, host) {
     try {
       const staged = join(tmp, 'copy');
       cpSync(current, staged, { recursive: true, dereference: true });
+      verifyBundle(current, staged);
       writeFileSync(join(staged, COPY_MARK), currentVersion + '\n');
       if (st?.isSymbolicLink() && lstatOf(root)?.isSymbolicLink()) unlinkSync(root);
       if (lstatOf(root)) return false;
@@ -386,6 +397,7 @@ function copyInto({ root, current, currentVersion }, host) {
 export function restoreStaleRoots(host, { reap = true, now, processStart, capture = false, changed = new Set() } = {}) {
   const plan = rootPlan(host, { now, refresh: true, processStart: reap ? processStart : () => -Infinity });
   const lines = [];
+  let restored = 0;
   if (capture && host.loadsHighestVersion) {
     beginRetention(host);
     for (const root of plan.installedRootsNow) {
@@ -393,7 +405,6 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
       try { retainBundle(host, root, refresh); } catch (e) { lines.push('could not preserve ' + root + ' - ' + e.message); }
     }
   }
-  const originalsOnly = originalsRequired(host);
   for (const root of plan.expiredBundles) {
     try { forgetBundle(host, root); } catch (e) { lines.push('could not remove retained ' + root + ' - ' + e.message); }
   }
@@ -415,25 +426,25 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
         : ', which ranked above the installed ' + s.currentVersion + ' so the host loaded it instead (') + s.marketplace + ')');
       continue;
     }
+    let archive;
     try {
-      const archive = s.state === 'missing' && !lstatOf(s.root)
-        && (!s.samePlugin || !outranks(host, s.version, s.currentVersion)) && retainedBundle(host, s.root);
-      if (archive) {
-        if (restoreBundle(host, s.root, archive)) lines.push('restored original plugin bundle ' + s.plugin + '/' + s.version + ' (' + s.marketplace + ')');
-        continue;
-      }
-      if (originalsOnly) continue;
-      if (!copyInto(s, host)) continue;
+      const st = lstatOf(s.root);
+      const vacant = !st || (st.isDirectory() && !readdirSync(s.root).length);
+      archive = vacant && (!s.samePlugin || !outranks(host, s.version, s.currentVersion)) && retainedBundle(host, s.root);
+      if (!(archive ? restoreBundle(host, s.root, archive) : copyInto(s, host))) continue;
     } catch (e) {
       lines.push('could not restore ' + s.plugin + '/' + s.version + ' - ' + e.message);
       continue;
     }
+    restored++;
     // Only discovery starts the grace period; a subsequent copy must not
     // move the retirement cutoff or make the root live another week.
     if (!plan.records.has(rootKey(s.root))) plan.remember(s.root, { version: s.currentVersion, same: s.samePlugin });
-    lines.push((s.state === 'missing' ? 'restored removed root ' : 'recopied ') + s.plugin + '/' + s.version
-      + ' as a copy of ' + s.currentVersion + ' for the sessions still running from it (' + s.marketplace + ')');
+    lines.push(archive
+      ? 'restored original plugin bundle ' + s.plugin + '/' + s.version + ' (' + s.marketplace + ')'
+      : (s.state === 'missing' ? 'restored removed root ' : 'recopied ') + s.plugin + '/' + s.version
+        + ' as a copy of ' + s.currentVersion + ' for the sessions still running from it (' + s.marketplace + ')');
   }
   if (plan.changed || lines.length) writeRecords(host, plan.records);
-  return lines;
+  return { lines, restored };
 }
