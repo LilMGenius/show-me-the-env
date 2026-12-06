@@ -57,8 +57,7 @@ async function scp(tools, args, timeoutMs = 1_800_000) {
   return { ok: r.exit === 0, timedOut: r.timedOut, err: r.stderr.text.trim() };
 }
 
-// One line of a runner's load: how many agent CLIs run under the runner folder, free memory in GB and the sessions whose wrapper is alive;
-// a second line names the skills a session there can load, the folders with a SKILL.md in the runner user's ~/.claude/skills.
+// The load probe reports agent CLIs under the runner folder, free GB, live wrapper names, available skills and running CI jobs.
 // A running session is a running agent CLI under the runner folder, the count the load line and the start check both read.
 const cliCount = (root, cliName) => '@(Get-CimInstance Win32_Process -Filter "Name=' + q(cliName) + '" | Where-Object { $_.ExecutablePath -like ' + q(win(root) + '\\agents\\*') + ' }).Count';
 // On a runner whose sessions run below Normal, every process of the runner folder still at Normal (a session started before the limit was
@@ -70,25 +69,35 @@ function lowerScript(root, priority) {
     + '$seen = @{}; $low = 0; while ($todo.Count) { $x = $todo.Dequeue(); if ($seen.ContainsKey($x) -or $x -eq $PID) { continue }; $seen[$x] = 1; try { $g = Get-Process -Id $x -ErrorAction Stop; if ($g.PriorityClass -eq ' + q('Normal') + ') { $g.PriorityClass = ' + q(priority) + '; $low++ } } catch {}; if ($kids.ContainsKey($x)) { foreach ($c in $kids[$x]) { $todo.Enqueue([int]$c.ProcessId) } } }; '
     + "'LOWERED ' + $low";
 }
-export function loadScript(root, cliName, priority = null) {
+// Same job signal as the machine panel: Actions runs one Runner.Worker per job. Linux workers aren't in the Windows table.
+function ciLoadScript(ciWsl) {
+  return "; try { $ci = @(Get-CimInstance Win32_Process -Filter \"Name='Runner.Worker.exe'\" -ErrorAction Stop).Count; "
+    + (ciWsl ? '$w = [string](wsl.exe -d ' + q(ciWsl) + " --exec pgrep -c -x Runner.Worker 2>$null); "
+      + "if (($LASTEXITCODE -eq 0 -and $w -match '^[1-9][0-9]*$') -or ($LASTEXITCODE -eq 1 -and $w -eq '0')) { $ci += [int]$w } else { $ci = '?' }; " : '')
+    + "} catch { $ci = '?' }; 'CI ' + $ci";
+}
+export function loadScript(root, cliName, priority = null, ciWsl = null) {
   return '$p = ' + cliCount(root, cliName) + '; '
     + '$f = [Math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1); '
     + String.raw`$n = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*session-run.mjs*' } | ForEach-Object { if ($_.CommandLine -match 'sessions[\\/]([^\\/ "]+)') { $matches[1] } } | Sort-Object -Unique); `
     + '"$p $f " + ($n -join \',\'); '
     + String.raw`'SKILLS ' + (@(Get-ChildItem (Join-Path $HOME '.claude\skills') -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | ForEach-Object { $_.Name }) -join ',')`
+    + ciLoadScript(ciWsl)
     + (priority === 'Idle' || priority === 'BelowNormal' ? lowerScript(root, priority) : '');
 }
 
 export function parseLoad(text) {
   const m = String(text).match(/(\d+) ([\d.]+) ?([^\r\n]*)/), s = String(text).match(/^SKILLS ([^\r\n]*)/m);
   const lowered = Number((String(text).match(/^LOWERED (\d+)/m) ?? [, 0])[1]);
-  return m ? { running: Number(m[1]), freeGB: Number(m[2]), names: m[3].trim() ? m[3].trim().split(',') : [], skills: s ? new Set(s[1].split(',').filter(Boolean)) : null, lowered } : null;
+  const count = Number(String(text).match(/^CI (\d+)\r?$/m)?.[1]);
+  const ciJobs = Number.isSafeInteger(count) ? count : null;
+  return m ? { running: Number(m[1]), freeGB: Number(m[2]), names: m[3].trim() ? m[3].trim().split(',') : [], skills: s ? new Set(s[1].split(',').filter(Boolean)) : null, lowered, ciJobs } : null;
 }
 
 // lower: false reads without lowering any priority, as a shadow pass does.
 export async function readLoads(fleet, tools, { lower = true } = {}) {
   const cliName = path.basename(fleet.agentCli);
-  return Object.fromEntries(await Promise.all(fleet.runners.map(async (r) => [r.id, parseLoad((await ps(tools, r.host, loadScript(fleet.root, cliName, lower ? r.priority : null), 60_000)).out)])));
+  return Object.fromEntries(await Promise.all(fleet.runners.map(async (r) => [r.id, parseLoad((await ps(tools, r.host, loadScript(fleet.root, cliName, lower ? r.priority : null, r.ciWsl), 60_000)).out)])));
 }
 
 // One line a session: done or running, minutes since its last output, and how often its wrapper continued it.

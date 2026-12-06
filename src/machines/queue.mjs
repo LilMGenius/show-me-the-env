@@ -28,6 +28,9 @@ const CUT_RETRIES = 3;
 // Results a pass brings home that nobody fetched: at most three a pass, since one fetch over a busy runner's SSH took 10 to 60 seconds
 // and the pass must still start the next units within minutes.
 const SWEEP_MAX = 3;
+// Five concurrent CI shards saturated a runner at its 22-session cap. Start by trading one seat per job (17 seats in that case),
+// not by assuming a measured per-process memory ratio. Operators can raise the cost for heavier jobs.
+const DEFAULT_CI_SEAT_COST = 1;
 
 const stamp = () => new Date().toLocaleString('sv-SE');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -106,6 +109,8 @@ export function readFleet(file, { queueFile, home = os.homedir(), hostname = os.
   const homed = (p) => p.replace(/^~(?=[\\/]|$)/, home);
   const root = raw.runnerRoot.replaceAll('\\', '/').replace(/\/$/, '');
   const defaults = { cap: raw.cap ?? 6, minFreeGB: raw.minFreeGB ?? 3 };
+  const ciSeatCost = raw.ciSeatCost === undefined ? DEFAULT_CI_SEAT_COST : raw.ciSeatCost;
+  need(Number.isSafeInteger(ciSeatCost) && ciSeatCost >= 0, 'ciSeatCost, a nonnegative whole number of seats per CI job');
   const register = raw.register ? raw.register.replace(/^~(?=[\\/]|$)/, home) : null;
   const rows = registerRows(register);
   const rowOf = (machine) => rows.find((row) => String(row.host ?? '').toLowerCase() === String(machine).toLowerCase());
@@ -115,13 +120,15 @@ export function readFleet(file, { queueFile, home = os.homedir(), hostname = os.
   const runners = raw.runners.map((r) => {
     const leader = leaderOf(r, rowOf(r.machine ?? r.id), { leaders, hostname });
     // A leader runner has no session slot, so no pass and no --runner auto picks it.
-    return { id: r.id, host: r.host, machine: r.machine ?? r.id, gpu: r.gpu === true, drain: Boolean(r.drain), ...runnerLimits(r, rowOf(r.machine ?? r.id), defaults), ...(leader ? { cap: 0, leader } : { leader: null }) };
+    need(r.ciWsl === undefined || (typeof r.ciWsl === 'string' && /^[\w.-]+$/.test(r.ciWsl)), 'runner ' + r.id + ': ciWsl, a WSL distribution name');
+    return { id: r.id, host: r.host, machine: r.machine ?? r.id, gpu: r.gpu === true, drain: Boolean(r.drain), ciWsl: r.ciWsl, ...runnerLimits(r, rowOf(r.machine ?? r.id), defaults), ...(leader ? { cap: 0, leader } : { leader: null }) };
   });
   return {
     runners,
     leaders,
     root,
     ...defaults,
+    ciSeatCost,
     register,
     workspace: raw.workspace,
     inputsRoot: raw.inputsRoot ?? raw.workspace,
@@ -246,8 +253,19 @@ export function namedSkills(text, roster) {
 
 const acceptsQueueUnits = (r) => !r.leader && !r.drain;
 
-function freeSlots({ runners, loads, cap, minFreeGB, capOverride }) {
-  return Object.fromEntries(runners.map((r) => [r.id, acceptsQueueUnits(r) && loads[r.id] && loads[r.id].freeGB >= (r.minFreeGB ?? minFreeGB) ? Math.max(0, (capOverride ?? r.cap ?? cap) - loads[r.id].running) : 0]));
+function seatCaps(runner, load, { cap, capOverride, ciSeatCost = DEFAULT_CI_SEAT_COST }) {
+  const base = capOverride ?? runner.cap ?? cap;
+  // A failed CI probe is not an idle runner. Existing sessions are still reconciled from the rest of the load.
+  const effective = ciSeatCost === 0 ? base : load.ciJobs === null ? 0 : Math.max(0, base - (load.ciJobs ?? 0) * ciSeatCost);
+  return { base, effective };
+}
+
+function freeSlots({ runners, loads, minFreeGB, ...capacity }) {
+  return Object.fromEntries(runners.map((r) => {
+    const load = loads[r.id];
+    if (!acceptsQueueUnits(r) || !load || !(load.freeGB >= (r.minFreeGB ?? minFreeGB))) return [r.id, 0];
+    return [r.id, Math.max(0, seatCaps(r, load, capacity).effective - load.running)];
+  }));
 }
 
 // The runners a unit may start on, best first: the one --place names; the GPU runners for a unit whose class asks for a GPU or names a GPU
@@ -275,10 +293,9 @@ export function candidatesFor(u, runners, free, place = {}) {
 // preflightOf, when the settings name a dispatch check, runs for a unit that has a runner, before it takes the slot: a unit it holds
 // keeps the slot free for the next unit, and its reason is logged once. A batch whose files name no path gives the check no surface to
 // compare, so it is passed over with a log line and the batch rule of overlaps decides what runs beside it (leader, 2026-12-02).
-export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
+export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB, ciSeatCost, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
   const byId = Object.fromEntries(units.map((u) => [u.id, u]));
-  // A leader or draining runner has no free slot, whatever --cap says.
-  const free = freeSlots({ runners, loads, cap, minFreeGB, capOverride });
+  const free = freeSlots({ runners, loads, cap, minFreeGB, ciSeatCost, capOverride });
   const picks = [], notes = [], waits = new Map();
   const skillHeld = { ...(state.skillHeld ?? {}) }, preflightHeld = { ...(state.preflightHeld ?? {}) }, leaderRefused = { ...(state.leaderRefused ?? {}) };
   const noCheckout = [], previousNoCheckout = new Set(state.noCheckout ?? []);
@@ -510,7 +527,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   const place = Object.fromEntries(list(options.place).map((x) => x.split('=')));
   for (const [id, runner] of Object.entries(place)) if (!runnerOf(runner)) throw new Error('--place ' + id + '=' + runner + ': no runner ' + runner + ' in the fleet settings');
   const pins = Object.fromEntries(list(options.effort).map((x) => x.split('=')));
-  const capOverride = options.cap ? Number(options.cap) : null;
+  const capacity = { cap: fleet.cap, minFreeGB: fleet.minFreeGB, ciSeatCost: fleet.ciSeatCost, capOverride: options.cap ? Number(options.cap) : null };
   const loads = await io.readLoads(fleet, { lower: !shadow });
   for (const r of fleet.runners) if (loads[r.id]?.lowered) say('priority ' + r.priority + ': ' + loads[r.id].lowered + ' process(es) on ' + r.id + ' were at Normal and are lowered');
   const roster = io.roster();
@@ -603,7 +620,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   // Runner probes and carries can take minutes. Select from the queue as it stands now, not the snapshot used to reconcile sessions.
   let units = readUnits();
   if (autofill && !shadow && !options.only && fleet.autofill) {
-    const free = freeSlots({ ...fleet, loads, capOverride });
+    const free = freeSlots({ runners: fleet.runners, loads, ...capacity });
     const freeSeats = Object.values(free).reduce((a, b) => a + b, 0);
     const waiting = waitingUnits(units, st).filter((u) =>
       !st.preflightHeld?.[u.id] && !st.skillHeld?.[u.id] && !leaderPlacement(u, fleet.runners, place, fleet.leaders)
@@ -625,7 +642,12 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   say('pass: running ' + (running.join(',') || 'none') + ' | ' + fleet.runners.map((r) => {
     const l = loads[r.id];
     const drain = r.drain ? 'drain, takes no new unit; ' : '';
-    return r.id + ' ' + drain + (r.leader ? 'leader, takes no unit (' + r.leader + ')' + (l ? ', ' + l.running + ' sessions (' + (l.names.join(',') || '-') + ')' : '') : l ? l.running + '/' + (capOverride ?? r.cap) + ' sessions (' + (l.names.join(',') || '-') + '), ' + l.freeGB + ' GB free' : 'unread');
+    if (r.leader) return r.id + ' ' + drain + 'leader, takes no unit (' + r.leader + ')' + (l ? ', ' + l.running + ' sessions (' + (l.names.join(',') || '-') + ')' : '');
+    if (!l) return r.id + ' ' + drain + 'unread';
+    const { base, effective } = seatCaps(r, l, capacity);
+    const ci = acceptsQueueUnits(r) && effective < base
+      ? (l.ciJobs === null ? ', CI count unread' : ', CI jobs ' + l.ciJobs) + ': cap ' + base + ' -> ' + effective : '';
+    return r.id + ' ' + drain + l.running + '/' + (r.drain ? base : effective) + ' sessions (' + (l.names.join(',') || '-') + '), ' + l.freeGB + ' GB free' + ci;
   }).join(' | '));
   // The commit a unit's base names in its checkout here, after this pass's fetch: origin/main when it names main, else the ref or commit it
   // pins. A pinned full commit id the checkout lacks (a cut session's work sits on a rescue ref) is fetched once by its id; still none is null.
@@ -658,7 +680,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     else if (needsReservation) planned += launchPoints;
     return { ...chosen, needsReservation };
   };
-  const choice = await chooseUnits({ units, state: st, runners: fleet.runners, loads, cap: fleet.cap, minFreeGB: fleet.minFreeGB, capOverride, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
+  const choice = await chooseUnits({ units, state: st, runners: fleet.runners, loads, ...capacity, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
   const picks = choice.picks.map((p) => ({ id: p.unit.id, runner: p.runner }));
   // Compare before any launch can change the state a fresh shadow sees.
   if (!shadow && staleCheck && await staleCheck(picks, say)) return { stale: true };
@@ -709,7 +731,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     const launchFleet = { ...fleet, sessionPrompts: { ...fleet.sessionPrompts, needs: u.needs } };
     const started = await io.startSession(launchFleet, runnerOf(runner), {
       name, promptFile: p.prompt, repoDir: path.join(fleet.workspace, p.repo), sha: p.sha, mode: 'write', model: chosen.model, effort: chosen.effort, minutes,
-      branch: 'fleet/' + name, cap: capOverride ?? runnerOf(runner).cap, inputsDir: p.inputs.bytes > 0 || p.inputs.skipped || p.inputs.shared.length ? p.inputs.dir : null,
+      branch: 'fleet/' + name, cap: seatCaps(runnerOf(runner), loads[runner], capacity).effective, inputsDir: p.inputs.bytes > 0 || p.inputs.skipped || p.inputs.shared.length ? p.inputs.dir : null,
       links: p.inputs.shared.map((rel) => ({ rel, target: sharedAt[runner + ' ' + rel] })),
     });
     // A folder of the unit's name already on the runner was left by a launch this state never recorded: with no live wrapper it is a

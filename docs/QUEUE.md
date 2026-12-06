@@ -22,6 +22,8 @@ A pass exits 0; a pass that could not read the queue or the state exits 1, and `
 
 Each runner has a session cap, a free memory floor, a priority class and whether it avoids visual work. Its row in your register wins over its entry in the settings, which wins over the settings' defaults, and `--watch` reads both files again before every pass, so a limit you change holds from the next pass. A runner someone plays or draws on keeps that person's machine responsive: a lower cap, a floor that leaves the memory they need, `priority` `BelowNormal` (or `Idle`) so its sessions start in that class and pass it on to what they run, every process of the runner folder still at Normal lowered to it at each pass, and `avoidVisual` so visual and GPU units go elsewhere. A priority class is one of `Idle`, `BelowNormal`, `Normal` and `AboveNormal`.
 
+The queue counts one CI job per GitHub Actions `Runner.Worker` process on the runner. Set `runners[].ciWsl` to also count workers in that runner's Linux distribution. With reservations enabled, an unread CI count pauses new starts there without stopping existing sessions. The pass log reports any cap reduction once in its runner summary. The default trades one session seat for one job: five concurrent CI shards saturated a runner at 22 sessions, so the default would leave 17 seats in that case. This is a starting reservation, not a measured memory ratio; raise the cost for heavier jobs.
+
 ## The fleet settings
 
 Your own file: `--fleet <file>`, else `fleet.json` in agenv's state folder (`--state-root`). It holds every value of your machines; the product holds none.
@@ -36,6 +38,8 @@ Your own file: `--fleet <file>`, else `fleet.json` in agenv's state folder (`--s
 | `routes` | `{ claude, gpt }`: the model routes a session reaches on its runner; GPT and Grok require `gpt` (opencodex) | `claude` required |
 | `routeToken` | The placeholder token the routes take | `relay` |
 | `cap`, `minFreeGB` | Sessions a runner takes, and the free memory under which it takes none, for a runner that sets neither | 6, 3 |
+| `ciSeatCost` | Whole session seats reserved per running CI job; `0` disables the reservation | 1 |
+| `runners[].ciWsl` | Optional WSL distribution to query for additional CI jobs on that runner | Windows workers only |
 | `inputsRoot` | The folder a unit's `prompt` and input paths are read under | `workspace` |
 | `state`, `log` | The queue state and the pass log | `queue-state.json`, `queue-launch.log` beside the queue file |
 | `inputsDir`, `promptsDir`, `resultsDir` | Staged inputs, copies of the launched prompts, the results brought home | `session-inputs`, `launched-prompts`, `sessions` beside the queue file |
@@ -79,7 +83,7 @@ Each decision a pass makes, and the test that holds it (`test/machines-queue.tes
 
 | Decision | Rule | Test |
 | --- | --- | --- |
-| Free slots | A runner has its cap minus its running sessions, none under its free memory floor or unread; each pick takes one, in queue order; `--cap` replaces every cap | slots, runner limits |
+| Free slots | `--cap` replaces the base cap, then running CI jobs reserve `ciSeatCost` seats each. Subtract running sessions and stop at zero. No slots under the free memory floor or with unread load; each pick takes one, in queue order | slots, runner limits, `test/queue-ci-cap.test.mjs` |
 | Leader | A runner whose register row or settings entry has a `role` saying leader, whose machine or ssh host a register leader row names (host `local` naming this machine), or that is this machine while the register names it the leader, has no slot whatever `--cap` says and is never a candidate; a unit `--place`, its class or its start note puts on the leader is refused with one log line while the reason stands and is never moved to another runner; `startSession` refuses the leader before anything is sent, and refuses a runner whose start check answers with a leader's `COMPUTERNAME` | leader (three), leader (`test/machines-session.test.mjs`, two) |
 | Drain | A draining runner has zero free slots even with `--cap`, takes no new units even with `--place`, and is named as draining in the pass log. Existing sessions keep running and are tracked as usual. Other eligible runners can still take work | drain |
 | Who waits | Launched, skipped and held units, units outside `--only`, and units for your own machine (class `leader`, or a start note saying leader lane) are passed over | selection, runner units |
