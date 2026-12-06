@@ -142,7 +142,7 @@ test('permissions: the queue sends only per-unit needs to launch.json and the CL
   };
   const launch = {};
   const io = {
-    readLoads: async () => ({ 'RUNNER-A': { running: 0, names: [], freeGB: 10, diskFreeGB: 1000 } }),
+    readLoads: async () => ({ 'RUNNER-A': { running: 0, names: [], freeGB: 64, diskFreeGB: 1000 } }),
     roster: () => ({ names: new Set(), spaces: new Set() }),
     git: async () => 'a'.repeat(40),
     gatherInputs: async () => ({ bytes: 0, skipped: 0, shared: [] }),
