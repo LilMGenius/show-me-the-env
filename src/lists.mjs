@@ -530,8 +530,8 @@ export const LISTS = [
     skipped: (p) => (p.claudePlugins?.enabled ?? []).filter((id) => id.endsWith('@builtin')).map((id) => id + ' ships with Claude Code'),
     // A plugin from a marketplace settings.json names on a private GitHub repository installs only
     // once this machine can clone it, which needs the person's GitHub sign-in (measured 2026-11-06
-    // on the clean guest: openflirt@openflirt failed as not found in its marketplace, whose repository
-    // LilMGenius/openflirt answers 404 without one).
+    // on the clean guest: a private plugin failed as not found in its marketplace, whose repository
+    // answers 404 without one).
     async refine(ctx, p, entries) {
       const settings = ctx.dataRoot ? path.join(ctx.dataRoot, 'configs', 'claude', 'settings.json') : null;
       if (!settings || !existsSync(settings)) return entries;
