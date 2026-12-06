@@ -55,7 +55,7 @@ jobs:
         run: |
           set -u
           rc=0
-          cases="repo-split qa-runner package-boundary schema runtime inventory plan executor recovery save load skill-links cli startup native-probe prerequisites vscode terminals desktop-ui cli-proxy-api opencodex claude-code codex lazycodex grok-build cursor win-hooks gajae-code performance agent-desktop release-candidate profiles follow openclaw contribute channels hermes kiro windows-terminal wsl architecture-evidence aside opencode gemini leak-canary release-docs desktop-shell"
+          cases="repo-split qa-runner package-boundary schema runtime inventory plan executor recovery save load skill-links cli startup native-probe prerequisites vscode terminals desktop-ui cli-proxy-api opencodex claude-code codex lazycodex grok-build cursor win-hooks gajae-code performance agent-desktop release-candidate profiles follow openclaw contribute channels hermes kiro windows-terminal wsl architecture-evidence aside opencode gemini leak-canary release-docs desktop-shell journey-follow-conflict"
           if [ "$RUNNER_OS" = Windows ]; then cases="$cases windows-path"; else cases="$cases posix-path"; fi
           for c in $cases; do
             for v in happy failure; do
@@ -63,6 +63,11 @@ jobs:
             done
           done
           node scripts/qa.mjs --case lab --variant failure --evidence-dir "$RUNNER_TEMP/qa/lab" || rc=1
+          # Migration happy requires an operator's private profile; failure uses local synthetic data.
+          node scripts/qa.mjs --case personal-migration --variant failure --evidence-dir "$RUNNER_TEMP/qa/personal-migration" || rc=1
+          # Guest-only journey stubs need a clean guest and an assembled candidate. f3-surface needs
+          # a native candidate, an interactive browser and visual review. freshness and review-queue
+          # need the ontology repository and its claims registry and are checked with that input.
           # retire-interim happy archives the founder's repository and runs only from his session.
           node scripts/qa.mjs --case retire-interim --variant failure --evidence-dir "$RUNNER_TEMP/qa/retire-interim" || rc=1
           exit $rc
