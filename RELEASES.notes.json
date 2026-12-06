@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.102.7": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "bound runner SSH and divert work during outages",
+          "breaking": false,
+          "bullets": [
+            "Cherry-picked from c33c24d1cb1da03c3355b77135a671d41d9c7abe"
+          ]
+        }
+      ]
+    },
     "0.102.6": {
       "commits": [
         {
