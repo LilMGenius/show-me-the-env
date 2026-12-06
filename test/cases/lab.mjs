@@ -103,7 +103,32 @@ const plantCase = (n, guest) => [
 const HOME_HOST = { platform: "win32", edition: "Core", hyperV: { feature: "absent", service: "absent" }, sandbox: { feature: "absent", exe: false }, whp: "disabled", virtualbox: { installed: false }, qemu: { installed: false } }
 const PRO_HOST = { platform: "win32", edition: "Professional", hyperV: { feature: "enabled", service: "running" }, sandbox: { feature: "enabled", exe: true }, whp: "disabled", virtualbox: { installed: false }, qemu: { installed: false } }
 
+async function desktopRestartFailure(ctx) {
+  const file = path.join(ctx.tmp("hyperv"), "restart.ps1")
+  // Load only the production function: no backend dispatch, guest credentials or host changes.
+  writeFileSync(file, `param([string]$Backend)
+$ErrorActionPreference = 'Stop'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($Backend, [ref]$null, [ref]$null)
+$fn = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Invoke-DesktopSession' }, $true)
+. ([scriptblock]::Create($fn.Extent.Text))
+$req = @{ name = 'fixture'; user = 'fixture'; password = 'fixture' }
+function Get-GuestCredential { 'fixture' }
+function Invoke-Command {
+  param($VMName, $Credential, $ErrorAction, $ArgumentList, $ScriptBlock)
+  if ($null -eq $ArgumentList) { throw 'synthetic restart request failure' }
+}
+function Start-Sleep { throw 'must not wait after a failed restart request' }
+try { Invoke-DesktopSession } catch { $_.Exception.Message; exit 0 }
+exit 1
+`)
+  const ps = path.join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+  const r = await ctx.run(ps, ["-NoProfile", "-NonInteractive", "-File", file, path.join(ROOT, "lab", "backends", "hyperv.ps1")], { expectExit: "any" })
+  const message = r.stdout.toString().trim()
+  ctx.check("desktop-restart-reports-request-failure", r.record.exit === 0 && message === "synthetic restart request failure", { exit: r.record.exit, message, stderr: r.stderr.toString() })
+}
+
 export async function failure(ctx) {
+  if (process.platform === "win32") await desktopRestartFailure(ctx)
   const cases = ctx.tmp("cases")
   writeFileSync(path.join(cases, "dirty.mjs"), plantCase("dirty", { ...GUEST, restoredAt: "2026-11-03T00:00:02Z" }) + "\n")
   writeFileSync(path.join(cases, "nosnap.mjs"), plantCase("nosnap", { ...GUEST, snapshotId: undefined }) + "\n")

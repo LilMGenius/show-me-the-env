@@ -197,8 +197,12 @@ function Invoke-DesktopSession {
     New-Item -Path $pl -Force | Out-Null
     Set-ItemProperty -Path $pl -Name DevicePasswordLessBuildVersion -Value 0 -Type DWord
   }
-  # A graceful restart: Restart-VM resets the machine before the registry is flushed to disk.
-  try { Invoke-Command -VMName $req.name -Credential $cred -ScriptBlock { & "$env:windir\System32\shutdown.exe" /r /t 0 /f } } catch {}
+  # Schedule a graceful restart so PowerShell Direct can return the result before disconnecting.
+  # Restart-VM would reset the machine before the registry is flushed to disk.
+  Invoke-Command -VMName $req.name -Credential $cred -ErrorAction Stop -ScriptBlock {
+    & "$env:windir\System32\shutdown.exe" /r /t 5 /f
+    if ($LASTEXITCODE -ne 0) { throw "guest shutdown.exe exited $LASTEXITCODE" }
+  } | Out-Null
   Start-Sleep -Seconds 20
   if (-not (Wait-GuestReady -Seconds 600)) { throw 'guest did not come back after enabling its desktop session' }
   $deadline = (Get-Date).AddSeconds(300)
