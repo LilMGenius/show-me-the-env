@@ -177,6 +177,7 @@ function makeSandbox() {
   const cli = (args, path, script = CLI) => {
     const r = spawnSync(process.execPath, [script, ...args], {
       encoding: 'utf8',
+      windowsHide: true,
       env: { ...process.env, HOME: home, USERPROFILE: home, PATH: path },
     });
     // Kept apart as well as merged: which stream a line came out of is itself
