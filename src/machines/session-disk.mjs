@@ -1,6 +1,7 @@
-// A disk-full incident found 101.4 GB of Docker volumes with two active sessions.
-// Round 101.4 / 2 up as a conservative starting allowance, not a measured per-build delta.
-export const DEFAULT_SESSION_RESERVE_GB = 51;
+// Seven completed sessions retained at most 0.78 GiB each on one runner.
+// Use the 8 GiB interim allowance for in-flight writes and Linux checks pending a
+// per-check volume delta. Accumulated Docker volumes are not a per-session cost.
+export const DEFAULT_SESSION_RESERVE_GB = 8;
 
 // Count new sessions the same disk reading can support, including earlier picks in the pass.
 export function diskRoom({ diskFreeGB, running }, runner, defaults = {}) {

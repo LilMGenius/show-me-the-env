@@ -24,7 +24,7 @@ Each runner has a session cap, a base free-space floor, a per-session disk reser
 
 The queue and `--session --runner auto` keep the `minFreeGB` RAM floor and also require free disk of at least `minFreeGB + sessionReserveGB × (running sessions + new starts)`. Free disk is the smaller reading from the Windows system drive and the drive containing `runnerRoot`, in GiB. Unread disk pauses new starts. The pass budgets each pick against the same reading and notes the disk floor once in its runner summary if it reduces room. This does not stop running sessions or change `--session --runner <id>`.
 
-The 51 GiB default rounds up 101.4 GB of Docker volumes divided by the two sessions active during a disk-full incident. The volume total includes older data; this is a conservative starting allowance, not measured per-build growth. Tune it to peak disk growth on your runners. `0` disables the per-session part, not the base disk floor.
+Seven completed sessions sampled on one Windows runner retained 0.01–0.78 GiB each, counting the worktree, inputs, dependencies, outputs and session files without following links. The interim 8 GiB allowance leaves more than 7 GiB above the largest retained footprint for in-flight writes and Linux checks. Retained size is not peak growth, and an accumulated Docker volume total does not belong in a per-session estimate. Tune this setting using peak session growth and before/after sizes of the volumes touched by one isolated Linux check; count only growth in shared caches, not their starting size. `0` disables the per-session part, not the base disk floor.
 
 The queue counts one CI job per GitHub Actions `Runner.Worker` process on the runner. Set `runners[].ciWsl` to also count workers in that runner's Linux distribution. With reservations enabled, an unread CI count pauses new starts there without stopping existing sessions. The pass log reports any cap reduction once in its runner summary. The default trades one session seat for one job: five concurrent CI shards saturated a runner at 22 sessions, so the default would leave 17 seats in that case. This is a starting reservation, not a measured memory ratio; raise the cost for heavier jobs.
 
@@ -42,7 +42,7 @@ Your own file: `--fleet <file>`, else `fleet.json` in agenv's state folder (`--s
 | `routes` | `{ claude, gpt }`: the model routes a session reaches on its runner; GPT and Grok require `gpt` (opencodex) | `claude` required |
 | `routeToken` | The placeholder token the routes take | `relay` |
 | `cap`, `minFreeGB` | Session cap and minimum free RAM and base disk space, for runners that do not override them | 6, 3 |
-| `sessionReserveGB` | Additional disk space per running or new session; a nonnegative number in GiB | 51 |
+| `sessionReserveGB` | Additional disk space per running or new session; a nonnegative number in GiB | 8 |
 | `ciSeatCost` | Whole session seats reserved per running CI job; `0` disables the reservation | 1 |
 | `runners[].ciWsl` | Optional WSL distribution to query for additional CI jobs on that runner | Windows workers only |
 | `inputsRoot` | The folder a unit's `prompt` and input paths are read under | `workspace` |

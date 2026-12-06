@@ -26,6 +26,26 @@ for (const { name, diskFreeGB, sessionReserveGB = 12, seats } of [
   });
 }
 
+test('the default disk reserve leaves at least ten seats at 250 GiB free', async (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-default-disk-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const queueFile = path.join(dir, 'queue.json');
+  const fleetFile = path.join(dir, 'fleet.json');
+  const loads = { [runner.id]: { running: 0, freeGB: 20, diskFreeGB: 250, names: [], ciJobs: 0 } };
+  writeFileSync(queueFile, JSON.stringify({ units: [] }));
+  writeFileSync(fleetFile, JSON.stringify({ runners: [{ ...runner, host: 'runner-a.example' }], cap: 10, minFreeGB: 3,
+    runnerRoot: 'C:/runner', workspace: dir, agentCli: 'agent.exe', routes: { claude: 'http://127.0.0.1:9' } }));
+  const fleet = readFleet(fleetFile, { queueFile, home: dir });
+
+  const result = await fillPass({ fleet, queueFile, io: {
+    readLoads: async () => loads,
+    roster: () => ({ names: new Set(), spaces: new Set() }),
+    doneSessions: async () => [],
+  } });
+
+  assert.equal(result.free[runner.id], 10);
+});
+
 test('a pass uses fleet, runner and register reservations and logs each disk reduction once', async (t) => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-disk-floor-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
