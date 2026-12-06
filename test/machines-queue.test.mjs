@@ -585,10 +585,10 @@ test('pass: a dispatch-held unit stays in the global backlog but counts for its 
     return JSON.parse(readFileSync(fleet.state, 'utf8'));
   };
 
-  const held = await pass();
-  assert.equal(held.preflightHeld.U1, 'exit 1, missing link');
-  assert.equal(held.lastPass.waiting, 2);
-  assert.deepEqual(held.lastPass.waitingFor, { 'RUNNER-A': 0, 'RUNNER-B': 1 });
+  // The board can replay the same pass without using a real queue or machine identity.
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/machine-queue/cic-eligible.json', import.meta.url), 'utf8'));
+  const { preflightHeld, lastPass: { waiting, waitingFor } } = await pass();
+  assert.deepEqual({ preflightHeld, lastPass: { at: fixture.lastPass.at, waiting, waitingFor } }, fixture);
 
   full = true;
   assert.deepEqual((await pass()).lastPass.waitingFor, { 'RUNNER-A': 0, 'RUNNER-B': 1 }, 'no slot to recheck does not clear the hold');
