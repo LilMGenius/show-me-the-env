@@ -19,7 +19,7 @@ for (const { name, diskFreeGB, sessionReserveGB = 12, seats } of [
 ]) {
   test('queue disk admission: ' + name, async () => {
     const result = await chooseUnits({
-      units, state: { launched: {} }, runners: [runner], loads: { [runner.id]: { running: 2, freeGB: 20, diskFreeGB } },
+      units, state: { launched: {} }, runners: [runner], loads: { [runner.id]: { running: 2, freeGB: 64, diskFreeGB } },
       cap: 6, minFreeGB: 3, sessionReserveGB, hasCheckout: () => true, commitOf: async () => 'a'.repeat(40), wantsOf: () => [],
     });
     assert.deepEqual(result.picks.map((p) => p.unit.id), units.slice(0, seats).map((u) => u.id));
@@ -40,7 +40,7 @@ test('a pass uses fleet, runner and register reservations and logs each disk red
   writeFileSync(fleetFile, JSON.stringify({ runners, register, sessionReserveGB: 12,
     runnerRoot: 'C:/runner', workspace: dir, agentCli: 'agent.exe', routes: { claude: 'http://127.0.0.1:9' } }));
   const fleet = readFleet(fleetFile, { queueFile, home: dir });
-  const load = { running: 2, freeGB: 20, diskFreeGB: 33.4, names: [], ciJobs: 0 };
+  const load = { running: 2, freeGB: 64, diskFreeGB: 33.4, names: [], ciJobs: 0 };
   const io = {
     readLoads: async () => Object.fromEntries(runners.map((r) => [r.id, load])),
     roster: () => ({ names: new Set(), spaces: new Set() }),

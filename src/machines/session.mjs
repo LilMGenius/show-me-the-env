@@ -80,7 +80,7 @@ function ciLoadScript(ciWsl) {
 }
 export function loadScript(root, cliName, priority = null, ciWsl = null) {
   return '$p = ' + cliCount(root, cliName) + '; '
-    + '$f = [Math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1); '
+    + '$f = ([decimal](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB).ToString([Globalization.CultureInfo]::InvariantCulture); '
     + String.raw`$n = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*session-run.mjs*' } | ForEach-Object { if ($_.CommandLine -match 'sessions[\\/]([^\\/ "]+)') { $matches[1] } } | Sort-Object -Unique); `
     + '"$p $f " + ($n -join \',\'); '
     + String.raw`'SKILLS ' + (@(Get-ChildItem (Join-Path $HOME '.claude\skills') -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | ForEach-Object { $_.Name }) -join ',')`
