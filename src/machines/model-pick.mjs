@@ -50,8 +50,6 @@ export function recordThrottle(state, { model, endStatus, last, endRecord = {} }
   marks[model] = Math.max(marks[model] ?? 0, markAt);
   return 'model ' + model + ': ' + (hard ? reason : 'two unattributed 429 or route failures');
 }
-// One watcher pass is about two to five minutes, so a model opencodex drops is seen by the next pass after this.
-export const LIST_TTL_MS = 5 * 60 * 1000;
 export function modelSettings(models = {}, home = os.homedir()) {
   const expand = f => f.replace(/^~(?=[\\/]|$)/, home);
   const skills = expand(models.skills ?? '~/.agents/skills');
@@ -83,7 +81,8 @@ export function shareLeft(file) {
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\s*\/\/.*$/gm, ''));
 const bare = id => String(id).split('/').at(-1);
 export const isClaude = route => ['opus', 'sonnet', 'fable'].includes(route);
-const isRelay = route => /^(?:gpt-|xai\/grok-)/.test(route);
+export const isGpt = route => /^gpt-/.test(route);
+const isRelay = route => isGpt(route) || /^xai\/grok-/.test(route);
 export const family = id => {
   const m = bare(id);
   if (/^claude-(opus|sonnet|fable)-/.test(m)) return m.split('-')[1];
@@ -103,19 +102,51 @@ function discovered(file) {
   return { ids, disabled };
 }
 
-// The models opencodex serves now, from its /v1/models, or null when that list cannot be read. Its config's discovery rows are not
-// that list: on 2026-12-05 the openai row had held no id since 12-02 while /v1/models offered gpt-6.2-sol, and every GPT unit waited.
-let served = { base: null, at: 0, ids: null };
-export function liveModels(base, now = Date.now()) {
-  if (!base) return null;
-  if (served.base === base && now - served.at < LIST_TTL_MS) return served.ids;
-  const url = String(base).replace(/\/+$/, '').replace(/\/v1$/, '') + '/v1/models';
-  const get = "fetch(process.argv[1], { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))).then((j) => process.stdout.write(JSON.stringify((j.data ?? []).map((m) => m.id))), (e) => { process.stderr.write(String(e?.message ?? e)); process.exit(1); })";
-  const r = spawnSync(process.execPath, ['-e', get, url], { encoding: 'utf8', windowsHide: true, timeout: 8000 });
-  let ids = null;
-  try { const list = r.status === 0 ? JSON.parse(r.stdout) : null; if (Array.isArray(list)) ids = list.map(String); } catch {}
-  served = { base, at: now, ids };
-  return ids;
+async function readRoute(base, token, resource, body, decode) {
+  const result = { endpoint: null, status: null };
+  if (!base) return { ...result, error: 'no routes.gpt configured' };
+  const url = URL.canParse(base) ? new URL(base) : null;
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    return { ...result, error: 'invalid routes.gpt URL (expected an HTTP base without credentials, query or fragment)' };
+  }
+  url.pathname = url.pathname.replace(/\/+$/, '').replace(/\/v1$/, '') + '/v1/' + resource;
+  result.endpoint = url.href;
+  const headers = { authorization: 'Bearer ' + token, 'x-api-key': token };
+  if (body) Object.assign(headers, { 'content-type': 'application/json', 'anthropic-version': '2023-06-01' });
+  try {
+    const response = await fetch(url, { headers, redirect: 'manual', signal: AbortSignal.timeout(body ? 15000 : 5000),
+      ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) });
+    result.status = response.status;
+    if (!response.ok) {
+      await response.body?.cancel();
+      const error = ({ 401: 'unauthorized', 403: 'forbidden', 404: 'endpoint not found' })[response.status] ?? 'request rejected';
+      return { ...result, error };
+    }
+    const data = decode(await response.json());
+    return data ? { ...result, ...data } : { ...result, error: 'unexpected response shape' };
+  } catch (e) {
+    const error = e.name === 'SyntaxError' ? 'invalid JSON' : e.name === 'TimeoutError' ? 'request timed out'
+      : e.cause?.code ?? e.cause?.errors?.[0]?.code ?? e.code ?? 'request failed';
+    return { ...result, error };
+  }
+}
+
+// Discovery can be stale in either direction. Read what the relay actually advertises for GPT.
+export function liveModels(base, token = 'relay') {
+  return readRoute(base, token, 'models', null, body => {
+    const rows = body?.data;
+    return Array.isArray(rows) && rows.every(row => typeof row?.id === 'string' && row.id.length) ? { ids: rows.map(row => row.id) } : null;
+  });
+}
+
+// Use the Messages path a runner actually uses. A listed GPT alias can still answer via Claude.
+export function probeGptModel(base, token, model) {
+  const body = { model, max_tokens: 1, messages: [{ role: 'user', content: 'Reply OK.' }] };
+  return readRoute(base, token, 'messages', body, data => {
+    const answered = data?.model;
+    if (typeof answered !== 'string' || !/^[\w./:@-]{1,128}$/.test(answered)) return null;
+    return { model: answered, claude: /^claude(?:-|$)/i.test(bare(answered)) || isClaude(family(answered)) };
+  });
 }
 
 function resolve(route, ids) {
@@ -193,6 +224,11 @@ export function pick(u, settings, { admission, depleted = false, effortPin = nul
   const tried = [];
   for (let i = 0; i < candidates.length; i++) {
     const route = candidates[i];
+    if (isGpt(route) && live && !live.some(id => bare(id) === route)) {
+      model = null;
+      tried.push(route + ' unavailable in the live opencodex list');
+      continue;
+    }
     model = resolve(route, ids);
     if (!model && unread && !isClaude(route) && !found?.disabled.has(route) && !found?.disabled.has(bare(route))) {
       model = route;
