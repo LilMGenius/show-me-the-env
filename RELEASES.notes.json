@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "router",
+          "subject": "a tracked runner report blocked runner checkouts",
+          "breaking": false,
+          "bullets": [
+            "Remove out/read-gate-comparison.md, a runner session report a landing carried to main; runner sessions write out/ beside their clone, so a tracked out/ made every new session fail at start"
+          ]
+        }
+      ]
+    },
     "0.105.3": {
       "commits": [
         {
