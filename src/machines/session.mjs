@@ -15,7 +15,7 @@ import { run } from '../runtime.mjs';
 import { carrySession, sessionWork } from './carry.mjs';
 import { localRoster, UNREACHABLE } from './queue.mjs';
 import { repositoryName } from './remote-run.mjs';
-import { sshProgram, sshTransport } from './transport.mjs';
+import { SSH_CALL_MS, SSH_OPTIONS, SSH_TRANSFER_MS, sshCommand, sshProgram, sshTransport } from './transport.mjs';
 
 // The half that runs on the runner, copied to <runner root>/bin under its own name when the runner's copy differs.
 const WRAPPER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'session-run.mjs');
@@ -32,7 +32,7 @@ const SHARED_MIN = 50 * 1024 * 1024;
 const SKIP_EXT = new Set(['.webm', '.mp4', '.tgz', '.zip', '.b64', '.wasm', '.gz']);
 // A pass waits on its fetches. On 2026-12-02 a fetch took 6 to 20 s, and one scp of a nested work tree a session left in work/out
 // (20,800 files, 413 MB) held a pass nine minutes, so the copies of one fetch share two minutes, six times the slowest normal fetch.
-export const FETCH_MS = 120_000;
+export const FETCH_MS = SSH_TRANSFER_MS;
 
 const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 const win = (p) => String(p).replaceAll('/', '\\');
@@ -48,13 +48,14 @@ export async function runnerTools(env = process.env) {
   return { ssh, scp, tar, git: await findGit(env), env };
 }
 
-export async function ps(tools, host, script, timeoutMs = 120_000) {
-  const r = await run({ executable: tools.ssh, args: ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', host, 'powershell -NoProfile -NonInteractive -EncodedCommand ' + Buffer.from(script, 'utf16le').toString('base64')], env: tools.env, timeoutMs });
-  return { ok: r.exit === 0, exit: r.exit, out: r.stdout.text, err: r.stderr.text.replace(/#< CLIXML[\s\S]*$/, '').trim() };
+export async function ps(tools, host, script, timeoutMs = SSH_CALL_MS) {
+  const r = await run({ executable: tools.ssh, args: [...SSH_OPTIONS, host, 'powershell -NoProfile -NonInteractive -EncodedCommand ' + Buffer.from(script, 'utf16le').toString('base64')], env: tools.env, timeoutMs });
+  const unread = Boolean(r.error || r.exit === 255 || r.exit === null);
+  return { ok: r.status === 'satisfied', exit: r.exit, unread, out: unread ? '' : r.stdout.text, err: r.stderr.text.replace(/#< CLIXML[\s\S]*$/, '').trim() || (r.timedOut ? 'SSH timed out after ' + timeoutMs / 1000 + ' s' : r.error ?? '') };
 }
-async function scp(tools, args, timeoutMs = 1_800_000) {
-  const r = await run({ executable: tools.scp, args: ['-q', '-r', '-o', 'BatchMode=yes', ...args], env: tools.env, timeoutMs });
-  return { ok: r.exit === 0, timedOut: r.timedOut, err: r.stderr.text.trim() };
+async function scp(tools, args, timeoutMs = SSH_TRANSFER_MS) {
+  const r = await run({ executable: tools.scp, args: ['-q', '-r', ...SSH_OPTIONS, ...args], env: tools.env, timeoutMs });
+  return { ok: r.status === 'satisfied', timedOut: r.timedOut, err: r.stderr.text.trim() || (r.timedOut ? 'SCP timed out after ' + timeoutMs / 1000 + ' s' : r.error ?? '') };
 }
 
 // The load probe reports agent CLIs under the runner folder, free GB, live wrapper names, available skills and running CI jobs.
@@ -97,7 +98,10 @@ export function parseLoad(text) {
 // lower: false reads without lowering any priority, as a shadow pass does.
 export async function readLoads(fleet, tools, { lower = true } = {}) {
   const cliName = path.basename(fleet.agentCli);
-  return Object.fromEntries(await Promise.all(fleet.runners.map(async (r) => [r.id, parseLoad((await ps(tools, r.host, loadScript(fleet.root, cliName, lower ? r.priority : null, r.ciWsl), 60_000)).out)])));
+  return Object.fromEntries(await Promise.all(fleet.runners.map(async (r) => {
+    const probe = await ps(tools, r.host, loadScript(fleet.root, cliName, lower ? r.priority : null, r.ciWsl));
+    return [r.id, probe.ok ? parseLoad(probe.out) : null];
+  })));
 }
 
 // One line a session: done or running, minutes since its last output, and how often its wrapper continued it.
@@ -114,10 +118,10 @@ export function statusScript(root, name) {
   ].join('; ');
 }
 
-// ssh exits 255 when it never reached the runner, so an empty answer then says nothing about the session (queue.mjs keeps it launched).
+// A failed status command says nothing about the session (queue.mjs keeps it launched).
 export async function sessionStatus(fleet, tools, runner, name) {
   const r = await ps(tools, runner.host, statusScript(fleet.root, name));
-  if (!r.out && r.exit === 255) return UNREACHABLE + ': ' + (r.err.split(/\r?\n/)[0] || 'ssh exit 255') + ')\n';
+  if (!r.ok) return UNREACHABLE + ': ' + (r.err.split(/\r?\n/)[0] || 'no status response') + ')\n';
   return r.out || '(no session)\n';
 }
 
@@ -194,6 +198,7 @@ export async function startSession(fleet, tools, runner, { name, promptFile, rep
   const lead = leaderCheck(fleet.leaders);
   // lead ends with "else", so the check below continues it as elseif.
   const pre = await io.ps(tools, runner.host, lead + 'if (Test-Path ' + q(D) + ') { $w = if (Test-Path ' + q(D + '/pid.txt') + ') { (Get-Content ' + q(D + '/pid.txt') + ").Split(' ')[0] } else { '' }; if ($w -and (Get-Process -Id $w -ErrorAction SilentlyContinue)) { 'exists live' } else { 'exists cut' } } elseif (-not (Test-Path " + q(fleet.agentCli) + ")) { 'no cli' } else { $n = " + cliCount(fleet.root, cliName) + '; if ($n -ge ' + Number(cap) + ") { 'full ' + $n } else { try { 'relay ' + (Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 " + q(route + '/v1/models') + ' -Headers @{ authorization = ' + q('Bearer ' + fleet.token) + " }).StatusCode } catch { 'relay down' } } }");
+  if (pre.unread) return fail(runner.id + ' did not answer the SSH start check: ' + (pre.err || 'no response'));
   const said = pre.out.trim();
   if (said.startsWith('leader ')) return fail(runner.id + ' (' + runner.host + ') answers as ' + said.slice(7) + ', the leader in the register; no session starts there');
   if (said.startsWith('exists')) return { ...fail('a session named ' + name + ' already exists on ' + runner.id + (said === 'exists live' ? ', its wrapper running' : ', no wrapper running')), exists: said.slice(7) };
@@ -208,10 +213,12 @@ export async function startSession(fleet, tools, runner, { name, promptFile, rep
   for (const [file, fileName, what] of [[WRAPPER, WRAPPER_NAME, 'session wrapper'], [GUARD, GUARD_NAME, 'bash guard']]) {
     const want = createHash('sha256').update(fs.readFileSync(file)).digest('hex').toUpperCase();
     const target = fleet.root + '/bin/' + fileName;
-    const have = (await io.ps(tools, runner.host, 'if (Test-Path ' + q(target) + ') { (Get-FileHash -Algorithm SHA256 -LiteralPath ' + q(target) + ").Hash } else { 'none' }")).out.trim();
-    if (have === want) continue;
+    const have = await io.ps(tools, runner.host, 'if (Test-Path ' + q(target) + ') { (Get-FileHash -Algorithm SHA256 -LiteralPath ' + q(target) + ").Hash } else { 'none' }");
+    if (have.unread) return fail('could not check the ' + what + ' on ' + runner.id + ': ' + have.err);
+    if (have.out.trim() === want) continue;
     const tmp = target + '.' + name + '.tmp';
-    await io.ps(tools, runner.host, 'New-Item -ItemType Directory -Force ' + q(fleet.root + '/bin') + ' | Out-Null');
+    const bin = await io.ps(tools, runner.host, 'New-Item -ItemType Directory -Force ' + q(fleet.root + '/bin') + ' | Out-Null');
+    if (bin.unread) return fail('could not prepare the runner bin on ' + runner.id + ': ' + bin.err);
     if (!(await io.scp(tools, [file, runner.host + ':' + tmp])).ok) return fail('the ' + what + ' copy to ' + runner.id + ' failed');
     if (!(await io.ps(tools, runner.host, 'Move-Item -Force -LiteralPath ' + q(tmp) + ' -Destination ' + q(target) + "; 'moved'")).out.includes('moved')) return fail('the ' + what + ' rename on ' + runner.id + ' failed');
   }
@@ -248,13 +255,14 @@ async function checkout(fleet, tools, runner, { D, name, repoDir, sha, branch })
   if (!/^[0-9a-f]{40}$/.test(sha ?? '')) return fail('a full commit id was expected, got ' + sha);
   const repo = await repositoryName(tools.git, repoDir, tools.env);
   const bare = fleet.root + '/' + repo + '.git';
-  await ps(tools, runner.host, 'if (-not (Test-Path ' + q(bare + '/HEAD') + ')) { git init --bare --quiet ' + q(bare) + ' }');
+  const init = await ps(tools, runner.host, 'if (-not (Test-Path ' + q(bare + '/HEAD') + ')) { git init --bare --quiet ' + q(bare) + '; exit $LASTEXITCODE }');
+  if (!init.ok) return fail('could not prepare the repository on ' + runner.id + ': ' + init.err);
   const t = sshTransport({ host: runner.host, root: fleet.root, repo, ssh: tools.ssh });
-  const push = await run({ executable: tools.git, args: ['-C', repoDir, 'push', '--no-verify', '--quiet', '--force', ...t.pushArgs, t.remoteUrl, sha + ':refs/fleet/' + name], env: { ...tools.env, ...t.pushEnv }, timeoutMs: 600_000 });
-  if (push.exit !== 0) return fail('push to ' + t.remoteUrl + ' failed: ' + push.stderr.text.trim().slice(0, 200));
+  const push = await run({ executable: tools.git, args: ['-C', repoDir, 'push', '--no-verify', '--quiet', '--force', ...t.pushArgs, t.remoteUrl, sha + ':refs/fleet/' + name], env: { ...tools.env, ...t.pushEnv }, timeoutMs: SSH_TRANSFER_MS });
+  if (push.status !== 'satisfied') return fail('push to ' + t.remoteUrl + ' failed: ' + (push.stderr.text.trim() || push.error || 'exit ' + push.exit).slice(0, 200));
   const who = async (key) => (await gitIn(tools.git, repoDir, ['config', key], tools.env)).out.trim();
   const W = 'git -C ' + q(D + '/work') + ' ';
-  const co = await ps(tools, runner.host, 'git clone --quiet --no-checkout ' + q(bare) + ' ' + q(D + '/work') + ' 2>&1; ' + W + "fetch --quiet origin '+refs/fleet/" + name + ':refs/fleet/' + name + "' 2>&1; " + W + '-c advice.detachedHead=false checkout --quiet -b ' + q(branch) + ' ' + sha + ' 2>&1; ' + W + 'config user.name ' + q(await who('user.name')) + '; ' + W + 'config user.email ' + q(await who('user.email')) + '; Add-Content ' + q(D + '/work/.git/info/exclude') + " '/inputs/','/out/','/STATUS.md'; Set-Content " + q(D + '/branch.txt') + ' ' + q(branch) + '; ' + W + 'rev-parse HEAD', 600_000);
+  const co = await ps(tools, runner.host, 'git clone --quiet --no-checkout ' + q(bare) + ' ' + q(D + '/work') + ' 2>&1; ' + W + "fetch --quiet origin '+refs/fleet/" + name + ':refs/fleet/' + name + "' 2>&1; " + W + '-c advice.detachedHead=false checkout --quiet -b ' + q(branch) + ' ' + sha + ' 2>&1; ' + W + 'config user.name ' + q(await who('user.name')) + '; ' + W + 'config user.email ' + q(await who('user.email')) + '; Add-Content ' + q(D + '/work/.git/info/exclude') + " '/inputs/','/out/','/STATUS.md'; Set-Content " + q(D + '/branch.txt') + ' ' + q(branch) + '; ' + W + 'rev-parse HEAD', SSH_TRANSFER_MS);
   if (!co.out.includes(sha)) return fail('checkout on ' + runner.id + ' failed: ' + (co.out + co.err).trim().slice(-300));
   const remote = publicRemote((await gitIn(tools.git, repoDir, ['remote', 'get-url', 'origin'], tools.env)).out);
   if (remote) {
@@ -417,8 +425,9 @@ export async function ensureShared(fleet, tools, runner, rel) {
   walkCopyable(fleet, src, (_, st) => { n += 1; bytes += st.size; newest = Math.max(newest, st.mtimeMs); });
   const stamp = n + '-' + bytes + '-' + Math.round(newest);
   const remote = fleet.root + '/shared/' + rel;
-  const have = (await ps(tools, runner.host, 'if (Test-Path ' + q(remote + '/.shared-stamp') + ') { (Get-Content -Raw ' + q(remote + '/.shared-stamp') + ").Trim() } else { 'none' }")).out.trim();
-  if (have === stamp) return { remote, copied: false };
+  const have = await ps(tools, runner.host, 'if (Test-Path ' + q(remote + '/.shared-stamp') + ') { (Get-Content -Raw ' + q(remote + '/.shared-stamp') + ").Trim() } else { 'none' }");
+  if (!have.ok) throw new Error('could not check shared copy on ' + runner.id + ': ' + have.err);
+  if (have.out.trim() === stamp) return { remote, copied: false };
   if (!tools.tar) throw new Error('no tar program on this machine to pack ' + rel);
   const flat = rel.replace(/[\\/]/g, '__');
   const stage = path.join(fleet.inputsDir, '_shared', flat);
@@ -427,15 +436,16 @@ export async function ensureShared(fleet, tools, runner, rel) {
   copyTree(fleet, src, stage, { left: Infinity }, skipped);
   fs.writeFileSync(path.join(stage, '.shared-stamp'), stamp);
   if (skipped.length) fs.writeFileSync(path.join(stage, 'SKIPPED.txt'), 'Left out of this shared copy (media, archives, files over 8 MB, scratch or skipped folders):\n' + skipped.join('\n') + '\n');
-  await ps(tools, runner.host, 'New-Item -ItemType Directory -Force ' + q(fleet.root + '/shared') + ' | Out-Null');
   const tarFile = stage + '.tar';
   try {
+    const shared = await ps(tools, runner.host, 'New-Item -ItemType Directory -Force ' + q(fleet.root + '/shared') + ' | Out-Null');
+    if (!shared.ok) throw new Error('could not prepare shared folder on ' + runner.id + ': ' + shared.err);
     const t = await run({ executable: tools.tar, args: ['-cf', tarFile, '-C', stage, '.'], env: tools.env, timeoutMs: 600_000 });
     if (t.exit !== 0) throw new Error('packing ' + rel + ' failed: ' + t.stderr.text.slice(0, 200));
     const c = await scp(tools, [tarFile, runner.host + ':' + fleet.root + '/shared/' + flat + '.tar']);
     if (!c.ok) throw new Error('sending ' + rel + ' failed: ' + c.err.slice(0, 200));
     const archive = win(fleet.root + '/shared/' + flat + '.tar');
-    const x = await ps(tools, runner.host, '$d = ' + q(win(remote)) + "; if (Test-Path $d) { attrib -R ($d + '\\*') /S /D | Out-Null; Remove-Item -LiteralPath $d -Recurse -Force }; New-Item -ItemType Directory -Force $d | Out-Null; tar -xf " + q(archive) + ' -C $d; $e = $LASTEXITCODE; Remove-Item -LiteralPath ' + q(archive) + " -Force; attrib +R ($d + '\\*') /S | Out-Null; if ($e -eq 0 -and (Test-Path ($d + '\\.shared-stamp'))) { 'ok' } else { 'tar exit ' + $e }", 900_000);
+    const x = await ps(tools, runner.host, '$d = ' + q(win(remote)) + "; if (Test-Path $d) { attrib -R ($d + '\\*') /S /D | Out-Null; Remove-Item -LiteralPath $d -Recurse -Force }; New-Item -ItemType Directory -Force $d | Out-Null; tar -xf " + q(archive) + ' -C $d; $e = $LASTEXITCODE; Remove-Item -LiteralPath ' + q(archive) + " -Force; attrib +R ($d + '\\*') /S | Out-Null; if ($e -eq 0 -and (Test-Path ($d + '\\.shared-stamp'))) { 'ok' } else { 'tar exit ' + $e }", SSH_TRANSFER_MS);
     if (!x.out.includes('ok')) throw new Error('unpacking ' + rel + ' on ' + runner.id + ' failed: ' + (x.out + x.err).trim().slice(0, 200));
   } finally {
     fs.rmSync(tarFile, { force: true });
@@ -447,6 +457,7 @@ export async function ensureShared(fleet, tools, runner, rel) {
 // The runner side as the queue's io: every operation above bound to the programs found once.
 export async function runnerIo(env = process.env, home = os.homedir()) {
   const tools = await runnerTools(env);
+  const gitEnv = { ...env, GIT_SSH_COMMAND: sshCommand(tools.ssh) };
   return {
     tools,
     readLoads: (fleet, opts) => readLoads(fleet, tools, opts),
@@ -457,8 +468,7 @@ export async function runnerIo(env = process.env, home = os.homedir()) {
     gatherInputs: (fleet, unit) => gatherInputs(fleet, tools, unit),
     ensureShared: (fleet, runner, rel) => ensureShared(fleet, tools, runner, rel),
     startSession: (fleet, runner, opts) => startSession(fleet, tools, runner, opts),
-    git: async (dir, args) => (await gitIn(tools.git, dir, args, env)).out,
-    // The runner is read over the ssh the fetch line names; the push to the repository's remote uses this machine's own git setup.
-    carry: (fleet, runner, opts) => carrySession({ git: tools.git, env, sourceEnv: { ...env, GIT_SSH_COMMAND: '"' + tools.ssh.replaceAll('\\', '/') + '" -o BatchMode=yes -o ConnectTimeout=15' }, source: runner.host + ':' + sessionWork(fleet.root, opts.name), ...opts }),
+    git: async (dir, args) => (await gitIn(tools.git, dir, args, gitEnv)).out,
+    carry: (fleet, runner, opts) => carrySession({ git: tools.git, env: gitEnv, source: runner.host + ':' + sessionWork(fleet.root, opts.name), ...opts }),
   };
 }

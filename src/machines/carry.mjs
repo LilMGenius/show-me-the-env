@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { gitIn } from '../git.mjs';
 import { run } from '../runtime.mjs';
-import { findSsh } from './transport.mjs';
+import { SSH_CALL_MS, SSH_OPTIONS, findSsh } from './transport.mjs';
 
 export const rescueRef = (name) => 'refs/rescue/' + name;
 // Where this machine keeps a session's fetched head, so the commits stay readable here beside the carried ref.
@@ -50,12 +50,12 @@ async function otherClones({ git, env, sourceEnv, source, remote }) {
   const sshPath = !path.isAbsolute(source) && /^([^:/\\]+):(.+)$/.exec(source);
   const folder = sshPath ? path.posix.dirname(sshPath[2].replaceAll('\\', '/')) : path.dirname(source);
   const node = ['--input-type=module', '-'];
-  const args = sshPath ? ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '--', sshPath[1], 'node ' + node.join(' ')] : node;
+  const args = sshPath ? ['-T', ...SSH_OPTIONS, '--', sshPath[1], 'node ' + node.join(' ')] : node;
   const executable = sshPath ? await findSsh(git, sourceEnv) : process.execPath;
   if (!executable) throw new Error('SSH was not found');
   const input = 'process.stdout.write(JSON.stringify(await (' + sessionClones.toString() + ')(...'
     + JSON.stringify([folder, sshPath ? 'git' : git, remote]) + ')));';
-  const r = await run({ executable, args, input, env, timeoutMs: 60_000 });
+  const r = await run({ executable, args, input, env: sshPath ? sourceEnv : env, timeoutMs: SSH_CALL_MS });
   if (r.exit !== 0 || r.error) throw new Error('session clone scan failed (exit ' + r.exit + ')');
   return JSON.parse(r.stdout.text).map((clone) => ({ ...clone, source: sshPath ? sshPath[1] + ':' + folder + '/' + clone.folder : path.join(folder, clone.folder) }));
 }

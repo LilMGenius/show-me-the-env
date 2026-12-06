@@ -11,6 +11,7 @@ import { isVisual, liveModels, modelSettings, pick as pickModel, recordThrottle 
 import { claudeAdmission, poolDepleted } from './claude-budget.mjs';
 import { run } from '../runtime.mjs';
 import { appendCandidates, requestCandidates } from './queue-autofill.mjs';
+import { probeRunners } from './runner-health.mjs';
 
 // One minute between the end of a pass and the next: a pass reads the runners over SSH in a few seconds, and a free slot is filled within
 // about a minute of the unit before it ending.
@@ -251,7 +252,7 @@ export function namedSkills(text, roster) {
   return [...out];
 }
 
-const acceptsQueueUnits = (r) => !r.leader && !r.drain;
+const acceptsQueueUnits = (r) => !r.leader && !r.drain && !r.down;
 
 function seatCaps(runner, load, { cap, capOverride, ciSeatCost = DEFAULT_CI_SEAT_COST }) {
   const base = capOverride ?? runner.cap ?? cap;
@@ -273,7 +274,11 @@ function freeSlots({ runners, loads, minFreeGB, ...capacity }) {
 // visual work (a person plays or draws on it) takes no visual and no GPU unit, unless --place names it.
 export function candidatesFor(u, runners, free, place = {}) {
   const eligible = runners.filter(acceptsQueueUnits);
-  if (place[u.id]) return eligible.some((r) => r.id === place[u.id]) ? [place[u.id]] : [];
+  if (place[u.id]) {
+    const pinned = runners.find((r) => r.id === place[u.id]);
+    if (!pinned || pinned.leader || pinned.drain) return [];
+    if (!pinned.down) return [pinned.id];
+  }
   const cls = u.machineClass ?? '';
   const gpuUnit = /GPU/.test(cls) || runners.some((r) => r.gpu && cls.includes(r.id));
   const open = eligible.filter((r) => !(r.avoidVisual && (gpuUnit || isVisual(u))));
@@ -514,7 +519,7 @@ function writeWaitAlerts(file, alerts) {
 }
 
 // One pass. io is the runner side (session.mjs) and git; a test passes its own. Returns what the pass did, or in shadow mode what it would.
-export async function fillPass({ fleet, queueFile, home = os.homedir(), options = {}, shadow = false, autofill = false, io, onLine = () => {}, staleCheck }) {
+export async function fillPass({ fleet, queueFile, home = os.homedir(), options = {}, shadow = false, autofill = false, io, onLine = () => {}, staleCheck, countRunnerFailure = true }) {
   const say = (s) => { const line = stamp() + ' ' + (shadow ? 'shadow ' : '') + s; if (!shadow) fs.appendFileSync(fleet.log, line + '\n'); onLine(line); };
   const readUnits = () => JSON.parse(fs.readFileSync(queueFile, 'utf8')).units;
   const initialUnits = readUnits();
@@ -528,7 +533,10 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   for (const [id, runner] of Object.entries(place)) if (!runnerOf(runner)) throw new Error('--place ' + id + '=' + runner + ': no runner ' + runner + ' in the fleet settings');
   const pins = Object.fromEntries(list(options.effort).map((x) => x.split('=')));
   const capacity = { cap: fleet.cap, minFreeGB: fleet.minFreeGB, ciSeatCost: fleet.ciSeatCost, capOverride: options.cap ? Number(options.cap) : null };
-  const loads = await io.readLoads(fleet, { lower: !shadow });
+  const { loads, down, health, notes } = await probeRunners(fleet, st.runnerHealth, { readLoads: io.readLoads, shadow, countFailure: countRunnerFailure });
+  if (JSON.stringify(st.runnerHealth ?? {}) !== JSON.stringify(health)) { st.runnerHealth = health; save(); }
+  for (const note of notes) say(note);
+  const runners = fleet.runners.map((r) => down.has(r.id) ? { ...r, down: true } : r);
   for (const r of fleet.runners) if (loads[r.id]?.lowered) say('priority ' + r.priority + ': ' + loads[r.id].lowered + ' process(es) on ' + r.id + ' were at Normal and are lowered');
   const roster = io.roster();
   const wantsOf = (u) => { try { return namedSkills(fs.readFileSync(path.resolve(fleet.inputsRoot, u.prompt), 'utf8'), roster); } catch { return []; } };
@@ -544,6 +552,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   const carryOf = async (id, l) => {
     if (shadow || !io.carry) return null;
     const runner = runnerOf(l.host), u = unitOf[id];
+    if (runner && !loads[l.host]) return null;
     const repo = String(u?.base ?? '').split('@')[0] || String(u?.repository ?? '');
     const before = st.carried?.[l.name];
     const r = !runner ? { ok: false, sha: null, error: 'no runner ' + l.host + ' in the fleet settings' }
@@ -591,6 +600,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     if (runnerOf(l.host) && !loads[l.host]) { running.push(id); continue; }
     const runner = runnerOf(l.host);
     const s = runner ? (await io.sessionStatus(fleet, runner, l.name)).trim() : 'no runner ' + l.host + ' in the fleet settings';
+    if (s.startsWith(UNREACHABLE)) loads[l.host] = null; // Do not send more work or probes after losing contact in this pass.
     if (/running since/.test(s) || s.startsWith(UNREACHABLE)) { running.push(id); continue; }
     if (shadow) continue;
     const { endRecord, ...result } = runner ? await io.fetchEnded(fleet, runner, l.name) : {};
@@ -613,18 +623,18 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     let backlog = CARRY_BACKLOG;
     for (const [id, l] of Object.entries(st.launched)) {
       if (backlog <= 0) break;
-      if (l.ended && !st.carried?.[l.name]) { backlog -= 1; await carryOf(id, l); }
+      if (l.ended && !st.carried?.[l.name] && (loads[l.host] || !runnerOf(l.host))) { backlog -= 1; await carryOf(id, l); }
     }
     save();
   }
   // Runner probes and carries can take minutes. Select from the queue as it stands now, not the snapshot used to reconcile sessions.
   let units = readUnits();
   if (autofill && !shadow && !options.only && fleet.autofill) {
-    const free = freeSlots({ runners: fleet.runners, loads, ...capacity });
+    const free = freeSlots({ runners, loads, ...capacity });
     const freeSeats = Object.values(free).reduce((a, b) => a + b, 0);
     const waiting = waitingUnits(units, st).filter((u) =>
       !st.preflightHeld?.[u.id] && !st.skillHeld?.[u.id] && !leaderPlacement(u, fleet.runners, place, fleet.leaders)
-      && candidatesFor(u, fleet.runners, free, place).some((id) => free[id] > 0)).length;
+      && candidatesFor(u, runners, free, place).some((id) => free[id] > 0)).length;
     if (waiting < freeSeats) {
       // One spare covers the next seat to open between observations without leaving a wave of speculative work queued.
       const limit = freeSeats + 1 - waiting;
@@ -643,7 +653,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     const l = loads[r.id];
     const drain = r.drain ? 'drain, takes no new unit; ' : '';
     if (r.leader) return r.id + ' ' + drain + 'leader, takes no unit (' + r.leader + ')' + (l ? ', ' + l.running + ' sessions (' + (l.names.join(',') || '-') + ')' : '');
-    if (!l) return r.id + ' ' + drain + 'unread';
+    if (!l) return r.id + ' ' + drain + (down.has(r.id) ? 'down' : 'unread');
     const { base, effective } = seatCaps(r, l, capacity);
     const ci = acceptsQueueUnits(r) && effective < base
       ? (l.ciJobs === null ? ', CI count unread' : ', CI jobs ' + l.ciJobs) + ': cap ' + base + ' -> ' + effective : '';
@@ -680,7 +690,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     else if (needsReservation) planned += launchPoints;
     return { ...chosen, needsReservation };
   };
-  const choice = await chooseUnits({ units, state: st, runners: fleet.runners, loads, ...capacity, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
+  const choice = await chooseUnits({ units, state: st, runners, loads, ...capacity, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
   const picks = choice.picks.map((p) => ({ id: p.unit.id, runner: p.runner }));
   // Compare before any launch can change the state a fresh shadow sees.
   if (!shadow && staleCheck && await staleCheck(picks, say)) return { stale: true };
@@ -759,7 +769,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   await sweepResults({ fleet, st, loads, io, say, save });
   const stillRunning = [...running, ...launchedNow];
   const waitingFor = runnableBy(waiting.filter((u) => !Object.hasOwn(st.preflightHeld, u.id) && !modelHeld.has(u.id)), {
-    runners: fleet.runners, loads, running: stillRunning, units, place, wantsOf,
+    runners, loads, running: stillRunning, units, place, wantsOf,
   });
   delete st.stall;
   st.lastPass = { at: stamp(), launched: launchedNow, waiting: waiting.length, free: choice.free, waitingFor };
@@ -827,7 +837,7 @@ export async function watchQueue(ctx, { gapMs = WATCH_GAP_MS, signal, checkEvery
       if (result.stale && !signal?.aborted) {
         // A new pass resets all transient decisions. Launch history, holds and throttles remain on disk.
         fleet = readSettings();
-        await fillPass({ ...ctx, fleet, autofill: true, options: each });
+        await fillPass({ ...ctx, fleet, autofill: true, options: each, countRunnerFailure: false });
       }
     } catch (e) { note('pass error: ' + e.message); }
     if (!signal?.aborted) await sleep(gapMs);
