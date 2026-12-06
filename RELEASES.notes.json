@@ -1,6 +1,46 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.102.5": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "reserve runner session seats for CI jobs",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "ordinary work runs on Sol at high",
+          "breaking": false,
+          "bullets": [
+            "Non-creative kinds take gpt-6.2-sol at high, and gpt-6.2-astra is only the fallback when Fable cannot run creative work",
+            "The simplest kinds take xai/grok-4.7 at xhigh and never below high, and a pin the kind does not list holds",
+            "Regression tests cover each ruling, an explicit pin, the throttle fallback and the empty model list"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "queue",
+          "subject": "keep throttle fixtures on eligible models",
+          "breaking": false,
+          "bullets": [
+            "Keep every prior throttle outcome and exercise the first anonymous end and structured hard stops against old and current code"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "queue",
+          "subject": "describe runner session permissions",
+          "breaking": false,
+          "bullets": [
+            "Explain the Bash grant and its exceptions in write sessions and the unchanged read restrictions"
+          ]
+        }
+      ]
+    },
     "0.102.4": {
       "commits": [
         {
