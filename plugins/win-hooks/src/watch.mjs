@@ -37,8 +37,10 @@ export function watchRoots(host) {
       const now = Date.now();
       const reap = now - lastReap >= REAP_MS;
       if (reap) lastReap = now;
-      for (const line of watchPass(host, { starting, reap, changed })) console.error('win-hooks: ' + line);
+      const { lines, retry } = watchPass(host, { starting, reap, changed });
+      for (const line of lines) console.error('win-hooks: ' + line);
       changed.clear();
+      for (const root of retry) changed.add(root);
     } catch (error) {
       console.error(host.label + ' root repair - ' + error.message);
     }

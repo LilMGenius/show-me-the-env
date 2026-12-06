@@ -76,11 +76,11 @@ function record(host, fields, name = 'last-run.log') {
 }
 
 export function watchPass(host, { starting, reap, changed }) {
-  const { lines } = maintainPluginRoots(host, { capture: true, reap, changed });
+  const result = maintainPluginRoots(host, { capture: true, reap, changed });
   const file = 'root-watch.log';
   if (starting) record(host, { pid: process.pid, state: 'watching' }, file);
-  for (const line of lines) record(host, { pid: process.pid, event: line }, file);
-  return lines;
+  for (const line of result.lines) record(host, { pid: process.pid, event: line }, file);
+  return result;
 }
 
 // Can this run be skipped? A plugin update reinstalls hooks.json in its
