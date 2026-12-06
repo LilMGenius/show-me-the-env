@@ -81,6 +81,12 @@ The repository must not contain account-specific absolute home paths. Portable c
 
 A machine that runs agent sessions unattended must not be restarted by Windows Update while someone is signed in, since that restart ends every session it hosts. On Windows, `verify.ps1 -Mode Live` fails unless the Windows Update policy key `HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU` holds `AUOptions` 4 and `NoAutoRebootWithLoggedOnUsers` 1 with `NoAutoUpdate` not 1, the combination Microsoft documents for [preventing automatic restarts while a user is signed in](https://learn.microsoft.com/en-us/windows/deployment/update/waas-restart): updates still download and install, and the restart waits for the person, who also gets a non-failing line while a reboot is pending. `scripts/restart-guard.ps1` reads and judges the state and `scripts/restart-guard.test.ps1` plants every unguarded state against it. Deleting that `AU` key, elevated, undoes the guard.
 
+An unattended host also needs restart protection outside Windows Update: check the app store's update/relaunch behavior, power and sleep policy (including on battery), and vendor updaters or scheduled maintenance. Keep security updates enabled; schedule disruptive work for a window with no active sessions, and verify that the declared services and clients recover after an approved restart. Live verification of the Windows Update key does not certify these other controls.
+
+### Codex drift after restore or upgrade
+
+Verify the ChatGPT desktop native host against the installed client, the MCP OAuth callback and each intended Slack workspace, the plugin version and cache used by a new session, and the Codex app-server daemon's launch identity and sign-in. A working CLI does not prove the desktop route, and a plugin listing does not prove authorization. Do not copy `auth.json` between accounts, daemons or machines. Follow [Codex drift recovery](./MAINTENANCE.md#codex-drift-recovery) for the check and repair order.
+
 ## Platform coverage
 
 PowerShell 7 is the shared implementation, so a check that passes on one platform does not prove the side effect landed on another. What is measured and what is not:
