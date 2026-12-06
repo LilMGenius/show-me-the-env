@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.102.6",
+      "tag": "v0.102.6",
+      "at": "2026-12-06T12:19:29+09:00",
+      "through": "98473a353d0d9ecf79ea2122e896b6c51cd58aa8",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "reserve disk space for each runner session",
+          "breaking": false,
+          "sha": "98473a353d0d9ecf79ea2122e896b6c51cd58aa8"
+        }
+      ]
+    },
+    {
       "version": "0.102.5",
       "tag": "v0.102.5",
       "at": "2026-12-06T10:53:57+09:00",

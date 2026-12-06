@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.102.6": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "reserve disk space for each runner session",
+          "breaking": false,
+          "bullets": [
+            "Preserve the memory floor while budgeting disk space for live sessions and each new pick",
+            "Share disk admission with manual auto placement and explain reductions in the pass log"
+          ]
+        }
+      ]
+    },
     "0.102.5": {
       "commits": [
         {
