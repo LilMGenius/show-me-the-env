@@ -77,6 +77,7 @@ export async function carrySession(opts) {
   try { clones = await otherClones({ git, env, sourceEnv, source, remote }); }
   catch { return work.ok ? { ok: false, sha: work.sha, error: 'could not list the other session clones' } : work; }
   const used = new Set([path.basename(repoDir).toLowerCase()]);
+  const extraCarries = [];
   for (const clone of clones) {
     const key = originKey(clone.origin), repo = path.posix.basename(key);
     const dir = path.join(repoDir, '..', repo);
@@ -97,8 +98,10 @@ export async function carrySession(opts) {
     const result = await carryCheckout({ ...opts, source: clone.source, repoDir: dir, last: null, checkRescue: true,
       fetchOrigin: () => gitIn(git, dir, [...QUIET, 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', remote], { ...env, ...NO_PROMPT }) });
     if (!result.ok) errors.push(clone.folder + ': ' + result.error);
+    else if (result.carried) extraCarries.push({ repository: repo, sha: result.sha, to: result.to, count: result.count });
   }
-  return errors.length ? { ok: false, sha: work.sha, error: errors.join('; ') } : work;
+  const result = errors.length ? { ok: false, sha: work.sha, error: errors.join('; ') } : work;
+  return extraCarries.length ? { ...result, extraCarries } : result;
 }
 
 // A head already held by an origin branch needs no rescue ref. The queue caches work's last result, but a second checkout

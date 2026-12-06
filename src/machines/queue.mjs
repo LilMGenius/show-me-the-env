@@ -606,6 +606,9 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
       : !u ? { ok: false, sha: null, error: 'no unit ' + id + ' in the queue names its repository' }
       : !hasCheckout(repo) ? { ok: false, sha: null, error: 'repository ' + repo + ' has no checkout in the workspace' }
       : await io.carry(fleet, runner, { name: l.name, repoDir: path.join(fleet.workspace, repo), last: before?.to ? before : null, fetchOrigin: () => fetchOrigin(repo) });
+    for (const { repository, sha, to, count } of r.extraCarries ?? []) {
+      say('carry ' + id + ' ' + l.name + ' on ' + l.host + ' [' + repository + ']: ' + sha + ' to ' + to + ', ' + count + ' commit(s) no origin ref held');
+    }
     st.carried ??= {};
     if (r.ok) {
       if (!r.unchanged || before?.error) st.carried[l.name] = { sha: r.sha, to: r.to, at: stamp() };

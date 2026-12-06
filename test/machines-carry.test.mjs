@@ -109,6 +109,11 @@ test('carry: a second clone in the session goes to its own origin rescue ref eve
   assert.equal(g(w.remote, 'rev-parse', 'refs/rescue/u1'), primary.head, 'do not replace work’s rescue ref');
   assert.equal(w.state().carried.u1.sha, primary.head, 'queue state still describes work');
   assert.equal(g(secondRemote, 'for-each-ref', '--format=%(refname)', 'refs/heads'), 'refs/heads/main');
+  const extraCarry = () => w.log().split('\n').filter((line) => line.includes('carry U1 u1 on RUNNER-A [second]:'));
+  assert.equal(extraCarry().length, 1, 'log the second push even when work did not change');
+  assert.ok(extraCarry()[0].includes(second.head + ' to refs/rescue/u1'));
+  await w.pass();
+  assert.equal(extraCarry().length, 1, 'do not log the unchanged second rescue as another push');
 
   const next = commit(second.work, 'next.txt', 'only the second clone moved\n');
   await w.pass();
