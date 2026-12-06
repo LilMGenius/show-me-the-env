@@ -470,6 +470,7 @@ export async function ensureShared(fleet, tools, runner, rel) {
 export async function runnerIo(env = process.env, home = os.homedir()) {
   const tools = await runnerTools(env);
   const gitEnv = { ...env, GIT_SSH_COMMAND: sshCommand(tools.ssh) };
+  const gitResult = (dir, args, overrides) => gitIn(tools.git, dir, args, { ...gitEnv, ...overrides });
   return {
     tools,
     readLoads: (fleet, opts) => readLoads(fleet, tools, opts),
@@ -480,7 +481,8 @@ export async function runnerIo(env = process.env, home = os.homedir()) {
     gatherInputs: (fleet, unit) => gatherInputs(fleet, tools, unit),
     ensureShared: (fleet, runner, rel) => ensureShared(fleet, tools, runner, rel),
     startSession: (fleet, runner, opts) => startSession(fleet, tools, runner, opts),
-    git: async (dir, args) => (await gitIn(tools.git, dir, args, gitEnv)).out,
+    gitResult,
+    git: async (dir, args) => (await gitResult(dir, args)).out,
     carry: (fleet, runner, opts) => carrySession({ git: tools.git, env: gitEnv, source: runner.host + ':' + sessionWork(fleet.root, opts.name), ...opts }),
   };
 }
