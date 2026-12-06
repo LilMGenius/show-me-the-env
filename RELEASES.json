@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.0",
+      "tag": "v0.105.0",
+      "at": "2026-12-06T20:48:20+09:00",
+      "through": "e0caeb1ca531462c045a59650c7f65445c2a793a",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "skills",
+          "subject": "add the agenv entry skill",
+          "breaking": false,
+          "sha": "b007eaeba786ddbb5bffdb30898a1df204088866"
+        }
+      ]
+    },
+    {
       "version": "0.104.4",
       "tag": "v0.104.4",
       "at": "2026-12-06T20:47:42+09:00",

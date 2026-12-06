@@ -1,6 +1,31 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.0": {
+      "commits": [
+        {
+          "type": "docs",
+          "scope": "llms",
+          "subject": "add a raw-link guide for web chats",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "test",
+          "scope": "win-hooks",
+          "subject": "hide sandbox CLI subprocess windows",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "feat",
+          "scope": "skills",
+          "subject": "add the agenv entry skill",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.104.4": {
       "commits": [
         {
