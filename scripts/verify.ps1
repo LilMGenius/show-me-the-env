@@ -8,6 +8,8 @@
                  snapshot integrity. Works anywhere.
   -Mode Live   : additionally compares the named profile against the live machine; it needs a
                  data root and stops without one.
+  -ProbeCodexApps (Live): also calls one read-only tool of each declared remote Codex app through
+                 codex exec (runs a model) to catch an expired app authorization.
   Exit code 0 = all required checks pass.
 #>
 [CmdletBinding()]
@@ -15,6 +17,7 @@ param(
     [ValidateSet('Repo', 'Live')]
     [string]$Mode = 'Repo',
     [switch]$CheckTokenization,
+    [switch]$ProbeCodexApps,
     [string]$DataRoot
 )
 
@@ -131,6 +134,8 @@ Test-Check ($LASTEXITCODE -eq 0) 'snapshot rewrites a manifest list to match the
 Test-Check ($LASTEXITCODE -eq 0) 'the Windows Update restart guard fails every planted unguarded state and passes the guarded one'
 & (Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })) -NoProfile -File (Join-Path $PSScriptRoot 'browser-priority.test.ps1')
 Test-Check ($LASTEXITCODE -eq 0) 'the automation browser priority fails every planted unset or raised state and passes the set one'
+& (Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })) -NoProfile -File (Join-Path $PSScriptRoot 'codex-app-auth-check.test.ps1')
+Test-Check ($LASTEXITCODE -eq 0) 'the codex app authorization check tells a refusal from a pass and from an unanswered call on injected responses'
 & node (Join-Path $PSScriptRoot 'support-table.mjs') | ForEach-Object { Write-Info $_ }
 Test-Check ($LASTEXITCODE -eq 0) 'every supported program names a profile layout entry and the generated tables match support.json'
 
@@ -334,6 +339,16 @@ if ($Mode -eq 'Live') {
         $undeclaredRemote = @($haveCodex | Where-Object { $_ -like '*@openai-curated-remote' -and $manifest.codexPlugins.remote -notcontains $_ })
         Test-Check ($undeclaredRemote.Count -eq 0) 'every installed codex remote plugin is declared in codexPlugins.remote'
         $undeclaredRemote | ForEach-Object { Write-Info $_ }
+        # The install list above also names an app whose authorization expired at the provider.
+        if ($ProbeCodexApps) {
+            . (Join-Path $PSScriptRoot 'codex-app-auth-check.ps1')
+            $responses = [ordered]@{}
+            foreach ($id in $manifest.codexPlugins.remote) { if ($haveCodex -contains $id) { $responses[$id] = Invoke-CodexAppProbe -PluginId $id } }
+            foreach ($r in @(Get-CodexAppAuthFindings -Responses $responses)) {
+                Test-Check ($r.Status -ne 'reconnect') ('codex remote app authorization holds: ' + $r.Id + $(if ($r.Guidance) { '; ' + $r.Guidance } else { '' }))
+                if ($r.Status -eq 'unknown') { Test-Check $false ('codex remote app answered a read-only call: ' + $r.Id + '; ' + $r.Guidance) -Optional }
+            }
+        } else { Write-Skip 'codex remote app authorization (pass -ProbeCodexApps; it runs a model)' }
     }
     $script:loadPlan = $null
     foreach ($f in $manifest.files) {
