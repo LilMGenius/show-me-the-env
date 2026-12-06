@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.104.3",
+      "tag": "v0.104.3",
+      "at": "2026-12-06T20:43:28+09:00",
+      "through": "c1516cce5ed268fc3e8e0612dba9d029b74b80af",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "allow weekly-only Claude admission",
+          "breaking": false,
+          "sha": "c1516cce5ed268fc3e8e0612dba9d029b74b80af"
+        }
+      ]
+    },
+    {
       "version": "0.104.2",
       "tag": "v0.104.2",
       "at": "2026-12-06T19:30:04+09:00",

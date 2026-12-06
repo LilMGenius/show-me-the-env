@@ -1,6 +1,28 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.104.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "allow weekly-only Claude admission",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "ci",
+          "scope": "commits",
+          "subject": "the commit checks trailed repokit's copies",
+          "breaking": false,
+          "bullets": [
+            "hooks/commit-msg, hooks/commit-range.mjs and .github/workflows/commits.yml are repokit's canonical copies again: the hook now refuses CR line ends and a subject repeated in the last 50 commits, and a pull request is checked on the head commit it lands under",
+            "One comment line of hooks/commit-msg keeps this public repository's wording, since the canonical copy names a closed repository",
+            "Measured in daedal-games .omo/evidence/repoclean-1206/GAP.md row M6 (PROMPT-20261206-191742)"
+          ]
+        }
+      ]
+    },
     "0.104.2": {
       "commits": [
         {
