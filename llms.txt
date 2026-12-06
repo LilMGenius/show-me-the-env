@@ -2,7 +2,7 @@
 
 > agenv saves a coding-agent environment in a versioned profile you own and restores its tools and settings on another machine.
 
-Use the profile checkout as the data root, not the application checkout. Read the preview and approval rules before proposing a change to a machine or profile.
+If you already have a profile, use its directory as the data root, not the application checkout. For a change to a machine or profile, read the rules in [Safe defaults](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md#safe-defaults) and the skill for that operation before proceeding.
 
 ## Get started
 
