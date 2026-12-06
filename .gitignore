@@ -3,3 +3,6 @@
 .re0/
 node_modules/
 /dist/
+# Windows PowerShell started with a relative LOCALAPPDATA writes its caches (Microsoft/Windows/PowerShell/ModuleAnalysisCache)
+# into its working directory; one such run left this folder at the root on 2026-12-05 02:53
+/Microsoft/
