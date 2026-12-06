@@ -9,7 +9,7 @@ import { parseLoad } from '../src/machines/session.mjs';
 const runner = { id: 'RUNNER-A', machine: 'MACHINE-A' };
 const units = Array.from({ length: 6 }, (_, i) => ({ id: 'unit-' + i, base: 'project@main' }));
 const choose = (load, options = {}) => chooseUnits({
-  units, state: { launched: {} }, runners: [runner], loads: { [runner.id]: { running: 0, freeGB: 20, diskFreeGB: 1000, ...load } },
+  units, state: { launched: {} }, runners: [runner], loads: { [runner.id]: { running: 0, freeGB: 64, diskFreeGB: 1000, ...load } },
   cap: 6, minFreeGB: 3, hasCheckout: () => true, commitOf: async () => 'a'.repeat(40), wantsOf: () => [], ...options,
 });
 
@@ -69,7 +69,7 @@ test('watch pass uses CI-adjusted seats for replenishment, keeps live sessions, 
   writeFileSync(queueFile, JSON.stringify({ units: [] }));
   writeFileSync(fleet.state, JSON.stringify({ launched: { active: running } }));
   const io = {
-    readLoads: async () => ({ [runner.id]: parseLoad('1 20 existing\nDISK 1073741824000\nCI 2\n'), 'RUNNER-B': parseLoad('0 20\nDISK 1073741824000\nCI 0\n') }),
+    readLoads: async () => ({ [runner.id]: parseLoad('1 64 existing\nDISK 1073741824000\nCI 2\n'), 'RUNNER-B': parseLoad('0 64\nDISK 1073741824000\nCI 0\n') }),
     roster: () => ({ names: new Set(), spaces: new Set() }),
     doneSessions: async () => [],
   };

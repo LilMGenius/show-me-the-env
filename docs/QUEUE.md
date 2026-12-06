@@ -20,11 +20,15 @@ A pass exits 0; a pass that could not read the queue or the state exits 1, and `
 
 ## A runner's limits
 
-Each runner has a session cap, a base free-space floor, a per-session disk reservation, a priority class and whether it avoids visual work. Its row in your register wins over its entry in the settings, which wins over the settings' defaults. `--watch` reads both files again before every pass. On a shared machine, a lower cap, a memory floor, `priority: "BelowNormal"` (or `Idle`) and `avoidVisual` keep sessions from getting in the way. The pass lowers runner processes still at Normal, and sessions pass their class on to what they start. The priority classes are `Idle`, `BelowNormal`, `Normal` and `AboveNormal`.
+Each runner has a session cap, free memory and disk floors, reservations for memory and disk, a priority class and whether it avoids visual work. Its row in your register wins over its entry in the settings, which wins over the settings' defaults. `--watch` reads both files again before every pass. On a shared machine, a lower cap, a memory floor, `priority: "BelowNormal"` (or `Idle`) and `avoidVisual` keep sessions from getting in the way. The pass lowers runner processes still at Normal, and sessions pass their class on to what they start. The priority classes are `Idle`, `BelowNormal`, `Normal` and `AboveNormal`.
 
 The queue and `--session --runner auto` keep the `minFreeGB` RAM floor and also require free disk of at least `minFreeGB + sessionReserveGB × (running sessions + new starts)`. Free disk is the smaller reading from the Windows system drive and the drive containing `runnerRoot`, in GiB. Unread disk pauses new starts. The pass budgets each pick against the same reading and notes the disk floor once in its runner summary if it reduces room. This does not stop running sessions or change `--session --runner <id>`.
 
-The 51 GiB default rounds up 101.4 GB of Docker volumes divided by the two sessions active during a disk-full incident. The volume total includes older data; this is a conservative starting allowance, not measured per-build growth. Tune it to peak disk growth on your runners. `0` disables the per-session part, not the base disk floor.
+The 51 GiB disk default rounds up 101.4 GB of Docker volumes divided by the two sessions active during a disk-full incident. The volume total includes older data; this is a conservative starting allowance, not measured per-build growth. Tune it to peak disk growth on your runners. `0` disables the per-session part, not the base disk floor.
+
+The queue also requires free physical memory of at least `minFreeGB + sessionReserveMemGB × new starts` for the pass. The reading already reflects live sessions, so only new picks count toward the reservation. The pass logs when memory limits starts. `0` disables the reservation, not the RAM floor. This is a snapshot budget, not a limit on how much memory a session can use later.
+
+The 6 GiB memory default comes from four snapshots of 13 active sessions on a Windows runner. The busiest session used 4.73 GiB of sampled private working set, including 2.10 GiB from `chrome-headless-shell`. The default rounds up and adds 1 GiB for shared pages and sampling gaps. Tune it for the workloads on your runners.
 
 The queue counts one CI job per GitHub Actions `Runner.Worker` process on the runner. Set `runners[].ciWsl` to also count workers in that runner's Linux distribution. With reservations enabled, an unread CI count pauses new starts there without stopping existing sessions. The pass log reports any cap reduction once in its runner summary. The default trades one session seat for one job: five concurrent CI shards saturated a runner at 22 sessions, so the default would leave 17 seats in that case. This is a starting reservation, not a measured memory ratio; raise the cost for heavier jobs.
 
@@ -34,8 +38,8 @@ Your own file: `--fleet <file>`, else `fleet.json` in agenv's state folder (`--s
 
 | Key | Meaning | Default |
 | --- | --- | --- |
-| `runners` | `[{ id, host, machine, gpu, cap, minFreeGB, sessionReserveGB, priority, avoidVisual, drain }]`: `id` names the runner in the state and log; `host` is its SSH host; `machine` matches the register's `host`. `gpu: true` takes GPU units. `drain: true` (or `{ by, since, reason }`) stops new queue starts until cleared | required; `drain` is off by default |
-| `register` | A matching machine row can override `cap`, `minFreeGB`, `sessionReserveGB`, `priority` and `avoidVisual` with `sessionCap`, `reserveFreeGB`, `sessionReserveGB`, `sessionPriority` and `avoidVisual`, respectively | none |
+| `runners` | `[{ id, host, machine, gpu, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, priority, avoidVisual, drain }]`: `id` names the runner in the state and log; `host` is its SSH host; `machine` matches the register's `host`. `gpu: true` takes GPU units. `drain: true` (or `{ by, since, reason }`) stops new queue starts until cleared | required; `drain` is off by default |
+| `register` | A matching machine row can override `cap`, `minFreeGB`, `sessionReserveGB`, `sessionReserveMemGB`, `priority` and `avoidVisual` with `sessionCap`, `reserveFreeGB`, `sessionReserveGB`, `sessionReserveMemGB`, `sessionPriority` and `avoidVisual`, respectively | none |
 | `runnerRoot` | The folder on each runner that holds `sessions/`, `bin/`, `shared/` and the bare repositories | required |
 | `workspace` | The folder here that holds your repository checkouts by name | required |
 | `agentCli` | The agent CLI on the runners, absolute or under `runnerRoot`; its sessions count as its processes under `<runnerRoot>/agents` | required |
@@ -43,6 +47,7 @@ Your own file: `--fleet <file>`, else `fleet.json` in agenv's state folder (`--s
 | `routeToken` | The placeholder token the routes take | `relay` |
 | `cap`, `minFreeGB` | Session cap and minimum free RAM and base disk space, for runners that do not override them | 6, 3 |
 | `sessionReserveGB` | Additional disk space per running or new session; a nonnegative number in GiB | 51 |
+| `sessionReserveMemGB` | Additional free physical memory per new queued session; a nonnegative number in GiB | 6 |
 | `ciSeatCost` | Whole session seats reserved per running CI job; `0` disables the reservation | 1 |
 | `runners[].ciWsl` | Optional WSL distribution to query for additional CI jobs on that runner | Windows workers only |
 | `inputsRoot` | The folder a unit's `prompt` and input paths are read under | `workspace` |
