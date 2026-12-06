@@ -873,6 +873,13 @@ test('CASE-40: a resident repair restores the exact approved bundle after an upg
   assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
 });
 
+test('CASE-41: the running watcher loads newer code after agenv upgrades', () => {
+  const result = spawnSync(process.execPath, ['--test', join(REPO, 'test/watch-upgrade.test.mjs')], {
+    encoding: 'utf8', windowsHide: true, timeout: 30_000,
+  });
+  assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
+});
+
 test('CASE-36: another plugin\'s version directory removed whole is restored', (sb) => {
   sb.install('shScript', 'case36b', 'codex');
   const old = stageCodexCache(sb, '1.0.0');

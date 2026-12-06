@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSy
 import { dirname, join, relative } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CLI } from '../../adapters/win-hooks/adapter.mjs';
+import { WATCH_INSTALL_FILE } from '../../plugins/win-hooks/src/watch-install.mjs';
 import { EXIT } from '../exit-codes.mjs';
 import { isOwnHome, realHome, underTemp } from '../platform/own-user.mjs';
 import { commands, definition, layout, shimText, windowsTaskAction } from '../platform/startup.mjs';
@@ -23,6 +24,10 @@ function collect(dir, parents = []) {
 
 function prepareVersion(paths, node) {
   const files = ['bin', 'hooks', 'src'].flatMap((name) => collect(join(payload, name), [name]));
+  const packageRoot = dirname(dirname(payload));
+  const { version } = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
+  const source = packageRoot.split(/[\\/]/).includes('_npx') || underTemp(packageRoot) ? null : packageRoot;
+  files.push([WATCH_INSTALL_FILE, Buffer.from(JSON.stringify({ source, version }))]);
   const app = '@echo off\r\nsetlocal DisableDelayedExpansion\r\nset "HOME=%USERPROFILE%"\r\n"'
     + node.replaceAll('%', '%%') + '" "%~dp0bin\\win-hooks.mjs" watch\r\n';
   files.push([paths.executable, Buffer.from(app)]);

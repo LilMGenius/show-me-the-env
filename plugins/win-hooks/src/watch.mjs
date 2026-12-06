@@ -5,7 +5,7 @@ import { watchPass } from './heal.mjs';
 // Give the updater a quiet window after its last write, rename or deletion.
 const SETTLE_MS = 200;
 // Reconcile missing and emptied roots even if no notification arrives.
-const RESCAN_MS = 5_000;
+export const RESCAN_MS = 5_000;
 // Retire copies less often than we check for deletions. This pass reads the process table.
 const REAP_MS = 60_000;
 
@@ -47,5 +47,10 @@ export function watchRoots(host) {
   }
   scan(true);
   console.log('win-hooks: watching ' + host.label + ' plugin roots');
-  setInterval(scan, RESCAN_MS);
+  const periodic = setInterval(scan, RESCAN_MS);
+  return () => {
+    clearInterval(periodic);
+    clearTimeout(queued);
+    watcher?.close();
+  };
 }
