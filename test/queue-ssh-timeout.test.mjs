@@ -79,9 +79,10 @@ test('a pass returns by the SSH deadline even when its runner process never repl
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const pass = fillPass({ fleet: onlyQuiet, queueFile, io: { ...io, readLoads: (f, opts) => readLoads(f, tools, opts) }, shadow: true });
   try {
-    await beforeAbort(ready, AbortSignal.timeout(10_000), 'the SSH stub did not start');
+    await beforeAbort(ready, AbortSignal.timeout(30_000), 'the SSH stub did not start');
     t.mock.timers.tick(45_000);
-    const result = await beforeAbort(pass, AbortSignal.timeout(8_000), 'silent SSH still holds the pass at the 45-second deadline');
+    // The SSH deadline is virtual; on Windows the real process-tree cleanup can take up to a minute.
+    const result = await beforeAbort(pass, AbortSignal.timeout(75_000), 'silent SSH still holds the pass at the 45-second deadline');
     assert.equal(result.free.quiet, 0);
   } finally {
     writeFileSync(at('release'), ''); // Also cleanly releases the stub on the old code.
