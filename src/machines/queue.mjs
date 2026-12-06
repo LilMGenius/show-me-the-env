@@ -709,24 +709,24 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
   };
   const preflightOf = fleet.preflight ? (u) => (io.preflight ?? runPreflight)(fleet, u) : null;
-  const { shareFile, claudeLaunchPoints: launchPoints } = fleet.models;
-  const budget = (u, model, reserve) => claudeAdmission({ shareFile, ledgerFile: shareFile && shareFile + '.dispatch.json', launchPoints, model, minutes: u.minutes ?? 60, reserve });
+  const { shareFile, claudeLaunchPoints: launchPoints, claudePacing: pacing = true } = fleet.models;
+  const budget = (u, model, reserve) => claudeAdmission({ shareFile, ledgerFile: shareFile && shareFile + '.dispatch.json', launchPoints, model, minutes: u.minutes ?? 60, pacing, reserve });
   const depleted = poolDepleted(shareFile);
   const modelHeld = new Set();
   let listAlerted = false;
   let planned = 0;
   const modelOf = u => {
-    let needsReservation = false;
+    let needsClaudeAdmission = false;
     const admission = model => {
-      needsReservation = true;
+      needsClaudeAdmission = true;
       const quote = budget(u, model, false);
-      return quote.ok && quote.available - planned < launchPoints ? { ok: false, why: 'daily allowance already allocated to earlier picks in this pass' } : quote;
+      return pacing && quote.ok && quote.available - planned < launchPoints ? { ok: false, why: 'daily allowance already allocated to earlier picks in this pass' } : quote;
     };
     const chosen = pickModel(u, fleet.models, { admission, depleted, hasGptRoute: !!fleet.routes.gpt, effortPin: pins[u.id] ?? u.effort, throttled: st.throttled, throttledScopes: st.throttledScopes, listModels: () => liveModels(fleet.routes.gpt) });
     if (chosen.alert && !listAlerted) { listAlerted = true; say('model list alert: ' + chosen.alert + ' (each unit this pass keeps its named model)'); }
     if (chosen.held) modelHeld.add(u.id);
-    else if (needsReservation) planned += launchPoints;
-    return { ...chosen, needsReservation };
+    else if (pacing && needsClaudeAdmission) planned += launchPoints;
+    return { ...chosen, needsClaudeAdmission };
   };
   const choice = await chooseUnits({ units, state: st, runners, loads, ...capacity, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
   const picks = choice.picks.map((p) => ({ id: p.unit.id, runner: p.runner }));
@@ -771,9 +771,9 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     if (onDisk.hold.has(u.id) || onDisk.skip.has(u.id)) { say('launch HELD ' + u.id + ': ' + (onDisk.hold.has(u.id) ? 'held' : 'skipped') + ' in the state file while this pass ran'); return; }
     const { chosen } = p;
     say('pick ' + u.id + ' -> ' + chosen.model + ' ' + chosen.effort + ': ' + chosen.basis);
-    if (chosen.needsReservation) {
-      const reserved = budget(u, chosen.model, true);
-      if (!reserved.ok) { modelHeld.add(u.id); say('launch HELD ' + u.id + ': ' + reserved.why); return; }
+    if (chosen.needsClaudeAdmission) {
+      const admission = budget(u, chosen.model, pacing);
+      if (!admission.ok) { modelHeld.add(u.id); say('launch HELD ' + u.id + ': ' + admission.why); return; }
     }
     // launchFile spreads sessionPrompts into launch.json. Use a per-launch copy so needs never carries over to another unit.
     const launchFleet = { ...fleet, sessionPrompts: { ...fleet.sessionPrompts, needs: u.needs } };

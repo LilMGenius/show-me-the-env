@@ -62,6 +62,33 @@ test('a proxy drawing past one seat’s quota consumes the pool allowance, not j
   }
 });
 
+test('weekly-only admission ignores spent daily allowance and reservations but still needs weekly share', t => {
+  const f = fixture(t), reset = start + 7 * day, sampledAt = start + minute;
+  const table = weekly => [row('a', weekly, reset, { fable: 0 }), row('b', 100, reset, { cpa: 'off' })].join('\n');
+  f.read(start, table(100));
+  f.read(sampledAt, table(70));
+  const ledger = JSON.stringify([{ points: 80, until: sampledAt + 60 * minute }]);
+  fs.writeFileSync(f.ledgerFile, ledger);
+  const options = { now: sampledAt, model: 'claude-fable-9', launchPoints: 100, reserve: true };
+  const weekly = f.check({ ...options, pacing: false });
+  assert.deepEqual([weekly.ok, weekly.available], [true, 70]);
+  assert.equal(fs.readFileSync(f.ledgerFile, 'utf8'), ledger);
+  assert.equal(f.check({ ...options, now: sampledAt + 31 * minute, pacing: false }).ok, false);
+  const dryAt = sampledAt + minute;
+  f.read(dryAt, table(0));
+  assert.equal(f.check({ ...options, now: dryAt, pacing: false }).ok, false);
+});
+
+test('absent and enabled pacing both hold after the daily allowance is spent', t => {
+  const f = fixture(t), reset = start + 7 * day, now = start + minute;
+  f.read(start, row('a', 100, reset));
+  f.read(now, row('a', 70, reset));
+  for (const pacing of [undefined, true]) {
+    const quote = f.check({ now, pacing, launchPoints: 1 });
+    assert.deepEqual([quote.ok, quote.available], [false, 0]);
+  }
+});
+
 test('staggered launches cannot reuse the same share; no release until the timeout and a newer reading', (t) => {
   const f = fixture(t);
   const table = row('a', 100, start + 7 * day);

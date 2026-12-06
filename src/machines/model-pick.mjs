@@ -64,6 +64,7 @@ export function modelSettings(models = {}, home = os.homedir()) {
     whenThrottled: models.whenThrottled ?? {},
     shareFile: models.shareFile ? expand(models.shareFile) : null,
     claudeLaunchPoints: models.claudeLaunchPoints,
+    claudePacing: models.claudePacing !== false,
   };
 }
 
@@ -149,7 +150,7 @@ export function coolingDown(model, u = {}, { throttled = {}, throttledScopes = {
   return Object.entries(throttled ?? {}).some(([key, at]) => hotMark(at, now) && (key === model || family(key) === want || (isClaude(want) && bare(key).startsWith('claude-' + want + '-'))));
 }
 
-// Receive a read-only pacing quote here. The dispatcher makes an atomic reservation just before a real start.
+// Receive a read-only quota quote here. The dispatcher checks it again before starting, reserving only when pacing.
 // listModels returns the models opencodex serves, or null when it cannot say; a caller that passes none keeps the discovery rows alone.
 export function pick(u, settings, { admission, depleted = false, effortPin = null, throttled = {}, throttledScopes = {}, now = Date.now(), hasGptRoute = true, listModels } = {}) {
   const { kind, source } = classify(u), row = workKinds.find(r => r.kind === kind);
