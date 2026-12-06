@@ -13,6 +13,8 @@ for (const { name, diskFreeGB, sessionReserveGB = 12, seats } of [
   { name: 'free disk exactly at the next reservation', diskFreeGB: 39, seats: 1 },
   { name: 'a fractional reserve also admits an exact fit', diskFreeGB: 3.3, sessionReserveGB: 0.1, seats: 1 },
   { name: 'each pick in the same pass needs its own reservation', diskFreeGB: 51, seats: 2 },
+  { name: 'a measured override can release seats at the same disk reading', diskFreeGB: 130, sessionReserveGB: 8, seats: 3 },
+  { name: 'the current reserve still holds those seats', diskFreeGB: 130, sessionReserveGB: 51, seats: 0 },
   { name: 'unread disk', diskFreeGB: null, seats: 0 },
   { name: 'zero reserve still enforces the base floor', diskFreeGB: 2, sessionReserveGB: 0, seats: 0 },
   { name: 'zero reserve does not limit starts at the base floor', diskFreeGB: 3, sessionReserveGB: 0, seats: 3 },
