@@ -1,0 +1,4 @@
+interface:
+  display_name: "Agenv"
+  short_description: "Find the right next step with agenv"
+  default_prompt: "Use $agenv to help me get started with my coding environment."

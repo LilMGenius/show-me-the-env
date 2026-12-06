@@ -28,12 +28,13 @@ A skill is a set of instructions your coding agent loads; each of these drives `
 
 | Skill | What it does |
 | --- | --- |
+| [`agenv:agenv`](skills/agenv/SKILL.md) | Start here if you are new to agenv or unsure which step to take next |
 | `agenv:init` | Starts a profile, or lists what this machine lacks with a suggested tool per role |
 | `agenv:save` | Previews what a save would change and writes only the plan whose digest you approve |
 | `agenv:load` | Brings this machine to your profile, previewing every change first |
-| `agenv:contribute` | Turns what `agenv` could not install, configure or detect into an issue or pull request, sent once you approve its preview |
 | `agenv:attach` | Attaches another computer you own so it can take this machine's long jobs; see [docs/MACHINES.md](docs/MACHINES.md) |
 | `agenv:patch` | Repairs Claude Code and Codex plugin hooks that fail on Windows, with the [hooks below](#plugin-hooks-on-windows) |
+| `agenv:contribute` | Turns what `agenv` could not install, configure or detect into an issue or pull request, sent once you approve its preview |
 
 The command is `agenv`, and its one plugin installs every skill under that name, `agenv:*`.
 
