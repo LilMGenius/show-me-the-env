@@ -76,6 +76,12 @@
 - **Limit**: A dispatch during cleanup can still fail before the next scan. Without retained bytes, restoring files does not restore approval for different bytes. A restore cannot make two distinct bundles addressable at the same version path. No approval file is modified.
 - **Installer check**: On Windows, ending the scheduled headless console can leave its Node child alive. The installer checks the process command's script path against its own installed version tree, ends leftover observer processes there, and checks the running PID against the new version's first scan. An update and an identical reinstall should each leave one observer.
 
+## CASE-41: The scheduled watcher kept running its original agenv after upgrade
+
+- **Root cause**: The task runs a versioned copy outside the cache and did not consult the installed package after registration.
+- **Fix**: The task keeps its registered copy as a fallback. On each timed scan it checks for a newer CLI in the package directory that registered it and in global npm installs on its PATH. It finishes the old worker's scan before starting the new code in a fresh Node worker. A path reused during an upgrade does not reuse the old modules or change the scheduled process PID.
+- **Regression gate**: Replace a fake installed package twice at the same path. The original task process must run a first scan from each new version without reinstalling the task.
+
 ## CASE-13: Plugin update overwrites patches
 - **Symptom**: A plugin update — notably a mid-session `/plugin` bump — reinstalls `hooks.json` un-patched, so the patch is lost and the hooks break again.
 - **Fix**: Two triggers re-patch automatically: **SessionStart** at the start of every session, and **UserPromptSubmit** on the next prompt after a plugin's hooks change (CASE-26).

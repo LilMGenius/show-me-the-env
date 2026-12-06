@@ -29,6 +29,9 @@ const map = (entries) => JSON.stringify(entries, null, 2) + '\n';
 // release is really in.
 const RUN_HOOK = ': placeholder - an older release\'s dispatcher\n';
 
+// CASE-41: two replacements of the same installed package directory.
+export const WATCHER_VERSIONS = ['1.0.0', '1.1.0', '1.2.0'];
+
 export const FIXTURES = {
   // CASE-01/02/07. The BOM and CRLF cases are this same plugin with the
   // corruption applied by the test, not two more copies of it.

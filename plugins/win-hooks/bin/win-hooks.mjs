@@ -38,12 +38,28 @@ if (!isWindows()) {
   process.exit(0);
 }
 
-if (command === 'watch') {
-  for (const id of hostIds) watchRoots(HOSTS[id]);
-} else if (command === 'heal') runHeal(flags.has('--announce'));
+if (command === 'watch') await runWatch();
+else if (command === 'heal') runHeal(flags.has('--announce'));
 else {
   console.log(hostIds.map(command === 'patch' ? patchHost : statusOf).join('\n\n'));
   process.exit(0);
+}
+
+async function runWatch() {
+  const { isMainThread, parentPort } = await import('node:worker_threads');
+  if (isMainThread) {
+    const { followWatcher, readWatchInstall, WATCH_INSTALL_FILE } = await import('../src/watch-install.mjs');
+    const install = readWatchInstall(new URL('../' + WATCH_INSTALL_FILE, import.meta.url));
+    if (install) {
+      followWatcher(new URL(import.meta.url), install, hostIds);
+      return;
+    }
+  }
+  const close = hostIds.map((id) => watchRoots(HOSTS[id]));
+  parentPort?.once('message', () => {
+    for (const stop of close) stop();
+    parentPort.close();
+  });
 }
 
 function runHeal(announce) {
