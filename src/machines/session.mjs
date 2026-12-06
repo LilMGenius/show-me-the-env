@@ -14,6 +14,7 @@ import { looksSecret, secretNamed } from '../redact.mjs';
 import { run } from '../runtime.mjs';
 import { carrySession, sessionWork } from './carry.mjs';
 import { localRoster, UNREACHABLE } from './queue.mjs';
+import { statusLast } from './queue-results.mjs';
 import { repositoryName } from './remote-run.mjs';
 import { sshProgram, sshTransport } from './transport.mjs';
 
@@ -240,8 +241,11 @@ export async function startSession(fleet, tools, runner, { name, promptFile, rep
     if (o.out.trim() !== 'Junction') return fail('link ' + rel + ' failed: ' + (o.out + o.err).trim().slice(0, 200));
   }
   const cmd = '"' + win(fleet.runnerNode) + '" ' + win(fleet.root + '/bin/' + WRAPPER_NAME) + ' ' + win(D);
-  const st = await io.ps(tools, runner.host, startScript(cmd, win(D), runner.priority));
-  if (!/rc 0 pid \d+/.test(st.out)) return fail('start failed: ' + (st.out + st.err).trim().slice(0, 200));
+  // Git's excludes do not hide tracked results; refuse rather than delete paths that may belong to the checkout.
+  const reserved = [q(D + '/work/STATUS.md'), q(D + '/work/out')].join(',');
+  const guard = 'foreach ($p in ' + reserved + ") { if (Test-Path -LiteralPath $p -ErrorAction Stop) { 'checkout already contains ' + (Split-Path -Leaf $p); return } }; ";
+  const st = await io.ps(tools, runner.host, guard + startScript(cmd, win(D), runner.priority));
+  if (!st.ok || !/^rc 0 pid \d+\s*$/.test(st.out)) return fail('start failed: ' + (st.out + st.err).trim().slice(0, 200));
   return { ok: true, message: name + ' started on ' + runner.id + ' (' + st.out.trim() + (runner.priority ? ', ' + runner.priority : '') + '), ' + mode + ' mode, model ' + model + ', at most ' + minutes + ' min, folder ' + D };
 }
 
@@ -334,12 +338,15 @@ export async function fetchSession(fleet, tools, runner, name, dest, also = [], 
 // The terminal wrapper record separates actual session failure from errors earlier in a recovered run.
 export async function fetchEnded(fleet, tools, runner, name) {
   const dest = path.join(fleet.resultsDir, name);
-  const r = await fetchSession(fleet, tools, runner, name, dest, ['STATUS.md']);
+  const r = await fetchSession(fleet, tools, runner, name, dest);
   const read = file => {
     try { return fs.readFileSync(path.join(dest, file), 'utf8'); }
     catch (e) { if (e.code === 'ENOENT') return ''; throw e; }
   };
-  const last = read('STATUS.md').trim().split(/\r?\n/).at(-1) ?? '';
+  const workStatus = path.join(dest, 'work', 'STATUS.md'), rootStatus = path.join(dest, 'STATUS.md');
+  const last = statusLast(workStatus) || statusLast(rootStatus);
+  // Keep the top-level convenience copy when the session only wrote a STATUS in its checkout.
+  if (fs.existsSync(workStatus) && !fs.existsSync(rootStatus)) fs.copyFileSync(workStatus, rootStatus);
   let status = {};
   if (r.ok) {
     try { status = JSON.parse(read('out/status.json') || '{}') ?? {}; }
