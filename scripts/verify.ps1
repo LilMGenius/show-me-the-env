@@ -328,13 +328,15 @@ if ($Mode -eq 'Live') {
     }
 
     Write-Step 'Live parity (repo snapshot vs installed machine)'
+    $declaredCodex = if ($manifest.PSObject.Properties['codexPlugins'] -and $manifest.codexPlugins -and
+        $manifest.codexPlugins.PSObject.Properties['remote']) { $manifest.codexPlugins.remote }
     $haveCodex = Get-CodexInstalledPlugins
     if ($null -ne $haveCodex) {
         . (Join-Path $PSScriptRoot 'codex-app-auth-check.ps1')
-        foreach ($id in $manifest.codexPlugins.remote) {
-            $installed = $haveCodex -contains $id
-            Test-Check $installed ('codex remote plugin installed for this account: ' + $id)
-            if (-not $installed) { continue }
+        foreach ($id in $declaredCodex) {
+            $isInstalled = $haveCodex -contains $id
+            Test-Check $isInstalled ('codex remote plugin installed for this account: ' + $id)
+            if (-not $isInstalled) { continue }
             foreach ($auth in (Get-CodexAppAuthChecks -PluginId $id -Probe $CodexAppProbe)) {
                 switch ($auth.State) {
                     'Skip' { Write-Skip $auth.Label }
@@ -342,10 +344,10 @@ if ($Mode -eq 'Live') {
                 }
             }
         }
-        $undeclaredRemote = @($haveCodex | Where-Object { $_ -like '*@openai-curated-remote' -and $manifest.codexPlugins.remote -notcontains $_ })
+        $undeclaredRemote = @($haveCodex | Where-Object { $_ -like '*@openai-curated-remote' -and $declaredCodex -notcontains $_ })
         Test-Check ($undeclaredRemote.Count -eq 0) 'every installed codex remote plugin is declared in codexPlugins.remote'
         $undeclaredRemote | ForEach-Object { Write-Info $_ }
-    } elseif (@($manifest.codexPlugins.remote).Count -gt 0) {
+    } elseif ($declaredCodex) {
         $label = 'codex app auth: could not verify; Codex CLI is unavailable'
         if ($CodexAppProbe) { Test-Check $false $label } else { Write-Skip $label }
     }
