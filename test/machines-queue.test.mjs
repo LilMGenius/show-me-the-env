@@ -398,13 +398,14 @@ test('a GPT probe uses the leader relay and holds GPT units if it answers as Cla
   const sol = 'gpt-6.2-sol', grok = 'xai/grok-4.7', claude = 'anthropic/claude-sonnet-9';
   w.units([unit('U1', { model: sol }), unit('U2', { model: sol }), unit('U3', { kind: 'source-tidy', model: grok })]);
   const requests = [];
+  let advertised = [sol, grok, claude], answered = claude;
   const relay = http.createServer(async (req, res) => {
     if (req.headers.authorization !== 'Bearer fixture-token') return res.writeHead(401).end();
     let body = '';
     for await (const chunk of req) body += chunk;
     requests.push([req.method, req.url, body ? JSON.parse(body) : null]);
-    if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: sol }, { id: grok }, { id: claude }] }));
-    if (req.url === '/v1/messages') return res.end(JSON.stringify({ model: claude }));
+    if (req.url === '/v1/models') return res.end(JSON.stringify({ data: advertised.map(id => ({ id })) }));
+    if (req.url === '/v1/messages') return res.end(JSON.stringify({ model: answered }));
     res.writeHead(404).end();
   });
   relay.listen(0, '127.0.0.1');
@@ -425,6 +426,26 @@ test('a GPT probe uses the leader relay and holds GPT units if it answers as Cla
   assert.match(log, /launch HELD U1: .*gpt-6\.2-sol answered by anthropic\/claude-sonnet-9/);
   assert.match(log, /launch HELD U2: .*gpt-6\.2-sol answered by anthropic\/claude-sonnet-9/);
   assert.doesNotMatch(log, /fixture-token/);
+
+  const lines = [];
+  const pass = overrides => fillPass({ fleet, queueFile: w.queueFile, io, options: { only: 'U1' }, onLine: line => lines.push(line), ...overrides });
+  advertised = [grok, claude];
+  assert.deepEqual((await pass({ shadow: true })).picks, []);
+  assert.match(lines.join('\n'), /gpt-6\.2-sol unavailable in the live opencodex list/);
+  assert.equal(requests.length, 3, 'a GPT route missing from a successful list is held without a probe');
+
+  advertised = [sol, grok, claude];
+  assert.equal((await pass({ shadow: true })).picks.length, 1);
+  assert.equal(requests.length, 4, 'shadow reads the list but never calls the Messages API');
+
+  fleet.token = 'wrong-fixture-token';
+  assert.equal((await pass({ shadow: true })).picks.length, 1);
+  assert.match(lines.join('\n'), /model list alert: .*\/v1\/models: HTTP 401: unauthorized/);
+  assert.doesNotMatch(lines.join('\n'), /fixture-token/);
+
+  fleet.token = 'fixture-token';
+  answered = sol;
+  assert.deepEqual((await pass()).launched, ['U1'], 'a fresh real pass rechecks the held route and admits it after recovery');
 });
 
 test('drain: a pass reports zero seats, leaves the live session alone, and resumes placement when the fleet flag clears', async (t) => {
