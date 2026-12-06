@@ -7,13 +7,16 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isVisual, liveModels, modelSettings, pick as pickModel, recordThrottle } from './model-pick.mjs';
+import { liveModels, modelSettings, pick as pickModel, recordThrottle } from './model-pick.mjs';
+import { acceptsQueueUnits, candidatesFor, forRunners, leaderPlacement, LEADER_ROLE, placementFor } from './queue-placement.mjs';
 import { claudeAdmission, poolDepleted } from './claude-budget.mjs';
 import { run } from '../runtime.mjs';
 import { appendCandidates, requestCandidates } from './queue-autofill.mjs';
 import { DEFAULT_SESSION_RESERVE_GB, diskRoom } from './session-disk.mjs';
 import { probeRunners } from './runner-health.mjs';
 import { collectResult } from './queue-results.mjs';
+
+export { candidatesFor, forRunners, leaderPlacement, LEADER_ROLE } from './queue-placement.mjs';
 
 // One minute between the end of a pass and the next: a pass reads the runners over SSH in a few seconds, and a free slot is filled within
 // about a minute of the unit before it ending.
@@ -58,15 +61,12 @@ export function runnerLimits(runner, row, defaults) {
   return limits;
 }
 
-// The leader is the person's own machine, the one that runs this queue: no unit starts there. On 2026-12-04 the founder's laptop froze in a
-// game while about 80 agent node and chrome processes ran on it at 60-100% CPU (leader 04:4x). A machine is the leader when its register
-// row's role, or its runner entry's role in the settings, says leader.
-export const LEADER_ROLE = /\bleader\b/i;
 // An ssh host that is this machine itself.
 const LOCAL_HOSTS = new Set(['local', 'localhost', '127.0.0.1']);
 const same = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
-// A machine name as a word of a note: not a part of a longer name.
-const namesWord = (text, name) => new RegExp('(?<![\\w-])' + String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])', 'i').test(String(text ?? ''));
+
+// The leader is the person's own machine, the one that runs this queue: no unit starts there. On 2026-12-04 the founder's laptop froze in a
+// game while about 80 agent node and chrome processes ran on it at 60-100% CPU (leader 04:4x).
 
 // Why a runner is the leader, or null: its register row's role or its settings role says leader, its machine or its ssh host is a leader
 // the register names (a row's host is what agenv machine register --host was given), or it is this machine (its ssh host is localhost,
@@ -189,23 +189,6 @@ export function overlaps(a, b) {
   return ta.some((x) => !x.startsWith('out/') && tb.some((y) => !y.startsWith('out/') && (x.startsWith(y) || y.startsWith(x))));
 }
 
-// A unit the queue keeps for the person's own machine (its class is leader, or it starts in the leader lane) never goes to a runner, and
-// the queue never starts it on the leader either: it stays unlaunched for the person.
-export const forRunners = (u) => u.machineClass !== 'leader' && !/leader lane/.test(u.startNow ?? '');
-
-// Why a unit's placement resolves to the leader, or null: --place names a leader runner, or its class or start note names a leader's
-// machine or a leader runner. Such a unit is refused, never moved to another runner, since whoever wrote the name meant that machine.
-export function leaderPlacement(u, runners, place = {}, leaders = []) {
-  const placed = runners.find((r) => r.id === place[u.id]);
-  if (placed?.leader) return '--place names ' + placed.id + ', the leader (' + placed.leader + ')';
-  const names = [...new Set([...leaders, ...runners.filter((r) => r.leader).flatMap((r) => [r.id, r.machine])])].filter((n) => n && !LEADER_ROLE.test(String(n)));
-  for (const [field, what] of [['machineClass', 'its machineClass'], ['startNow', 'its start note']]) {
-    const hit = names.find((n) => namesWord(u[field], n));
-    if (hit) return what + ' names ' + hit + ', the leader';
-  }
-  return null;
-}
-
 // The status line session.mjs gives when ssh never reached the runner (exit 255): the session's state is unknown, never "no session".
 export const UNREACHABLE = '(runner unreachable';
 
@@ -253,8 +236,6 @@ export function namedSkills(text, roster) {
   return [...out];
 }
 
-const acceptsQueueUnits = (r) => !r.leader && !r.drain && !r.down;
-
 function seatCaps(runner, load, { cap, capOverride, ciSeatCost = DEFAULT_CI_SEAT_COST }) {
   const base = capOverride ?? runner.cap ?? cap;
   // A failed CI probe is not an idle runner. Existing sessions are still reconciled from the rest of the load.
@@ -270,25 +251,6 @@ function freeSlots({ runners, loads, ...capacity }) {
   }));
 }
 
-// The runners a unit may start on, best first: the one --place names; the GPU runners for a unit whose class asks for a GPU or names a GPU
-// runner; the runner its start note names while that one has a free slot; else every runner, most free slots first. A runner that avoids
-// visual work (a person plays or draws on it) takes no visual and no GPU unit, unless --place names it.
-export function candidatesFor(u, runners, free, place = {}) {
-  const eligible = runners.filter(acceptsQueueUnits);
-  if (place[u.id]) {
-    const pinned = runners.find((r) => r.id === place[u.id]);
-    if (!pinned || pinned.leader || pinned.drain) return [];
-    if (!pinned.down) return [pinned.id];
-  }
-  const cls = u.machineClass ?? '';
-  const gpuUnit = /GPU/.test(cls) || runners.some((r) => r.gpu && cls.includes(r.id));
-  const open = eligible.filter((r) => !(r.avoidVisual && (gpuUnit || isVisual(u))));
-  if (gpuUnit) return open.filter((r) => r.gpu).map((r) => r.id);
-  const named = open.find((r) => (u.startNow ?? '').includes(r.machine));
-  if (named && free[named.id] > 0) return [named.id];
-  return open.map((r) => r.id).sort((a, b) => free[b] - free[a]);
-}
-
 // The units of one pass, in queue order. Each unit that is not started, skipped or held, belongs to a runner, has a checkout and collides
 // with no running or picked unit takes the first candidate runner with a free slot whose sessions can load every skill its prompt names.
 // Skill preflight: a runner lacking a named skill does not take the unit, since a session there would follow only the prompt's paraphrase
@@ -302,7 +264,7 @@ export function candidatesFor(u, runners, free, place = {}) {
 export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB, sessionReserveGB, ciSeatCost, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
   const byId = Object.fromEntries(units.map((u) => [u.id, u]));
   const free = freeSlots({ runners, loads, cap, minFreeGB, sessionReserveGB, ciSeatCost, capOverride });
-  const picks = [], notes = [], waits = new Map();
+  const picks = [], notes = [], waits = new Map(), placementHeld = new Map();
   const skillHeld = { ...(state.skillHeld ?? {}) }, preflightHeld = { ...(state.preflightHeld ?? {}) }, leaderRefused = { ...(state.leaderRefused ?? {}) };
   const noCheckout = [], previousNoCheckout = new Set(state.noCheckout ?? []);
   for (const u of units) {
@@ -332,7 +294,12 @@ export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB
       waits.set(u.id, { reason: 'ledger entry already served by ' + serving.id });
       continue;
     }
-    const candidates = candidatesFor(u, runners, free, place);
+    const { candidates, wait } = placementFor(u, { runners, free, place });
+    if (wait) {
+      if (state.placementHeld?.[u.id] !== wait) notes.push('launch WAIT ' + u.id + ': ' + wait);
+      placementHeld.set(u.id, wait);
+      continue;
+    }
     const wants = wantsOf(u);
     const lacks = (id) => (loads[id]?.skills ? wants.filter((n) => !loads[id].skills.has(n)) : wants);
     const runner = candidates.find((id) => free[id] > 0 && !lacks(id).length);
@@ -368,7 +335,7 @@ export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB
     picks.push({ unit: u, runner, repo, sha, block, ...(chosen ? { chosen } : {}) });
     free[runner] -= 1;
   }
-  return { picks, free, skillHeld, preflightHeld, noCheckout, leaderRefused, notes, waits };
+  return { picks, free, skillHeld, preflightHeld, noCheckout, leaderRefused, placementHeld: Object.fromEntries(placementHeld), notes, waits };
 }
 
 // The person's dispatch check (preflight.command in the settings), run for one unit about to start, then each further check in
@@ -544,7 +511,15 @@ function writeWaitAlerts(file, alerts) {
 // One pass. io is the runner side (session.mjs) and git; a test passes its own. Returns what the pass did, or in shadow mode what it would.
 export async function fillPass({ fleet, queueFile, home = os.homedir(), options = {}, shadow = false, autofill = false, io, onLine = () => {}, staleCheck, countRunnerFailure = true }) {
   const say = (s) => { const line = stamp() + ' ' + (shadow ? 'shadow ' : '') + s; if (!shadow) fs.appendFileSync(fleet.log, line + '\n'); onLine(line); };
-  const readUnits = () => JSON.parse(fs.readFileSync(queueFile, 'utf8')).units;
+  const readUnits = () => {
+    const { units } = JSON.parse(fs.readFileSync(queueFile, 'utf8'));
+    for (const { id, notOn } of units) {
+      if (notOn !== undefined && (!Array.isArray(notOn) || notOn.some((name) => typeof name !== 'string' || !name.trim()))) {
+        throw new TypeError('Queue unit ' + id + ': notOn must be an array of runner IDs or machine names');
+      }
+    }
+    return units;
+  };
   const initialUnits = readUnits();
   const loaded = loadState(fleet.state);
   const base = { ...listsOf(loaded), ...marksOf(loaded) };
@@ -734,6 +709,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   if (!shadow && staleCheck && await staleCheck(picks, say)) return { stale: true };
   for (const n of choice.notes) say(n);
   st.leaderRefused = choice.leaderRefused;
+  st.placementHeld = choice.placementHeld;
   st.skillHeld = choice.skillHeld;
   st.preflightHeld = choice.preflightHeld;
   st.noCheckout = choice.noCheckout;
