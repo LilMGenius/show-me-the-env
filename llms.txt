@@ -1,0 +1,27 @@
+# show-me-the-env
+
+> agenv saves a coding-agent environment in a versioned profile you own and restores its tools and settings on another machine.
+
+Use the profile checkout as the data root, not the application checkout. Read the preview and approval rules before proposing a change to a machine or profile.
+
+## Get started
+
+- [README](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md): Install, try the Quickstart, and see the supported platforms and safe defaults.
+- [Install routes](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/install.md): Choose npm, a native release candidate, or a source checkout.
+- [Product contract](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md): Profile layout, restore and snapshot behavior, and verification.
+- [Support matrix](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md): Look up which tools and settings can be saved or restored.
+
+## Agent skills
+
+- [agenv:agenv](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/agenv/SKILL.md): Start here to choose the next skill.
+- [agenv:init](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/init/SKILL.md): Find gaps or start a profile on the source machine.
+- [agenv:save](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/save/SKILL.md): Preview and save the source machine's environment.
+- [agenv:load](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/load/SKILL.md): Preview and restore an existing profile on a working machine.
+- [agenv:attach](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/attach/SKILL.md): Set up a spare machine to take jobs, without restoring a profile to it.
+- [agenv:patch](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/patch/SKILL.md): Diagnose and repair Windows plugin hooks.
+- [agenv:contribute](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/contribute/SKILL.md): Triage a product gap or draft an adapter contribution.
+
+## Optional
+
+- [Machine and runner contract](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md): Machine roles, runner setup, and job dispatch.
+- [Repository guide](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/AGENTS.md): Source owners and working rules for contributors.
