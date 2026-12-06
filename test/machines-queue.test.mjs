@@ -986,3 +986,80 @@ test('state edits during a pass: a hold, skip or release written while a pass ru
   const next = await fillPass({ fleet, queueFile: w.queueFile, io: w.io({ readLoads: async () => ({ 'RUNNER-A': load(0), 'RUNNER-B': load(0) }) }) });
   assert.deepEqual(next.launched, ['U3'], 'the released unit starts on the next pass');
 });
+
+// 2026-12-06: gpt-6.2-sol was cooling down after a billing stop and whenThrottled named another model, yet autofill wrote every row as
+// a pinned gpt-6.2-sol, so the rows waited and then launched on sol the moment the hold ended.
+function autofillWorld(t, { models = {}, state = {}, titles = ['Fix an example'] } = {}) {
+  const w = world(t);
+  w.units([]);
+  const settings = JSON.parse(readFileSync(w.fleetFile, 'utf8'));
+  settings.models = { ...settings.models, ...models };
+  writeFileSync(w.fleetFile, JSON.stringify(settings));
+  writeFileSync(path.join(w.home, '.opencodex', 'config.json'), JSON.stringify({ modelDiscovery: { knownModels: { route: { ids: ['claude-fable-9-1', 'claude-sonnet-9-9', 'claude-opus-9-9', 'gpt-6.2-sol', 'gpt-6.2-astra', 'xai/grok-4.7'] } } } }));
+  const fleet = w.fleet();
+  writeFileSync(fleet.state, JSON.stringify(state));
+  const selector = path.join(w.base, 'selector.mjs');
+  const draft = (title, i) => ({ ledgerEntry: 'project TODO.local.md P1-' + i, title, repository: 'project', id: 'AUTO-' + i, name: 'auto-' + i, files: [/^Summarize/.test(title) ? 'out/' + i + '.md' : 'src/' + i + '.mjs'], promptText: '# Fixture prompt\n' });
+  writeFileSync(selector, 'console.log(JSON.stringify({ candidates: ' + JSON.stringify(titles.map(draft)) + ' }));\n');
+  fleet.autofill = { command: ['node', selector] };
+  const run = async () => {
+    const stop = new AbortController();
+    await watchQueue({ fleet, queueFile: w.queueFile, io: w.io({ readLoads: async () => ({ 'RUNNER-A': load(5), 'RUNNER-B': load(6) }) }), onLine: (line) => { if (line.includes('pass done:')) stop.abort(); } }, { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(5000)]), gapMs: 1 });
+    return JSON.parse(readFileSync(w.queueFile, 'utf8')).units;
+  };
+  return { w, fleet, run };
+}
+
+test('autofill: a row is written on the whenThrottled replacement while its model cools down, and launches on it', async (t) => {
+  const { w, run } = autofillWorld(t, { models: { whenThrottled: { 'gpt-6.2-sol': 'sonnet' } }, state: { throttled: { 'gpt-6.2-sol': Date.now() } } });
+  const [row] = await run();
+  assert.deepEqual([row.model, row.effort, row.modelBeforeThrottle, row.modelPinned], ['sonnet', 'high', 'gpt-6.2-sol', true]);
+  assert.equal('kind' in row, false, 'sonnet is outside the engineering kind, so the row is a legacy pin pick() accepts');
+  assert.deepEqual(w.calls.started.map((s) => [s.name, s.model]), [['auto-0', 'sonnet']]);
+});
+
+test('autofill: the replacement chain follows cooling models to the first that is not, and a GPT replacement outside the kind is not written', async (t) => {
+  const now = Date.now(), models = { whenThrottled: { 'xai/grok-4.7': 'gpt-6.2-sol', 'gpt-6.2-sol': 'sonnet' } };
+  const [chained] = await autofillWorld(t, { titles: ['Summarize the notes'], models, state: { throttled: { 'grok-4.7': now, 'gpt-6.2-sol': now } } }).run();
+  assert.deepEqual([chained.model, chained.modelBeforeThrottle], ['sonnet', 'xai/grok-4.7']);
+  const [kept] = await autofillWorld(t, { titles: ['Summarize the notes'], models, state: { throttled: { 'grok-4.7': now } } }).run();
+  assert.deepEqual([kept.model, kept.effort, kept.kind, kept.modelBeforeThrottle], ['xai/grok-4.7', 'xhigh', 'read-summary', undefined], 'sol is outside read-summary, which pick() would refuse');
+  const [sol] = await autofillWorld(t, { models: { whenThrottled: { 'gpt-6.2-sol': 'xai/grok-4.7', 'xai/grok-4.7': 'sonnet' } }, state: { throttled: { 'gpt-6.2-sol': now, 'xai/grok-4.7': now } } }).run();
+  assert.deepEqual([sol.model, sol.modelBeforeThrottle], ['sonnet', 'gpt-6.2-sol']);
+});
+
+test('autofill: a row keeps its model when nothing is cooling down, the mark has ended, or no replacement is named', async (t) => {
+  for (const [models, state] of [
+    [{ whenThrottled: { 'gpt-6.2-sol': 'sonnet' } }, {}],
+    [{ whenThrottled: { 'gpt-6.2-sol': 'sonnet' } }, { throttled: { 'gpt-6.2-sol': Date.now() - 31 * 60_000 } }],
+    [{}, { throttled: { 'gpt-6.2-sol': Date.now() } }],
+    [{ whenThrottled: { 'gpt-6.2-sol': 'xai/grok-4.7' } }, { throttled: { 'gpt-6.2-sol': Date.now() } }],
+  ]) {
+    const [row] = await autofillWorld(t, { models, state }).run();
+    assert.deepEqual([row.model, row.kind, row.modelBeforeThrottle], ['gpt-6.2-sol', 'bug-fix', undefined]);
+  }
+});
+
+test('state marks: a model hold a person writes to the state file between passes survives the next pass\'s save', async (t) => {
+  const w = world(t), fleet = w.fleet(), now = Date.now(), week = Date.parse('2026-12-13T00:00:00Z');
+  w.units([unit('U1')]);
+  // The pass reads sol and astra marks of 2026-12-04, then a session of its own ends on a billing stop, which marks sol just now.
+  writeFileSync(fleet.state, JSON.stringify({ launched: { U0: { name: 'u0', host: 'RUNNER-A', model: 'gpt-6.2-sol' } }, throttled: { 'gpt-6.2-sol': Date.parse('2026-12-04T00:00:00Z'), 'gpt-6.2-astra': Date.parse('2026-12-04T00:00:00Z') }, throttledScopes: { 'route:old': 1 } }));
+  const io = w.io({
+    sessionStatus: async () => 'u0 | done exit 1, 1 turns, 3 s',
+    fetchEnded: async () => {
+      const disk = JSON.parse(readFileSync(fleet.state, 'utf8'));
+      writeFileSync(fleet.state, JSON.stringify({ ...disk, throttled: { ...disk.throttled, 'gpt-6.2-sol': week, 'gpt-6.2-astra': week }, throttledScopes: { ...disk.throttledScopes, 'account:a': week } }));
+      return { last: 'BLOCKED u0', endRecord: { error: 'billing exhausted', endedAt: new Date(now).toISOString() } };
+    },
+  });
+  await fillPass({ fleet, queueFile: w.queueFile, io });
+  const disk = JSON.parse(readFileSync(fleet.state, 'utf8'));
+  assert.deepEqual([disk.throttled['gpt-6.2-sol'], disk.throttled['gpt-6.2-astra'], disk.throttledScopes['account:a'], disk.throttledScopes['route:old']], [week, week, week, 1]);
+  assert.equal((await fillPass({ fleet, queueFile: w.queueFile, io: w.io() })).launched.length, 0, 'the held model stays held on the next pass');
+  // A pass's own newer mark beats an older one on disk; a person can lower or remove a mark the pass has not touched.
+  writeFileSync(fleet.state, JSON.stringify({ ...disk, throttled: { 'gpt-6.2-sol': 5, 'gpt-6.2-astra': now } }));
+  await fillPass({ fleet, queueFile: w.queueFile, io: w.io() });
+  const after = JSON.parse(readFileSync(fleet.state, 'utf8'));
+  assert.deepEqual([after.throttled['gpt-6.2-sol'], after.throttled['gpt-6.2-astra']], [5, now]);
+});

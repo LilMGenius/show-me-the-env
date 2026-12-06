@@ -484,6 +484,28 @@ function mergePersonLists(st, disk, base) {
   }
 }
 
+// The model holds work the same way: a mark in throttled or throttledScopes is the time a cooldown began and holds THROTTLE_MS after it,
+// so a person holds a model for days by writing a time in the future (docs/QUEUE.md, Holding a model). On 2026-12-06 a pass saved its own
+// copy over a 2026-12-13 mark the person had written for gpt-6.2-sol and gpt-6.2-astra, and the pass's own later mark (05:39Z for sol) and
+// the old value it had read for astra took its place. A save now merges each mark: one the pass did not change since it read it takes what
+// is on disk (the person's edit, a lower mark or a removal too), and one the pass changed takes the later of the pass's value and the disk's.
+const MARK_TABLES = ['throttled', 'throttledScopes'];
+const marksOf = (state) => Object.fromEntries(MARK_TABLES.map((k) => [k, { ...(state[k] ?? {}) }]));
+function mergeMarks(st, disk, base) {
+  for (const k of MARK_TABLES) {
+    const onDisk = disk[k] ?? {}, own = st[k] ?? {}, merged = {};
+    for (const key of new Set([...Object.keys(onDisk), ...Object.keys(own), ...Object.keys(base[k])])) {
+      const [d, o, b] = [onDisk[key], own[key], base[k][key]];
+      const v = o === b ? d : Number.isFinite(d) && Number.isFinite(o) ? Math.max(d, o) : (Number.isFinite(o) ? o : d);
+      if (v !== undefined) merged[key] = v;
+    }
+    if (Object.keys(merged).length || st[k]) st[k] = merged;
+    base[k] = { ...merged };
+  }
+}
+// The marks a unit sees at this moment: the pass's own and any a person wrote to the file since the pass read it, the later of each.
+const currentMarks = (st, disk) => Object.fromEntries(MARK_TABLES.map((k) => [k, Object.fromEntries([...new Set([...Object.keys(st[k] ?? {}), ...Object.keys(disk[k] ?? {})])].map((key) => [key, Math.max(st[k]?.[key] ?? -Infinity, disk[k]?.[key] ?? -Infinity)]))]));
+
 // Count only blocks observed in this pass. If a reported row is still queued but the block was not observed (for example it was held
 // by the operator), reset its streak but keep the last reason until the row starts, is skipped, or is removed.
 function countWaits(units, st, observed) {
@@ -524,9 +546,15 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   const readUnits = () => JSON.parse(fs.readFileSync(queueFile, 'utf8')).units;
   const initialUnits = readUnits();
   const loaded = loadState(fleet.state);
-  const base = listsOf(loaded);
+  const base = { ...listsOf(loaded), ...marksOf(loaded) };
   const st = applyOptions(loaded, { skip: list(options.skip), hold: list(options.hold), release: list(options.release), retry: list(options.retry) });
-  const save = () => { if (shadow) return; mergePersonLists(st, loadState(fleet.state), base); saveState(fleet.state, st); };
+  const save = () => {
+    if (shadow) return;
+    const disk = loadState(fleet.state);
+    mergePersonLists(st, disk, base);
+    mergeMarks(st, disk, base);
+    saveState(fleet.state, st);
+  };
   const unitOf = Object.fromEntries(initialUnits.map((u) => [u.id, u]));
   const runnerOf = (id) => fleet.runners.find((r) => r.id === id);
   const place = Object.fromEntries(list(options.place).map((x) => x.split('=')));
@@ -642,8 +670,8 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
       const activeNames = [...new Set([...Object.values(loads).flatMap((l) => l?.names ?? []), ...running.map((id) => st.launched[id].name)])];
       try {
         const candidates = await requestCandidates(fleet.autofill.command, home, { workspace: fleet.workspace, freeSeats, waiting, limit, occupied, activeNames, existingIds: units.map((u) => u.id) });
-        const added = appendCandidates({ candidates, fleet, queueFile, limit, ledgerKey, hasCheckout, getState: () => ({ ...loadState(fleet.state), launched: st.launched }) });
-        say('autofill: added ' + added.length + ' of ' + limit + ' requested (' + waiting + ' waiting, ' + freeSeats + ' free seats)');
+        const added = appendCandidates({ candidates, fleet, queueFile, limit, ledgerKey, hasCheckout, getState: () => ({ ...loadState(fleet.state), ...currentMarks(st, loadState(fleet.state)), launched: st.launched }) });
+        say('autofill: added ' + added.length + ' of ' + limit + ' requested (' + waiting + ' waiting, ' + freeSeats + ' free seats)' + added.filter((r) => r.modelBeforeThrottle).map((r) => '; ' + r.id + ' written as ' + r.model + ' because ' + r.modelBeforeThrottle + ' is cooling down').join(''));
       } catch (e) { say('autofill failed: ' + e.message); }
       units = readUnits();
     }

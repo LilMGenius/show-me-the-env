@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { run } from '../runtime.mjs';
 import { classify, workKinds } from './work-kinds.mjs';
+import { coolingDown, family } from './model-pick.mjs';
 
 export async function requestCandidates(command, home, request) {
   const [program, ...args] = command.map((arg) => arg.replace(/^~(?=[\\/])/, home));
@@ -12,18 +13,42 @@ export async function requestCandidates(command, home, request) {
   return candidates;
 }
 
-function modelFor(title, files) {
+// The model a row would carry, or its whenThrottled replacement while that model cools down. pick() refuses a pinned model outside the
+// row's kind unless it is a legacy pin (opus or sonnet on a row with no explicit kind), so a Claude replacement the kind does not list
+// is written without the kind field (classify reads the same title and files, so the kind is the same, only no longer explicit); a GPT or
+// Grok replacement the kind does not list is not written, and the row keeps its model and waits for the cooldown as pick() holds it.
+function modelFor(title, files, { whenThrottled = {}, throttled = {}, throttledScopes = {}, now = Date.now() } = {}) {
   const { kind } = classify({ title, files });
   const work = workKinds.find((row) => row.kind === kind);
   const route = work.routes[0];
-  if (route === 'fable' || route === 'opus') return { kind, model: route, effort: work.effort, modelPinned: true, visual: route === 'fable' };
   const clerical = route === 'xai/grok-4.7';
-  return { kind, model: clerical ? route : 'gpt-6.2-sol', effort: clerical ? 'xhigh' : 'high', modelPinned: true, visual: false };
+  const named = route === 'fable' || route === 'opus' ? route : clerical ? route : 'gpt-6.2-sol';
+  const row = route === 'fable' || route === 'opus'
+    ? { kind, model: route, effort: work.effort, modelPinned: true, visual: route === 'fable' }
+    : { kind, model: named, effort: clerical ? 'xhigh' : 'high', modelPinned: true, visual: false };
+  const marks = { throttled, throttledScopes, now };
+  const next = (id) => {
+    const key = Object.keys(whenThrottled).find((k) => k === id || family(k) === family(id));
+    return key === undefined ? null : whenThrottled[key];
+  };
+  const seen = new Set([family(named)]);
+  let model = named;
+  while (coolingDown(model, {}, marks)) {
+    const to = next(model);
+    if (!to || seen.has(family(to))) return row;
+    seen.add(family(to));
+    model = family(to);
+  }
+  if (model === named) return row;
+  if (work.routes.some((r) => family(r) === model)) return { ...row, model, effort: model === 'xai/grok-4.7' ? 'xhigh' : 'high', visual: false, modelBeforeThrottle: named };
+  if (!['opus', 'sonnet'].includes(model)) return row;
+  const { kind: _explicit, ...rest } = row;
+  return { ...rest, model, effort: 'high', visual: false, modelBeforeThrottle: named };
 }
 
 const validFile = (file) => typeof file === 'string' && file && !path.isAbsolute(file) && !/[:\\]/.test(file) && !file.split('/').includes('..');
 
-export function appendCandidates({ candidates, fleet, queueFile, limit, ledgerKey, hasCheckout, getState }) {
+export function appendCandidates({ candidates, fleet, queueFile, limit, ledgerKey, hasCheckout, getState, now = Date.now() }) {
   // The selector ran against an earlier snapshot. Read the current queue before a single atomic append.
   const raw = fs.readFileSync(queueFile, 'utf8');
   const queue = JSON.parse(raw);
@@ -46,7 +71,7 @@ export function appendCandidates({ candidates, fleet, queueFile, limit, ledgerKe
       id, name, repository, ledgerEntry, title, files, prompt,
       base: repository + '@origin/main', machineClass: 'any runner', startNow: 'autofill',
       needs: ['checkout', 'models'], inputs: [], done: 'fleet/' + name + ' and out/REPORT.md',
-      ...modelFor(title, files),
+      ...modelFor(title, files, { whenThrottled: fleet.models?.whenThrottled, throttled: state.throttled, throttledScopes: state.throttledScopes, now }),
     });
     ids.add(id);
     names.add(name);

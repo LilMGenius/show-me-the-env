@@ -81,9 +81,9 @@ export function shareLeft(file) {
 
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\s*\/\/.*$/gm, ''));
 const bare = id => String(id).split('/').at(-1);
-const isClaude = route => ['opus', 'sonnet', 'fable'].includes(route);
+export const isClaude = route => ['opus', 'sonnet', 'fable'].includes(route);
 const isRelay = route => /^(?:gpt-|xai\/grok-)/.test(route);
-const family = id => {
+export const family = id => {
   const m = bare(id);
   if (/^claude-(opus|sonnet|fable)-/.test(m)) return m.split('-')[1];
   return m.startsWith('grok-') ? 'xai/' + m : m;
@@ -137,6 +137,18 @@ function measuredRoutes(settings, row) {
   return { routes: row.routes, basis: 'work table (no current paired result)' };
 }
 
+// A mark is the time a cooldown began and holds for THROTTLE_MS after it, so a mark in the future (a person's hold) holds until
+// THROTTLE_MS after that time. Account and route marks cool every unit that names the account or route.
+const hotMark = (at, now) => Number.isFinite(at) && now - at < THROTTLE_MS;
+const scopeCooling = (u, throttledScopes = {}, now = Date.now()) => [scopeKey('account', u.account), scopeKey('route', u.routeKey)].some(key => key && hotMark(throttledScopes[key], now));
+// Whether a model is cooling down for a unit, read the way pick reads it. The queue file's marks are keyed by the model id a session
+// ran, a route name or the bare id, so a Claude route also matches a mark on any version of it.
+export function coolingDown(model, u = {}, { throttled = {}, throttledScopes = {}, now = Date.now() } = {}) {
+  if (scopeCooling(u, throttledScopes, now)) return true;
+  const want = family(model);
+  return Object.entries(throttled ?? {}).some(([key, at]) => hotMark(at, now) && (key === model || family(key) === want || (isClaude(want) && bare(key).startsWith('claude-' + want + '-'))));
+}
+
 // Receive a read-only pacing quote here. The dispatcher makes an atomic reservation just before a real start.
 // listModels returns the models opencodex serves, or null when it cannot say; a caller that passes none keeps the discovery rows alone.
 export function pick(u, settings, { admission, depleted = false, effortPin = null, throttled = {}, throttledScopes = {}, now = Date.now(), hasGptRoute = true, listModels } = {}) {
@@ -174,8 +186,8 @@ export function pick(u, settings, { admission, depleted = false, effortPin = nul
   // since a missing list is no evidence the model is gone and holding every unit on it starved the queue.
   const unread = live === null;
   let alert = '';
-  const hot = at => Number.isFinite(at) && now - at < THROTTLE_MS;
-  const scopedHold = [scopeKey('account', u.account), scopeKey('route', u.routeKey)].some(key => key && hot(throttledScopes[key]));
+  const hot = at => hotMark(at, now);
+  const scopedHold = scopeCooling(u, throttledScopes, now);
   const candidates = [...new Set(routes)];
   const tried = [];
   for (let i = 0; i < candidates.length; i++) {
