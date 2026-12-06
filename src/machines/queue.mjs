@@ -10,7 +10,7 @@ import path from 'node:path';
 import { isGpt, isVisual, liveModels, modelSettings, pick as pickModel, probeGptModel, recordThrottle } from './model-pick.mjs';
 import { acceptsQueueUnits, candidatesFor, forRunners, leaderPlacement, LEADER_ROLE, placementFor } from './queue-placement.mjs';
 import { claudeAdmission, poolDepleted } from './claude-budget.mjs';
-import { run } from '../runtime.mjs';
+import { withDispatchChecks } from './queue-preflight.mjs';
 import { appendCandidates, requestCandidates } from './queue-autofill.mjs';
 import { DEFAULT_SESSION_RESERVE_GB, diskRoom } from './session-disk.mjs';
 import { probeRunners } from './runner-health.mjs';
@@ -365,31 +365,13 @@ export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB
 // it, with the faults the answer names or what it printed. Placeholders: {ledgerEntry}, {repository}, {workspace}, {files} (the unit's
 // paths joined by ", "), {prompt} (the unit's prompt file), {id} and {name}. An argument that is only a placeholder with no value is left
 // out with the flag before it, so a unit naming no path runs the check without that flag.
-export async function runPreflight(fleet, u, home = os.homedir()) {
-  const values = { ledgerEntry: ledgerKey(u), repository: String(u.repository ?? ''), workspace: fleet.workspace, files: touched(u).join(', '), prompt: u.prompt ? path.resolve(fleet.inputsRoot ?? fleet.workspace, u.prompt) : '', id: u.id, name: u.name };
-  let block = null;
-  for (const command of [fleet.preflight.command, ...(fleet.preflight.also ?? [])]) {
-    const r = await runCheck(command, values, home);
-    if (!r.ok) return r;
-    block ??= r.block;
-  }
-  return { ok: true, block };
-}
+const preflightUnit = (fleet, check) => (u) => check(fleet.preflight, {
+  ledgerEntry: ledgerKey(u), repository: String(u.repository ?? ''), workspace: fleet.workspace, files: touched(u).join(', '),
+  prompt: u.prompt ? path.resolve(fleet.inputsRoot ?? fleet.workspace, u.prompt) : '', id: u.id, name: u.name,
+});
 
-async function runCheck(command, values, home) {
-  const args = [];
-  for (const a of command) {
-    const only = /^\{(\w+)\}$/.exec(a);
-    if (only && !values[only[1]]) { if (args.at(-1)?.startsWith('--')) args.pop(); continue; }
-    args.push(a.replace(/\{(\w+)\}/g, (m, k) => values[k] ?? m).replace(/^~(?=[\\/])/, home));
-  }
-  const [program, ...rest] = args;
-  const r = await run({ executable: program === 'node' ? process.execPath : program, args: rest, timeoutMs: 60_000 });
-  let answer = null;
-  try { answer = JSON.parse(r.stdout.text); } catch {}
-  if (r.exit === 0) return { ok: true, block: answer?.block ?? null };
-  const said = Array.isArray(answer?.faults) && answer.faults.length ? answer.faults.join('; ') : r.stderr.text.trim() || r.stdout.text.trim() || (r.timedOut ? 'no answer in 60 s' : 'no output');
-  return { ok: false, exit: r.exit, why: 'exit ' + (r.exit ?? r.error) + ', ' + said.replace(/\s+/g, ' ').slice(0, 400) };
+export function runPreflight(fleet, u, home = os.homedir()) {
+  return withDispatchChecks({ home }, (check) => preflightUnit(fleet, check)(u));
 }
 
 // The units still waiting for a runner: not started, skipped, held, kept for the person's machine or without a checkout.
@@ -725,7 +707,6 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     if (!sha && !shadow && /^[0-9a-f]{40}$/.test(want)) { try { await io.git(dir, ['fetch', '-q', 'origin', want]); } catch {} sha = await resolve(); }
     return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
   };
-  const preflightOf = fleet.preflight ? (u) => (io.preflight ?? runPreflight)(fleet, u) : null;
   const { shareFile, claudeLaunchPoints: launchPoints, claudePacing: pacing = true } = fleet.models;
   const budget = (u, model, reserve) => claudeAdmission({ shareFile, ledgerFile: shareFile && shareFile + '.dispatch.json', launchPoints, model, minutes: u.minutes ?? 60, pacing, reserve });
   const depleted = poolDepleted(shareFile);
@@ -768,7 +749,10 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     else if (pacing && needsClaudeAdmission) planned += launchPoints;
     return { ...chosen, needsClaudeAdmission };
   };
-  const choice = await chooseUnits({ units, state: st, runners, loads, ...capacity, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
+  const choice = await withDispatchChecks({ shadow, gitResult: io.gitResult, tar: io.tools?.tar, home }, (check) => {
+    const preflightOf = !fleet.preflight ? null : io.preflight ? (u) => io.preflight(fleet, u) : preflightUnit(fleet, check);
+    return chooseUnits({ units, state: st, runners, loads, ...capacity, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
+  });
   const picks = choice.picks.map((p) => ({ id: p.unit.id, runner: p.runner }));
   // Compare before any launch can change the state a fresh shadow sees.
   if (!shadow && staleCheck && await staleCheck(picks, say, routeReads)) return { stale: true };
