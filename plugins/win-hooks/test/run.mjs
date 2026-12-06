@@ -14,6 +14,7 @@ import {
   toCrlf,
 } from './harness.mjs';
 import { DISPATCHER_FILES, isDispatchable, isIncompatible, MAP_FILE, orphanHookFiles, trailingArgs, hookName } from '../src/rules.mjs';
+import { watchPass } from '../src/heal.mjs';
 import { eachHook, HOSTS } from '../src/hosts.mjs';
 import { compareVersions, restoreStaleRoots } from '../src/stale.mjs';
 
@@ -816,6 +817,46 @@ test('CASE-36: a SessionStart restores both hosts after successive agenv upgrade
       assert(pointer === current[host].replace(/\\/g, '/'), host + ' pointer must name the real install, got ' + pointer);
     }
   }
+});
+
+test('CASE-40: patch fills recorded empty and missing roots even without retained bundles', (sb) => {
+  sb.install('shScript', 'case40patch', 'codex');
+  const empty = stageCodexCache(sb, '1.0.0', { emptied: true });
+  const missing = join(dirname(empty), '0.9.0');
+  const installed = stageCodexCache(sb, '1.1.0');
+  const untouched = join(dirname(empty), '0.8.0');
+  mkdirSync(untouched);
+  const sentinel = join(untouched, 'do-not-touch.txt');
+  writeFileSync(sentinel, 'keep me');
+  const { stateDir } = sandboxCodex(sb);
+  mkdirSync(join(stateDir, 'retained'), { recursive: true });
+  writeFileSync(join(stateDir, 'roots.json'), JSON.stringify(Object.fromEntries(
+    [empty, missing, untouched].map((root) => [root, new Date().toISOString()]),
+  )));
+
+  const { out } = sb.run('patch', 'codex');
+  assert(/emptied root\s+demo\/1\.0\.0/.test(out) && /missing root\s+demo\/0\.9\.0/.test(out), out);
+  assert(/\brestored=2\b/.test(out) && out.split('after repair')[1]?.includes('healthy'), out);
+  for (const root of [empty, missing]) {
+    const entry = 'components/check/dist/cli.js';
+    assert(read(join(root, entry)) === read(join(installed, entry)), 'the replacement script must arrive at ' + root);
+    assertNoReparsePoint(root);
+  }
+  assert(read(sentinel) === 'keep me', 'a nonempty root must not be touched');
+});
+
+test('CASE-40: the periodic scan restores an emptied root without a cache notification', (sb) => {
+  const host = sandboxCodex(sb);
+  const old = stageCodexCache(sb, '1.0.0');
+  watchPass(host, { starting: true, reap: false });
+  const installed = stageCodexCache(sb, '1.1.0');
+  for (const name of readdirSync(old)) rmSync(join(old, name), { recursive: true });
+
+  watchPass(host, { starting: false, reap: false, changed: new Set() });
+  const log = read(join(host.stateDir, 'root-watch.log'));
+  assert(/event=recopied demo\/1\.0\.0 as a copy of 1\.1\.0/.test(log), log);
+  const entry = 'components/check/dist/cli.js';
+  assert(read(join(old, entry)) === read(join(installed, entry)), 'the copied script must match the installed one');
 });
 
 test('CASE-40: a resident repair restores the exact approved bundle after an upgrade', (sb) => {
