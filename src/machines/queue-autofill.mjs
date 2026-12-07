@@ -4,7 +4,7 @@ import path from 'node:path';
 import { run } from '../runtime.mjs';
 import { classify, workKinds } from './work-kinds.mjs';
 import { coolingDown, family } from './model-pick.mjs';
-import { ledgerKey, parseQueue, writeQueue } from './queue-rows.mjs';
+import { ledgerKey, parseQueue, updateQueue } from './queue-rows.mjs';
 
 export async function requestCandidates(command, home, request) {
   const [program, ...args] = command.map((arg) => arg.replace(/^~(?=[\\/])/, home));
@@ -83,22 +83,18 @@ export async function filterPendingAutofill({ units, waiting, state, preflightOf
   return filtered;
 }
 
-function queueView(queueFile, getState) {
-  const raw = fs.readFileSync(queueFile, 'utf8');
-  const queue = parseQueue(raw);
-  const state = getState();
+function queueView(queue, state) {
   const ids = new Set(queue.units.map((u) => u?.id));
   const names = new Set(queue.units.map((u) => u?.name));
   const claims = ledgerClaims(queue.units, state);
   return {
-    raw, queue, state,
     has: (u) => ids.has(u.id) || names.has(u.name) || claims.has(ledgerKey(u)),
     claim: (u) => { ids.add(u.id); names.add(u.name); claims.set(ledgerKey(u), u.id); },
   };
 }
 
 async function appendCandidates({ candidates, fleet, queueFile, limit, hasCheckout, getState, preflightOf }) {
-  const before = queueView(queueFile, getState);
+  const before = queueView(parseQueue(fs.readFileSync(queueFile, 'utf8')), getState());
   const ready = [];
   let scratch;
   try {
@@ -122,29 +118,29 @@ async function appendCandidates({ candidates, fleet, queueFile, limit, hasChecko
   }
   if (!ready.length) return [];
 
-  // The selector and dispatch checks can take time. Reread before committing one atomic queue update.
-  const current = queueView(queueFile, getState);
-  const added = [];
-  for (const candidate of ready) {
-    if (current.has(candidate)) continue;
-    const { id, name, repository, ledgerEntry, title, files, promptText } = candidate;
-    const source = path.join(fleet.promptsDir, 'autofill', name + '.md');
-    fs.mkdirSync(path.dirname(source), { recursive: true });
-    fs.writeFileSync(source, promptText);
-    const prompt = path.relative(fleet.inputsRoot, source).replaceAll('\\', '/');
-    added.push({
-      id, name, repository, ledgerEntry, title, files, prompt,
-      base: repository + '@origin/main', machineClass: 'any runner', startNow: 'autofill',
-      needs: ['checkout', 'models'], inputs: [], done: 'fleet/' + name + ' and out/REPORT.md',
-      ...modelFor(title, files, { whenThrottled: fleet.models?.whenThrottled, throttled: current.state.throttled, throttledScopes: current.state.throttledScopes }),
-    });
-    current.claim(candidate);
-  }
-  if (added.length) {
-    current.queue.units.push(...added);
-    writeQueue(queueFile, current.raw, current.queue);
-  }
-  return added;
+  // Keep selector and dispatch checks outside the lock; claim rows against the snapshot being written.
+  return updateQueue(queueFile, (queue) => {
+    const state = getState();
+    const current = queueView(queue, state);
+    const added = [];
+    for (const candidate of ready) {
+      if (current.has(candidate)) continue;
+      const { id, name, repository, ledgerEntry, title, files, promptText } = candidate;
+      const source = path.join(fleet.promptsDir, 'autofill', name + '.md');
+      fs.mkdirSync(path.dirname(source), { recursive: true });
+      fs.writeFileSync(source, promptText);
+      const prompt = path.relative(fleet.inputsRoot, source).replaceAll('\\', '/');
+      added.push({
+        id, name, repository, ledgerEntry, title, files, prompt,
+        base: repository + '@origin/main', machineClass: 'any runner', startNow: 'autofill',
+        needs: ['checkout', 'models'], inputs: [], done: 'fleet/' + name + ' and out/REPORT.md',
+        ...modelFor(title, files, { whenThrottled: fleet.models?.whenThrottled, throttled: state.throttled, throttledScopes: state.throttledScopes }),
+      });
+      current.claim(candidate);
+    }
+    queue.units.push(...added);
+    return added;
+  }, 'autofill');
 }
 
 export async function replenish({ fleet, queueFile, home, units, freeSeats, waiting, activeNames, hasCheckout, getState, preflightOf, say }) {

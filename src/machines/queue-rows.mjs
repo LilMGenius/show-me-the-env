@@ -1,5 +1,10 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { sha256 } from '../canonical.mjs';
 import { validNotOn } from './queue-placement.mjs';
+import { acquireQueueWriteLock, QueueConflictError } from './queue-write-lock.mjs';
+
+export { QueueConflictError };
 
 const ROW_FAULT = 'invalid queue row: ';
 export const isRowFault = (reason) => typeof reason === 'string' && reason.startsWith(ROW_FAULT);
@@ -31,21 +36,74 @@ export function readQueueRows(file) {
   return { units: rows, faults };
 }
 
-// Reread just before annotating a cut so a change made during the pass is kept. Return null if the row was removed.
-export function markLedger(queueFile, id, note) {
-  const raw = fs.readFileSync(queueFile, 'utf8');
-  const data = parseQueue(raw);
-  const u = data.units.find((x) => x?.id === id);
-  if (!u) return null;
-  u.ledgerEntry = (String(u.ledgerEntry ?? '').trim() ? String(u.ledgerEntry).trimEnd() + '; ' : '') + note;
-  writeQueue(queueFile, raw, data);
-  return u.ledgerEntry;
+const rowIds = (queue) => new Set(queue.units.map((u) => u?.id).filter((id) => typeof id === 'string' && id.trim()));
+
+// Apply edits by ID to the supplied snapshot, not to a previously read copy. The synchronous callback
+// may run again if a writer bypassed the lock; this reapplies only the intended changes to the latest rows.
+export async function updateQueue(file, change, writer = 'queue-update') {
+  const target = fs.realpathSync.native(file);
+  const lock = await acquireQueueWriteLock(target + '.lock');
+  try {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const raw = fs.readFileSync(target);
+      const text = raw.toString('utf8');
+      const queue = parseQueue(text);
+      const indent = /^\{\r?\n([ \t]+)/.exec(text)?.[1] ?? '';
+      const before = JSON.stringify(queue, null, indent);
+      const idsBefore = rowIds(queue);
+      const revisionBefore = sha256(raw);
+      const result = change(queue);
+      if (typeof result?.then === 'function') throw new TypeError('updateQueue change must be synchronous');
+      if (!Array.isArray(queue.units)) throw new TypeError('updateQueue change must keep the units array');
+      const after = JSON.stringify(queue, null, indent);
+      const stillCurrent = () => {
+        lock.assertHeld();
+        return sha256(fs.readFileSync(target)) === revisionBefore;
+      };
+      if (after === before) {
+        if (stillCurrent()) return result;
+        continue;
+      }
+      const next = after + '\n';
+      const idsAfter = rowIds(queue);
+      const record = {
+        at: new Date().toISOString(), writer, pid: process.pid,
+        idsAdded: [...idsAfter].filter((id) => !idsBefore.has(id)),
+        idsRemoved: [...idsBefore].filter((id) => !idsAfter.has(id)),
+        revisionBefore, revisionAfter: sha256(next),
+      };
+      if (writeQueue(target, { next, record, stillCurrent })) return result;
+    }
+    throw new QueueConflictError('Queue changed outside the write lock; no update was written: ' + target);
+  } finally { lock.release(); }
 }
 
-// Preserve the operator's indentation and replace the file only once the new snapshot is complete.
-export function writeQueue(file, raw, queue) {
-  const indent = /^\{\r?\n([ \t]+)/.exec(raw)?.[1] ?? '';
-  const tmp = file + '.tmp-' + process.pid;
-  fs.writeFileSync(tmp, JSON.stringify(queue, null, indent) + '\n');
-  fs.renameSync(tmp, file);
+function writeQueue(file, { next, record, stillCurrent }) {
+  const tmp = file + '.tmp-' + randomUUID();
+  const log = file + '.writes.jsonl';
+  const line = JSON.stringify(record) + '\n';
+  try {
+    fs.writeFileSync(tmp, next, { flag: 'wx' });
+    // Open first so a missing/unwritable record path cannot silently permit the rename.
+    const fd = fs.openSync(log, 'a');
+    try {
+      if (!fs.fstatSync(fd).isFile()) throw new TypeError('Queue write record is not a file: ' + log);
+      if (!stillCurrent()) return false;
+      fs.renameSync(tmp, file);
+      try { fs.appendFileSync(fd, line); }
+      catch (e) { throw new Error('Queue was updated to ' + record.revisionAfter + ' but could not append ' + log + ': ' + e.message, { cause: e }); }
+      return true;
+    } finally { fs.closeSync(fd); }
+  } finally { fs.rmSync(tmp, { force: true }); }
+}
+
+// Return null if the operator removed the row while the pass was running.
+export function markLedger(queueFile, id, note) {
+  return updateQueue(queueFile, (queue) => {
+    const u = queue.units.find((x) => x?.id === id);
+    if (!u) return null;
+    const entry = String(u.ledgerEntry ?? '').trimEnd();
+    u.ledgerEntry = entry ? entry + '; ' + note : note;
+    return u.ledgerEntry;
+  }, 'markLedger');
 }

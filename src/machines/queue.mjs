@@ -604,11 +604,11 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   };
 
   // A cut moves the launch to cut and marks its ledger entry for retry under the next run name. A unit cut CUT_RETRIES times is held.
-  const markCut = (id, l, carry, why) => {
+  const markCut = async (id, l, carry, why) => {
     const u = unitOf[id];
     const note = cutNote({ machine: runnerOf(l.host)?.machine ?? l.host, root: fleet.root, name: l.name, carry });
     const cuts = (st.cut ??= {})[id] = [...(st.cut[id] ?? []), { name: l.name, host: l.host, at: l.at, ended: l.ended, endStatus: l.endStatus, sha: carry?.sha ?? null, why, note }];
-    const entry = u ? markLedger(queueFile, id, note) : null;
+    const entry = u ? await markLedger(queueFile, id, note) : null;
     if (entry === null) { l.cut = note; say('cut ' + id + ' ' + l.name + ' on ' + l.host + ': ' + why + '; no unit ' + id + ' in the queue to mark, ' + note); return; }
     delete st.launched[id];
     st.retry[id] = (st.retry[id] ?? 0) + 1;
@@ -646,7 +646,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     Object.assign(l, { ended: stamp(), endStatus: s.slice(0, 300) }, result);
     if (rejected) {
       l.rejected = rejected;
-      markCut(id, l, { error: rejected }, rejected);
+      await markCut(id, l, { error: rejected }, rejected);
       save();
       continue;
     }
@@ -661,7 +661,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     // A carry failure is a landing problem, not a reason to rerun a unit that reported DONE.
     const terminal = isTerminalStatus(l.last);
     const why = terminal ? null : rebootReason ?? cutReason(l.endStatus) ?? (!known || known.ok ? null : 'its head is on no remote');
-    if (why) markCut(id, l, known, why);
+    if (why) await markCut(id, l, known, why);
     save();
   }
   if (!shadow && io.carry) {
