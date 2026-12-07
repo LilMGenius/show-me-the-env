@@ -59,7 +59,7 @@ async function scp(tools, args, timeoutMs = SSH_TRANSFER_MS) {
   return { ok: r.status === 'satisfied', timedOut: r.timedOut, err: r.stderr.text.trim() || (r.timedOut ? 'SCP timed out after ' + timeoutMs / 1000 + ' s' : r.error ?? '') };
 }
 
-// The load probe reports agent CLIs under the runner folder, free memory and disk, live wrappers, skills and CI jobs.
+// The load probe reports agent CLIs under the runner folder, free memory and disk, boot time, live wrappers, skills and CI jobs.
 // A running session is a running agent CLI under the runner folder, the count the load line and the start check both read.
 const cliCount = (root, cliName) => '@(Get-CimInstance Win32_Process -Filter "Name=' + q(cliName) + '" | Where-Object { $_.ExecutablePath -like ' + q(win(root) + '\\agents\\*') + ' }).Count';
 // On a runner whose sessions run below Normal, every process of the runner folder still at Normal (a session started before the limit was
@@ -80,9 +80,11 @@ function ciLoadScript(ciWsl) {
 }
 export function loadScript(root, cliName, priority = null, ciWsl = null) {
   return '$p = ' + cliCount(root, cliName) + '; '
-    + '$f = ([decimal](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB).ToString([Globalization.CultureInfo]::InvariantCulture); '
-    + String.raw`$n = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*session-run.mjs*' } | ForEach-Object { if ($_.CommandLine -match 'sessions[\\/]([^\\/ "]+)') { $matches[1] } } | Sort-Object -Unique); `
+    + '$os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop; '
+    + '$f = ([decimal]$os.FreePhysicalMemory / 1MB).ToString([Globalization.CultureInfo]::InvariantCulture); '
+    + String.raw`$n = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction Stop | Where-Object { $_.CommandLine -like '*session-run.mjs*' } | ForEach-Object { if ($_.CommandLine -match 'sessions[\\/]([^\\/ "]+)') { $matches[1] } } | Sort-Object -Unique); `
     + '"$p $f " + ($n -join \',\'); '
+    + "if ($os.LastBootUpTime) { 'BOOT ' + $os.LastBootUpTime.ToUniversalTime().ToString('o') }; "
     + String.raw`'SKILLS ' + (@(Get-ChildItem (Join-Path $HOME '.claude\skills') -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | ForEach-Object { $_.Name }) -join ',')`
     + '; try { $runnerDrive = [IO.Path]::GetPathRoot(' + q(win(root)) + '); '
     + '$disk = [Math]::Min([IO.DriveInfo]::new($runnerDrive).AvailableFreeSpace, [IO.DriveInfo]::new($env:SystemDrive).AvailableFreeSpace); '
@@ -92,13 +94,15 @@ export function loadScript(root, cliName, priority = null, ciWsl = null) {
 }
 
 export function parseLoad(text) {
-  const m = String(text).match(/(\d+) ([\d.]+) ?([^\r\n]*)/), s = String(text).match(/^SKILLS ([^\r\n]*)/m);
+  const m = String(text).match(/^(\d+) ([\d.]+) ?([^\r\n]*)/m), s = String(text).match(/^SKILLS ([^\r\n]*)/m);
+  const boot = Date.parse(String(text).match(/^BOOT (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,7})?Z)\r?$/m)?.[1]);
+  const bootAt = Number.isFinite(boot) ? boot : null;
   const lowered = Number((String(text).match(/^LOWERED (\d+)/m) ?? [, 0])[1]);
   const count = Number(String(text).match(/^CI (\d+)\r?$/m)?.[1]);
   const ciJobs = Number.isSafeInteger(count) ? count : null;
   const diskBytes = Number(String(text).match(/^DISK (\d+)\r?$/m)?.[1]);
   const diskFreeGB = Number.isSafeInteger(diskBytes) ? diskBytes / 2 ** 30 : null;
-  return m ? { running: Number(m[1]), freeGB: Number(m[2]), diskFreeGB, names: m[3].trim() ? m[3].trim().split(',') : [], skills: s ? new Set(s[1].split(',').filter(Boolean)) : null, lowered, ciJobs } : null;
+  return m ? { running: Number(m[1]), freeGB: Number(m[2]), diskFreeGB, names: m[3].trim() ? m[3].trim().split(',') : [], skills: s ? new Set(s[1].split(',').filter(Boolean)) : null, lowered, ciJobs, bootAt } : null;
 }
 
 // lower: false reads without lowering any priority, as a shadow pass does.
