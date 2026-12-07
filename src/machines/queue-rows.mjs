@@ -18,25 +18,33 @@ export function parseQueue(raw) {
   return queue;
 }
 
+const hasRowId = (row) => row && typeof row === 'object' && !Array.isArray(row) && typeof row.id === 'string' && Boolean(row.id.trim());
+
+export function queueRowFault(row) {
+  if (!hasRowId(row)) return ROW_FAULT + 'each unit must be an object with a nonempty id';
+  if (!validNotOn(row.notOn)) return ROW_FAULT + 'notOn must be an array of runner IDs, machine names, or objects with a nonempty machine';
+  return null;
+}
+
 export function readQueueRows(file) {
   const { units } = parseQueue(fs.readFileSync(file, 'utf8'));
   const rows = [], faults = new Map();
   for (const [index, row] of units.entries()) {
-    if (!row || typeof row !== 'object' || Array.isArray(row) || typeof row.id !== 'string' || !row.id.trim()) {
+    const fault = queueRowFault(row);
+    if (!hasRowId(row)) {
       let label = `row #${index + 1}`;
       while (units.some((other) => other?.id === label)) label += ' (no ID)';
-      faults.set(label, ROW_FAULT + 'each unit must be an object with a nonempty id');
+      faults.set(label, fault);
       continue;
     }
     // A live session still needs its row for carry, result collection and overlap checks, even if its placement is now invalid.
     rows.push(row);
-    const { id, notOn } = row;
-    if (!validNotOn(notOn)) faults.set(id, ROW_FAULT + 'notOn must be an array of runner IDs, machine names, or objects with a nonempty machine');
+    if (fault) faults.set(row.id, fault);
   }
   return { units: rows, faults };
 }
 
-const rowIds = (queue) => new Set(queue.units.map((u) => u?.id).filter((id) => typeof id === 'string' && id.trim()));
+const rowIds = (queue) => new Set(queue.units.filter(hasRowId).map((row) => row.id));
 
 // Apply edits by ID to the supplied snapshot, not to a previously read copy. The synchronous callback
 // may run again if a writer bypassed the lock; this reapplies only the intended changes to the latest rows.
