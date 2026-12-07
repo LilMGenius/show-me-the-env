@@ -13,14 +13,10 @@ const choose = (load, options = {}) => chooseUnits({
   cap: 6, minFreeGB: 3, hasCheckout: () => true, commitOf: async () => 'a'.repeat(40), wantsOf: () => [], ...options,
 });
 
-test('two CI jobs reserve two seats on their runner, while an idle CI runner gets the full cap', async () => {
-  const idle = await choose({ ciJobs: 0 });
-  assert.equal(idle.picks.length, 6);
-  const busy = await choose({ ciJobs: 2 });
-  assert.equal(busy.picks.length, 4, 'two running CI jobs must leave four of six seats for sessions');
-});
-
 for (const { name, load, options, seats } of [
+  { name: 'idle CI keeps one seat open for a later job', load: { ciJobs: 0 }, seats: 5 },
+  { name: 'the first CI job uses the reserved seat', load: { ciJobs: 1 }, seats: 5 },
+  { name: 'two CI jobs reserve two seats total', load: { ciJobs: 2 }, seats: 4 },
   { name: 'per-runner cap, configured cost and live sessions', load: { ciJobs: 2, running: 1 }, options: { runners: [{ ...runner, cap: 8 }], ciSeatCost: 2 }, seats: 3 },
   { name: 'CLI cap override before CI reservation', load: { ciJobs: 2 }, options: { capOverride: 4 }, seats: 2 },
   { name: 'reservation above the cap', load: { ciJobs: 7 }, seats: 0 },
@@ -74,11 +70,11 @@ test('watch pass uses CI-adjusted seats for replenishment, keeps live sessions, 
     doneSessions: async () => [],
   };
   const result = await fillPass({ fleet, queueFile, io, autofill: true });
-  assert.deepEqual(result.free, { [runner.id]: 1, 'RUNNER-B': 6 });
-  assert.equal(JSON.parse(readFileSync(request, 'utf8')).freeSeats, 7);
+  assert.deepEqual(result.free, { [runner.id]: 1, 'RUNNER-B': 5 });
+  assert.equal(JSON.parse(readFileSync(request, 'utf8')).freeSeats, 6);
   assert.deepEqual(result.running, ['active']);
   assert.deepEqual(JSON.parse(readFileSync(fleet.state, 'utf8')).launched.active, running);
   const reductions = readFileSync(fleet.log, 'utf8').split(/\r?\n/).filter((line) => line.includes('CI jobs'));
   assert.equal(reductions.length, 1);
-  assert.match(reductions[0], /RUNNER-A 1\/2 sessions.*CI jobs 2: cap 6 -> 2 \| RUNNER-B 0\/6 sessions/);
+  assert.match(reductions[0], /RUNNER-A 1\/2 sessions.*CI jobs 2: cap 6 -> 2 \| RUNNER-B 0\/5 sessions.*CI jobs 0: cap 6 -> 5/);
 });

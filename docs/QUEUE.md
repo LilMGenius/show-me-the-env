@@ -48,7 +48,7 @@ Your own file: `--fleet <file>`, else `fleet.json` in agenv's state folder (`--s
 | `cap`, `minFreeGB` | Session cap and minimum free RAM and base disk space, for runners that do not override them | 6, 3 |
 | `sessionReserveGB` | Additional disk space per running or new session; a nonnegative number in GiB | 51 |
 | `sessionReserveMemGB` | Additional free physical memory per new queued session; a nonnegative number in GiB | 6 |
-| `ciSeatCost` | Whole session seats reserved per running CI job; `0` disables the reservation | 1 |
+| `ciSeatCost` | Whole session seats reserved per running CI job, with one seat kept open even when idle; `0` disables the reservation | 1 |
 | `runners[].ciWsl` | Optional WSL distribution to query for additional CI jobs on that runner | Windows workers only |
 | `inputsRoot` | The folder a unit's `prompt` and input paths are read under | `workspace` |
 | `state`, `log` | The queue state and the pass log | `queue-state.json`, `queue-launch.log` beside the queue file |

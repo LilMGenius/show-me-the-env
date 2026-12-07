@@ -38,7 +38,7 @@ test('a pass uses fleet, runner and register reservations and logs each disk red
   writeFileSync(queueFile, JSON.stringify({ units: [] }));
   writeFileSync(register, JSON.stringify({ machines: [{ host: 'RUNNER-C', sessionReserveGB: 0 }] }));
   writeFileSync(fleetFile, JSON.stringify({ runners, register, sessionReserveGB: 12,
-    runnerRoot: 'C:/runner', workspace: dir, agentCli: 'agent.exe', routes: { claude: 'http://127.0.0.1:9' } }));
+    runnerRoot: 'C:/runner', workspace: dir, ciSeatCost: 0, agentCli: 'agent.exe', routes: { claude: 'http://127.0.0.1:9' } }));
   const fleet = readFleet(fleetFile, { queueFile, home: dir });
   const load = { running: 2, freeGB: 64, diskFreeGB: 33.4, names: [], ciJobs: 0 };
   const io = {

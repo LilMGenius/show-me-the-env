@@ -11,7 +11,7 @@ import { applyOptions, candidatesFor, chooseUnits, fillPass, forRunners, namedSk
 const RUNNERS = [{ id: 'RUNNER-A', host: 'runner-a.example', machine: 'MACHINE-A', gpu: true }, { id: 'RUNNER-B', host: 'runner-b.example', machine: 'MACHINE-B', gpu: false }];
 const unit = (id, more = {}) => ({ id, name: id.toLowerCase(), repository: 'project', base: 'project@origin/main', machineClass: 'any runner', startNow: 'queued', files: ['src/' + id + '.mjs'], prompt: 'prompts/' + id + '.md', minutes: 30, ...more });
 const load = (running, more = {}) => ({ running, freeGB: 64, diskFreeGB: 1000, names: [], skills: new Set(['known-skill']), ...more });
-const choose = (units, more = {}) => chooseUnits({ units, state: { launched: {}, skip: [], hold: [] }, runners: RUNNERS, loads: { 'RUNNER-A': load(0), 'RUNNER-B': load(0) }, cap: 6, minFreeGB: 3, hasCheckout: () => true, commitOf: async () => 'a'.repeat(40), wantsOf: () => [], ...more });
+const choose = (units, more = {}) => chooseUnits({ units, state: { launched: {}, skip: [], hold: [] }, runners: RUNNERS, loads: { 'RUNNER-A': load(0), 'RUNNER-B': load(0) }, cap: 6, minFreeGB: 3, ciSeatCost: 0, hasCheckout: () => true, commitOf: async () => 'a'.repeat(40), wantsOf: () => [], ...more });
 
 test('overlap: two units of one repository collide when one touches a prefix of the other, out/ aside', () => {
   assert.equal(overlaps(unit('U1', { files: ['src/a/*'] }), unit('U2', { files: ['src/a/b.mjs'] })), true);
@@ -375,7 +375,7 @@ function world(t) {
   const fleetFile = path.join(base, 'fleet.json');
   const shareFile = path.join(base, 'shares.json'), sample = new Date().toISOString(), reset = Date.now() + 3600000;
   writeFileSync(shareFile, JSON.stringify({ hist: [{ at: sample }], last: { example: { at: sample, weekly: 20, pace: { ready: true, days: 1, opening: 20, fable: 20, reset, until: reset } } } }));
-  writeFileSync(fleetFile, JSON.stringify({ runners: RUNNERS, runnerRoot: 'C:/runner', workspace, agentCli: 'agents/cli/agent.exe', routes: { claude: 'http://127.0.0.1:9', gpt: 'http://127.0.0.1:8' }, models: { claudeLaunchPoints: 20, shareFile }, promptNotes: ['Launcher note.'] }));
+  writeFileSync(fleetFile, JSON.stringify({ runners: RUNNERS, ciSeatCost: 0, runnerRoot: 'C:/runner', workspace, agentCli: 'agents/cli/agent.exe', routes: { claude: 'http://127.0.0.1:9', gpt: 'http://127.0.0.1:8' }, models: { claudeLaunchPoints: 20, shareFile }, promptNotes: ['Launcher note.'] }));
   const units = (list) => { for (const u of list) writeFileSync(path.join(workspace, u.prompt), 'Do ' + u.id + '.\n'); writeFileSync(queueFile, JSON.stringify({ units: list })); };
   const calls = { started: [], fetched: [] };
   const io = (more = {}) => ({
@@ -490,7 +490,7 @@ test('dispatch check: the command gets the unit\'s values, drops a flag whose pl
   const calls = readFileSync(check + '.calls', 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(calls[0], ['project TODO.a.local.md P1', w.workspace + '/project', '--surface', 'src/a.ts, src/b.ts', '--json']);
   assert.deepEqual(calls[1], ['project TODO.a.local.md P2', w.workspace + '/project', '--json'], 'no path, so no --surface');
-  writeFileSync(w.fleetFile, JSON.stringify({ runners: RUNNERS, runnerRoot: 'C:/runner', workspace: w.workspace, agentCli: 'a/b.exe', routes: { claude: 'x' }, preflight: { command: ['brief.mjs'] } }));
+  writeFileSync(w.fleetFile, JSON.stringify({ runners: RUNNERS, ciSeatCost: 0, runnerRoot: 'C:/runner', workspace: w.workspace, agentCli: 'a/b.exe', routes: { claude: 'x' }, preflight: { command: ['brief.mjs'] } }));
   assert.throws(() => w.fleet(), /preflight\.command/);
 });
 
@@ -506,7 +506,7 @@ test('dispatch check: each further check runs after the command passes, reads th
   const fleet = { ...w.fleet(), preflight: { command: ['node', check, '{ledgerEntry}'], also: [['node', route, '{prompt}']] } };
   assert.deepEqual(await runPreflight(fleet, unit('U1', { ledgerEntry: 'project lines 1' })), { ok: false, exit: 1, why: 'exit 1, asset route: Ping poses with no module route' });
   assert.deepEqual(await runPreflight(fleet, unit('U2', { ledgerEntry: 'project lines 2' })), { ok: true, block: 'B' });
-  writeFileSync(w.fleetFile, JSON.stringify({ runners: RUNNERS, runnerRoot: 'C:/runner', workspace: w.workspace, agentCli: 'a/b.exe', routes: { claude: 'x' }, preflight: { command: ['node', check], also: [['assetroute.mjs']] } }));
+  writeFileSync(w.fleetFile, JSON.stringify({ runners: RUNNERS, ciSeatCost: 0, runnerRoot: 'C:/runner', workspace: w.workspace, agentCli: 'a/b.exe', routes: { claude: 'x' }, preflight: { command: ['node', check], also: [['assetroute.mjs']] } }));
   assert.throws(() => w.fleet(), /preflight\.also/);
 });
 
@@ -548,7 +548,7 @@ test('shadow pass: it reads the runners without lowering any priority', async (t
 test('results: a finished session no launch here recorded and nobody fetched is brought home once and raised as an alert', async (t) => {
   const w = world(t);
   w.units([unit('U1')]);
-  writeFileSync(w.fleetFile, JSON.stringify({ runners: RUNNERS, runnerRoot: 'C:/runner', workspace: w.workspace, agentCli: 'agents/cli/agent.exe', routes: { claude: 'x' }, sweep: { skip: ['^nightly-'] } }));
+  writeFileSync(w.fleetFile, JSON.stringify({ runners: RUNNERS, ciSeatCost: 0, runnerRoot: 'C:/runner', workspace: w.workspace, agentCli: 'agents/cli/agent.exe', routes: { claude: 'x' }, sweep: { skip: ['^nightly-'] } }));
   const fleet = w.fleet();
   mkdirSync(path.join(fleet.resultsDir, 'fetched-before', 'out'), { recursive: true });
   writeFileSync(fleet.state, JSON.stringify({ launched: { U0: { name: 'u0', host: 'RUNNER-A', ended: 'earlier' } } }));
@@ -728,9 +728,9 @@ test('settings: the fleet file must name runners, the runner folder, the workspa
   assert.deepEqual(fleet.runners.map((r) => [r.id, r.cap, r.minFreeGB, r.priority, r.avoidVisual]), [['RUNNER-A', 6, 3, null, false], ['RUNNER-B', 6, 3, null, false]]);
   const register = path.join(w.base, 'machines.json');
   writeFileSync(register, JSON.stringify({ machines: [{ id: 'b', host: 'machine-b', sessionCap: 5, reserveFreeGB: 16, sessionPriority: 'BelowNormal', avoidVisual: true }] }));
-  writeFileSync(w.fleetFile, JSON.stringify({ runners: RUNNERS, runnerRoot: 'C:/runner', workspace: w.workspace, agentCli: 'agents/cli/agent.exe', routes: { claude: 'x' }, register }));
+  writeFileSync(w.fleetFile, JSON.stringify({ runners: RUNNERS, ciSeatCost: 0, runnerRoot: 'C:/runner', workspace: w.workspace, agentCli: 'agents/cli/agent.exe', routes: { claude: 'x' }, register }));
   assert.deepEqual(w.fleet().runners.map((r) => [r.id, r.cap, r.minFreeGB, r.priority, r.avoidVisual]), [['RUNNER-A', 6, 3, null, false], ['RUNNER-B', 5, 16, 'BelowNormal', true]]);
-  writeFileSync(w.fleetFile, JSON.stringify({ runners: RUNNERS, runnerRoot: 'C:/runner', workspace: w.workspace, routes: { claude: 'x' } }));
+  writeFileSync(w.fleetFile, JSON.stringify({ runners: RUNNERS, ciSeatCost: 0, runnerRoot: 'C:/runner', workspace: w.workspace, routes: { claude: 'x' } }));
   assert.throws(() => w.fleet(), /need agentCli/);
 });
 

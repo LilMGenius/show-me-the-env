@@ -247,7 +247,7 @@ export function namedSkills(text, roster) {
 function seatCaps(runner, load, { cap, capOverride, ciSeatCost = DEFAULT_CI_SEAT_COST }) {
   const base = capOverride ?? runner.cap ?? cap;
   // A failed CI probe is not an idle runner. Existing sessions are still reconciled from the rest of the load.
-  const effective = ciSeatCost === 0 ? base : load.ciJobs === null ? 0 : Math.max(0, base - (load.ciJobs ?? 0) * ciSeatCost);
+  const effective = ciSeatCost === 0 ? base : load.ciJobs === null ? 0 : Math.max(0, base - Math.max(1, (load.ciJobs ?? 0) * ciSeatCost));
   return { base, effective };
 }
 
@@ -686,7 +686,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     if (!l) return r.id + ' ' + drain + (down.has(r.id) ? 'down' : 'unread');
     const { base, effective } = seatCaps(r, l, capacity);
     const ci = acceptsQueueUnits(r) && effective < base
-      ? (l.ciJobs === null ? ', CI count unread' : ', CI jobs ' + l.ciJobs) + ': cap ' + base + ' -> ' + effective : '';
+      ? (l.ciJobs === null ? ', CI count unread' : ', CI jobs ' + (l.ciJobs ?? 0)) + ': cap ' + base + ' -> ' + effective : '';
     const diskSeats = diskRoom(l, r, capacity);
     const disk = acceptsQueueUnits(r) && diskSeats < effective - l.running
       ? ', disk floor: ' + (l.diskFreeGB == null ? 'unread' : l.diskFreeGB.toFixed(1) + ' GB free') + ', ' + diskSeats + ' new seats' : '';
