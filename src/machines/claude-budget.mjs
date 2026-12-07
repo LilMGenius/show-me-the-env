@@ -1,6 +1,7 @@
 // Spend weekly percentage points, not account counts or API dollars. The quarter-hour quota guard records each
 // reachable account's opening balance for the 24-hour day ending at (or a whole number of days before) its reset.
 import fs from 'node:fs';
+import { QUOTA_GUARD_MISMATCH } from './quota-guard-sync.mjs';
 
 const minute = 60_000, day = 1440 * minute;
 const points = (n) => Number.isFinite(n) && n >= 0 && n <= 100;
@@ -32,12 +33,16 @@ export function claudeAdmission({ shareFile, ledgerFile, launchPoints, model = '
     const sample = hist.at(-1)?.at, sampledAt = Date.parse(sample);
     if (!Number.isFinite(sampledAt) || sampledAt > now || now - sampledAt > 30 * minute) return no('Claude quota guard reading missing or older than two passes');
     const fable = /fable/i.test(model), deadline = now + minutes * minute;
-    let available = 0, forecastHold = false;
+    let available = 0, forecastHold = false, missingForecast = false;
     for (const { at, weekly, pace } of Object.values(last)) {
-      if (!validForecast(pace?.forecast?.weekly) || !validForecast(pace?.forecast?.fable) || !points(weekly) || !points(pace.opening)) continue;
+      if (!points(weekly) || !points(pace?.opening)) continue;
       if (!(Number.isInteger(pace.days) && pace.days >= 1 && pace.days <= 7 && Number.isFinite(pace.reset) && pace.until === pace.reset - (pace.days - 1) * day && sampledAt >= pace.until - day && now < (daily ? pace.until : pace.reset))) continue;
       const headroom = fable ? (points(pace.fable) ? Math.min(weekly, pace.fable) : 0) : weekly;
       const reachable = at === sample && pace.ready === true;
+      if (!validForecast(pace.forecast?.weekly) || !validForecast(pace.forecast?.fable)) {
+        if (reachable && headroom > 0 && pace.forecast === undefined) missingForecast = true;
+        continue;
+      }
       const cutoff = Math.min(deadline, pace.reset);
       const predictsEmpty = [pace.forecast.weekly, ...(fable ? [pace.forecast.fable] : [])].some(at => Number.isFinite(at) && at <= cutoff);
       if (reachable && headroom > 0 && predictsEmpty) forecastHold = true;
@@ -45,6 +50,7 @@ export function claudeAdmission({ shareFile, ledgerFile, launchPoints, model = '
       // Keep spent daily points even when a seat has no room left: CPA can concentrate use on one seat.
       available += daily ? Math.min(cap, pace.opening / pace.days - Math.max(0, pace.opening - weekly)) : cap;
     }
+    if (missingForecast && available <= 0) return no(QUOTA_GUARD_MISMATCH + ': Claude allowance 0; waiting for a reading with pace.forecast');
     const forecast = forecastHold ? '; forecast reaches exhaustion within the session window' : '';
     if (!daily) return { ok: available > 0, available, why: `Claude weekly remainder ${available.toFixed(2)} points available${forecast}` };
     let receipts;

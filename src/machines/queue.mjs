@@ -16,6 +16,7 @@ import { DEFAULT_SESSION_RESERVE_GB, diskRoom } from './session-disk.mjs';
 import { probeRunners } from './runner-health.mjs';
 import { collectResult } from './queue-results.mjs';
 import { isRowFault, markLedger, readQueueRows } from './queue-rows.mjs';
+import { installedQuotaGuard, syncQuotaGuard } from './quota-guard-sync.mjs';
 
 export { candidatesFor, forRunners, leaderPlacement, LEADER_ROLE } from './queue-placement.mjs';
 export { markLedger };
@@ -174,6 +175,7 @@ export function readFleet(file, { queueFile, home = os.homedir(), hostname = os.
     preflight: raw.preflight ?? null,
     autofill: raw.autofill ?? null,
     models: modelSettings(raw.models ?? {}, home),
+    quotaGuard: installedQuotaGuard(home),
     relays: (raw.relays ?? []).map((r) => ({ port: r.port, upstream: r.upstream, key: r.key ?? null, logDir: r.logDir ? homed(r.logDir) : path.join(here, 'relay-logs', String(r.port)) })),
     tunnels: (raw.tunnels ?? []).map((t) => ({ runner: t.runner, host: raw.runners.find((r) => r.id === t.runner).host, remote: t.remote, local: t.local })),
     routesLog: raw.routesLog ? homed(raw.routesLog) : path.join(here, 'routes.log'),
@@ -915,6 +917,10 @@ export async function watchQueue(ctx, { gapMs = WATCH_GAP_MS, signal, checkEvery
   while (!signal?.aborted) {
     pass += 1;
     try { fleet = readSettings(); } catch (e) { note('settings not read again, the last ones hold: ' + e.message); }
+    if (!ctx.shadow && pass === 1 && fleet.quotaGuard) {
+      const syncNote = syncQuotaGuard(fleet.quotaGuard);
+      if (syncNote) note(syncNote);
+    }
     if (!ctx.shadow) beforePass?.(note);
     try {
       // Do not check the first pass, where state options can be applied only once.
