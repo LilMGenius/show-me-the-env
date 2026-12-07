@@ -1,6 +1,6 @@
 // Codex checks the approved bundle's bytes before it starts a hook. Preserve
 // a real install outside its cache, and keep our receipts out of those bytes.
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative } from 'node:path';
 
@@ -165,23 +165,57 @@ function present(path) {
   try { return lstatSync(path); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
-// Restore a held directory in place. Publish an absent one as a complete tree.
-// populate must use exclusive writes for the in-place case.
-export function fillEmptyRoot(root, populate) {
-  const existing = present(root);
-  if (existing) {
-    if (!existing.isDirectory() || readdirSync(root).length) return false;
-    populate(root);
-    return true;
+// Publish exclusively into an open directory that Windows may not let us rename.
+// The links are to our own staged copies on this volume; removing staging leaves real files.
+function publishInPlace(staged, root, rootId) {
+  const written = [];
+  const publish = (source, target) => {
+    if (fileId(root) !== rootId) throw new BundleChanged('restore directory was replaced: ' + root);
+    const stagedInfo = lstatSync(source, { bigint: true });
+    const directory = stagedInfo.isDirectory();
+    if (directory) mkdirSync(target);
+    else linkSync(source, target);
+    written.push([target, directory ? lstatSync(target, { bigint: true }) : stagedInfo]);
+    if (directory) {
+      for (const name of readdirSync(source).sort()) publish(join(source, name), join(target, name));
+    }
+  };
+  try {
+    for (const name of readdirSync(staged).sort()) publish(join(staged, name), join(root, name));
+  } catch (error) {
+    for (const [target, ours] of written.reverse()) {
+      if (fileId(root) !== rootId) break;
+      try {
+        const live = lstatSync(target, { bigint: true });
+        if (identity(live) !== identity(ours)) continue;
+        if (ours.isDirectory()) rmdirSync(target); // do not remove an installer's files
+        else if (live.mtimeNs === ours.mtimeNs && live.size === ours.size) unlinkSync(target);
+      } catch (rollbackError) {
+        if (!['ENOENT', 'ENOTEMPTY'].includes(rollbackError.code)) {
+          throw new Error(error.message + '; rollback could not remove ' + target + ': ' + rollbackError.message, { cause: error });
+        }
+      }
+    }
+    throw error;
   }
+}
+
+export function fillEmptyRoot(root, populate) {
+  const existing = fileId(root);
+  if (existing !== null && (!present(root)?.isDirectory() || readdirSync(root).length)) return false;
   mkdirSync(dirname(root), { recursive: true });
   const temp = mkdtempSync(join(dirname(root), '.win-hooks-'));
   try {
     const staged = join(temp, 'bundle');
     mkdirSync(staged);
     populate(staged);
-    if (present(root)) return false;
-    renameSync(staged, root);
+    if (existing === null) {
+      if (present(root)) return false;
+      renameSync(staged, root);
+    } else {
+      if (fileId(root) !== existing || readdirSync(root).length) return false;
+      publishInPlace(staged, root, existing);
+    }
     return true;
   } finally {
     rmSync(temp, { recursive: true, force: true });
@@ -189,13 +223,17 @@ export function fillEmptyRoot(root, populate) {
 }
 
 export function restoreBundle(host, root, bundle) {
-  return fillEmptyRoot(root, (target) => {
+  if (!fillEmptyRoot(root, (target) => {
     for (const name of readdirSync(bundle)) copyTree(join(bundle, name), join(target, name));
     verifyBundle(bundle, target);
-    const receipts = join(retained(host, root), 'restored');
-    mkdirSync(receipts, { recursive: true });
-    writeFileSync(join(receipts, fileId(target)), '');
-  });
+  })) return false;
+  const id = fileId(root);
+  verifyBundle(bundle, root);
+  if (id !== fileId(root)) throw new BundleChanged('restore directory was replaced: ' + root);
+  const receipts = join(retained(host, root), 'restored');
+  mkdirSync(receipts, { recursive: true });
+  writeFileSync(join(receipts, id), '');
+  return true;
 }
 
 export function forgetBundle(host, root) {
