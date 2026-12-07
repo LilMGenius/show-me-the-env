@@ -54,4 +54,6 @@ test('a pass uses fleet, runner and register reservations and logs each disk red
   assert.equal((log.match(/disk floor:/g) ?? []).length, 2);
   assert.match(log, /RUNNER-A [^|\n]+disk floor: 33\.4 GB free, 0 new seats/);
   assert.match(log, /RUNNER-B [^|\n]+disk floor: 33\.4 GB free, 3 new seats/);
+  // The load's free memory is named as memory, so it never reads as the disk figure beside it.
+  assert.match(log, /RUNNER-A 2\/\d+ sessions \([^)]*\), 64 GB memory free/);
 });

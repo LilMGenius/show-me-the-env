@@ -688,7 +688,8 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     const memorySeats = memoryRoom(l, r, capacity);
     const memory = acceptsQueueUnits(r) && memorySeats < effective - l.running
       ? ', memory reserve: ' + memorySeats + (memorySeats === 1 ? ' new seat' : ' new seats') : '';
-    const displayFree = Number.isFinite(l.freeGB) ? Math.round(l.freeGB * 10) / 10 + ' GB free' : 'memory unread';
+    // Free physical memory, named as memory: a bare 'GB free' beside a disk floor read as disk (2026-12-07, 6.9 GB on a 3 TB runner).
+    const displayFree = Number.isFinite(l.freeGB) ? Math.round(l.freeGB * 10) / 10 + ' GB memory free' : 'memory unread';
     return r.id + ' ' + drain + l.running + '/' + (r.drain ? base : effective) + ' sessions (' + (l.names.join(',') || '-') + '), ' + displayFree + ci + disk + memory;
   }).join(' | '));
   // The commit a unit's base names in its checkout here, after this pass's fetch: origin/main when it names main, else the ref or commit it
