@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.17": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "stale quota guard hid the Claude admission hold",
+          "breaking": false,
+          "bullets": [
+            "Refreshed the installed guard from the watcher build at startup",
+            "Named the version mismatch when old telemetry could not grant Claude",
+            "Replayed a legacy reading and verified recovery without blocking GPT"
+          ]
+        }
+      ]
+    },
     "0.105.16": {
       "commits": [
         {

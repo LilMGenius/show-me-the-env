@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.17",
+      "tag": "v0.105.17",
+      "at": "2026-12-07T20:53:00+09:00",
+      "through": "90452cdbe336a7385a58a13862dbcb4a43362d54",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "stale quota guard hid the Claude admission hold",
+          "breaking": false,
+          "sha": "90452cdbe336a7385a58a13862dbcb4a43362d54"
+        }
+      ]
+    },
+    {
       "version": "0.105.16",
       "tag": "v0.105.16",
       "at": "2026-12-07T20:37:37+09:00",
