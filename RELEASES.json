@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.18",
+      "tag": "v0.105.18",
+      "at": "2026-12-07T22:24:03+09:00",
+      "through": "bab9ae5718542b36684038121873814a212f2edd",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "autofill admitted stale ledger rows",
+          "breaking": false,
+          "sha": "bab9ae5718542b36684038121873814a212f2edd"
+        }
+      ]
+    },
+    {
       "version": "0.105.17",
       "tag": "v0.105.17",
       "at": "2026-12-07T20:53:00+09:00",

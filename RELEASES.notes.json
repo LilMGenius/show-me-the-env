@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.18": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "autofill admitted stale ledger rows",
+          "breaking": false,
+          "bullets": [
+            "Recheck ledger eligibility before adding candidates and during dispatch",
+            "Keep unresolved or already claimed autofill rows out of waiting totals",
+            "Cover closed, archived, and newly claimed lines with synthetic ledgers"
+          ]
+        }
+      ]
+    },
     "0.105.17": {
       "commits": [
         {
