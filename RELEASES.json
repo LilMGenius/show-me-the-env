@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.106.1",
+      "tag": "v0.106.1",
+      "at": "2026-12-08T07:46:30+09:00",
+      "through": "bdb5e8c2bcdff4352f1b3bcee86404107aad41cc",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "keep autofill off work waiting to land",
+          "breaking": false,
+          "sha": "bdb5e8c2bcdff4352f1b3bcee86404107aad41cc"
+        }
+      ]
+    },
+    {
       "version": "0.106.0",
       "tag": "v0.106.0",
       "at": "2026-12-08T06:38:13+09:00",

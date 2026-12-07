@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.106.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "keep autofill off work waiting to land",
+          "breaking": false,
+          "bullets": [
+            "Preserve the ledger claim through landing review and release it on a recorded outcome or after six hours",
+            "Resolve open ledger entries and named owners through the installed readers, then apply the same policy before writing and dispatch"
+          ]
+        }
+      ]
+    },
     "0.106.0": {
       "commits": [
         {
