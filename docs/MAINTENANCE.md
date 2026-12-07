@@ -6,6 +6,12 @@ Operational maintenance for an installed checkout, linked from the [product cont
 
 The repository kit (the CLAUDE link, ignore and line-ending rules, the commit hook, range checker and CI workflow) is the `repokit` skill; this repository carries its installed copies in `hooks/` and `.github/workflows/commits.yml`.
 
+### Markdown budget
+
+From the checkout root, stage new Markdown files and run `node scripts/markdown-budget.mjs .` to check every tracked Markdown file. Keep reference pages and skills under 20,000 UTF-8 bytes and 500 lines. Instructions must stay under 200 lines; root instructions can use up to 20,000 bytes. When a file overflows, move a self-contained section to its owner and leave a link. This repository starts with no legacy allowances or exceptions.
+
+The [Markdown budget workflow](../.github/workflows/markdown-budget.yml) uses the same repokit checker on pushes and pull requests. It supplies the previous push tip or the PR base SHA; if a replaced base is no longer available, the checker reports the fallback to HEAD and its parent. To replay the workflow locally, pass the same SHA after the checkout path (`node scripts/markdown-budget.mjs . <base-commit-sha>`).
+
 ## Desktop launchers
 
 `$init` runs environment setup and reconciliation from an identified show-me-the-env checkout. Install Desktop entrypoints with `scripts/copy-desktop-launchers.ps1 -Shortcut`, previewing with `-DryRun`. Windows gets a hardlink to each checkout launcher, replacing a shortcut that targets it or a copy matching a committed version, and refusing any other differing file; a checkout that rewrites a launcher severs the link, and the next run relinks it. A hardlinked `.cmd` sees the Desktop as `%~dp0`, so a launcher that needs the checkout falls back to its default homes. POSIX uses executable shell wrappers that keep the original launcher's relative script paths. Reinstall after moving the checkout. Windows resolves the OS Desktop known folder, including redirected Desktops. Installation does not execute the launchers. Windows hardlink identity was checked on the capture machine; POSIX wrapper execution remains unverified.
