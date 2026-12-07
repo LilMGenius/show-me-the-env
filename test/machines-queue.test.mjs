@@ -8,7 +8,8 @@ import path from 'node:path';
 import { applyOptions, candidatesFor, chooseUnits, fillPass, forRunners, namedSkills, overlaps, promptText, readFleet, runnerLimits, runNameOf, runnableBy, runPreflight, touched, waitingUnits, watchQueue } from '../src/machines/queue.mjs';
 
 // The queue's decisions, one test per decision point (docs/MACHINES.md, the queue). Every value is invented: runner ids, hosts and folders.
-const RUNNERS = [{ id: 'RUNNER-A', host: 'runner-a.example', machine: 'MACHINE-A', gpu: true }, { id: 'RUNNER-B', host: 'runner-b.example', machine: 'MACHINE-B', gpu: false }];
+// Opt out of the idle CI reserve here so the base cap controls these non-CI scenarios.
+const RUNNERS = [{ id: 'RUNNER-A', host: 'runner-a.example', machine: 'MACHINE-A', gpu: true, ciReserve: 0 }, { id: 'RUNNER-B', host: 'runner-b.example', machine: 'MACHINE-B', gpu: false, ciReserve: 0 }];
 const unit = (id, more = {}) => ({ id, name: id.toLowerCase(), repository: 'project', base: 'project@origin/main', machineClass: 'any runner', startNow: 'queued', files: ['src/' + id + '.mjs'], prompt: 'prompts/' + id + '.md', minutes: 30, ...more });
 const load = (running, more = {}) => ({ running, freeGB: 64, diskFreeGB: 1000, names: [], skills: new Set(['known-skill']), ...more });
 const choose = (units, more = {}) => chooseUnits({ units, state: { launched: {}, skip: [], hold: [] }, runners: RUNNERS, loads: { 'RUNNER-A': load(0), 'RUNNER-B': load(0) }, cap: 6, minFreeGB: 3, hasCheckout: () => true, commitOf: async () => 'a'.repeat(40), wantsOf: () => [], ...more });

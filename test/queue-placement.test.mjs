@@ -15,7 +15,7 @@ const loads = (running) => Object.fromEntries(runners.map(({ id }, i) => [id, {
   running: running[i], freeGB: 20, diskFreeGB: 1000, names: [],
 }]));
 const select = async ({ row, running, place }) => (await chooseUnits({
-  units: [{ ...unit, ...row }], runners, loads: loads(running), cap: 6, minFreeGB: 3, place,
+  units: [{ ...unit, ...row }], runners, loads: loads(running), cap: 6, ciReserve: 0, minFreeGB: 3, place,
   state: { launched: {} }, hasCheckout: () => true, wantsOf: () => [], commitOf: async () => 'a'.repeat(40),
 })).picks.map(({ runner }) => runner);
 
