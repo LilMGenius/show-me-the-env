@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { save } from '../src/commands/save.mjs';
@@ -58,7 +58,7 @@ test('save --create makes the private snapshot repository under snapshotDefaults
   assert.deepEqual([missing.exitCode, missing.error], [2, 'no-snapshot'], 'without --create nothing is made');
   const preview = await save({ create: true }, w.m);
   assert.equal(preview.exitCode, 3, preview.lines?.join('\n'));
-  assert.deepEqual([preview.snapshot.created, preview.snapshot.dataRoot, preview.snapshot.visibility], [true, path.join(w.home, '.agenv'), 'private']);
+  assert.deepEqual([preview.snapshot.created, preview.snapshot.dataRoot, preview.snapshot.visibility], [true, realpathSync(path.join(w.home, '.agenv')), 'private']);
   const created = w.calls().find((c) => c[0] === 'repo' && c[1] === 'create');
   assert.deepEqual(created.slice(2, 4), ['someone/.agenv', '--private']);
   const manifest = JSON.parse(readFileSync(path.join(w.home, '.agenv', 'manifest.json'), 'utf8'));
