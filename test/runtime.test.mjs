@@ -102,6 +102,54 @@ test('only an absolute executable with string arguments starts, and never a batc
   assert.throws(() => run({ executable: path.resolve('tool.cmd') }), code('shell-required'));
 });
 
+function survivingProcesses(pids) {
+  if (!pids.length) return [];
+  // A zombie still answers signal 0. macOS has no procfs, so use one ps snapshot for all PIDs.
+  const states = new Map();
+  if (process.platform === 'darwin') {
+    const table = childProcess.execFileSync('/bin/ps', ['-A', '-o', 'pid=,ppid=,stat='], { encoding: 'utf8' });
+    for (const row of table.trim().split('\n')) {
+      const [pid, , state] = row.trim().split(/\s+/);
+      states.set(Number(pid), state);
+    }
+  }
+  return pids.flatMap((pid) => {
+    let state = states.get(pid) ?? null;
+    if (process.platform === 'linux') {
+      try { state = readFileSync('/proc/' + pid + '/stat', 'utf8').replace(/^.*\) /s, '')[0]; } catch {}
+    }
+    if (state?.startsWith('Z') || state === 'X') return [];
+    // A missing state is not proof of exit. Windows also uses this existence check.
+    try { process.kill(pid, 0); } catch (e) { if (e.code !== 'EPERM') return []; }
+    return [{ pid, state }];
+  });
+}
+
+test('the macOS deadline check does not count zombies as surviving processes', (t) => {
+  t.mock.method(fs, 'readFileSync', () => { throw Object.assign(new Error('no procfs'), { code: 'ENOENT' }); });
+  t.mock.method(childProcess, 'execFileSync', (executable, args) => {
+    assert.equal(executable, '/bin/ps');
+    assert.deepEqual(args, ['-A', '-o', 'pid=,ppid=,stat=']);
+    return '  10001     1 Z\n  10002 10001 Z+\n  10003     1 S+\n  10004 10003 T\n';
+  });
+  t.mock.method(process, 'kill', (pid, signal) => {
+    assert.equal(signal, 0);
+    if (pid === 10005) throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
+    return true; // A zombie still answers signal 0.
+  });
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: 'darwin' });
+  syncBuiltinESMExports();
+  try {
+    const survivors = survivingProcesses([10001, 10002, 10003, 10004, 10005]);
+    assert.deepEqual(survivors.map(({ pid }) => pid), [10003, 10004]);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    Object.defineProperty(process, 'platform', platform);
+  }
+});
+
 test('the deadline ends the whole process tree', async (t) => {
   const dir = tmp(t, 'tree');
   const started = path.join(dir, 'grandchild-started');
@@ -123,12 +171,9 @@ test('the deadline ends the whole process tree', async (t) => {
   assert.equal(existsSync(started), true);
   // The run reports only once the tree is gone, so the grandchild is already dead here.
   const pid = Number(readFileSync(started, 'utf8'));
-  // On Linux a killed grandchild stays a zombie until the process it was handed to reaps it, and a
-  // zombie still answers signal 0. It runs nothing, so it counts as ended, as the runtime counts it.
-  const state = (() => { try { return readFileSync('/proc/' + pid + '/stat', 'utf8').replace(/^.*\) /s, '')[0]; } catch { return null; } })();
-  const alive = (() => { try { process.kill(pid, 0); return state !== 'Z' && state !== 'X'; } catch (e) { return e.code === 'EPERM'; } })();
-  if (alive) try { process.kill(pid, 'SIGKILL'); } catch {}
-  assert.equal(alive, false, 'the grandchild outlived the deadline (process state ' + state + ')');
+  const survivors = survivingProcesses([pid]);
+  if (survivors.length) try { process.kill(pid, 'SIGKILL'); } catch {}
+  assert.deepEqual(survivors, [], 'the grandchild outlived the deadline: ' + JSON.stringify(survivors));
   assert.equal(existsSync(marker), false);
 });
 
@@ -167,14 +212,10 @@ test('the deadline ends a tree that is still growing on a loaded machine before 
   const parent = 'setInterval(() => require("child_process").spawn(process.execPath, ["-e", ' + JSON.stringify(middle) + '], { stdio: "ignore", detached: true, windowsHide: true }).unref(), ' + every + '); setInterval(() => {}, 1000)';
   const r = await run({ executable: node, args: ['-e', parent], timeoutMs: deadline });
   assert.equal(r.timedOut, true);
-  // An ended process can stay a zombie until init reaps it, which a busy machine delays; it runs
-  // nothing, so on Linux its /proc state Z counts as gone.
-  const zombie = (pid) => { try { return /^\d+ \(.*\) Z/.test(readFileSync('/proc/' + pid + '/stat', 'utf8')); } catch { return false; } };
-  const alive = (pid) => { try { process.kill(pid, 0); return !zombie(pid); } catch (e) { return e.code === 'EPERM'; } };
   const seen = existsSync(pids) ? readFileSync(pids, 'utf8').trim().split('\n').filter(Boolean).map(Number) : [];
-  const survivors = seen.filter(alive);
-  t.after(() => { for (const p of survivors) try { process.kill(p, 'SIGKILL'); } catch {} });
-  assert.deepEqual(survivors, [], 'processes of the tree still running when the run reported: ' + survivors.join(', ') + ' of ' + seen.join(', '));
+  const survivors = survivingProcesses(seen);
+  t.after(() => { for (const { pid } of survivors) try { process.kill(pid, 'SIGKILL'); } catch {} });
+  assert.deepEqual(survivors, [], 'processes of the tree still running when the run reported: ' + JSON.stringify(survivors) + ' of ' + seen.join(', '));
 });
 
 test('a Linux deadline waits for a fork on a thread other than the stopped leader', async (t) => {
