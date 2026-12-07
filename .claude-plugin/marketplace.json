@@ -4,13 +4,13 @@
     "name": "LilMGenius"
   },
   "metadata": {
-    "description": "agenv: save and restore your agent environment, and repair Windows plugin hooks."
+    "description": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan."
   },
   "plugins": [
     {
       "name": "agenv",
       "source": "./",
-      "description": "Save and restore your whole agent and coding environment as one versioned .agenv repository, and repair the plugin hooks Windows cannot run.",
+      "description": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan.",
       "version": "0.105.11"
     }
   ]

@@ -1,7 +1,7 @@
 {
   "name": "show-me-the-env",
   "version": "0.105.11",
-  "description": "Save and restore your whole agent and coding environment as one versioned .agenv repository.",
+  "description": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan.",
   "type": "module",
   "keywords": [
     "agent-skills",

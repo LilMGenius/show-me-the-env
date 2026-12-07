@@ -115,8 +115,8 @@ let SUPPORT = null
 // The README quickstart's command lines, with ~ and <digest> left for the runner to fill.
 export function quickstart(readme) {
   const sec = (readme.split(/^## Quickstart\s*$/m)[1] ?? "").split(/^## /m)[0]
-  const block = sec.match(/```sh\r?\n([\s\S]*?)```/)?.[1] ?? ""
-  return block.split(/\r?\n/).map((l) => l.replace(/\s+#.*$/, "").trim()).filter((l) => l.startsWith("agenv ")).map((l) => l.split(/\s+/).slice(1))
+  return [...sec.matchAll(/^```sh\r?\n([\s\S]*?)^```/gm)].flatMap(([, block]) =>
+    block.split(/\r?\n/).map((l) => l.replace(/\s+#.*$/, "").trim()).filter((l) => l.startsWith("agenv ")).map((l) => l.split(/\s+/).slice(1)))
 }
 
 // Runs the quickstart through run(args) -> { exit, json } and ui(args) -> { url }, filling the digest.
@@ -200,11 +200,8 @@ async function checkScreenshot(ctx) {
   const exe = findBrowser()
   if (!exe) return ctx.inconclusive("no Chrome or Edge on this machine to read the window")
   const s = setup(ctx)
-  if (ctx.params["write-screenshot"]) {
-    s.dataRoot = path.join(process.platform === "win32" ? (process.env.SystemDrive ?? "C:") + "\\" : os.tmpdir() + "/", "agenv-demo", "my-env")
-    mkdirSync(s.dataRoot, { recursive: true })
-    writeFileSync(path.join(s.dataRoot, "manifest.json"), JSON.stringify({ files: [], dirs: [], tools: [] }))
-  }
+  const capture = Boolean(ctx.params["write-screenshot"])
+  let demoRoot = null
   const facts = async (extra, capture) => {
     const srv = await startUi(ctx, s, extra)
     if (!srv) return null
@@ -214,23 +211,41 @@ async function checkScreenshot(ctx) {
       await b.viewport(1280, 800)
       await b.colorScheme("light")
       await b.goto(srv.url)
-      await ready(b, "This machine")
-      await b.waitFor("!(document.querySelector('.facts')?.innerText ?? '').includes('…')")
-      const text = await b.evaluate("document.querySelector('.facts')?.innerText ?? ''")
-      if (capture) { await b.evaluate("document.activeElement?.blur(); true"); await b.capture(SHOT) }
-      return text.match(/Secrets\s+(.+)/)?.[1]?.trim() ?? null
+      if (!await ready(b, "This machine")) return null
+      const shown = await b.waitFor(`(() => {
+        const value = [...document.querySelectorAll('.facts dt')]
+          .find((label) => label.textContent === 'Secrets')?.nextElementSibling?.textContent;
+        return value && value !== '…' && document.fonts.status === 'loaded'
+          && [...document.images].every((image) => image.complete) ? value : null;
+      })()`)
+      if (capture && shown) { await b.evaluate("document.activeElement?.blur(); true"); await b.capture(SHOT) }
+      return shown
     } finally { b?.close(); await srv.stop() }
   }
-  const shown = await facts([], Boolean(ctx.params["write-screenshot"]))
-  if (ctx.params["write-screenshot"]) {
-    writeFileSync(SHOT_META, JSON.stringify({ sha256: sha(SHOT), secrets: shown, view: "This machine", width: 1280, producedBy: "node scripts/qa.mjs --case release-docs --variant happy --param write-screenshot=1" }, null, 2) + "\n")
-    rmSync(path.dirname(s.dataRoot), { recursive: true, force: true })
+  try {
+    if (capture) {
+      const drive = process.platform === "win32" ? (process.env.SystemDrive ?? "C:") + "\\" : os.tmpdir()
+      const example = path.join(drive, "agenv-demo")
+      mkdirSync(example) // Refuse to reuse or remove a directory this run did not create.
+      demoRoot = example
+      s.dataRoot = path.join(example, "my-env")
+      mkdirSync(s.dataRoot)
+      writeFileSync(path.join(s.dataRoot, "manifest.json"), JSON.stringify({ files: [], dirs: [], tools: [] }))
+    }
+    const started = performance.now()
+    const shown = await facts([], capture)
+    const wallMs = Math.round(performance.now() - started)
+    if (capture && shown) {
+      writeFileSync(SHOT_META, JSON.stringify({ sha256: sha(SHOT), secrets: shown, view: "This machine", width: 1280, wallMs, producedBy: "node scripts/qa.mjs --case release-docs --variant happy --param write-screenshot=1" }, null, 2) + "\n")
+    }
+    const meta = existsSync(SHOT_META) ? json(readFileSync(SHOT_META, "utf8")) : null
+    ctx.check("readme-capture-is-recorded", Boolean(meta) && existsSync(SHOT) && sha(SHOT) === meta.sha256 && readFileSync(path.join(ROOT, "README.md"), "utf8").includes("](references/window.jpg)"), { meta })
+    ctx.check("capture-state-matches-running-window", meta?.secrets === DEFAULT_SECRETS && shown === DEFAULT_SECRETS, { recorded: meta?.secrets, shown })
+    const included = await facts(["--include-secrets"], false)
+    ctx.check("window-follows-configured-state", included === "included in save and load", { shown: included })
+  } finally {
+    if (demoRoot) rmSync(demoRoot, { recursive: true, force: true })
   }
-  const meta = existsSync(SHOT_META) ? json(readFileSync(SHOT_META, "utf8")) : null
-  ctx.check("readme-capture-is-recorded", Boolean(meta) && existsSync(SHOT) && sha(SHOT) === meta.sha256 && readFileSync(path.join(ROOT, "README.md"), "utf8").includes("](references/window.jpg)"), { meta })
-  ctx.check("capture-state-matches-running-window", meta?.secrets === DEFAULT_SECRETS && shown === DEFAULT_SECRETS, { recorded: meta?.secrets, shown })
-  const included = await facts(["--include-secrets"], false)
-  ctx.check("window-follows-configured-state", included === "included in save and load", { shown: included })
 }
 
 async function loadSupport() { SUPPORT = await import("../../scripts/support-doc.mjs") }

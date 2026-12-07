@@ -1,7 +1,8 @@
 {
-  "sha256": "8b5a3e0d08f2aa8169e38a47c357b17620d5add288c0a423cfa6d1a65493698b",
+  "sha256": "8df2cd14a01bf5167e335c01870ddb305ca14830b5f49868a2c39a798e4fc407",
   "secrets": "not included",
   "view": "This machine",
   "width": 1280,
+  "wallMs": 15605,
   "producedBy": "node scripts/qa.mjs --case release-docs --variant happy --param write-screenshot=1"
 }
