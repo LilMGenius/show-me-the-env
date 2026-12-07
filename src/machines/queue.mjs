@@ -616,10 +616,21 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     // 11:47-11:54 the leader left the runners' network and the pass cut nine live sessions as "(no session)" (leader 11:5x).
     if (runnerOf(l.host) && !loads[l.host]) { running.push(id); continue; }
     const runner = runnerOf(l.host);
-    const s = runner ? (await io.sessionStatus(fleet, runner, l.name)).trim() : 'no runner ' + l.host + ' in the fleet settings';
-    if (s.startsWith(UNREACHABLE)) loads[l.host] = null; // Do not send more work or probes after losing contact in this pass.
-    if (/running since/.test(s) || s.startsWith(UNREACHABLE)) { running.push(id); continue; }
+    const status = runner ? (await io.sessionStatus(fleet, runner, l.name)).trim() : 'no runner ' + l.host + ' in the fleet settings';
+    if (status.startsWith(UNREACHABLE)) {
+      loads[l.host] = null; // Do not send more work or probes after losing contact in this pass.
+      running.push(id);
+      continue;
+    }
+    // A PID from before boot can now name another process. Trust a live wrapper (checked above) or DONE, not that PID.
+    // Older launches were saved in the watcher's local time, so parse those on the watcher, not on the runner.
+    const bootAt = loads[l.host]?.bootAt;
+    const launchAt = typeof l.at === 'string' && /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d/.test(l.at) ? Date.parse(l.at.replace(' ', 'T')) : NaN;
+    const rebootCut = Number.isFinite(bootAt) && bootAt > launchAt && !/\bdone exit /.test(status);
+    if (!rebootCut && /running since/.test(status)) { running.push(id); continue; }
     if (shadow) continue;
+    const rebootReason = rebootCut ? 'runner rebooted at ' + new Date(bootAt).toISOString() + ' after launch; no live wrapper' : null;
+    const s = rebootReason ? 'stopped without DONE: ' + rebootReason : status;
     const { endRecord, rejected, ...result } = runner ? await collectResult({ fleet, io, runner, name: l.name, unitName: unitOf[id]?.name }) : {};
     Object.assign(l, { ended: stamp(), endStatus: s.slice(0, 300) }, result);
     if (rejected) {
@@ -637,7 +648,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     const carry = await carryOf(id, l);
     const known = carry?.ok ? carry : placed ?? carry;
     const blocked = /^BLOCKED\b/.test(String(l.last ?? '').trim());
-    const why = blocked ? null : cutReason(l.endStatus) ?? (!known || known.ok ? null : 'its head is on no remote');
+    const why = blocked ? null : rebootReason ?? cutReason(l.endStatus) ?? (!known || known.ok ? null : 'its head is on no remote');
     if (why) markCut(id, l, known, why);
     save();
   }
