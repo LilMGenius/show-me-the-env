@@ -11,7 +11,7 @@ Load makes this machine match a profile folder. The person sees this machine's w
 
 ## 1. Engine
 
-- Check the engine with `agenv --help`. If it fails, follow [the install reference](../../references/install.md), using its checkout route if you already have the application checkout. Do not run any load until `agenv --help` works.
+- Follow [Find the engine](../../references/install.md#find-the-engine). Use the command prefix whose help check exited 0 for every load and verification call. If none succeeds, stop before any load.
 - Use only a route the install reference names and the person agreed to. Never use an npm package other than show-me-the-env, an anonymous clone, a raw or release URL, or an `agenv` binary found elsewhere on disk, and never write your own stand-in.
 - Check the supplied file before you install from it. A real npm tarball is gzip data. A tiny file that starts with `<!DOCTYPE` or `<html` is a saved sign-in page.
 - If the agreed route fails, stop and report what you tried and why it failed. Then list the other routes from the install reference: a fresh copy of the file, the release-candidate folder (its `install.ps1` or `install.sh` checks every file against `SHA256SUMS`), or the checkout via `gh repo clone` with their own GitHub sign-in. Ask before you try any route they did not agree to.
