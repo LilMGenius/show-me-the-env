@@ -9,6 +9,7 @@ A runner session holds no sign-in, key or token. Its agent CLI reaches the model
 | Command | What it does |
 | --- | --- |
 | `agenv run --queue <file> [--watch \| --shadow]` | One pass, a pass every minute, or a pass that starts nothing |
+| [`agenv queue add`, `edit`, `remove`](#editing-the-queue) | Change one row by ID while the watcher runs |
 | `--skip`, `--hold`, `--release`, `--retry <ids>` | Change the kept state: skipped and held units wait, a released one may start, a retried one starts again as `<name>-r<n>`; under `--watch` they apply at the first pass |
 | `--only <ids>`, `--place <id>=<runner>`, `--cap <n>`, `--effort <id>=<level>` | Every pass of this command: only these units, this runner, this many sessions a runner, this effort |
 | `agenv run --session <name> --runner <id or auto> --prompt <file> [<checkout>@<commit>]` | Starts one session by hand, with `--write`, `--model`, `--effort`, `--minutes`, `--branch` and `--inputs <folder>` |
@@ -17,6 +18,22 @@ A runner session holds no sign-in, key or token. Its agent CLI reaches the model
 | `agenv run --routes` | Keeps the relays and runner tunnels the settings name, until stopped |
 
 A pass exits 0; a pass that could not read the queue or the state exits 1, and `--watch` logs the failure and runs the next pass on time. `--session` and `--fetch` exit 70 when the runner could not take or give the session, and `--session --runner auto` exits 75 when every runner is full.
+
+## Editing the queue
+
+Operators and their scripts must not write the queue file directly. Use these commands on the same machine as the watcher, against the same existing file:
+
+```sh
+agenv queue add --queue QUEUE.json --from row.json
+agenv queue edit --queue QUEUE.json --id EXAMPLE-01 --from patch.json
+agenv queue remove --queue QUEUE.json --id EXAMPLE-01
+```
+
+`row.json` contains one [queue row](./QUEUE-SETTINGS.md#the-queue-file-and-the-state) with a new `id`. A patch is one JSON object, such as `{"effort":"high"}`; it replaces only the top-level fields it names and cannot change `id`. Editing or removing a missing or ambiguous ID is an error. Removing a row does not stop a running session or clear its saved state. `--json` selects JSON output. Exit 2 means invalid input; exit 4 means the queue was busy or kept changing and the edit was not written; exit 5 reports an I/O or queue read failure.
+
+The operator commands, autofill and cut marks use the same exclusive `<file>.lock`, with the writer's PID and acquisition time in milliseconds since 1970. A dead PID can be reclaimed immediately; an incomplete lock can be reclaimed after 60 seconds because creating the lock and writing its metadata are consecutive local file operations. A live PID is not displaced just because the lock is old. Writers wait up to five seconds for the lock, and reapply their ID-level edit on a fresh snapshot if the hash changed before the rename. A writer that ignores the lock can still race the final comparison, so upgrade the watcher and switch all scripts to these commands together.
+
+Each changed snapshot appends one JSON line to `<file>.writes.jsonl` under the lock: `at`, `writer`, `pid`, `idsAdded`, `idsRemoved`, `revisionBefore` and `revisionAfter` (SHA-256 of the exact file bytes). Compare one line's after hash to the next line's before hash to spot an unrecorded change. No-op edits do not get a line. The queue rename and record append are separate filesystem operations: a crash between them can leave a gap, and an append error reports that the queue was already updated. Check the file before retrying in that case.
 
 ## A runner's limits
 
