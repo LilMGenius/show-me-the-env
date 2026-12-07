@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isGpt, isVisual, liveModels, modelSettings, pick as pickModel, probeGptModel, recordThrottle } from './model-pick.mjs';
-import { acceptsQueueUnits, candidatesFor, forRunners, leaderPlacement, LEADER_ROLE, placementFor } from './queue-placement.mjs';
+import { acceptsQueueUnits, exclusionWarning, forRunners, leaderPlacement, LEADER_ROLE, placementFor } from './queue-placement.mjs';
 import { claudeAdmission, poolDepleted } from './claude-budget.mjs';
 import { withDispatchChecks } from './queue-preflight.mjs';
 import { appendCandidates, requestCandidates } from './queue-autofill.mjs';
@@ -112,6 +112,8 @@ export function readFleet(file, { queueFile, home = os.homedir(), hostname = os.
   need(raw.preflight === undefined || isCommand(raw.preflight?.command), 'preflight.command, a list of arguments whose first is node or an absolute program');
   need(raw.preflight?.also === undefined || (Array.isArray(raw.preflight.also) && raw.preflight.also.every(isCommand)), 'preflight.also, a list of further checks, each a list of arguments whose first is node or an absolute program');
   need(raw.autofill === undefined || isCommand(raw.autofill?.command), 'autofill.command, a list of arguments whose first is node or an absolute program');
+  const incidents = raw.incidents === undefined ? {} : raw.incidents;
+  need(incidents && typeof incidents === 'object' && !Array.isArray(incidents) && Object.values(incidents).every((on) => typeof on === 'boolean'), 'incidents, an object of named boolean flags');
   const isPort = (p) => Number.isInteger(p) && p > 0 && p < 65536;
   // A relay puts a key in, so its proxy is on this machine and the key never crosses a network.
   need(raw.relays === undefined || (Array.isArray(raw.relays) && raw.relays.every((r) => isPort(r?.port) && /^http:\/\/(127\.0\.0\.1|localhost):\d+\/?$/.test(r.upstream ?? '') && (r.key === undefined || r.key === 'cli-proxy-api'))), 'relays, each with a port, an upstream http address on this machine and key cli-proxy-api or none');
@@ -143,6 +145,7 @@ export function readFleet(file, { queueFile, home = os.homedir(), hostname = os.
   return {
     runners,
     leaders,
+    incidents,
     root,
     ...defaults,
     ciSeatCost,
@@ -295,16 +298,24 @@ function freeSlots({ runners, loads, ...capacity }) {
 // preflightOf, when the settings name a dispatch check, runs for a unit that has a runner, before it takes the slot: a unit it holds
 // keeps the slot free for the next unit, and its reason is logged once. A batch whose files name no path gives the check no surface to
 // compare, so it is passed over with a log line and the batch rule of overlaps decides what runs beside it (leader, 2026-12-02).
-export async function chooseUnits({ units, faults, state, runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, ciReserve, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
+export async function chooseUnits({ units, faults, state, runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, ciReserve, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [], exclusions }) {
   const byId = Object.fromEntries(units.map((u) => [u.id, u]));
   const free = freeSlots({ runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, ciReserve, capOverride });
-  const picks = [], notes = [], waits = new Map(), placementHeld = new Map();
+  const picks = [], notes = [], waits = new Map(), placementHeld = new Map(), exclusionWarnings = new Map();
   const skillHeld = { ...(state.skillHeld ?? {}) }, preflightHeld = { ...(state.preflightHeld ?? {}) }, leaderRefused = { ...(state.leaderRefused ?? {}) };
   const noCheckout = [], previousNoCheckout = new Set(state.noCheckout ?? []);
   for (const u of units) {
-    if (faults?.has(u.id) || (only && !only.includes(u.id))) continue;
-    if (state.launched[u.id] || (state.skip ?? []).includes(u.id) || (state.hold ?? []).includes(u.id)) continue;
-    if (!forRunners(u)) continue;
+    if (faults?.has(u.id) || state.launched[u.id] || !forRunners(u)) continue;
+    const priorWarning = state.exclusionWarnings?.[u.id];
+    if ((only && !only.includes(u.id)) || (state.skip ?? []).includes(u.id) || (state.hold ?? []).includes(u.id)) {
+      if (priorWarning) exclusionWarnings.set(u.id, priorWarning);
+      continue;
+    }
+    const warning = exclusionWarning(u, runners, exclusions);
+    if (warning) {
+      if (priorWarning !== warning) notes.push('launch WARN ' + u.id + ': ' + warning);
+      exclusionWarnings.set(u.id, warning);
+    }
     // A unit whose placement resolves to the leader is refused with one log line, and stays waiting until its placement changes.
     const toLeader = leaderPlacement(u, runners, place, leaders);
     if (toLeader) {
@@ -328,7 +339,7 @@ export async function chooseUnits({ units, faults, state, runners, loads, cap, m
       waits.set(u.id, { reason: 'ledger entry already served by ' + serving.id });
       continue;
     }
-    const { candidates, wait } = placementFor(u, { runners, free, place });
+    const { candidates, wait } = placementFor(u, { runners, free, place, exclusions });
     if (wait) {
       if (state.placementHeld?.[u.id] !== wait) notes.push('launch WAIT ' + u.id + ': ' + wait);
       placementHeld.set(u.id, wait);
@@ -369,7 +380,7 @@ export async function chooseUnits({ units, faults, state, runners, loads, cap, m
     picks.push({ unit: u, runner, repo, sha, block, ...(chosen ? { chosen } : {}) });
     free[runner] -= 1;
   }
-  return { picks, free, skillHeld, preflightHeld, noCheckout, leaderRefused, placementHeld: Object.fromEntries(placementHeld), notes, waits };
+  return { picks, free, skillHeld, preflightHeld, noCheckout, leaderRefused, placementHeld: Object.fromEntries(placementHeld), exclusionWarnings: Object.fromEntries(exclusionWarnings), notes, waits };
 }
 
 // The person's dispatch check (preflight.command in the settings), run for one unit about to start, then each further check in
@@ -391,15 +402,15 @@ export const waitingUnits = (units, state) => units.filter((u) => !state.launche
 
 // For each runner, how many waiting units could start there once it had a free slot: placement allows it, its sessions have the named
 // skills, and no running unit collides with the unit. A board that shows a runner's free slots reads this beside them.
-export function runnableBy(waiting, { runners, loads, running, units, place = {}, wantsOf }) {
+export function runnableBy(waiting, { runners, loads, running, units, place = {}, wantsOf, exclusions }) {
   const byId = Object.fromEntries(units.map((u) => [u.id, u]));
   const live = running.map((id) => byId[id]).filter(Boolean);
-  const anywhere = Object.fromEntries(runners.map((r) => [r.id, 1]));
+  const free = Object.fromEntries(runners.map((r) => [r.id, 1]));
   const counts = Object.fromEntries(runners.map((r) => [r.id, 0]));
   for (const u of waiting) {
     if (live.some((x) => overlaps(x, u))) continue;
     const wants = wantsOf(u);
-    for (const id of candidatesFor(u, runners, anywhere, place)) if (!loads[id]?.skills || wants.every((n) => loads[id].skills.has(n))) counts[id] += 1;
+    for (const id of placementFor(u, { runners, free, place, exclusions }).candidates) if (!loads[id]?.skills || wants.every((n) => loads[id].skills.has(n))) counts[id] += 1;
   }
   return counts;
 }
@@ -652,6 +663,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   }
   // Runner probes and carries can take minutes. Select from the queue as it stands now, not the snapshot used to reconcile sessions.
   let { units, faults } = readQueueRows(queueFile);
+  const exclusions = { incidents: fleet.incidents, now: Date.now() };
   // Keep dispatch-check holds, but recompute row validation holds from the file even when no runner has room.
   const dispatchHolds = Object.fromEntries(Object.entries(st.preflightHeld ?? {}).filter(([, reason]) => !isRowFault(reason)));
   if (autofill && !shadow && !options.only && fleet.autofill) {
@@ -659,7 +671,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     const freeSeats = Object.values(free).reduce((a, b) => a + b, 0);
     const waiting = waitingUnits(units, st).filter((u) =>
       !faults.has(u.id) && !dispatchHolds[u.id] && !st.skillHeld?.[u.id] && !leaderPlacement(u, fleet.runners, place, fleet.leaders)
-      && candidatesFor(u, runners, free, place).some((id) => free[id] > 0)).length;
+      && placementFor(u, { runners, free, place, exclusions }).candidates.some((id) => free[id] > 0)).length;
     if (waiting < freeSeats) {
       // One spare covers the next seat to open between observations without leaving a wave of speculative work queued.
       const limit = freeSeats + 1 - waiting;
@@ -747,7 +759,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   };
   const choice = await withDispatchChecks({ shadow, gitResult: io.gitResult, tar: io.tools?.tar, home }, (check) => {
     const preflightOf = !fleet.preflight ? null : io.preflight ? (u) => io.preflight(fleet, u) : preflightUnit(fleet, check);
-    return chooseUnits({ units, faults, state: { ...st, preflightHeld: dispatchHolds }, runners, loads, ...capacity, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
+    return chooseUnits({ units, faults, state: { ...st, preflightHeld: dispatchHolds }, runners, loads, ...capacity, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [], exclusions });
   });
   const picks = choice.picks.map((p) => ({ id: p.unit.id, runner: p.runner }));
   // Compare before any launch can change the state a fresh shadow sees.
@@ -756,6 +768,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   for (const n of choice.notes) say(n);
   st.leaderRefused = choice.leaderRefused;
   st.placementHeld = choice.placementHeld;
+  st.exclusionWarnings = choice.exclusionWarnings;
   st.skillHeld = choice.skillHeld;
   st.preflightHeld = { ...choice.preflightHeld, ...Object.fromEntries(faults) };
   st.noCheckout = choice.noCheckout;
@@ -829,7 +842,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   await sweepResults({ fleet, st, loads, io, say, save });
   const stillRunning = [...running, ...launchedNow];
   const waitingFor = runnableBy(waiting.filter((u) => !Object.hasOwn(st.preflightHeld, u.id) && !modelHeld.has(u.id)), {
-    runners, loads, running: stillRunning, units, place, wantsOf,
+    runners, loads, running: stillRunning, units, place, wantsOf, exclusions,
   });
   delete st.stall;
   st.lastPass = { at: stamp(), launched: launchedNow, waiting: waiting.length, free: choice.free, waitingFor };
