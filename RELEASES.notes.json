@@ -1,6 +1,22 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.20": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "session lowering followed reused ids into system services",
+          "breaking": false,
+          "bullets": [
+            "After a reboot a session process took the reused id of wininit's dead parent",
+            "The ParentProcessId walk then lowered services.exe and everything it started",
+            "That put the WSL VM, the Actions runner and sshd below Normal on 36RR72E and DIS1KFF",
+            "A process older than the one its parent id names is no longer counted as its child"
+          ]
+        }
+      ]
+    },
     "0.105.19": {
       "commits": [
         {

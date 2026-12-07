@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.20",
+      "tag": "v0.105.20",
+      "at": "2026-12-08T01:56:54+09:00",
+      "through": "90fafacc0b42c6f3f0a8026b71fd4f3eee596da4",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "session lowering followed reused ids into system services",
+          "breaking": false,
+          "sha": "90fafacc0b42c6f3f0a8026b71fd4f3eee596da4"
+        }
+      ]
+    },
+    {
       "version": "0.105.19",
       "tag": "v0.105.19",
       "at": "2026-12-08T00:40:54+09:00",
