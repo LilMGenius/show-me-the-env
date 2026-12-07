@@ -4,9 +4,6 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-  schedule:
-    # Monday 00:00 Seoul: weekly macOS run (10x minutes; macOS cells stay unverified without a guest)
-    - cron: "0 15 * * 0"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -17,13 +14,13 @@ jobs:
     # Repo mode is the only mode CI can run: Live mode compares a profile against an
     # installed machine, which a runner is not. This repository holds no profile, so
     # the bootstrap dry run reads the synthetic one under test/fixtures/profile.
-    # Pushes run Windows and Ubuntu; macOS runs weekly and on a manual dispatch, which runs all three.
-    # RUNNER_MODE=self-hosted (repokit runner.mjs, while hosted minutes are blocked) runs Windows and Linux on lab guests; macOS has no guest, so its legs wait for hosted minutes and stay unverified.
-    if: ${{ !(vars.RUNNER_MODE == 'self-hosted' && github.event_name == 'schedule') }}
+    # Pushes run Windows and Ubuntu; macOS runs only on a manual dispatch, which runs all three. No self-hosted machine
+    # runs macOS, and its weekly schedule was dropped (root 2026-12-07, founder ruling 2026-12-04 on self-hosted runners).
+    # RUNNER_MODE=self-hosted (repokit runner.mjs, while hosted minutes are blocked) runs Windows and Linux on lab guests.
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'schedule' && '["macos-latest"]' || github.event_name == 'workflow_dispatch' && vars.RUNNER_MODE != 'self-hosted' && '["windows-latest","macos-latest","ubuntu-latest"]' || '["windows-latest","ubuntu-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && vars.RUNNER_MODE != 'self-hosted' && '["windows-latest","macos-latest","ubuntu-latest"]' || '["windows-latest","ubuntu-latest"]') }}
     runs-on: ${{ vars.RUNNER_MODE == 'self-hosted' && fromJSON(matrix.os == 'windows-latest' && '["self-hosted","Windows"]' || '["self-hosted","Linux"]') || matrix.os }}
     steps:
       - uses: actions/checkout@v4
