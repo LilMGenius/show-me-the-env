@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,9 @@ test('the Windows CPA service launcher runs from the release home, reads its con
   { encoding: 'utf8', windowsHide: true, timeout: 15_000 }).trim();
   if (checkHome === 'True') return t.skip('a persisted CPA home takes precedence; do not launch the installed service');
   assert.equal(checkHome, 'False', 'could not establish isolation from the installed service');
-  const home = mkdtempSync(path.join(os.tmpdir(), 'agenv CPA launcher '));
+  // A hosted runner's TEMP is an 8.3 short path (RUNNER~1); the fixture compares the working
+  // directory with its own long-name base directory, so the home is passed in its long form.
+  const home = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'agenv CPA launcher ')));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const source = path.join(home, 'fixture.cs');
   writeFileSync(source, `using System;
