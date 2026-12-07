@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { findGit } from '../src/git.mjs';
 import { carrySession } from '../src/machines/carry.mjs';
 import { chooseUnits, fillPass, ledgerKey, readFleet } from '../src/machines/queue.mjs';
+import { statusLast } from '../src/machines/queue-results.mjs';
 import { statusScript } from '../src/machines/session.mjs';
 
 // Every value is invented. A bare folder stands in for the repository's GitHub remote and a folder of clones for the runner, so no test
@@ -54,7 +55,16 @@ async function world(t, units) {
     roster: () => ({ names: new Set(), spaces: new Set() }),
     sessionStatus: async (f, runner, name) => status[name] ?? '(no session)',
     doneSessions: async () => [],
-    fetchEnded: async (f, runner, name) => ({ fetch: 'git fetch x refs/heads/fleet/' + name, tip: '', last: last[name] ?? '' }),
+    fetchEnded: async (f, runner, name) => {
+      const work = path.join(runnerDir, 'sessions', name, 'work');
+      const file = path.join(work, 'STATUS.md');
+      const result = { fetch: 'git fetch x refs/heads/fleet/' + name, tip: '', last: last[name] ?? '' };
+      if (!existsSync(file)) return result;
+      const dest = path.join(f.resultsDir, name, 'work');
+      mkdirSync(dest, { recursive: true });
+      copyFileSync(file, path.join(dest, 'STATUS.md'));
+      return { ...result, tip: g(work, 'rev-parse', 'HEAD'), last: statusLast(file) };
+    },
     gatherInputs: async () => { throw new Error('no launch expected: the runner is full'); },
     ensureShared: async () => { throw new Error('no shared input expected'); },
     startSession: async () => { throw new Error('no launch expected: the runner is full'); },
@@ -145,22 +155,53 @@ test('cut mark: a session cut by its time limit or ended on a non-zero exit is c
   assert.match(w.log(), /cut U2 u2 on RUNNER-A: exit 2; ledger line marked, runs next as u2-r1/);
 });
 
-test('cut mark: a DONE session whose head is on a remote gets no note, and one whose head could not be carried does', async (t) => {
-  const w = await world(t, [unit('U1'), unit('U2'), unit('U3')]);
-  const onMain = w.plant('u1', 0), carried = w.plant('u2', 1);
-  w.launched(['U1', 'U2', 'U3']);
-  for (const [n, s] of [['u1', onMain], ['u2', carried], ['u3', null]]) { w.status[n] = n + ' | done exit 0, 9 turns, 600 s'; w.last[n] = 'DONE ' + n + ' ' + (s?.head ?? 'f'.repeat(40)); }
+test('cut mark: a DONE session is carried to rescue if its head is not on an origin branch', async (t) => {
+  const w = await world(t, [unit('U1'), unit('U2')]);
+  const onMain = w.plant('u1', 0), localOnly = w.plant('u2');
+  w.launched(['U1', 'U2']);
+  for (const [name, { work, head }] of [['u1', onMain], ['u2', localOnly]]) {
+    w.status[name] = name + ' | done exit 0, 9 turns, 600 s';
+    writeFileSync(path.join(work, 'STATUS.md'), `In progress\n\nDONE ${name} ${head}\n`);
+  }
+  assert.equal(g(w.remote, 'for-each-ref', '--format=%(refname)', 'refs/rescue'), '');
+  assert.notEqual(g(w.remote, 'rev-parse', 'refs/heads/main'), localOnly.head);
   await w.pass();
-  const [u1, u2, u3] = w.queue().units;
   const st = w.state();
-  assert.equal(u1.ledgerEntry, 'project TODO.local.md entry U1', 'the head is on origin/main');
   assert.equal(g(w.remote, 'for-each-ref', '--format=%(refname)', 'refs/rescue/u1'), '', 'a head an origin branch holds is not pushed');
-  assert.equal(u2.ledgerEntry, 'project TODO.local.md entry U2', 'the carry put the head on the remote');
-  assert.equal(g(w.remote, 'rev-parse', 'refs/rescue/u2'), carried.head);
-  assert.ok(st.launched.U1.ended && st.launched.U2.ended && !st.retry?.U1 && !st.retry?.U2);
-  assert.match(u3.ledgerEntry, /^project TODO\.local\.md entry U3; cut: MACHINE-A C:\/runner\/sessions\/u3\/work, no commit read \(not carried: .+\)$/);
-  assert.deepEqual([st.launched.U3, st.retry.U3], [undefined, 1]);
-  assert.match(w.log(), /carry FAILED U3 u3 on RUNNER-A: /);
+  assert.equal(g(w.remote, 'rev-parse', 'refs/rescue/u2'), localOnly.head);
+  assert.equal(st.carried.u2.to, 'refs/rescue/u2');
+  assert.ok(st.launched.U1.ended && st.launched.U2.ended);
+  assert.equal(st.launched.U2.last, `DONE u2 ${localOnly.head}`);
+  assert.deepEqual(st.retry, {});
+  assert.equal(st.lastPass.waiting, 0);
+  assert.deepEqual(w.queue().units.map((u) => u.ledgerEntry), ['project TODO.local.md entry U1', 'project TODO.local.md entry U2']);
+});
+
+test('cut mark: when rescue is refused, only the session without DONE is queued again', async (t) => {
+  const w = await world(t, [unit('U1'), unit('U2')]);
+  const done = w.plant('u1'), unfinished = w.plant('u2');
+  g(w.remote, 'config', 'receive.hideRefs', 'refs/rescue/');
+  w.launched(['U1', 'U2']);
+  w.status.u1 = 'u1 | done exit 0, 9 turns, 600 s';
+  w.status.u2 = 'u2 | done exit 0, 9 turns, 600 s';
+  writeFileSync(path.join(done.work, 'STATUS.md'), `In progress\n\nDONE u1 ${done.head}\n`);
+  writeFileSync(path.join(unfinished.work, 'STATUS.md'), 'In progress\n');
+  await w.pass();
+  const st = w.state();
+  assert.match(w.log(), /ended U1 u1 on RUNNER-A: DONE u1 /);
+  assert.match(w.log(), /carry FAILED U1 u1 on RUNNER-A: the push to refs\/rescue\/u1 on origin failed/);
+  assert.equal(g(path.join(w.fleet.workspace, 'project'), 'rev-parse', 'refs/agenv/carry/u1'), done.head);
+  assert.equal(g(w.remote, 'for-each-ref', '--format=%(refname)', 'refs/rescue'), '');
+  assert.match(w.log(), /cut U2 u2 on RUNNER-A: its head is on no remote; ledger line marked, runs next as u2-r1/);
+  assert.doesNotMatch(w.log(), /cut U1 u1 on RUNNER-A: its head is on no remote; ledger line marked, runs next as u1-r1/);
+  assert.ok(st.launched.U1?.ended);
+  assert.equal(st.launched.U1.last, `DONE u1 ${done.head}`);
+  assert.match(st.carried.u1.error, /the push to refs\/rescue\/u1 on origin failed/);
+  assert.equal(st.cut.U1, undefined);
+  assert.deepEqual(st.retry, { U2: 1 });
+  assert.equal(st.lastPass.waiting, 1);
+  assert.equal(w.queue().units[0].ledgerEntry, 'project TODO.local.md entry U1');
+  assert.match(w.queue().units[1].ledgerEntry, /cut: .*\(not carried: the push to refs\/rescue\/u2 on origin failed/);
 });
 
 test('cut mark: a session that ended on its own BLOCKED line is terminal: no cut note and no retry, even with no exit code', async (t) => {

@@ -603,12 +603,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     return r;
   };
 
-  // Cut mark: an ended session cut by its time limit, ended on a non-zero exit or without DONE, or whose head is on no remote after the
-  // carry, gets the cut note on its unit's ledgerEntry in the queue file and goes back to the queue as a retry candidate under its next
-  // run name; it is never closed. Its launch moves to cut in the state. A unit cut CUT_RETRIES times is held instead. A session that
-  // ended on its own BLOCKED line is never cut: it stopped on a blocker it named, and the same prompt meets the same blocker again
-  // (gauntlet-skills-1202 and flow-guard-p3-13-1202 ran twice each on 2026-12-02), so its unit stays ended until the person changes the
-  // prompt or inputs and starts it with --retry.
+  // A cut moves the launch to cut and marks its ledger entry for retry under the next run name. A unit cut CUT_RETRIES times is held.
   const markCut = (id, l, carry, why) => {
     const u = unitOf[id];
     const note = cutNote({ machine: runnerOf(l.host)?.machine ?? l.host, root: fleet.root, name: l.name, carry });
@@ -663,8 +658,9 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     const placed = before?.to && before.sha === l.tip ? { ok: true, sha: before.sha, to: before.to } : null;
     const carry = await carryOf(id, l);
     const known = carry?.ok ? carry : placed ?? carry;
-    const blocked = /^BLOCKED\b/.test(String(l.last ?? '').trim());
-    const why = blocked ? null : rebootReason ?? cutReason(l.endStatus) ?? (!known || known.ok ? null : 'its head is on no remote');
+    // A carry failure is a landing problem, not a reason to rerun a unit that reported DONE.
+    const terminal = /^(?:DONE(?:\s|$)|BLOCKED\b)/.test(String(l.last ?? '').trim());
+    const why = terminal ? null : rebootReason ?? cutReason(l.endStatus) ?? (!known || known.ok ? null : 'its head is on no remote');
     if (why) markCut(id, l, known, why);
     save();
   }
