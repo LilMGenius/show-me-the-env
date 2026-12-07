@@ -14,7 +14,7 @@ import { withDispatchChecks } from './queue-preflight.mjs';
 import { filterPendingAutofill, replenish, staleAutofill } from './queue-autofill.mjs';
 import { DEFAULT_SESSION_RESERVE_GB, diskRoom } from './session-disk.mjs';
 import { probeRunners } from './runner-health.mjs';
-import { collectResult } from './queue-results.mjs';
+import { collectResult, isTerminalStatus } from './queue-results.mjs';
 import { isRowFault, ledgerKey, markLedger, readQueueRows } from './queue-rows.mjs';
 import { installedQuotaGuard, syncQuotaGuard } from './quota-guard-sync.mjs';
 
@@ -659,7 +659,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     const carry = await carryOf(id, l);
     const known = carry?.ok ? carry : placed ?? carry;
     // A carry failure is a landing problem, not a reason to rerun a unit that reported DONE.
-    const terminal = /^(?:DONE(?:\s|$)|BLOCKED\b)/.test(String(l.last ?? '').trim());
+    const terminal = isTerminalStatus(l.last);
     const why = terminal ? null : rebootReason ?? cutReason(l.endStatus) ?? (!known || known.ok ? null : 'its head is on no remote');
     if (why) markCut(id, l, known, why);
     save();

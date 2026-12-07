@@ -52,6 +52,8 @@ See the [dispatch decisions and their tests](./QUEUE-DECISIONS.md#decisions).
 
 ## Carry and the cut mark
 
+For an ended session, the watcher takes the first `DONE` or `BLOCKED` last non-empty line from `<session>/out/STATUS.md`, `<session>/work/STATUS.md`, and `<session>/work/out/STATUS.md` in that order, falling back to the wrapper record or legacy `<session>/STATUS.md` when none has a terminal line.
+
 A runner holds no sign-in, so a session's commits used to sit in its work checkout until someone fetched them: one DONE session's nine commits stayed on its runner for two hours, and a session its time limit cut ended with its commits unpushed while its ledger line still read as in progress. `src/machines/carry.mjs` carries them, and a pass marks the sessions that did not finish.
 
 - Carry. The watcher reads the session's `work` checkout over SSH. It fetches the head into `refs/agenv/carry/<name>` in the workspace checkout and, when no origin branch holds it, pushes it from the workspace to `refs/rescue/<name>` on that checkout's origin. A rewritten head can move the rescue ref; no branch is created, moved or deleted. Pushes never ask for sign-in and still run the workspace's pre-push hook. If the `work` head matches the last carry, the watcher skips fetching and pushing it, but still checks the other clones.

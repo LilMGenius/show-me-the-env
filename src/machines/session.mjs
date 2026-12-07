@@ -14,7 +14,6 @@ import { looksSecret, secretNamed } from '../redact.mjs';
 import { run } from '../runtime.mjs';
 import { carrySession, sessionWork } from './carry.mjs';
 import { localRoster, UNREACHABLE } from './queue.mjs';
-import { statusLast } from './queue-results.mjs';
 import { repositoryName } from './remote-run.mjs';
 import { SSH_CALL_MS, SSH_OPTIONS, SSH_TRANSFER_MS, sshCommand, sshProgram, sshTransport } from './transport.mjs';
 
@@ -358,7 +357,6 @@ export async function fetchEnded(fleet, tools, runner, name) {
     catch (e) { if (e.code === 'ENOENT') return ''; throw e; }
   };
   const workStatus = path.join(dest, 'work', 'STATUS.md'), rootStatus = path.join(dest, 'STATUS.md');
-  const last = statusLast(workStatus) || statusLast(rootStatus);
   // Keep the top-level convenience copy when the session only wrote a STATUS in its checkout.
   if (fs.existsSync(workStatus) && !fs.existsSync(rootStatus)) fs.copyFileSync(workStatus, rootStatus);
   let status = {};
@@ -368,7 +366,7 @@ export async function fetchEnded(fleet, tools, runner, name) {
   }
   const { endedAt, statusLine, continueStop, account, routeKey } = status;
   const error = status.isError ? read('out/result.md').slice(0, 4000) : '';
-  return { fetch: r.fetch ?? '', tip: r.tip ?? '', last: (statusLine ?? last).slice(0, 200), endRecord: { endedAt, statusLine, continueStop, account, routeKey, error } };
+  return { fetch: r.fetch ?? '', tip: r.tip ?? '', last: statusLine, endRecord: { endedAt, statusLine, continueStop, account, routeKey, error } };
 }
 
 const skipsFolder = (fleet, name) => name === 'node_modules' || name === '.git' || name.endsWith('.local') || fleet.skipFolders.includes(name);
