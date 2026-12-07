@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.6",
+      "tag": "v0.105.6",
+      "at": "2026-12-07T09:25:49+09:00",
+      "through": "b831d877bd9fc7896f289ed6923a37280f1c2492",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "trailing punctuation rejected valid results",
+          "breaking": false,
+          "sha": "b831d877bd9fc7896f289ed6923a37280f1c2492"
+        }
+      ]
+    },
+    {
       "version": "0.105.5",
       "tag": "v0.105.5",
       "at": "2026-12-07T07:57:40+09:00",
