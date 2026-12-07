@@ -2,6 +2,28 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.8",
+      "tag": "v0.105.8",
+      "at": "2026-12-07T13:15:25+09:00",
+      "through": "41d42a66e64464e92d3a41362c66709dd5796ebc",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "verify",
+          "subject": "an expired app connection passed the Codex app check",
+          "breaking": false,
+          "sha": "41d42a66e64464e92d3a41362c66709dd5796ebc"
+        },
+        {
+          "type": "fix",
+          "scope": "win-hooks",
+          "subject": "a busy restore left a partial plugin cache tree",
+          "breaking": false,
+          "sha": "5548d7fdf535a96288dca316e1d55a4135e9f912"
+        }
+      ]
+    },
+    {
       "version": "0.105.7",
       "tag": "v0.105.7",
       "at": "2026-12-07T12:26:27+09:00",

@@ -1,6 +1,97 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.8": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "verify",
+          "subject": "an expired app connection passed the Codex app check",
+          "breaking": false,
+          "bullets": [
+            "Pass an app only when one read-only tool of that app returned a result, and read reconnect only from that tool's own 401 or authorization error",
+            "Read another app's answer, a missing tool call or a timeout as unknown, never as pass",
+            "The injected-response test passes 18 of 18; no live account was used"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "win-hooks",
+          "subject": "a busy restore left a partial plugin cache tree",
+          "breaking": false,
+          "bullets": [
+            "Build the restored cache root beside the live one and publish it whole, undoing only the entries this run put in when publishing fails",
+            "The race test fails 2 of 4 on the old retention code and passes 4 of 4 with this change"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "launcher",
+          "subject": "the CPA launcher fixture failed under short TEMP paths",
+          "breaking": false,
+          "bullets": [
+            "Pass the disposable CPA home in its long-name form, since a hosted Windows runner's TEMP is an 8.3 short path and the fixture compares the working directory with its own base directory",
+            "The hosted verify run for 26290b5 read exit 82 for that mismatch"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "launcher",
+          "subject": "CPA source checks missed broken config paths",
+          "breaking": false,
+          "bullets": [
+            "Run the shipped Windows launcher against a disposable executable that reads the config and returns an exit code",
+            "Document the existing CI witness for native cache tampering and the outstanding scenario dependencies"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "maintain",
+          "subject": "CPA rollback files lacked an upgrade check",
+          "breaking": false,
+          "bullets": [
+            "Exercise the release archive, executable, and manifest update in a disposable home",
+            "Check that the previous executable, configuration, and rollback marker survive unchanged"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "desktop-ui",
+          "subject": "temp path text hid a successful load",
+          "breaking": false,
+          "bullets": [
+            "Check the parsed cache path instead of rejecting an old substring anywhere in the settings"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "runner",
+          "subject": "taskkill coverage assumed Windows on macOS",
+          "breaking": false,
+          "bullets": [
+            "Keep killall coverage portable and use an inert taskkill for the Windows Git Bash assertions"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "snapshot",
+          "subject": "temp aliases hid the canonical profile root",
+          "breaking": false,
+          "bullets": [
+            "Compare the reported snapshot root with the real directory, even when the temp root is a symlink"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "claude-code",
+          "subject": "copied Node binaries failed to launch",
+          "breaking": false,
+          "bullets": [
+            "Use the installed Node runtime for the POSIX fixture while preserving Windows executable coverage"
+          ]
+        }
+      ]
+    },
     "0.105.7": {
       "commits": [
         {
