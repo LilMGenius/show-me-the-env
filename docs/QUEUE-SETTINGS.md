@@ -23,6 +23,7 @@ Your own file: `--fleet <file>`, else `fleet.json` in agenv's state folder (`--s
 | Key | Meaning | Default |
 | --- | --- | --- |
 | `runners` | `[{ id, host, machine, gpu, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, priority, avoidVisual, drain }]`: `id` names the runner in the state and log; `host` is its SSH host; `machine` matches the register's `host`. `gpu: true` takes GPU units. `drain: true` (or `{ by, since, reason }`) stops new queue starts until cleared | required; `drain` is off by default |
+| `incidents` | Named boolean flags for `notOn` release conditions, for example `{ "incident-example": true }`. Set a flag to `false` or remove it when the incident ends | none |
 | `register` | A matching machine row can override `cap`, `minFreeGB`, `sessionReserveGB`, `sessionReserveMemGB`, `priority` and `avoidVisual` with `sessionCap`, `reserveFreeGB`, `sessionReserveGB`, `sessionReserveMemGB`, `sessionPriority` and `avoidVisual`, respectively | none |
 | `runnerRoot` | The folder on each runner that holds `sessions/`, `bin/`, `shared/` and the bare repositories | required |
 | `workspace` | The folder here that holds your repository checkouts by name | required |
@@ -67,8 +68,8 @@ The state keeps `launched` (id to `{ name, host, at, kind, model, minutes, effor
 ### Placing a unit
 
 - **`machineClass`** accepts configured runner IDs or machine names, matched as whole names without regard to case. `"MACHINE-A"` pins a unit to that runner; `"MACHINE-A or MACHINE-B"` limits it to those two. If none of the named runners can take a new session, the unit waits rather than running elsewhere. The watcher logs a capacity or eligibility wait once while its reason stays the same. A class with no matching name does not pin the unit; `"GPU"` still requires a GPU runner.
-- **`notOn`** is an optional array of runner IDs or machine names, for example `"notOn": ["MACHINE-B"]`. Matches are case-insensitive. Exclusions also apply to `--place`: a conflicting override leaves the unit waiting. Use `notOn` for exclusions, not prose in `machineClass` or the start note.
-- **`startNow`** is a preference, not a pin. A named runner gets that preference only if it is eligible and has a free slot. `--place` can override the class and visual preferences, but not `notOn` or the leader and drain guards. If the `--place` runner is marked down, fallback still follows the row's class and exclusions.
+- **`notOn`** is an optional array of exclusions, for example `"notOn": [{"machine":"MACHINE-B","why":"incident-example","until":"incident-example"}]`. `machine` matches a runner ID or machine name without regard to case. `why` names the missing tool or incident. `until` takes an ISO date (midnight UTC), an ISO timestamp with a time zone, a case-sensitive flag name in the fleet's `incidents`, or `drain:<runner ID or machine name>` for a configured runner. Each pass ignores the exclusion once the time arrives or the flag or drain clears, without editing the row. A missing or invalid release condition leaves the exclusion in force. An active exclusion also applies to `--place`. Legacy strings such as `"MACHINE-B"` still exclude indefinitely.
+- **`startNow`** is a preference, not a pin. A named runner gets that preference only if it is eligible and has a free slot. A negated name in the note neither prefers nor excludes that runner. `--place` can override the class and visual preferences, but not an active `notOn` or the leader and drain guards. If the `--place` runner is marked down, fallback still follows the row's class and exclusions.
 
 ### Holding a model
 
