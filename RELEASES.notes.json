@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.10": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "the pass line showed free memory as bare GB free",
+          "breaking": false,
+          "bullets": [
+            "Name the load figure as memory, since 6.9 GB of free memory on 36RR72E was read as its disk beside a 3 TB C: drive",
+            "Seats are unchanged: memory and disk already limit them separately; the disk floor test now requires the memory name and fails on the old line"
+          ]
+        }
+      ]
+    },
     "0.105.9": {
       "commits": [
         {

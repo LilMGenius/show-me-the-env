@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.10",
+      "tag": "v0.105.10",
+      "at": "2026-12-07T14:51:36+09:00",
+      "through": "6855f82e0a78d62badc1716507dc7a9f8ed309e3",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "the pass line showed free memory as bare GB free",
+          "breaking": false,
+          "sha": "6855f82e0a78d62badc1716507dc7a9f8ed309e3"
+        }
+      ]
+    },
+    {
       "version": "0.105.9",
       "tag": "v0.105.9",
       "at": "2026-12-07T14:09:53+09:00",
