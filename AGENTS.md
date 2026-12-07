@@ -18,7 +18,9 @@ agenv owns the portable profile schema, tool pins and versioned restore tooling;
 | Restore levels and planned work | [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
 | Keeping ignored ledgers, evidence and notes in the profile | [`docs/IGNORED.md`](./docs/IGNORED.md) |
 | Attaching another machine, what a runner may hold, and `agenv run` | [`docs/MACHINES.md`](./docs/MACHINES.md) |
-| Queued agent sessions on the runners: the fleet settings, the queue and state files, each decision and its test, the model rule and the model routes | [`docs/QUEUE.md`](./docs/QUEUE.md) |
+| Queued agent sessions, commands, dispatch checks, carry and model routes | [`docs/QUEUE.md`](./docs/QUEUE.md) |
+| Runner limits, fleet settings, autofill, the queue and state files | [`docs/QUEUE-SETTINGS.md`](./docs/QUEUE-SETTINGS.md) |
+| Queue decisions and their tests; model selection and quota admission | [`docs/QUEUE-DECISIONS.md`](./docs/QUEUE-DECISIONS.md), [`docs/QUEUE-MODELS.md`](./docs/QUEUE-MODELS.md) |
 | What the interim personal repository holds against agenv and the founder's profile, row by row | [`docs/INTERIM-PARITY.md`](./docs/INTERIM-PARITY.md) |
 
 ## Working rules
