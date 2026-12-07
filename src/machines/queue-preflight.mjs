@@ -64,26 +64,28 @@ export async function withDispatchChecks({ shadow, gitResult, tar, home = os.hom
   const captureArgs = async (program, args) => {
     if (!/^node(?:\.exe)?$/i.test(path.basename(program)) || path.basename(args[0] ?? '') !== 'brief.mjs') return args;
     const { values, positionals: [ref, ...named] } = parseArgs({ args: args.slice(1), allowPositionals: true, strict: false, options: {
-      scan: { type: 'string' }, snapshots: { type: 'string', multiple: true }, surface: { type: 'string' }, prompt: { type: 'string' },
+      scan: { type: 'string' }, snapshots: { type: 'string', multiple: true }, surface: { type: 'string' }, prompt: { type: 'string' }, json: { type: 'boolean' },
     } });
-    if (values.snapshots || !ref || (!named.length && !values.scan)) return args;
+    const structured = values.json ? args : [args[0], '--json', ...args.slice(1)];
+    if (values.snapshots || !ref || (!named.length && !values.scan)) return structured;
     const flags = [];
     for (const repo of ledgerRepos(named, values.scan)) {
       if (!repos.has(repo)) repos.set(repo, snapshot(repo));
       flags.push('--snapshots', await repos.get(repo));
     }
     // With no explicit snapshot directories the brief falls back to live docs/.
-    return [args[0], ...(flags.length ? flags : ['--snapshots', mkdir()]), ...args.slice(1)];
+    return [structured[0], ...(flags.length ? flags : ['--snapshots', mkdir()]), ...structured.slice(1)];
   };
   try {
     return await use(async (preflight, values) => {
-      let block = null;
+      let block = null, unresolved;
       for (const command of [preflight.command, ...(preflight.also ?? [])]) {
         const result = await runCheck(command, values, { home, captureArgs });
-        if (!result.ok) return result;
+        unresolved ??= result.unresolved;
+        if (!result.ok) return unresolved ? { ...result, unresolved } : result;
         block ??= result.block;
       }
-      return { ok: true, block };
+      return { ok: true, block, ...(unresolved ? { unresolved } : {}) };
     });
   } finally {
     if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
@@ -108,7 +110,11 @@ async function runCheck(command, values, { home, captureArgs }) {
   const r = await run({ executable: program === 'node' ? process.execPath : program, args: resolved, timeoutMs: 60_000 });
   let answer = null;
   try { answer = JSON.parse(r.stdout.text); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
-  if (r.exit === 0) return { ok: true, block: answer?.block ?? null };
+  // A repo with no open entries can appear as a request without a ledger to brief.mjs.
+  // Generated rows always name a ledger entry; the caller decides how to treat this signal.
+  const unresolved = (r.exit === 0 || r.exit === 1) && Array.isArray(answer?.unresolved)
+    && (answer.unresolved.length ? answer.unresolved.join('; ') : answer.ledger === false && values.ledgerEntry);
+  if (r.exit === 0) return { ok: true, block: answer?.block ?? null, ...(unresolved ? { unresolved } : {}) };
   const said = Array.isArray(answer?.faults) && answer.faults.length ? answer.faults.join('; ') : r.stderr.text.trim() || r.stdout.text.trim() || (r.timedOut ? 'no answer in 60 s' : 'no output');
-  return { ok: false, exit: r.exit, why: 'exit ' + (r.exit ?? r.error) + ', ' + said.replace(/\s+/g, ' ').slice(0, 400) };
+  return { ok: false, exit: r.exit, why: 'exit ' + (r.exit ?? r.error) + ', ' + said.replace(/\s+/g, ' ').slice(0, 400), ...(unresolved ? { unresolved } : {}) };
 }

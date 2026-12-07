@@ -4,6 +4,9 @@ import { validNotOn } from './queue-placement.mjs';
 const ROW_FAULT = 'invalid queue row: ';
 export const isRowFault = (reason) => typeof reason === 'string' && reason.startsWith(ROW_FAULT);
 
+// Cut notes travel with the row, but they do not change the ledger reference.
+export const ledgerKey = (u) => String(u.ledgerEntry ?? '').replace(/;\s*cut: [\s\S]*$/, '').trim();
+
 export function parseQueue(raw) {
   const queue = JSON.parse(raw);
   if (!Array.isArray(queue?.units)) throw new TypeError('The queue must be a JSON object with a units array');
