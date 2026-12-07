@@ -219,7 +219,7 @@ export async function happy(ctx) {
     await clickButton(b, "Yes, load")
     const done = await b.waitFor("document.body.innerText.includes('Done.') && document.body.innerText.includes('Nothing to load')", 30_000)
     const settings = readFileSync(path.join(s.home, ".tool", "settings.json"), "utf8")
-    ctx.check("load-applied-through-window", Boolean(done) && settings.includes(".tool/cache") && !settings.includes("old"), { settings: settings.replaceAll(s.home.replaceAll("\\", "/"), "<home>") })
+    ctx.check("load-applied-through-window", Boolean(done) && JSON.parse(settings).cache === path.join(s.home, ".tool", "cache").replaceAll("\\", "/"), { settings: settings.replaceAll(s.home.replaceAll("\\", "/"), "<home>") })
     shots.push({ view: "load-done", width: 1280, ...(await b.capture(path.join(dir, "load-done-1280.jpg"))) })
 
     const after = await cli(ctx, s, "load")
