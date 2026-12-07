@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.11",
+      "tag": "v0.105.11",
+      "at": "2026-12-07T16:14:27+09:00",
+      "through": "87891cb908fe71f245072b1b6b7876a0da426607",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "install",
+          "subject": "engine checks missed unlinked checkouts",
+          "breaking": false,
+          "sha": "87891cb908fe71f245072b1b6b7876a0da426607"
+        }
+      ]
+    },
+    {
       "version": "0.105.10",
       "tag": "v0.105.10",
       "at": "2026-12-07T14:51:36+09:00",
