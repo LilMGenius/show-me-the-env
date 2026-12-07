@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.15",
+      "tag": "v0.105.15",
+      "at": "2026-12-07T19:54:24+09:00",
+      "through": "6ca8dce7a5eab7bd26614146c297cef881702bb8",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the npm install route lost the npx show-me-the-env command",
+          "breaking": false,
+          "sha": "6ca8dce7a5eab7bd26614146c297cef881702bb8"
+        }
+      ]
+    },
+    {
       "version": "0.105.14",
       "tag": "v0.105.14",
       "at": "2026-12-07T19:36:01+09:00",

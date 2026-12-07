@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.15": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the npm install route lost the npx show-me-the-env command",
+          "breaking": false,
+          "bullets": [
+            "Restore npx show-me-the-env <command> as the one-shot npm route, which the channels case requires, and say why npx runs agenv from it",
+            "Regenerate llms-full.txt, which d252bb1 and the queue settings split left behind, so the public index test passes again"
+          ]
+        }
+      ]
+    },
     "0.105.14": {
       "commits": [
         {
