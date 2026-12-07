@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.19",
+      "tag": "v0.105.19",
+      "at": "2026-12-08T00:40:54+09:00",
+      "through": "4a82ba78aa7e13fcfb9a3e808cf538a5c961626c",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "stopped rerunning DONE units after carry failures",
+          "breaking": false,
+          "sha": "4a82ba78aa7e13fcfb9a3e808cf538a5c961626c"
+        }
+      ]
+    },
+    {
       "version": "0.105.18",
       "tag": "v0.105.18",
       "at": "2026-12-07T22:24:03+09:00",

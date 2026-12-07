@@ -1,6 +1,17 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.19": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "stopped rerunning DONE units after carry failures",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.105.18": {
       "commits": [
         {
