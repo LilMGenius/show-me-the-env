@@ -1,6 +1,41 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.9": {
+      "commits": [
+        {
+          "type": "docs",
+          "scope": "queue",
+          "subject": "carry instructions omitted second clones",
+          "breaking": false,
+          "bullets": [
+            "Document where carry looks and which repository receives each rescue ref",
+            "Distinguish primary queue state from evidence of secondary preservation"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "a malformed row stopped the watcher pass",
+          "breaking": false,
+          "bullets": [
+            "Kept valid units dispatchable and preserved fatal queue file errors",
+            "Reported row validation faults through watcher logs and CIC holds",
+            "Covered valid launches, alert recovery, and live unit overlap"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "runtime",
+          "subject": "macOS deadline checks counted zombies as alive",
+          "breaking": false,
+          "bullets": [
+            "Read a single macOS process-state snapshot for both tree assertions",
+            "Reproduce the false positive with Z and Z+ alongside live processes"
+          ]
+        }
+      ]
+    },
     "0.105.8": {
       "commits": [
         {

@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.9",
+      "tag": "v0.105.9",
+      "at": "2026-12-07T14:09:53+09:00",
+      "through": "f944278def6735e4160ec6a0eb7362a332414d17",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "a malformed row stopped the watcher pass",
+          "breaking": false,
+          "sha": "ededa21a52901488dff5e8f24ebe42bf3f4ab7ef"
+        }
+      ]
+    },
+    {
       "version": "0.105.8",
       "tag": "v0.105.8",
       "at": "2026-12-07T13:15:25+09:00",
