@@ -1,7 +1,7 @@
 {
   "name": "agenv",
   "version": "0.105.10",
-  "description": "Save and restore your whole agent and coding environment as one versioned .agenv repository, and repair the plugin hooks Windows cannot run.",
+  "description": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan.",
   "author": {
     "name": "LilMGenius",
     "url": "https://github.com/LilMGenius"
