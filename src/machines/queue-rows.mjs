@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { notOnFault } from './queue-placement.mjs';
 
 const ROW_FAULT = 'invalid queue row: ';
 export const isRowFault = (reason) => typeof reason === 'string' && reason.startsWith(ROW_FAULT);
@@ -21,10 +22,8 @@ export function readQueueRows(file) {
     }
     // A live session still needs its row for carry, result collection and overlap checks, even if its placement is now invalid.
     rows.push(row);
-    const { id, notOn } = row;
-    if (notOn !== undefined && (!Array.isArray(notOn) || notOn.some((name) => typeof name !== 'string' || !name.trim()))) {
-      faults.set(id, ROW_FAULT + 'notOn must be an array of runner IDs or machine names');
-    }
+    const fault = notOnFault(row.notOn);
+    if (fault) faults.set(row.id, ROW_FAULT + fault);
   }
   return { units: rows, faults };
 }
