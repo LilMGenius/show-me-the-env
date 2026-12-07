@@ -4,9 +4,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { doneScript, FETCH_MS, fetchSession, gatherInputs, launchFile, leaderCheck, loadScript, outStageScript, parseDone, parseLoad, publicRemote, secretFiles, startScript, startSession, statusScript } from '../src/machines/session.mjs';
+import { doneScript, FETCH_MS, fetchSession, gatherInputs, launchFile, leaderCheck, loadScript, lowerScript, outStageScript, parseDone, parseLoad, publicRemote, secretFiles, startScript, startSession, statusScript } from '../src/machines/session.mjs';
 import { findGit, gitIn } from '../src/git.mjs';
 import { run } from '../src/runtime.mjs';
+import { spawnSync } from 'node:child_process';
 
 // The runner side of the queue as seen from this machine: the parts decided by their inputs. Every value is invented.
 test('load: a runner reports sessions, free memory and disk, boot time, skills and known or unknown CI job counts', () => {
@@ -29,6 +30,34 @@ test('load: a runner reports sessions, free memory and disk, boot time, skills a
   assert.match(lowering, /-like 'D:\\runner\\\*'/);
   assert.match(lowering, /if \(\$g\.PriorityClass -eq 'Normal'\) \{ \$g\.PriorityClass = 'BelowNormal'/);
   assert.match(lowering, /'LOWERED ' \+ \$low$/);
+});
+
+// After a reboot a session's process can take the id of a long-gone parent of system processes (36RR72E 2026-12-08: node.exe
+// got pid 1552, the dead parent of csrss and wininit), and a walk by ParentProcessId alone then lowered services.exe, the WSL VM
+// and sshd below Normal. A child counts only when it was created after the process it names as its parent.
+const pwshPath = ['C:/Program Files/PowerShell/7/pwsh.exe', '/usr/bin/pwsh', '/usr/local/bin/pwsh'].find((p) => existsSync(p));
+test('load: lowering a runner session tree skips processes whose parent id was reused after they started', { skip: !pwshPath && 'pwsh is not installed' }, (t) => {
+  const fake = [
+    "$t0 = [datetime]'2026-12-08T00:57:00'; $t1 = [datetime]'2026-12-08T01:14:00'",
+    '$script:rows = @(',
+    "  [pscustomobject]@{ ProcessId = 1552; ParentProcessId = 900; Name = 'node.exe'; ExecutablePath = 'C:\\runner\\agents\\node.exe'; CommandLine = 'node session-run.mjs'; CreationDate = $t1 },",
+    "  [pscustomobject]@{ ProcessId = 1600; ParentProcessId = 1552; Name = 'claude.exe'; ExecutablePath = 'C:\\tools\\claude.exe'; CommandLine = 'claude'; CreationDate = $t1.AddSeconds(5) },",
+    "  [pscustomobject]@{ ProcessId = 2104; ParentProcessId = 1552; Name = 'wininit.exe'; ExecutablePath = 'C:\\Windows\\System32\\wininit.exe'; CommandLine = 'wininit.exe'; CreationDate = $t0 },",
+    "  [pscustomobject]@{ ProcessId = 2180; ParentProcessId = 2104; Name = 'services.exe'; ExecutablePath = 'C:\\Windows\\System32\\services.exe'; CommandLine = 'services.exe'; CreationDate = $t0.AddSeconds(1) }",
+    ')',
+    '$script:classes = @{}; foreach ($r in $script:rows) { $script:classes[[int]$r.ProcessId] = \'Normal\' }',
+    'function Get-CimInstance { $script:rows }',
+    'function Get-Process { param([int]$Id) $o = [pscustomobject]@{ Id = $Id }; $o | Add-Member -MemberType ScriptProperty -Name PriorityClass -Value { $script:classes[[int]$this.Id] } -SecondValue { param($v) $script:classes[[int]$this.Id] = [string]$v }; $o }',
+  ].join('\n');
+  const show = "; 'CLASSES ' + (($script:classes.GetEnumerator() | Sort-Object Name | ForEach-Object { '' + $_.Name + '=' + $_.Value }) -join ' ')";
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-lower-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'lower.ps1');
+  writeFileSync(file, fake + '\n' + lowerScript('C:/runner', 'BelowNormal').replace(/^; /, '') + show + '\n');
+  const r = spawnSync(pwshPath, ['-NoProfile', '-NonInteractive', '-File', file], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /LOWERED 2/);
+  assert.match(r.stdout, /CLASSES 1552=BelowNormal 1600=BelowNormal 2104=Normal 2180=Normal/);
 });
 
 // The queue, agenv run --session --runner <id> and --runner auto all start through startSession, so it refuses the leader itself: a runner

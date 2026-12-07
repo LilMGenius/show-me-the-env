@@ -64,9 +64,11 @@ async function scp(tools, args, timeoutMs = SSH_TRANSFER_MS) {
 const cliCount = (root, cliName) => '@(Get-CimInstance Win32_Process -Filter "Name=' + q(cliName) + '" | Where-Object { $_.ExecutablePath -like ' + q(win(root) + '\\agents\\*') + ' }).Count';
 // On a runner whose sessions run below Normal, every process of the runner folder still at Normal (a session started before the limit was
 // set, or one started by hand), and every process under it, is lowered to that class; the line after the load says how many.
-function lowerScript(root, priority) {
+// A process older than the one its parent id now names is not its child: Windows reuses ids, and after a reboot a session took
+// the id of the gone parent of wininit and services (36RR72E 2026-12-08), which lowered the WSL VM, the CI runner and sshd.
+export function lowerScript(root, priority) {
   const r = win(root);
-  return '; $all = @(Get-CimInstance Win32_Process); $kids = @{}; foreach ($p in $all) { $k = [int]$p.ParentProcessId; if (-not $kids.ContainsKey($k)) { $kids[$k] = @() }; $kids[$k] += $p }; '
+  return '; $all = @(Get-CimInstance Win32_Process); $kids = @{}; $born = @{}; foreach ($p in $all) { $born[[int]$p.ProcessId] = $p.CreationDate }; foreach ($p in $all) { $k = [int]$p.ParentProcessId; if ($born.ContainsKey($k) -and $p.CreationDate -lt $born[$k]) { continue }; if (-not $kids.ContainsKey($k)) { $kids[$k] = @() }; $kids[$k] += $p }; '
     + '$todo = New-Object System.Collections.Queue; foreach ($p in $all) { if (($p.ExecutablePath -and $p.ExecutablePath -like ' + q(r + '\\*') + ') -or ($p.CommandLine -and ($p.CommandLine -like ' + q('*' + r + '\\sessions\\*') + ' -or $p.CommandLine -like ' + q('*' + root + '/sessions/*') + '))) { $todo.Enqueue([int]$p.ProcessId) } }; '
     + '$seen = @{}; $low = 0; while ($todo.Count) { $x = $todo.Dequeue(); if ($seen.ContainsKey($x) -or $x -eq $PID) { continue }; $seen[$x] = 1; try { $g = Get-Process -Id $x -ErrorAction Stop; if ($g.PriorityClass -eq ' + q('Normal') + ') { $g.PriorityClass = ' + q(priority) + '; $low++ } } catch {}; if ($kids.ContainsKey($x)) { foreach ($c in $kids[$x]) { $todo.Enqueue([int]$c.ProcessId) } } }; '
     + "'LOWERED ' + $low";
