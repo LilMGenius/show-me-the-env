@@ -11,7 +11,7 @@ import { isGpt, isVisual, liveModels, modelSettings, pick as pickModel, probeGpt
 import { acceptsQueueUnits, exclusionWarning, forRunners, leaderPlacement, LEADER_ROLE, placementFor } from './queue-placement.mjs';
 import { claudeAdmission, poolDepleted } from './claude-budget.mjs';
 import { withDispatchChecks } from './queue-preflight.mjs';
-import { filterPendingAutofill, replenish, staleAutofill } from './queue-autofill.mjs';
+import { autofillClaimContext, filterPendingAutofill, replenish, staleAutofill } from './queue-autofill.mjs';
 import { DEFAULT_SESSION_RESERVE_GB, diskRoom } from './session-disk.mjs';
 import { probeRunners } from './runner-health.mjs';
 import { collectResult, isTerminalStatus } from './queue-results.mjs';
@@ -752,7 +752,8 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   const choice = await withDispatchChecks({ shadow, gitResult: io.gitResult, tar: io.tools?.tar, home }, async (check) => {
     const preflightOf = !fleet.preflight ? null : io.preflight ? (u) => io.preflight(fleet, u) : preflightUnit(fleet, check);
     const pending = () => waitingUnits(units, st).filter((u) => !faults.has(u.id));
-    const screen = () => filterPendingAutofill({ units, waiting: pending(), state: st, preflightOf });
+    const claimsContext = autofillClaimContext({ fleet, home, now });
+    const screen = () => filterPendingAutofill({ units, waiting: pending(), state: st, preflightOf, claimsContext });
     filtered = await screen();
     if (autofill && !shadow && !options.only && fleet.autofill) {
       const free = freeSlots({ runners, loads, ...capacity });
@@ -768,7 +769,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
           mergePersonLists(current, disk, base);
           return current;
         };
-        await replenish({ fleet, queueFile, home, units, freeSeats, waiting, activeNames, hasCheckout, getState, preflightOf, say });
+        await replenish({ fleet, queueFile, home, units, freeSeats, waiting, activeNames, hasCheckout, getState, preflightOf, claimsContext, say });
         ({ units, faults } = readQueueRows(queueFile));
         filtered = await screen();
       }

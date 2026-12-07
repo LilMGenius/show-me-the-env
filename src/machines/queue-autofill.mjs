@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { run } from '../runtime.mjs';
 import { classify, workKinds } from './work-kinds.mjs';
 import { coolingDown, family } from './model-pick.mjs';
@@ -53,48 +54,115 @@ const validFile = (file) => typeof file === 'string' && file && !path.isAbsolute
 const generated = (u) => u?.startNow === 'autofill';
 export const staleAutofill = (u, answer) => generated(u) && answer?.unresolved ? 'no open ledger entry answers to ' + answer.unresolved : null;
 
-function ledgerClaims(units, state) {
-  const claims = new Map();
-  for (const u of units) {
-    if (!u?.id || (state.launched[u.id]?.ended && !state.hold?.includes(u.id) && !state.skip?.includes(u.id))) continue;
-    const key = ledgerKey(u);
-    if (key && !claims.has(key)) claims.set(key, u.id);
-  }
-  return claims;
+// Only load the optional ledger integration when autofill needs it; reuse the dispatch brief's reader, not its dispatch faults.
+async function ledgerReader(fleet, home) {
+  const configured = [fleet.preflight?.command, ...(fleet.preflight?.also ?? [])]
+    .map((args) => args?.[1]).find((file) => file && path.basename(file) === 'brief.mjs');
+  const scripts = [configured && path.dirname(configured.replace(/^~(?=[\\/])/, home)),
+    ...['.agents', '.claude'].map((dir) => path.join(home, dir, 'skills', 'todo-split', 'scripts'))]
+    .find((dir) => dir && fs.existsSync(path.join(dir, 'brief.mjs')) && fs.existsSync(path.join(dir, 'lib', 'surface.mjs')));
+  if (!scripts) return null;
+  const load = (file) => import(pathToFileURL(path.resolve(scripts, file)).href);
+  const ownerReader = '../../session-defrag/scripts/lib/ledgers.mjs';
+  const [{ ledgerUnitsFor }, { openUnits }, { ledgerRepos }, carriers] = await Promise.all([
+    load('brief.mjs'), load('lib/surface.mjs'), load('lib/form.mjs'),
+    fs.existsSync(path.resolve(scripts, ownerReader)) ? load(ownerReader) : null,
+  ]);
+  return () => ({ entries: openUnits(ledgerRepos(fleet.workspace)), ledgerUnitsFor, carrierOf: carriers?.carrierOf });
 }
 
-export async function filterPendingAutofill({ units, waiting, state, preflightOf }) {
+export function autofillClaimContext({ fleet, home, now }) {
+  let reader, ledger;
+  return { now, resultsDir: fleet.resultsDir, async readLedger(refresh = false) {
+    reader ??= ledgerReader(fleet, home);
+    if (refresh || ledger === undefined) ledger = (await reader)?.() ?? null;
+    return ledger;
+  } };
+}
+
+// An ended claim lapses after six hours, rounding up the measured 5.4-hour longest landing wait among 38 branches in todo-split's landing audit.
+const LANDING_WAIT_MS = 6 * 3_600_000;
+const open = (entry) => entry.status === '진행' || entry.status === '보류';
+const tokens = (text) => String(text ?? '').toLowerCase().match(/[\w-]+(?:\.[\w-]+)*/g) ?? [];
+const entryRef = (entry) => `${entry.repo} ${entry.file} ${entry.id ?? '"' + entry.title + '"'}`;
+const disposition = /^[ \t]*(?:[-#]+[ \t]+)?(?:\*\*)?(?:(?:(?:verdict|판정)\s*:\s*)?(?:landed\b|dropped\b|착륙 완료(?=\s|[.:*]|$)|기각(?=\s|[.:*]|$))|(?:verdict|판정)\s*:\s*(?:land|drop)\b)/im;
+const lineDisposition = /(?:^|\s)([\w.-]+)(?:\s+판정\s*:?\s*(?:land(?:ed)?|drop(?:ped)?)\b|:\s*(?:landed|dropped)\b)/gi;
+
+function hasVerdict(resultsDir, name) {
+  if (!/^[a-z\d][a-z\d-]*$/.test(name ?? '')) return false;
+  try { return disposition.test(fs.readFileSync(path.join(resultsDir, name, 'VERDICT.md'), 'utf8')); }
+  catch (e) { if (e instanceof Error && e.code === 'ENOENT') return false; throw e; }
+}
+
+function ledgerClaims(units, state, { ledger, now, resultsDir }) {
+  const refs = new Map(), byEntry = new Map(), named = new Map();
+  const entriesOf = (key) => ledger?.ledgerUnitsFor(key, ledger.entries).entries.filter(open) ?? [];
+  const occupy = (entry, id) => {
+    if (!byEntry.has(entry)) byEntry.set(entry, id);
+    if (!refs.has(entryRef(entry))) refs.set(entryRef(entry), id);
+  };
+  const claim = (key, id) => {
+    if (!refs.has(key)) refs.set(key, id);
+    for (const entry of entriesOf(key)) occupy(entry, id);
+  };
+  for (const u of units) {
+    if (!u?.id) continue;
+    const launch = state.launched[u.id];
+    const ended = Boolean(launch?.ended);
+    const key = ledgerKey(u);
+    if (key && (!ended || (generated(u) && (state.hold?.includes(u.id) || state.skip?.includes(u.id))))) claim(key, u.id);
+    const session = launch?.name ?? u.name;
+    if (ended && (!(now - Date.parse(launch.ended) < LANDING_WAIT_MS) || hasVerdict(resultsDir, session))) continue;
+    const names = [u.id, u.name, session].filter(Boolean).map((name) => name.toLowerCase());
+    const decided = (entry) => [...entry.text.matchAll(lineDisposition)].some((m) => names.includes(m[1].toLowerCase()));
+    for (const name of names) named.set(name, { id: u.id, ended, decided });
+    if (!key || !ended || generated(u)) continue;
+    if (!ledger) claim(key, u.id);
+    else for (const entry of entriesOf(key)) if (!decided(entry)) occupy(entry, u.id);
+  }
+  if (ledger?.carrierOf && named.size) for (const entry of ledger.entries.filter(open)) {
+    const owner = tokens(ledger.carrierOf(entry.text).said).map((name) => named.get(name))
+      .find((row) => row && (!row.ended || !row.decided(entry)));
+    if (owner) occupy(entry, owner.id);
+  }
+  return { claim, keys: () => refs.keys(), owner: (key) => refs.get(key) ?? entriesOf(key).map((entry) => byEntry.get(entry)).find(Boolean) };
+}
+
+export async function filterPendingAutofill({ units, waiting, state, preflightOf, claimsContext }) {
+  if (!waiting.some((u) => generated(u) && ledgerKey(u))) return new Map();
   // Started work and operator rows take priority over pending generated rows, even if queued later.
-  const claims = ledgerClaims(units.filter((u) => !generated(u) || state.launched[u.id]), state);
+  const ledger = await claimsContext.readLedger();
+  const claims = ledgerClaims(units.filter((u) => !generated(u) || state.launched[u.id]), state, { ...claimsContext, ledger });
   const filtered = new Map();
   for (const u of waiting) {
     if (!generated(u)) continue;
     const key = ledgerKey(u);
     if (!key) continue;
-    const owner = claims.get(key);
+    const owner = claims.owner(key);
     if (owner) {
       filtered.set(u.id, 'ledger entry already served by ' + owner);
       continue;
     }
     const stale = staleAutofill(u, await preflightOf?.(u));
     if (stale) filtered.set(u.id, stale);
-    else claims.set(key, u.id);
+    else claims.claim(key, u.id);
   }
   return filtered;
 }
 
-function queueView(queue, state) {
+function queueView(queue, state, context) {
   const ids = new Set(queue.units.map((u) => u?.id));
   const names = new Set(queue.units.map((u) => u?.name));
-  const claims = ledgerClaims(queue.units, state);
+  const claims = ledgerClaims(queue.units, state, context);
   return {
-    has: (u) => ids.has(u.id) || names.has(u.name) || claims.has(ledgerKey(u)),
-    claim: (u) => { ids.add(u.id); names.add(u.name); claims.set(ledgerKey(u), u.id); },
+    has: (u) => ids.has(u.id) || names.has(u.name) || Boolean(claims.owner(ledgerKey(u))),
+    claim: (u) => { ids.add(u.id); names.add(u.name); claims.claim(ledgerKey(u), u.id); },
   };
 }
 
-async function appendCandidates({ candidates, fleet, queueFile, limit, hasCheckout, getState, preflightOf }) {
-  const before = queueView(parseQueue(fs.readFileSync(queueFile, 'utf8')), getState());
+async function appendCandidates({ candidates, fleet, queueFile, limit, hasCheckout, getState, preflightOf, claimsContext }) {
+  if (!candidates.length) return [];
+  const before = queueView(parseQueue(fs.readFileSync(queueFile, 'utf8')), getState(), { ...claimsContext, ledger: await claimsContext.readLedger(true) });
   const ready = [];
   let scratch;
   try {
@@ -118,10 +186,11 @@ async function appendCandidates({ candidates, fleet, queueFile, limit, hasChecko
   }
   if (!ready.length) return [];
 
-  // Keep selector and dispatch checks outside the lock; claim rows against the snapshot being written.
+  // Keep the selector, ledger scan and dispatch checks outside the lock; claim against the queue snapshot being written.
+  const ledger = await claimsContext.readLedger(true);
   return updateQueue(queueFile, (queue) => {
     const state = getState();
-    const current = queueView(queue, state);
+    const current = queueView(queue, state, { ...claimsContext, ledger });
     const added = [];
     for (const candidate of ready) {
       if (current.has(candidate)) continue;
@@ -143,13 +212,14 @@ async function appendCandidates({ candidates, fleet, queueFile, limit, hasChecko
   }, 'autofill');
 }
 
-export async function replenish({ fleet, queueFile, home, units, freeSeats, waiting, activeNames, hasCheckout, getState, preflightOf, say }) {
+export async function replenish({ fleet, queueFile, home, units, freeSeats, waiting, activeNames, hasCheckout, getState, preflightOf, claimsContext = autofillClaimContext({ fleet, home, now: Date.now() }), say }) {
   // One spare covers the next vacancy between passes.
   const limit = freeSeats + 1 - waiting;
-  const occupied = [...ledgerClaims(units, getState()).keys()];
   try {
+    const ledger = await claimsContext.readLedger();
+    const occupied = [...ledgerClaims(units, getState(), { ...claimsContext, ledger }).keys()];
     const candidates = await requestCandidates(fleet.autofill.command, home, { workspace: fleet.workspace, freeSeats, waiting, limit, occupied, activeNames, existingIds: units.map((u) => u.id) });
-    const added = await appendCandidates({ candidates, fleet, queueFile, limit, hasCheckout, getState, preflightOf });
+    const added = await appendCandidates({ candidates, fleet, queueFile, limit, hasCheckout, getState, preflightOf, claimsContext });
     say('autofill: added ' + added.length + ' of ' + limit + ' requested (' + waiting + ' waiting, ' + freeSeats + ' free seats)' + added.filter((r) => r.modelBeforeThrottle).map((r) => '; ' + r.id + ' written as ' + r.model + ' because ' + r.modelBeforeThrottle + ' is cooling down').join(''));
   } catch (e) {
     if (!(e instanceof Error)) throw e;
