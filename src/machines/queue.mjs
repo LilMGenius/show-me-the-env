@@ -15,8 +15,10 @@ import { appendCandidates, requestCandidates } from './queue-autofill.mjs';
 import { DEFAULT_SESSION_RESERVE_GB, diskRoom } from './session-disk.mjs';
 import { probeRunners } from './runner-health.mjs';
 import { collectResult } from './queue-results.mjs';
+import { isRowFault, markLedger, readQueueRows } from './queue-rows.mjs';
 
 export { candidatesFor, forRunners, leaderPlacement, LEADER_ROLE } from './queue-placement.mjs';
+export { markLedger };
 
 // One minute between the end of a pass and the next: a pass reads the runners over SSH in a few seconds, and a free slot is filled within
 // about a minute of the unit before it ending.
@@ -293,14 +295,14 @@ function freeSlots({ runners, loads, ...capacity }) {
 // preflightOf, when the settings name a dispatch check, runs for a unit that has a runner, before it takes the slot: a unit it holds
 // keeps the slot free for the next unit, and its reason is logged once. A batch whose files name no path gives the check no surface to
 // compare, so it is passed over with a log line and the batch rule of overlaps decides what runs beside it (leader, 2026-12-02).
-export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, ciReserve, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
+export async function chooseUnits({ units, faults, state, runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, ciReserve, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
   const byId = Object.fromEntries(units.map((u) => [u.id, u]));
   const free = freeSlots({ runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, ciReserve, capOverride });
   const picks = [], notes = [], waits = new Map(), placementHeld = new Map();
   const skillHeld = { ...(state.skillHeld ?? {}) }, preflightHeld = { ...(state.preflightHeld ?? {}) }, leaderRefused = { ...(state.leaderRefused ?? {}) };
   const noCheckout = [], previousNoCheckout = new Set(state.noCheckout ?? []);
   for (const u of units) {
-    if (only && !only.includes(u.id)) continue;
+    if (faults?.has(u.id) || (only && !only.includes(u.id))) continue;
     if (state.launched[u.id] || (state.skip ?? []).includes(u.id) || (state.hold ?? []).includes(u.id)) continue;
     if (!forRunners(u)) continue;
     // A unit whose placement resolves to the leader is refused with one log line, and stays waiting until its placement changes.
@@ -426,21 +428,6 @@ export function cutNote({ machine, root, name, carry }) {
   return 'cut: ' + machine + ' ' + root + '/sessions/' + name + '/work, ' + (carry?.sha ? carry.sha.slice(0, 12) : 'no commit read') + ' (' + where + ')';
 }
 
-// Appends a note to one unit's ledgerEntry in the queue file, read again just before so an edit made since the pass read it is kept, and
-// written whole through a rename with the file's own indentation. Returns the new entry, or null when the queue no longer has the unit.
-export function markLedger(queueFile, id, note) {
-  const raw = fs.readFileSync(queueFile, 'utf8');
-  const data = JSON.parse(raw);
-  const u = (data.units ?? []).find((x) => x.id === id);
-  if (!u) return null;
-  u.ledgerEntry = (String(u.ledgerEntry ?? '').trim() ? String(u.ledgerEntry).trimEnd() + '; ' : '') + note;
-  const indent = (/^\{\r?\n([ \t]+)/.exec(raw) ?? [, ''])[1];
-  const tmp = queueFile + '.tmp-' + process.pid;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, indent) + '\n');
-  fs.renameSync(tmp, queueFile);
-  return u.ledgerEntry;
-}
-
 function loadState(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return { launched: {}, skip: [], hold: [] }; throw new Error('The queue state ' + file + ' could not be read: ' + e.message); }
 }
@@ -490,12 +477,17 @@ const currentMarks = (st, disk) => Object.fromEntries(MARK_TABLES.map((k) => [k,
 
 // Count only blocks observed in this pass. If a reported row is still queued but the block was not observed (for example it was held
 // by the operator), reset its streak but keep the last reason until the row starts, is skipped, or is removed.
-function countWaits(units, st, observed) {
+function countWaits({ units, faults }, st, observed) {
   const waits = new Map();
+  for (const [id, reason] of faults) {
+    const prior = st.waits?.[id];
+    waits.set(id, { passes: prior?.reason === reason ? prior.passes + 1 : 1, reason, alerted: true });
+  }
   const skipped = new Set(st.skip ?? []);
   for (const { id } of units) {
-    if (st.launched[id] || skipped.has(id)) continue;
-    const prior = st.waits?.[id];
+    if (faults.has(id) || st.launched[id] || skipped.has(id)) continue;
+    const previous = st.waits?.[id];
+    const prior = isRowFault(previous?.reason) ? undefined : previous;
     const wait = observed.get(id);
     if (wait) {
       const passes = (prior?.passes ?? 0) + 1;
@@ -541,16 +533,7 @@ const routeResult = ({ endpoint, status, error }) => [endpoint, status === null 
 // One pass. io is the runner side (session.mjs) and git; a test passes its own. Returns what the pass did, or in shadow mode what it would.
 export async function fillPass({ fleet, queueFile, home = os.homedir(), options = {}, shadow = false, autofill = false, io, onLine = () => {}, staleCheck, countRunnerFailure = true, routeReads = new Map() }) {
   const say = (s) => { const line = stamp() + ' ' + (shadow ? 'shadow ' : '') + s; if (!shadow) fs.appendFileSync(fleet.log, line + '\n'); onLine(line); };
-  const readUnits = () => {
-    const { units } = JSON.parse(fs.readFileSync(queueFile, 'utf8'));
-    for (const { id, notOn } of units) {
-      if (notOn !== undefined && (!Array.isArray(notOn) || notOn.some((name) => typeof name !== 'string' || !name.trim()))) {
-        throw new TypeError('Queue unit ' + id + ': notOn must be an array of runner IDs or machine names');
-      }
-    }
-    return units;
-  };
-  const initialUnits = readUnits();
+  const { units: initialUnits } = readQueueRows(queueFile);
   const loaded = loadState(fleet.state);
   const base = { ...listsOf(loaded), ...marksOf(loaded) };
   const st = applyOptions(loaded, { skip: list(options.skip), hold: list(options.hold), release: list(options.release), retry: list(options.retry) });
@@ -668,12 +651,14 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     save();
   }
   // Runner probes and carries can take minutes. Select from the queue as it stands now, not the snapshot used to reconcile sessions.
-  let units = readUnits();
+  let { units, faults } = readQueueRows(queueFile);
+  // Keep dispatch-check holds, but recompute row validation holds from the file even when no runner has room.
+  const dispatchHolds = Object.fromEntries(Object.entries(st.preflightHeld ?? {}).filter(([, reason]) => !isRowFault(reason)));
   if (autofill && !shadow && !options.only && fleet.autofill) {
     const free = freeSlots({ runners, loads, ...capacity });
     const freeSeats = Object.values(free).reduce((a, b) => a + b, 0);
     const waiting = waitingUnits(units, st).filter((u) =>
-      !st.preflightHeld?.[u.id] && !st.skillHeld?.[u.id] && !leaderPlacement(u, fleet.runners, place, fleet.leaders)
+      !faults.has(u.id) && !dispatchHolds[u.id] && !st.skillHeld?.[u.id] && !leaderPlacement(u, fleet.runners, place, fleet.leaders)
       && candidatesFor(u, runners, free, place).some((id) => free[id] > 0)).length;
     if (waiting < freeSeats) {
       // One spare covers the next seat to open between observations without leaving a wave of speculative work queued.
@@ -685,10 +670,11 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
         const added = appendCandidates({ candidates, fleet, queueFile, limit, ledgerKey, hasCheckout, getState: () => ({ ...loadState(fleet.state), ...currentMarks(st, loadState(fleet.state)), launched: st.launched }) });
         say('autofill: added ' + added.length + ' of ' + limit + ' requested (' + waiting + ' waiting, ' + freeSeats + ' free seats)' + added.filter((r) => r.modelBeforeThrottle).map((r) => '; ' + r.id + ' written as ' + r.model + ' because ' + r.modelBeforeThrottle + ' is cooling down').join(''));
       } catch (e) { say('autofill failed: ' + e.message); }
-      units = readUnits();
+      ({ units, faults } = readQueueRows(queueFile));
     }
   }
-  const names = Object.fromEntries(units.map((u) => [u.id, runNameOf(u, st)]));
+  const dispatchable = units.filter((u) => !faults.has(u.id));
+  const names = Object.fromEntries(dispatchable.map((u) => [u.id, runNameOf(u, st)]));
   say('pass: running ' + (running.join(',') || 'none') + ' | ' + fleet.runners.map((r) => {
     const l = loads[r.id];
     const drain = r.drain ? 'drain, takes no new unit; ' : '';
@@ -760,16 +746,17 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   };
   const choice = await withDispatchChecks({ shadow, gitResult: io.gitResult, tar: io.tools?.tar, home }, (check) => {
     const preflightOf = !fleet.preflight ? null : io.preflight ? (u) => io.preflight(fleet, u) : preflightUnit(fleet, check);
-    return chooseUnits({ units, state: st, runners, loads, ...capacity, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
+    return chooseUnits({ units, faults, state: { ...st, preflightHeld: dispatchHolds }, runners, loads, ...capacity, only: options.only ? list(options.only) : null, place, running, hasCheckout, commitOf, wantsOf, preflightOf, modelOf, leaders: fleet.leaders ?? [] });
   });
   const picks = choice.picks.map((p) => ({ id: p.unit.id, runner: p.runner }));
   // Compare before any launch can change the state a fresh shadow sees.
   if (!shadow && staleCheck && await staleCheck(picks, say, routeReads)) return { stale: true };
+  for (const [id, reason] of faults) say(('warning: ' + id + ': ' + reason).replace(/\s+/g, ' '));
   for (const n of choice.notes) say(n);
   st.leaderRefused = choice.leaderRefused;
   st.placementHeld = choice.placementHeld;
   st.skillHeld = choice.skillHeld;
-  st.preflightHeld = choice.preflightHeld;
+  st.preflightHeld = { ...choice.preflightHeld, ...Object.fromEntries(faults) };
   st.noCheckout = choice.noCheckout;
   if (shadow) {
     for (const p of choice.picks) {
@@ -777,7 +764,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
       say('would launch ' + p.unit.id + ' ' + names[p.unit.id] + ' on ' + p.runner);
     }
     await sweepResults({ fleet, st, loads, io, say, save, shadow: true });
-    say('pass done: would launch ' + (choice.picks.map((p) => p.unit.id).join(',') || 'none') + ', ' + waitingUnits(units, st).length + ' waiting, free ' + Object.entries(choice.free).map(([h, n]) => h + ' ' + n).join(' '));
+    say('pass done: would launch ' + (choice.picks.map((p) => p.unit.id).join(',') || 'none') + ', ' + waitingUnits(dispatchable, st).length + ' waiting, free ' + Object.entries(choice.free).map(([h, n]) => h + ' ' + n).join(' '));
     return { picks, running, free: choice.free };
   }
 
@@ -837,7 +824,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     launchedNow.push(u.id);
     save();
   })));
-  const waiting = waitingUnits(units, st);
+  const waiting = waitingUnits(dispatchable, st);
   await sweepResults({ fleet, st, loads, io, say, save });
   const stillRunning = [...running, ...launchedNow];
   const waitingFor = runnableBy(waiting.filter((u) => !Object.hasOwn(st.preflightHeld, u.id) && !modelHeld.has(u.id)), {
@@ -845,7 +832,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   });
   delete st.stall;
   st.lastPass = { at: stamp(), launched: launchedNow, waiting: waiting.length, free: choice.free, waitingFor };
-  st.waits = countWaits(units, st, choice.waits);
+  st.waits = countWaits({ units, faults }, st, choice.waits);
   const alerts = Object.entries(st.waits).filter(([, wait]) => wait.alerted);
   writeWaitAlerts(fleet.alertFile, alerts);
   save();
