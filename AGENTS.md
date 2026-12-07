@@ -5,6 +5,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Fact | Owner |
 | --- | --- |
 | What the product is and how to install it | [`README.md`](./README.md) |
+| Plain-text entry points for web chat | [`tools/llms-doc.mjs`](./tools/llms-doc.mjs) generates `llms.txt` and `llms-full.txt` |
 | Product values: command, data-root variable, `agenv-` task identities, launchers, snapshot defaults, the profile layout a profile may carry | [`manifest.json`](./manifest.json) |
 | Which files the package may carry | [`packaging/allowlist.json`](./packaging/allowlist.json), enforced by `scripts/package-check.mjs` |
 | Restore, snapshot and verification procedure, failure gates, platform coverage | [`docs/CONTRACT.md`](./docs/CONTRACT.md) |
@@ -38,6 +39,7 @@ Start at the entry point, then follow the implementation, packaging and checks:
 | `npm ci --ignore-scripts` | Installs the lockfile's dependencies before running checks. Use Node 22 or newer. |
 | `pwsh -NoProfile -File ./scripts/verify.ps1 -Mode Repo` | Product layout, package boundary, openness, support data and regression suites; the CI entry point. The [contract](./docs/CONTRACT.md#verification) distinguishes this from live verification. |
 | `pwsh -NoProfile -File ./scripts/bootstrap.ps1 -DryRun -DataRoot ./test/fixtures/profile` | Checks the bootstrap plan without applying it. |
+| `node tools/llms-doc.mjs --check` | Confirms the web-chat index and full text match the sources. `test/llms-doc.test.mjs` enforces it in Repo verification; regenerate with `--write`. |
 | `node scripts/qa.mjs --case release-docs --variant happy --evidence-dir <output>` | Runs README's Quickstart in disposable homes, checks public claims and checks the screenshot against the running UI. Use `--param rc=<candidate folder>` to test a built binary or `--param write-screenshot=1` to retake the image. |
 | `node scripts/qa.mjs --case journey-<name> --live <guest> --evidence-dir <output>` | Checks the installed release candidate on a clean guest. A passing Repo check or dry run is not live evidence. |
 
