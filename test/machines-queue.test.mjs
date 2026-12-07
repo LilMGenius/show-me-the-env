@@ -873,7 +873,7 @@ for (const setting of ['claudeLaunchPoints', 'claudePacing']) {
     const at = new Date().toISOString(), day = 86_400_000, until = Date.parse(at) + 3_600_000;
     const weekly = setting === 'claudeLaunchPoints' ? 26 : 20;
     writeFileSync(settings.models.shareFile, JSON.stringify({ hist: [{ at }], last: {
-      example: { at, weekly, pace: { ready: true, days: 7, opening: 28, fable: 20, reset: until + 6 * day, until } },
+      example: { at, weekly, pace: { ready: true, days: 7, opening: 28, fable: 20, reset: until + 6 * day, until, forecast: { weekly: null, fable: null } } },
     } }));
     const fleet = w.fleet();
     const launches = [];

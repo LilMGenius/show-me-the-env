@@ -703,8 +703,8 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
   };
   const { shareFile, claudeLaunchPoints: launchPoints, claudePacing: pacing = true } = fleet.models;
-  const budget = (u, model, reserve) => claudeAdmission({ shareFile, ledgerFile: shareFile && shareFile + '.dispatch.json', launchPoints, model, minutes: u.minutes ?? 60, pacing, reserve });
-  const depleted = poolDepleted(shareFile);
+  const budget = (u, { model, reserve, now }) => claudeAdmission({ shareFile, ledgerFile: shareFile && shareFile + '.dispatch.json', launchPoints, model, minutes: u.minutes ?? 60, pacing, reserve, now });
+  const now = Date.now(), depleted = poolDepleted(shareFile, now);
   const modelHeld = new Set();
   const reported = new Set();
   const observe = async (base, model, read, label) => {
@@ -725,14 +725,14 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   let planned = 0;
   const modelOf = async (u, runner) => {
     let needsClaudeAdmission = false;
-    const admission = model => {
+    const admission = (model, at) => {
       needsClaudeAdmission = true;
-      const quote = budget(u, model, false);
+      const quote = budget(u, { model, now: at });
       return pacing && quote.ok && quote.available - planned < launchPoints ? { ok: false, why: 'daily allowance already allocated to earlier picks in this pass' } : quote;
     };
     const base = watcherGptBase(fleet, runner);
     const list = await observe(base, null, () => liveModels(base, fleet.token), 'model list');
-    const chosen = pickModel(u, fleet.models, { admission, depleted, hasGptRoute: !!fleet.routes.gpt, effortPin: pins[u.id] ?? u.effort, throttled: st.throttled, throttledScopes: st.throttledScopes, listModels: () => list.ids ?? null });
+    const chosen = pickModel(u, fleet.models, { admission, depleted, now, hasGptRoute: !!fleet.routes.gpt, effortPin: pins[u.id] ?? u.effort, throttled: st.throttled, throttledScopes: st.throttledScopes, listModels: () => list.ids ?? null });
     if (!chosen.held && isGpt(chosen.model) && list.status !== null && ![401, 403].includes(list.status)) {
       const probe = await observe(base, chosen.model, () => probeGptModel(base, fleet.token, chosen.model), 'GPT route probe');
       if (probe?.claude) {
@@ -793,7 +793,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     const { chosen } = p;
     say('pick ' + u.id + ' -> ' + chosen.model + ' ' + chosen.effort + ': ' + chosen.basis);
     if (chosen.needsClaudeAdmission) {
-      const admission = budget(u, chosen.model, pacing);
+      const admission = budget(u, { model: chosen.model, reserve: pacing });
       if (!admission.ok) { modelHeld.add(u.id); say('launch HELD ' + u.id + ': ' + admission.why); return; }
     }
     // launchFile spreads sessionPrompts into launch.json. Use a per-launch copy so needs never carries over to another unit.

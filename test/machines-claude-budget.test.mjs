@@ -62,7 +62,7 @@ test('a proxy drawing past one seat’s quota consumes the pool allowance, not j
   }
 });
 
-test('weekly-only admission ignores spent daily allowance and reservations but still needs weekly share', t => {
+test('weekly-only admission ignores daily pacing and reservations but still needs the active model cap', t => {
   const f = fixture(t), reset = start + 7 * day, sampledAt = start + minute;
   const table = weekly => [row('a', weekly, reset, { fable: 0 }), row('b', 100, reset, { cpa: 'off' })].join('\n');
   f.read(start, table(100));
@@ -70,13 +70,50 @@ test('weekly-only admission ignores spent daily allowance and reservations but s
   const ledger = JSON.stringify([{ points: 80, until: sampledAt + 60 * minute }]);
   fs.writeFileSync(f.ledgerFile, ledger);
   const options = { now: sampledAt, model: 'claude-fable-9', launchPoints: 100, reserve: true };
-  const weekly = f.check({ ...options, pacing: false });
+  const weekly = f.check({ ...options, model: 'opus', pacing: false });
   assert.deepEqual([weekly.ok, weekly.available], [true, 70]);
+  assert.equal(f.check({ ...options, pacing: false }).ok, false, 'weekly-only is not a model-limit override');
   assert.equal(fs.readFileSync(f.ledgerFile, 'utf8'), ledger);
   assert.equal(f.check({ ...options, now: sampledAt + 31 * minute, pacing: false }).ok, false);
   const dryAt = sampledAt + minute;
   f.read(dryAt, table(0));
   assert.equal(f.check({ ...options, now: dryAt, pacing: false }).ok, false);
+});
+
+test('a named Fable block cannot spend a positive displayed Fable balance', t => {
+  const f = fixture(t);
+  f.read(start, row('a', 50, start + day, { fable: 100, blocked: 'Fable' }));
+  for (const pacing of [true, false]) {
+    assert.equal(f.check({ model: 'claude-fable-9', pacing }).ok, false);
+    assert.equal(f.check({ model: 'opus', pacing }).ok, true);
+  }
+});
+
+test('weekly-only waits at the reset boundary until a fresh reading verifies recovery', t => {
+  const f = fixture(t), reset = start + 2 * minute;
+  f.read(start, row('a', 12, reset));
+  assert.equal(f.check({ now: reset - 1, pacing: false }).ok, true);
+  assert.equal(f.check({ now: reset, pacing: false }).ok, false);
+  f.read(reset, 'a@example.com on HTTP 429');
+  assert.equal(f.check({ now: reset, pacing: false }).ok, false);
+  f.read(reset + minute, row('a', 100, reset + 7 * day));
+  assert.equal(f.check({ now: reset + minute, pacing: false }).available, 100);
+});
+
+test('a rate in one cap cannot drain the other, and no rate bridges a failed reading or a reset', t => {
+  const f = fixture(t), reset = start + 60 * minute;
+  const read = (elapsed, weekly, fable, boundary = reset) => f.read(start + elapsed * minute, row('a', weekly, boundary, { fable }));
+  const check = (elapsed, model, minutes = 30) => f.check({ now: start + elapsed * minute, minutes, model, pacing: false });
+  read(0, 90, 18);
+  read(15, 90, 8); // Fable runs out in 12 minutes; weekly did not fall.
+  assert.equal(check(15, 'opus').available, 90);
+  assert.equal(check(15, 'claude-fable-9', 11).available, 8);
+  assert.equal(check(15, 'claude-fable-9', 12).ok, false);
+  f.read(start + 20 * minute, 'a@example.com on error');
+  read(25, 90, 3);
+  assert.equal(check(25, 'claude-fable-9').available, 3, 'observed balance, but no rate spanning the read failure');
+  read(60, 100, 2, reset + 7 * day);
+  assert.equal(check(60, 'claude-fable-9').available, 2, 'a new reset window starts with unknown rates');
 });
 
 test('absent and enabled pacing both hold after the daily allowance is spent', t => {

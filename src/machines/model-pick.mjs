@@ -181,7 +181,7 @@ export function coolingDown(model, u = {}, { throttled = {}, throttledScopes = {
   return Object.entries(throttled ?? {}).some(([key, at]) => hotMark(at, now) && (key === model || family(key) === want || (isClaude(want) && bare(key).startsWith('claude-' + want + '-'))));
 }
 
-// Receive a read-only quota quote here. The dispatcher checks it again before starting, reserving only when pacing.
+// Quote at the same observation time as cooldowns. The dispatcher checks again before starting, reserving only when pacing.
 // listModels returns the models opencodex serves, or null when it cannot say; a caller that passes none keeps the discovery rows alone.
 export function pick(u, settings, { admission, depleted = false, effortPin = null, throttled = {}, throttledScopes = {}, now = Date.now(), hasGptRoute = true, listModels } = {}) {
   const { kind, source } = classify(u), row = workKinds.find(r => r.kind === kind);
@@ -243,7 +243,7 @@ export function pick(u, settings, { admission, depleted = false, effortPin = nul
       continue;
     }
     if (isClaude(route)) {
-      const budget = admission?.(model);
+      const budget = admission?.(model, now);
       if (!budget?.ok) return hold(budget?.why ?? 'no Claude daily allowance reading');
       basis += '; ' + budget.why;
     } else if (!hasGptRoute) return hold('no opencodex session route (routes.gpt)');

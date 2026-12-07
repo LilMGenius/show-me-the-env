@@ -52,10 +52,10 @@ test('kind outranks a stale opus default, visual mark and visual skills; log the
 
 test('missing or exhausted budget holds Claude including pinned Opus and Fable; other kinds do not consult it', t => {
   const s = home(t);
-  for (const unit of [{ kind: 'architecture', model: 'opus', modelPinned: true }, { kind: 'brand-copy' }]) {
+  for (const [unit, model] of [[{ kind: 'architecture', model: 'opus', modelPinned: true }, 'opus'], [{ kind: 'brand-copy' }, 'claude-fable-9-10']]) {
     assert.equal(pick(unit, s).held, true);
     const p = pick(unit, s, { admission: () => ({ ok: false, why: 'no daily allowance' }) });
-    assert.equal(p.held, true); assert.match(p.why, /daily allowance/);
+    assert.deepEqual([p.model, p.held, p.why], [model, true, 'no daily allowance']);
     assert.equal(pick(unit, s, room).held, false);
   }
   assert.equal(pick({ kind: 'bug-fix', model: 'opus', modelPinned: true }, s, room).held, true);
