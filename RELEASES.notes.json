@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.12": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "blocked quota still admitted Claude work",
+          "breaking": false,
+          "bullets": [
+            "Excluded all-blocked and model-blocked headroom and required fresh reset evidence",
+            "Applied measured exhaustion to model and runner placement without guessing unknown rates",
+            "Replayed seven aliased seats offline and rechecked admission before dispatch"
+          ]
+        }
+      ]
+    },
     "0.105.11": {
       "commits": [
         {
