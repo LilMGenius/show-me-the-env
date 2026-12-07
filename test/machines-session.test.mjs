@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { doneScript, FETCH_MS, fetchSession, gatherInputs, launchFile, leaderCheck, loadScript, outStageScript, parseDone, parseLoad, publicRemote, secretFiles, startScript, startSession, statusScript } from '../src/machines/session.mjs';
 import { findGit, gitIn } from '../src/git.mjs';
 import { run } from '../src/runtime.mjs';
@@ -122,29 +123,36 @@ test('launch settings: the wrapper on the runner gets the CLI, the routes, the s
   assert.equal(launchFile({ ...fleet, root: 'D:/runner', sessionEnv: { BASH_ENV: 'D:/own.sh' } }, { mode: 'write', model: 'opus', minutes: 60 }).env.BASH_ENV, 'D:/own.sh');
 });
 
-// On 2026-12-03 at 01:33:45 KST a child session on a runner ran `pkill -f "node server.js" || taskkill //F //IM node.exe`; Git Bash had no
-// pkill, and taskkill ended every agent session on the machine. The guard a session's bash sources refuses a kill by image name or filter.
-// Every kill here names an image no machine runs, so a guard that lets one through still ends nothing: a mutation run of the first version
-// of this test, which named node.exe, ended every node process on the machine that ran it.
-test('bash guard: taskkill by image name or filter and killall are refused, in the shell and in a child bash', { skip: !existsSync(process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/bash') && 'no bash here' }, async () => {
-  const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/bash';
-  const guard = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'src', 'machines', 'runner-guard.sh').replaceAll('\\', '/');
-  const said = async (script) => (await run({ executable: bash, args: ['-c', script], env: { ...process.env, BASH_ENV: guard }, timeoutMs: 30_000 }));
-  const nobody = 'agenv-guard-test-no-such-image';
-  for (const kill of ['taskkill //F //IM ' + nobody + '.exe', 'taskkill /f /im ' + nobody + '.exe', 'taskkill.exe //FI "IMAGENAME eq ' + nobody + '.exe"', 'killall ' + nobody]) {
-    const r = await said(kill + '; echo rc=$?');
-    assert.match(r.stdout.text, /\brc=1\b/, kill);
-    assert.match(r.stderr.text, /refused on this shared runner/, kill);
+const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/bash';
+const bashMissing = !existsSync(bash) && 'bash is not installed at ' + bash;
+const guard = fileURLToPath(new URL('../src/machines/runner-guard.sh', import.meta.url)).replaceAll('\\', '/');
+const bashSays = (script, env) => run({ executable: bash, args: ['-c', script], env: { ...process.env, ...env }, timeoutMs: 30_000 });
+
+test('bash guard: killall is refused even without a system killall on PATH', { skip: bashMissing }, async () => {
+  const r = await bashSays('killall agenv-guard-test-no-such-image', { PATH: '', BASH_ENV: guard });
+  assert.equal(r.exit, 1, r.stderr.text);
+  assert.match(r.stderr.text, /refused on this shared runner/);
+});
+
+// The taskkill guard is for the Windows shared runners' Git Bash. Put only an inert taskkill on
+// PATH so even a regression in the guard cannot stop a process on the test machine.
+test('bash guard: taskkill by image name or filter is refused in Git Bash and in a child bash', { skip: process.platform !== 'win32' ? 'taskkill is a Windows command; this guard uses Git Bash on Windows runners' : bashMissing }, async (t) => {
+  const bin = mkdtempSync(path.join(os.tmpdir(), 'agenv-guard-'));
+  t.after(() => rmSync(bin, { recursive: true, force: true }));
+  writeFileSync(path.join(bin, 'taskkill'), '#!/bin/bash\nexit 42\n', { mode: 0o755 });
+  const env = { PATH: bin, BASH_ENV: guard };
+  const image = 'agenv-guard-test-no-such-image.exe';
+  for (const command of ['taskkill //F //IM ' + image, 'taskkill /f /im ' + image, 'taskkill.exe //FI "IMAGENAME eq ' + image + '"']) {
+    const r = await bashSays(command + '; echo rc=$?', env);
+    assert.match(r.stdout.text, /\brc=1\b/, command + ': ' + r.stderr.text);
+    assert.match(r.stderr.text, /refused on this shared runner/, command);
   }
-  const child = await said("bash -c 'taskkill //F //IM " + nobody + ".exe; echo child-rc=$?'");
-  assert.match(child.stdout.text, /child-rc=1\b/, 'a child bash inherits the guard');
-  // A runner's ~/.bashrc may source the guard for login shells, where BASH_ENV is unset: the exported functions still reach a child bash.
-  const sourced = await run({ executable: bash, args: ['-c', 'source "' + guard + '"; bash -c \'taskkill //F //IM ' + nobody + '.exe; echo child-rc=$?\''], env: { ...process.env, BASH_ENV: '' }, timeoutMs: 30_000 });
-  assert.match(sourced.stdout.text, /child-rc=1\b/, 'a child of a shell that sourced the guard inherits it');
-  // A kill by PID reaches the real command: here it finds no such process, or no taskkill at all off Windows, but it is never refused.
-  const byPid = await said('taskkill //PID 4294967 //F; echo rc=$?');
-  assert.doesNotMatch(byPid.stderr.text, /refused on this shared runner/);
-  assert.doesNotMatch(byPid.stdout.text, /rc=1\b/);
+  const child = `"$BASH" -c 'taskkill //F //IM ${image}; echo child-rc=$?'`;
+  assert.match((await bashSays(child, env)).stdout.text, /child-rc=1\b/, 'a child bash inherits BASH_ENV');
+  const sourced = await bashSays('source ' + JSON.stringify(guard) + '; ' + child, { ...env, BASH_ENV: '' });
+  assert.match(sourced.stdout.text, /child-rc=1\b/, 'a child of a shell that sourced the guard inherits its functions');
+  const byPid = await bashSays('taskkill //PID 42 //F', env);
+  assert.equal(byPid.exit, 42, byPid.stderr.text);
 });
 
 test('inputs: inputs/<file> comes from the unit\'s repository, an untracked path is copied, a tracked one is left to the checkout only in its own repository, and media and scratch stay here', async (t) => {
