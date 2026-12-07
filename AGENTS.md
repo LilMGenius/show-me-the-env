@@ -1,8 +1,6 @@
 # show-me-the-env agent contract
 
-show-me-the-env (command `agenv`) saves and restores a whole agent and coding environment as one versioned `.agenv` repository. This repository is the product; a person's own environment lives in their `.agenv` repository, never here.
-
-agenv owns the portable profile schema, tool pins and versioned restore tooling; personal profiles and deployment images belong to their consumers.
+Use the owner table before changing a procedure or claim. This repository owns the portable profile schema, tool pins and versioned restore tooling; personal profiles and deployment images belong to their consumers.
 
 | Fact | Owner |
 | --- | --- |
@@ -23,11 +21,35 @@ agenv owns the portable profile schema, tool pins and versioned restore tooling;
 | Queue decisions and their tests; model selection and quota admission | [`docs/QUEUE-DECISIONS.md`](./docs/QUEUE-DECISIONS.md), [`docs/QUEUE-MODELS.md`](./docs/QUEUE-MODELS.md) |
 | What the interim personal repository holds against agenv and the founder's profile, row by row | [`docs/INTERIM-PARITY.md`](./docs/INTERIM-PARITY.md) |
 
+## Repository map
+
+Start at the entry point, then follow the implementation, packaging and checks:
+
+- `bin/agenv.mjs` dispatches CLI commands to `src/commands/`; planning, execution, receipts and profile handling live in `src/`.
+- `adapters/` owns tool discovery and per-tool behavior; `schemas/` validates profile and engine inputs. `ui/` and `desktop/` host the local interface.
+- `skills/` is the shared skill tree. The marketplace name is `show-me-the-env`; the installed plugin ID is `agenv@show-me-the-env`. Keep it distinct from the npm package name `show-me-the-env` and command `agenv`; the [plugin migration record](./plugins/win-hooks/docs/cases/plugin-discovery-and-hosts.md) explains why. `plugins/win-hooks/` owns Windows hook repair.
+- `packaging/` owns the distributable payload, `tools/release/` its versioning and publication, `test/` the engine tests and QA cases, and `lab/` fresh-machine verification.
+- The product checkout is not a profile. Use the separate data root with `--data-root <checkout>` for the CLI or `-DataRoot <checkout>` for PowerShell, or `AGENV_DATA_ROOT`. PowerShell profile scripts require a named root; the CLI `save` can instead use the default snapshot repo described in the [contract](./docs/CONTRACT.md#snapshot-boundary). CI uses only the invented data in `test/fixtures/profile`.
+
+## Checks and failure rules
+
+| Run from the checkout | What it protects |
+| --- | --- |
+| `npm ci --ignore-scripts` | Installs the lockfile's dependencies before running checks. Use Node 22 or newer. |
+| `pwsh -NoProfile -File ./scripts/verify.ps1 -Mode Repo` | Product layout, package boundary, openness, support data and regression suites; the CI entry point. The [contract](./docs/CONTRACT.md#verification) distinguishes this from live verification. |
+| `pwsh -NoProfile -File ./scripts/bootstrap.ps1 -DryRun -DataRoot ./test/fixtures/profile` | Checks the bootstrap plan without applying it. |
+| `node scripts/qa.mjs --case release-docs --variant happy --evidence-dir <output>` | Runs README's Quickstart in disposable homes, checks public claims and checks the screenshot against the running UI. Use `--param rc=<candidate folder>` to test a built binary or `--param write-screenshot=1` to retake the image. |
+| `node scripts/qa.mjs --case journey-<name> --live <guest> --evidence-dir <output>` | Checks the installed release candidate on a clean guest. A passing Repo check or dry run is not live evidence. |
+
 ## Working rules
 
 - No personal data enters this repository: no `configs/`, no `secrets/`, no home path, account, token or email beyond the package author. Files come over from the personal repository only through `tools/copy-forward.mjs`, which refuses anything outside its allowlist.
-- A profile is read only from the data root a caller names with `-DataRoot <checkout>` or `AGENV_DATA_ROOT`; scripts stop when neither is set and never read one from this repository. CI dry-runs against the synthetic profile in `test/fixtures/profile`, whose values are all invented.
-- Every version is published to npm as `show-me-the-env`: the `npm` job of `.github/workflows/release.yml` publishes the tag the release job just made through npm trusted publishing, with provenance, and nothing is published by hand or with a token. Its version follows main from the first commit (founder ruling 2026-12-03): `tools/release/release.mjs` counts the Conventional Commit types since the last tag (feat raises the minor, fix and perf the patch, a breaking change the minor below 1.0), and `.github/workflows/release.yml` has daedal-ping[bot] write the `chore(release): v<version>` commit, its tag and its GitHub Release while the repository variable `RELEASES_ENABLED` is `true`.
-- This product is built to be opened to everyone, so it is written for a stranger who installs it on machines that are not the author's. No value of one person, household or company's machines (a name, handle, mail address, host name, network address, key file name, user name, path into a home folder or a local evidence folder) appears in code, defaults, tests, fixtures, docs, skills or commit messages: such a value comes from an argument, from discovery, or from the person's own configuration, and its shape is documented in [`docs/MACHINES.md`](./docs/MACHINES.md). Tests use invented values (reserved example domains, documentation or clearly synthetic addresses). One module owns each operation, and a second place that needs it asks the owner. This repository never links to a private repository by URL or by checkout path. `scripts/openness-check.mjs` enforces the shapes in `verify.ps1` and CI, against the counts in `scripts/openness-baseline.json` that may only fall; the owner also runs it with `--needles <file>` made from their own records, and that file never enters a repository. Search the history with the `paperthin:deid` skill before pushing a unit.
+- Write for a stranger installing on a different machine. No value specific to one person, household or company's machines (name, handle, mail address, host name, network address, key file name, user name, home or evidence path) appears in code, defaults, tests, fixtures, docs, skills or commit messages. Take values from arguments, discovery or configuration; [`docs/MACHINES.md`](./docs/MACHINES.md) owns their shape. Use invented values in tests, and never link to a private repository by URL or checkout path.
+- One module owns each operation. Keep README claims tied to their checks or measurements, and edit `support.json` or its adapter sources instead of the generated support table. `node scripts/support-table.mjs --check` and `node scripts/support-doc.mjs --check` verify the published copies.
+- `scripts/openness-check.mjs` is enforced by Repo verification and CI. Counts in `scripts/openness-baseline.json` may only fall; the owner also runs it with `--needles <file>` from their own records, outside any repository. Search history with `paperthin:deid` before pushing a unit.
 - Everything the product registers on a machine (scheduled tasks, services, launchers) is named with the `agenv-` prefix.
-- Commit messages follow the form `hooks/commit-msg` checks on every commit and `.github/workflows/commits.yml` on every push. `main` takes signed commits by fast-forward only: a repository ruleset refuses deleting it, a force push and an unsigned commit, so a commit that must change is fixed by a new commit, never by rewriting `main`.
+
+## Commits and releases
+
+- Commit messages follow `hooks/commit-msg`, checked again by `.github/workflows/commits.yml` on every push. `main` takes signed commits by fast-forward only; the ruleset forbids deletion, force push and unsigned commits. Fix a landed commit with a new commit, not a rewrite of `main`.
+- Every version is published to npm as `show-me-the-env`: the `npm` job of `.github/workflows/release.yml` publishes the tag the release job just made through npm trusted publishing, with provenance, and nothing is published by hand or with a token. Its version follows main from the first commit (founder ruling 2026-12-03): `tools/release/release.mjs` counts the Conventional Commit types since the last tag (feat raises the minor, fix and perf the patch, a breaking change the minor below 1.0), and `.github/workflows/release.yml` has daedal-ping[bot] write the `chore(release): v<version>` commit, its tag and its GitHub Release while the repository variable `RELEASES_ENABLED` is `true`.
