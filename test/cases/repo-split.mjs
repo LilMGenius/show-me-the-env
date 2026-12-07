@@ -14,14 +14,14 @@ export const tier = "F"
 const PRIVATE_DIRS = ["secrets/", "configs/"]
 // Absolute home paths and email addresses. Reserved example domains with every name under them
 // (RFC 2606: git@git.example.com), a fixture file named after such an address
-// (claude-1-a@example.com.json), .invalid and GitHub noreply addresses are synthetic by definition,
+// (claude-1-a@example.com.json), the reserved .invalid and .test top-level domains and GitHub noreply addresses are synthetic by definition,
 // as are the CI runner's account (any case, 8.3 alias included), the placeholders "name" and
 // "example" (the sample home the keep-running tests used under /home from 37cc88f, still in history) and agenv,
 // the account the validation lab creates in its guests.
 const SYNTHETIC_USER = String.raw`(?!<|\{|%|\$|(?:[Rr][Uu][Nn][Nn][Ee][Rr]|[Nn][Aa][Mm][Ee]|agenv|example)(?![A-Za-z0-9._-]))`
 const HOME_PATH = new RegExp(String.raw`[A-Za-z]:\\Users\\${SYNTHETIC_USER}[A-Za-z0-9._-]+|/Users/${SYNTHETIC_USER}[A-Za-z0-9._-]+|/home/${SYNTHETIC_USER}[A-Za-z0-9._-]+`, "g")
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
-const SYNTHETIC_EMAIL = /@(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)(?:\.(?:json|txt|md|toml|ya?ml))?$|[a-z0-9-]+\.invalid$|users\.noreply\.github\.com$)/i
+const SYNTHETIC_EMAIL = /@(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)(?:\.(?:json|txt|md|toml|ya?ml))?$|[a-z0-9-]+\.(?:invalid|test)$|users\.noreply\.github\.com$)/i
 
 async function inspect(ctx, repo, { copyTool }) {
   const files = await ctx.run("git", ["-C", repo, "ls-files", "-z"])
