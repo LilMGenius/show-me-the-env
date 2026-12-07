@@ -115,8 +115,8 @@ let SUPPORT = null
 // The README quickstart's command lines, with ~ and <digest> left for the runner to fill.
 export function quickstart(readme) {
   const sec = (readme.split(/^## Quickstart\s*$/m)[1] ?? "").split(/^## /m)[0]
-  const block = sec.match(/```sh\r?\n([\s\S]*?)```/)?.[1] ?? ""
-  return block.split(/\r?\n/).map((l) => l.replace(/\s+#.*$/, "").trim()).filter((l) => l.startsWith("agenv ")).map((l) => l.split(/\s+/).slice(1))
+  return [...sec.matchAll(/^```sh\r?\n([\s\S]*?)^```/gm)].flatMap(([, block]) =>
+    block.split(/\r?\n/).map((l) => l.replace(/\s+#.*$/, "").trim()).filter((l) => l.startsWith("agenv ")).map((l) => l.split(/\s+/).slice(1)))
 }
 
 // Runs the quickstart through run(args) -> { exit, json } and ui(args) -> { url }, filling the digest.
