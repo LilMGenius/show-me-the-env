@@ -8,7 +8,7 @@
 // manifest's tasks.quotaGuard) runs one pass every 15 minutes from an installed copy, with the quota launcher cli-proxy-api-quota.cmd
 // copied beside it; that launcher only reads (it asks the usage endpoint and the token count with each auth file's token and never
 // prints one). state.json in --dir keeps the readings and the held accounts, and agenv run reads it as models.shareFile
-// (docs/QUEUE.md).
+// (docs/QUEUE.md). At startup the queue watcher refreshes this installed script, not state.json; only a guard pass writes a new reading.
 //   node quota-guard.mjs [--dir <folder>] [--alerts <file>] [--auth-dir <folder>] [--keep <email>]... [--table <file>] [--no-toast] [--now <ISO time>]
 //   --dir       the folder of state.json and quota-guard.log; default the folder this copy is in
 //   --alerts    the file each alert line is appended to; default alerts.md in --dir
