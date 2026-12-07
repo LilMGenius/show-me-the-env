@@ -3,6 +3,7 @@ import path from 'node:path';
 import { run } from '../runtime.mjs';
 import { classify, workKinds } from './work-kinds.mjs';
 import { coolingDown, family } from './model-pick.mjs';
+import { parseQueue, writeQueue } from './queue-rows.mjs';
 
 export async function requestCandidates(command, home, request) {
   const [program, ...args] = command.map((arg) => arg.replace(/^~(?=[\\/])/, home));
@@ -51,11 +52,11 @@ const validFile = (file) => typeof file === 'string' && file && !path.isAbsolute
 export function appendCandidates({ candidates, fleet, queueFile, limit, ledgerKey, hasCheckout, getState, now = Date.now() }) {
   // The selector ran against an earlier snapshot. Read the current queue before a single atomic append.
   const raw = fs.readFileSync(queueFile, 'utf8');
-  const queue = JSON.parse(raw);
+  const queue = parseQueue(raw);
   const state = getState();
-  const ids = new Set(queue.units.map((u) => u.id));
-  const names = new Set(queue.units.map((u) => u.name));
-  const occupied = new Set(queue.units.filter((u) => !state.launched[u.id]?.ended || state.hold?.includes(u.id) || state.skip?.includes(u.id)).map(ledgerKey));
+  const ids = new Set(queue.units.map((u) => u?.id));
+  const names = new Set(queue.units.map((u) => u?.name));
+  const occupied = new Set(queue.units.filter((u) => u?.id && (!state.launched[u.id]?.ended || state.hold?.includes(u.id) || state.skip?.includes(u.id))).map(ledgerKey));
   const added = [];
   for (const candidate of candidates) {
     if (added.length >= limit) break;
@@ -79,9 +80,6 @@ export function appendCandidates({ candidates, fleet, queueFile, limit, ledgerKe
   }
   if (!added.length) return added;
   queue.units.push(...added);
-  const indent = /^\{\r?\n([ \t]+)/.exec(raw)?.[1] ?? '';
-  const tmp = queueFile + '.tmp-' + process.pid;
-  fs.writeFileSync(tmp, JSON.stringify(queue, null, indent) + '\n');
-  fs.renameSync(tmp, queueFile);
+  writeQueue(queueFile, raw, queue);
   return added;
 }
