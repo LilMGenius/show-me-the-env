@@ -1,21 +1,24 @@
 # show-me-the-env
 
-> agenv saves a coding-agent environment in a versioned profile you own and restores its tools and settings on another machine.
+> Save your coding-agent setup in a Git profile and restore it from a reviewed plan.
 
-If you already have a profile, use its directory as the data root, not the application checkout. For a change to a machine or profile, read the rules in [Safe defaults](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md#safe-defaults) and the skill for that operation before proceeding.
+If you already have a profile, use its directory as the data root, not the application checkout. Before changing a machine or profile, read the [safe defaults](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md#safe-defaults) and the skill for that operation.
+
+[Full text](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/llms-full.txt): The contents of the files listed below in one document.
 
 ## Get started
 
-- [README](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md): Install, try the Quickstart, and see the supported platforms and safe defaults.
+- [README](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md): Install, try the Quickstart, and read the safe defaults before changing a machine or profile.
 - [Install routes](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/install.md): Choose npm, a native release candidate, or a source checkout.
 - [Product contract](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md): Profile layout, restore and snapshot behavior, and verification.
 - [Support matrix](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md): Look up which tools and settings can be saved or restored.
+- [Platform evidence](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/support.md): See which operations have been verified on each platform.
 
 ## Agent skills
 
 - [agenv:agenv](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/agenv/SKILL.md): Start here to choose the next skill.
 - [agenv:init](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/init/SKILL.md): Find gaps or start a profile on the source machine.
-- [agenv:save](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/save/SKILL.md): Preview and save the source machine's environment.
+- [agenv:save](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/save/SKILL.md): Preview and save the source machine’s environment.
 - [agenv:load](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/load/SKILL.md): Preview and restore an existing profile on a working machine.
 - [agenv:attach](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/attach/SKILL.md): Set up a spare machine to take jobs, without restoring a profile to it.
 - [agenv:patch](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/patch/SKILL.md): Diagnose and repair Windows plugin hooks.
@@ -25,3 +28,4 @@ If you already have a profile, use its directory as the data root, not the appli
 
 - [Machine and runner contract](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md): Machine roles, runner setup, and job dispatch.
 - [Repository guide](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/AGENTS.md): Source owners and working rules for contributors.
+- [README run records](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md): See the sample restore and the screenshot capture.
