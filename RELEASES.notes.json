@@ -1,6 +1,38 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.7": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "idle CI runners lost their last seat to sessions",
+          "breaking": false,
+          "bullets": [
+            "Reserve the larger of the idle floor and running CI job cost per runner",
+            "Allow fleet and runner overrides, and cover capacity, autofill, and logs"
+          ]
+        },
+        {
+          "type": "ci",
+          "scope": "macos",
+          "subject": "public macOS checks lost their weekly run",
+          "breaking": false,
+          "bullets": [
+            "Restore the weekly macOS schedule of verify and qa; hosted minutes cost nothing on this public repository, so the self-hosted move does not apply here"
+          ]
+        },
+        {
+          "type": "ci",
+          "scope": "macos",
+          "subject": "a weekly macOS run turned main red with nothing to check it",
+          "breaking": false,
+          "bullets": [
+            "Drop the weekly schedule from verify and qa; macOS runs only on a manual dispatch, since no self-hosted machine runs macOS"
+          ]
+        }
+      ]
+    },
     "0.105.6": {
       "commits": [
         {
