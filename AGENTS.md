@@ -4,7 +4,8 @@ Use the owner table before changing a procedure or claim. This repository owns t
 
 | Fact | Owner |
 | --- | --- |
-| What the product is and how to install it | [`README.md`](./README.md) |
+| What the product is and the first steps for a new user | [`README.md`](./README.md) |
+| Install route prerequisites, native artifacts and source setup | [`references/install.md`](./references/install.md) |
 | Plain-text entry points for web chat | [`tools/llms-doc.mjs`](./tools/llms-doc.mjs) generates `llms.txt` and `llms-full.txt` |
 | Product values: command, data-root variable, `agenv-` task identities, launchers, snapshot defaults, the profile layout a profile may carry | [`manifest.json`](./manifest.json) |
 | Which files the package may carry | [`packaging/allowlist.json`](./packaging/allowlist.json), enforced by `scripts/package-check.mjs` |
@@ -30,7 +31,7 @@ Start at the entry point, then follow the implementation, packaging and checks:
 - `adapters/` owns tool discovery and per-tool behavior; `schemas/` validates profile and engine inputs. `ui/` and `desktop/` host the local interface.
 - `skills/` is the shared skill tree. The marketplace name is `show-me-the-env`; the installed plugin ID is `agenv@show-me-the-env`. Keep it distinct from the npm package name `show-me-the-env` and command `agenv`; the [plugin migration record](./plugins/win-hooks/docs/cases/plugin-discovery-and-hosts.md) explains why. `plugins/win-hooks/` owns Windows hook repair.
 - `packaging/` owns the distributable payload, `tools/release/` its versioning and publication, `test/` the engine tests and QA cases, and `lab/` fresh-machine verification.
-- The product checkout is not a profile. Use the separate data root with `--data-root <checkout>` for the CLI or `-DataRoot <checkout>` for PowerShell, or `AGENV_DATA_ROOT`. PowerShell profile scripts require a named root; the CLI `save` can instead use the default snapshot repo described in the [contract](./docs/CONTRACT.md#snapshot-boundary). CI uses only the invented data in `test/fixtures/profile`.
+- The product checkout is not a profile. Use `--data-root <profile-dir>` for the CLI, `-DataRoot <profile-dir>` for PowerShell, or `AGENV_DATA_ROOT`. PowerShell profile scripts require a named root; the CLI `save` can instead use the default snapshot repo described in the [contract](./docs/CONTRACT.md#snapshot-boundary). CI dry-runs against the synthetic profile in `test/fixtures/profile`, whose values are all invented.
 
 ## Checks and failure rules
 
