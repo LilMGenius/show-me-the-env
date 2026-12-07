@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.13",
+      "tag": "v0.105.13",
+      "at": "2026-12-07T18:23:44+09:00",
+      "through": "1b4ce34494878f4f9c8e74a2c4ed05193f0a24fd",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "pre-reboot sessions stayed marked as running",
+          "breaking": false,
+          "sha": "1b4ce34494878f4f9c8e74a2c4ed05193f0a24fd"
+        }
+      ]
+    },
+    {
       "version": "0.105.12",
       "tag": "v0.105.12",
       "at": "2026-12-07T16:34:37+09:00",

@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.13": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "pre-reboot sessions stayed marked as running",
+          "breaking": false,
+          "bullets": [
+            "Read UTC boot time from the existing Windows runner load probe",
+            "Cut and retry pre-boot launches with no live wrapper or DONE marker",
+            "Reproduced the stale launch with a fake runner and kept the status safeguards"
+          ]
+        }
+      ]
+    },
     "0.105.12": {
       "commits": [
         {
