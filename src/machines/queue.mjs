@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isGpt, isVisual, liveModels, modelSettings, pick as pickModel, probeGptModel, recordThrottle } from './model-pick.mjs';
-import { acceptsQueueUnits, candidatesFor, forRunners, leaderPlacement, LEADER_ROLE, placementFor } from './queue-placement.mjs';
+import { acceptsQueueUnits, forRunners, leaderPlacement, LEADER_ROLE, placementFor } from './queue-placement.mjs';
 import { claudeAdmission, poolDepleted } from './claude-budget.mjs';
 import { withDispatchChecks } from './queue-preflight.mjs';
 import { appendCandidates, requestCandidates } from './queue-autofill.mjs';
@@ -286,7 +286,7 @@ function freeSlots({ runners, loads, ...capacity }) {
 export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
   const byId = Object.fromEntries(units.map((u) => [u.id, u]));
   const free = freeSlots({ runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, capOverride });
-  const picks = [], notes = [], waits = new Map(), placementHeld = new Map();
+  const picks = [], notes = [], waits = new Map(), placementHeld = new Map(), placementWarnings = new Map();
   const skillHeld = { ...(state.skillHeld ?? {}) }, preflightHeld = { ...(state.preflightHeld ?? {}) }, leaderRefused = { ...(state.leaderRefused ?? {}) };
   const noCheckout = [], previousNoCheckout = new Set(state.noCheckout ?? []);
   for (const u of units) {
@@ -316,7 +316,12 @@ export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB
       waits.set(u.id, { reason: 'ledger entry already served by ' + serving.id });
       continue;
     }
-    const { candidates, wait } = placementFor(u, { runners, free, place });
+    const { candidates, wait, warnings } = placementFor(u, { runners, free, place, loads });
+    if (warnings.length) {
+      const warning = warnings.join('; ');
+      if (state.placementWarnings?.[u.id] !== warning) notes.push('placement WARNING ' + u.id + ': ' + warning);
+      placementWarnings.set(u.id, warning);
+    }
     if (wait) {
       if (state.placementHeld?.[u.id] !== wait) notes.push('launch WAIT ' + u.id + ': ' + wait);
       placementHeld.set(u.id, wait);
@@ -357,7 +362,7 @@ export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB
     picks.push({ unit: u, runner, repo, sha, block, ...(chosen ? { chosen } : {}) });
     free[runner] -= 1;
   }
-  return { picks, free, skillHeld, preflightHeld, noCheckout, leaderRefused, placementHeld: Object.fromEntries(placementHeld), notes, waits };
+  return { picks, free, skillHeld, preflightHeld, noCheckout, leaderRefused, placementHeld: Object.fromEntries(placementHeld), placementWarnings: Object.fromEntries(placementWarnings), notes, waits };
 }
 
 // The person's dispatch check (preflight.command in the settings), run for one unit about to start, then each further check in
@@ -387,7 +392,7 @@ export function runnableBy(waiting, { runners, loads, running, units, place = {}
   for (const u of waiting) {
     if (live.some((x) => overlaps(x, u))) continue;
     const wants = wantsOf(u);
-    for (const id of candidatesFor(u, runners, anywhere, place)) if (!loads[id]?.skills || wants.every((n) => loads[id].skills.has(n))) counts[id] += 1;
+    for (const id of placementFor(u, { runners, free: anywhere, place, loads }).candidates) if (!loads[id]?.skills || wants.every((n) => loads[id].skills.has(n))) counts[id] += 1;
   }
   return counts;
 }
@@ -531,15 +536,7 @@ const routeResult = ({ endpoint, status, error }) => [endpoint, status === null 
 // One pass. io is the runner side (session.mjs) and git; a test passes its own. Returns what the pass did, or in shadow mode what it would.
 export async function fillPass({ fleet, queueFile, home = os.homedir(), options = {}, shadow = false, autofill = false, io, onLine = () => {}, staleCheck, countRunnerFailure = true, routeReads = new Map() }) {
   const say = (s) => { const line = stamp() + ' ' + (shadow ? 'shadow ' : '') + s; if (!shadow) fs.appendFileSync(fleet.log, line + '\n'); onLine(line); };
-  const readUnits = () => {
-    const { units } = JSON.parse(fs.readFileSync(queueFile, 'utf8'));
-    for (const { id, notOn } of units) {
-      if (notOn !== undefined && (!Array.isArray(notOn) || notOn.some((name) => typeof name !== 'string' || !name.trim()))) {
-        throw new TypeError('Queue unit ' + id + ': notOn must be an array of runner IDs or machine names');
-      }
-    }
-    return units;
-  };
+  const readUnits = () => JSON.parse(fs.readFileSync(queueFile, 'utf8')).units;
   const initialUnits = readUnits();
   const loaded = loadState(fleet.state);
   const base = { ...listsOf(loaded), ...marksOf(loaded) };
@@ -664,7 +661,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     const freeSeats = Object.values(free).reduce((a, b) => a + b, 0);
     const waiting = waitingUnits(units, st).filter((u) =>
       !st.preflightHeld?.[u.id] && !st.skillHeld?.[u.id] && !leaderPlacement(u, fleet.runners, place, fleet.leaders)
-      && candidatesFor(u, runners, free, place).some((id) => free[id] > 0)).length;
+      && placementFor(u, { runners, free, place, loads }).candidates.some((id) => free[id] > 0)).length;
     if (waiting < freeSeats) {
       // One spare covers the next seat to open between observations without leaving a wave of speculative work queued.
       const limit = freeSeats + 1 - waiting;
@@ -759,6 +756,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   for (const n of choice.notes) say(n);
   st.leaderRefused = choice.leaderRefused;
   st.placementHeld = choice.placementHeld;
+  st.placementWarnings = choice.placementWarnings;
   st.skillHeld = choice.skillHeld;
   st.preflightHeld = choice.preflightHeld;
   st.noCheckout = choice.noCheckout;
