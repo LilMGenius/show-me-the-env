@@ -113,5 +113,6 @@ Every Windows compatibility issue win-hooks detects, fixes, or documents. Sectio
 - [Path Handling](docs/cases/path-handling.md)
 - [Runtime & Dispatch](docs/cases/runtime-and-dispatch.md)
 - [Plugin Discovery & Hosts](docs/cases/plugin-discovery-and-hosts.md)
-  - [CASE-40: Cache recovery after in-place emptying](docs/cases/plugin-discovery-and-hosts.md#case-40-a-plugin-update-can-erase-the-bundle-an-open-session-still-needs). A running watcher and a surviving directory did not keep the hooks available: the repair only applied retained bundles to missing directories and skipped installed-sibling recovery once retention was enabled. Reconcile both empty and missing roots even without an event, and report a restore only after verifying the copied files.
+- [Plugin cache recovery](docs/cases/plugin-cache-recovery.md)
+  - [CASE-40: Cache recovery after in-place emptying](docs/cases/plugin-cache-recovery.md#case-40-a-plugin-update-can-erase-the-bundle-an-open-session-still-needs). A running watcher and a surviving directory did not keep the hooks available: the repair only applied retained bundles to missing directories and skipped installed-sibling recovery once retention was enabled. Reconcile both empty and missing roots even without an event, and report a restore only after verifying the copied files.
 - [Engine Internals](docs/cases/engine-internals.md)
