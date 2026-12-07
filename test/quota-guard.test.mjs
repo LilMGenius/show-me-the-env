@@ -8,12 +8,23 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { LIMITS, parseTable, pass } from '../scripts/quota-guard.mjs';
 import { shareLeft } from '../src/machines/model-pick.mjs';
+import { captureRows, capturedAt, seat } from './fixtures/cpa-0847.mjs';
 
 const SCRIPT = path.resolve(import.meta.dirname, '../scripts/quota-guard.mjs');
 const HEAD = ['Account              CPA Weekly left Model left Blocked Resets      Tickets Usable ticket', '-------              --- ----------- ---------- ------- ------      ------- -------------'];
 const row = (email, weekly, fable, tickets = '0/2', blocked = '') => email.padEnd(21) + 'on  ' + (String(weekly) + (/^\d+$/.test(String(weekly)) ? '%' : '')).padEnd(12) + ('Fable ' + fable + '%').padEnd(11) + (blocked + ' ').padEnd(8) + '12-03 13:00 ' + tickets;
 const table = (...rows) => [...HEAD, ...rows].join('\n');
 const at = (minutes) => new Date(Date.UTC(2026, 0, 1, 0, minutes));
+
+test('the seven-seat capture excludes all-blocked seats even with positive balances and leaves every first rate unknown', () => {
+  const rows = captureRows();
+  const positiveBlocked = { ...rows, [seat('a')]: { ...rows[seat('a')], weekly: 80 } };
+  const { state, moves } = pass({ rows: positiveBlocked, now: new Date(capturedAt), servesFable: () => true });
+  assert.deepEqual(Object.entries(state.last).map(([id, { pace }]) => [id, pace.ready, pace.forecast]),
+    [...'abcdefg'].map((id) => [seat(id), 'bdf'.includes(id), { weekly: null, fable: null }]));
+  assert.equal(state.last[seat('a')].pace.reset, Date.parse('2026-12-06T03:00:00Z'));
+  assert.deepEqual(moves, [], 'a quota block is not an organization hold or an auth-file move');
+});
 
 test('a reading gives each account its proxy switch, weekly and Fable share, tickets and hold, and an account the endpoint refused has no share', () => {
   const rows = parseTable(table(row('a@example.com', 12, 48, '3/4'), row('b@example.com', 'HTTP 429', 0), row('c@example.com', 100, 100, '0/2', 'organization_on_hold')));
@@ -23,14 +34,14 @@ test('a reading gives each account its proxy switch, weekly and Fable share, tic
 });
 
 test('an account under the low mark is warned once with its time to 0, and again only after it rose above the mark', () => {
-  const reading = (a) => parseTable(table(row('a@example.com', a, 50), row('b@example.com', 80, 50)));
+  const reading = (a) => parseTable(`a@example.com on ${a}% Fable 50% 2026-01-02T00:00:00Z\nb@example.com on 80% Fable 50% 2026-01-02T00:00:00Z`);
   const first = pass({ rows: reading(17), now: at(0) });
   const low = pass({ rows: reading(7), state: first.state, now: at(30) });
-  assert.deepEqual(low.alerts, ['WARN a@example.com weekly 7% < ' + LIMITS.low + ': about 21 min to 0 at 20.0 points an hour; nothing stops; add an account or press a reset']);
+  assert.deepEqual(low.alerts, ['WARN a@example.com weekly 7% < ' + LIMITS.low + ': about 21 min to 0 at 20.0 points an hour; add an account or wait for a weekly reset']);
   const still = pass({ rows: reading(6), state: low.state, now: at(45) });
   assert.deepEqual(still.alerts, []);
   const reset = pass({ rows: reading(100), state: still.state, now: at(60) });
-  assert.deepEqual(reset.alerts, ['INFO a@example.com weekly jumped 6% -> 100%: a reset ticket or the weekly reset was used']);
+  assert.deepEqual(reset.alerts, ['INFO a@example.com weekly jumped 6% -> 100%']);
   const again = pass({ rows: reading(9), state: reset.state, now: at(75) });
   assert.equal(again.alerts.length, 1);
   assert.match(again.alerts[0], /^WARN a@example\.com weekly 9%/);
@@ -45,18 +56,18 @@ test('every account together under the sum mark warns once, and an account the e
   assert.match(low.line, /b@example\.com HTTP 429 F50 on \| sum 52 \|/);
 });
 
-test('a pool short of its 30-minute use names the account to reset: the one with a ticket left and the least share', () => {
+test('a pool short of its 30-minute use warns without treating model tickets as weekly resets', () => {
   let state;
   for (const [minutes, a, b] of [[0, 40, 50], [15, 30, 40], [30, 20, 30]]) {
     const r = pass({ rows: parseTable(table(row('a@example.com', a, 50, '0/2'), row('b@example.com', b, 50, '2/4'))), state, now: at(minutes) });
-    assert.ok(!r.alerts.some((x) => x.includes('RESET NOW')), 'a pool of 50 against a use of 40 calls no reset yet');
+    assert.ok(!r.alerts.some((x) => x.startsWith('WARN POOL')), 'a pool of 50 against a use of 40 is not short yet');
     state = r.state;
   }
   const short = pass({ rows: parseTable(table(row('a@example.com', 1, 50, '0/2'), row('b@example.com', 4, 50, '2/4'))), state, now: at(45) });
-  const call = short.alerts.find((a) => a.startsWith('WARN RESET NOW'));
+  const call = short.alerts.find((a) => a.startsWith('WARN POOL'));
   assert.ok(call, short.alerts.join('\n'));
-  assert.match(call, /pool 5% left < 65\.0% used in 30 minutes/);
-  assert.match(call, /reset b@example\.com \(weekly 4%, 2 tickets left\)$/);
+  assert.match(call, /5% left < 65\.0% used in 30 minutes.*add an account or wait for a weekly reset$/);
+  assert.doesNotMatch(short.alerts.join('\n'), /RESET NOW|press a reset/);
   assert.match(short.line, /load a@example\.com -19, b@example\.com -26/);
 });
 
@@ -107,6 +118,18 @@ test('one pass from a saved table writes the log line, each alert and the state,
   assert.match(readFileSync(path.join(dir, 'guard', 'alerts.md'), 'utf8'), /^- \S+ \S+ \[replay\] WARN a@example\.com weekly 5%/);
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(path.join(dir, 'guard', 'state.json'), 'utf8'))).sort(), ['fired', 'held', 'hist', 'last']);
   assert.equal(spawnSync(process.execPath, [SCRIPT, '--bogus'], { encoding: 'utf8' }).status, 2);
+});
+
+test('an unreadable table publishes no fresh quota even when a prior reading was usable', (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-quota-read-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'reading.txt');
+  const run = (min) => spawnSync(process.execPath, [SCRIPT, '--table', file, '--dir', dir, '--auth-dir', path.join(dir, 'none'), '--no-toast', '--now', at(min).toISOString()], { encoding: 'utf8' });
+  writeFileSync(file, 'a@example.com on 90% Fable 75% 2026-01-02T00:00:00Z');
+  assert.equal(run(0).status, 0);
+  rmSync(file);
+  assert.equal(run(15).status, 1);
+  assert.equal(shareLeft(path.join(dir, 'state.json')), 0);
 });
 
 test('one pass moves a held account through its auth file priority alone and leaves an account --keep names byte for byte', (t) => {

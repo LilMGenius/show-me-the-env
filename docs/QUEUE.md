@@ -149,7 +149,7 @@ A runner holds no sign-in, so a session's commits used to sit in its work checko
 
 ## The model a unit runs on
 
-The picker reads the [work-kind table](../src/machines/work-kinds.mjs), checks Claude quota, and observes route cooldowns. Set `models.claudePacing` to `false` in `fleet.json` to admit Claude while the serving pool has a positive weekly remainder. The default (`true`) enforces the daily allowance. The watcher uses the settings it reads at the start of each pass. See [model selection](./QUEUE-MODELS.md) for the admission rules and how to preview before dispatch.
+The picker reads the [work-kind table](../src/machines/work-kinds.mjs), checks Claude quota, and observes route cooldowns. Set `models.claudePacing` to `false` in `fleet.json` to admit Claude without a daily allowance when the current quota and forecast allow it. The default (`true`) enforces the daily allowance. The watcher uses the settings it reads at the start of each pass. See [model selection](./QUEUE-MODELS.md) for the admission rules and how to preview before dispatch.
 
 ## A session on the runner
 

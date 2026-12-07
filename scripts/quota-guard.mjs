@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Reads every Claude account the proxy (CLIProxyAPI) serves once a pass: weekly share left, Fable share left, reset tickets and
-// whether the model API answers it with an account hold (organization_on_hold). It writes one log line and raises the alerts a
-// person needs to add an account or press a reset before the accounts run dry. On a hold it takes that account out of the proxy's
+// whether the model API answers it with an account hold (organization_on_hold). It logs the reading, warns when quota runs low,
+// and records the reset and any measured time to exhaustion for queue admission. On an organization hold it takes that account out of the proxy's
 // rotation by giving its auth file a priority under every other account's, so new sessions go to the others, and puts the old
 // priority back the first pass the account reads a share without the hold; an account --keep names gets the alert only. It never
 // turns an account off or on, signs it out, removes its auth file or stops any work. The hidden agenv-quota-guard task (the product
@@ -32,8 +32,7 @@ export const LIMITS = {
   low: 10,
   // Every account together under this gets one warning to add an account or press a reset: about 85 minutes at that same fall.
   sum: 20,
-  // A share at or over this after being under it means a reset ticket or the weekly reset was used, since a weekly share rises only
-  // at a reset.
+  // Report a weekly balance recovering across this threshold; ticket counts do not identify a weekly refill.
   ticket: 90,
   // A Fable share under this on an account that serves Fable gets one warning; kept from the guard's first version (2026-11-30) and
   // judged again against measured Fable use.
@@ -49,18 +48,40 @@ export function parseTable(text) {
   const rows = {};
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
-    const m = /^(\S+@\S+)\s+(on|off)\s+(?:(\d+)%|(HTTP \d+|error))/.exec(line);
+    const m = /^(\S+@\S+)\s+(on|off)\s+(?:(\d+(?:\.\d+)?)%|(HTTP \d+|error))(?=\s|$)/.exec(line);
     if (!m) continue;
-    const fable = /Fable (\d+)%/.exec(line);
+    const fableShare = /\bFable (\d+(?:\.\d+)?)%(?=\s|,|$)/i;
+    const fable = fableShare.exec(line);
     const tickets = /\s(\d+)\/(\d+)(\s|$)/.exec(line.slice(m[0].length));
-    // The guard's machine reading includes the weekly reset with year and offset; never infer either from a saved display table.
+    // Admission needs a machine reset with year and offset, not a saved display table's local time.
     const reset = /\s(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d))(?=\s|$)/.exec(line);
-    rows[m[1]] = { cpa: m[2], weekly: m[3] === undefined ? null : Number(m[3]), fable: fable ? Number(fable[1]) : null, error: m[4] ?? null, ticketsLeft: tickets ? Number(tickets[1]) : null, hold: /\borganization_on_hold\b/.test(line), ...(reset && { resetAt: reset[1] }) };
+    const blocked = line.slice(m[0].length, reset?.index).replace(fableShare, '');
+    rows[m[1]] = { cpa: m[2], weekly: m[3] === undefined ? null : Number(m[3]), fable: fable ? Number(fable[1]) : null, error: m[4] ?? null, ticketsLeft: tickets ? Number(tickets[1]) : null, hold: /\borganization_on_hold\b/.test(blocked), ...(reset && { resetAt: reset[1] }), ...(/\ball\b/i.test(blocked) && { allBlocked: true }), ...(/\bFable\b/i.test(blocked) && { fableBlocked: true }) };
   }
   return rows;
 }
 
 const stamp = (now) => now.toLocaleString('sv-SE');
+const minute = 60_000, day = 1440 * minute;
+const points = (n) => Number.isFinite(n) && n >= 0 && n <= 100;
+const serving = (r, held) => r.cpa === 'on' && !r.hold && !held;
+const emptyAt = (now, elapsed, before, left) => points(before) && points(left) && before > left
+  ? now.getTime() + left * elapsed / (before - left) : null;
+
+function paceOf({ row: r, previous: prev, priorSample, now, ready, fable }) {
+  const reset = Date.parse(r.resetAt), days = Math.ceil((reset - now) / day);
+  if (!(days >= 1 && days <= 7)) return;
+  const until = reset - (days - 1) * day;
+  const opening = prev?.pace?.until === until && prev.pace.reset === reset ? prev.pace.opening : r.weekly;
+  const elapsed = now - Date.parse(prev?.at);
+  const comparable = ready && prev?.pace?.ready && prev.at === priorSample && prev.pace.reset === reset
+    && elapsed >= 10 * minute && elapsed <= 30 * minute && r.weekly <= prev.weekly;
+  const forecast = {
+    weekly: comparable ? emptyAt(now, elapsed, prev.weekly, r.weekly) : null,
+    fable: comparable && fable > 0 ? emptyAt(now, elapsed, prev.pace.fable, fable) : null,
+  };
+  return { reset, until, days, opening, ready, fable, forecast };
+}
 
 // One pass over a reading: { alerts, line, state, moves }. state is { fired, last, hist, held }: fired holds each alert raised and not
 // yet cleared, so an alert is raised once each time its value crosses the mark; last is each account's last share; hist the recent
@@ -94,68 +115,57 @@ export function pass({ rows, state: before = {}, now, servesFable = () => false,
 
   // Each account: its share, or its last share marked ~ when the endpoint answered with an error.
   let sum = 0, known = 0;
-  const parts = [];
+  const parts = [], priorSample = state.hist.at(-1)?.at;
+  const eligible = (email, r) => serving(r, state.held[email]) && !r.allBlocked;
   for (const [email, r] of Object.entries(rows)) {
-    const prev = state.last[email] ?? null;
-    let w = r.weekly, mark = '';
+    const prev = state.last[email];
+    const ready = eligible(email, r);
+    let w = points(r.weekly) ? r.weekly : null, mark = '';
     if (w === null) {
-      if (typeof prev?.weekly === 'number') { w = prev.weekly; mark = '~'; }
+      if (points(prev?.weekly)) { w = prev.weekly; mark = '~'; }
     } else {
-      if (typeof prev?.weekly === 'number' && prev.weekly < limits.ticket && w >= limits.ticket) {
-        alerts.push('INFO ' + email + ' weekly jumped ' + prev.weekly + '% -> ' + w + '%: a reset ticket or the weekly reset was used');
+      const fable = ready && points(r.fable) && !r.fableBlocked && servesFable(email) ? r.fable : 0;
+      const pace = paceOf({ row: r, previous: prev, priorSample, now, ready, fable });
+      state.last[email] = { weekly: w, at: now.toISOString(), ...(pace && { pace }) };
+      if (points(prev?.weekly) && prev.weekly < limits.ticket && w >= limits.ticket) {
+        alerts.push('INFO ' + email + ' weekly jumped ' + prev.weekly + '% -> ' + w + '%');
         clear('low-' + email);
       }
-      if (w < limits.low) {
-        let eta = 'no earlier fall to measure';
-        if (prev?.at && prev.weekly > w) {
-          const perMin = (prev.weekly - w) / Math.max(1, (now - Date.parse(prev.at)) / 60000);
-          eta = 'about ' + Math.round(w / perMin) + ' min to 0 at ' + (perMin * 60).toFixed(1) + ' points an hour';
-        }
-        fire('low-' + email, 'WARN', email + ' weekly ' + w + '% < ' + limits.low + ': ' + eta + '; nothing stops; add an account or press a reset');
+      if (w < limits.low && ready) {
+        const empty = pace?.forecast?.weekly;
+        const perHour = Number.isFinite(empty) && (prev.weekly - w) * 60 * minute / (now - Date.parse(prev.at));
+        const eta = perHour ? 'about ' + Math.round((empty - now) / minute) + ' min to 0 at ' + perHour.toFixed(1) + ' points an hour' : 'no earlier fall to measure';
+        fire('low-' + email, 'WARN', email + ' weekly ' + w + '% < ' + limits.low + ': ' + eta + '; add an account or wait for a weekly reset');
       } else clear('low-' + email);
-      state.last[email] = { weekly: w, at: now.toISOString() };
-      const day = 86_400_000, reset = Date.parse(r.resetAt);
-      const days = Math.ceil((reset - now) / day);
-      if (days >= 1 && days <= 7 && w >= 0 && w <= 100) {
-        // The day's opening balance is anchored to this account's reset, not a common midnight. The guard persists it across restarts.
-        const until = reset - (days - 1) * day;
-        const opening = prev?.pace?.until === until && prev.pace.reset === reset ? prev.pace.opening : w;
-        state.last[email].pace = { reset, until, days, opening, ready: r.cpa === 'on' && !r.hold && !state.held[email], fable: r.fable !== null && servesFable(email) ? r.fable : 0 };
-      } else if (prev?.pace) state.last[email].pace = { ...prev.pace, ready: false };
     }
-    if (w !== null && !state.held[email]) { sum += w; known++; }
+    if (w !== null && ready) { sum += w; known++; }
     parts.push(email + ' ' + (w === null ? '?' : mark + w));
   }
-  const all = known > 0 && known === Object.keys(rows).filter((email) => !state.held[email]).length;
-  if (all && sum < limits.sum) fire('sum', 'WARN', 'SUM the ' + known + ' accounts together ' + sum + '% < ' + limits.sum + ' (' + parts.join(', ') + '): add an account or press a reset');
+  const all = known > 0 && known === Object.entries(rows).filter(([email, r]) => eligible(email, r)).length;
+  if (all && sum < limits.sum) fire('sum', 'WARN', 'SUM the ' + known + ' accounts together ' + sum + '% < ' + limits.sum + ' (' + parts.join(', ') + '): add an account or wait for a weekly reset');
   else if (all) clear('sum');
 
   for (const [email, r] of Object.entries(rows)) {
     if (r.fable === null) continue;
-    if (r.fable < limits.fable && r.weekly > 0 && servesFable(email)) fire('fable-' + email, 'WARN', email + ' Fable ' + r.fable + '% passed below ' + limits.fable + ' while the proxy serves Fable sessions from it');
+    if (r.fable < limits.fable && r.weekly > 0 && eligible(email, r) && !r.fableBlocked && servesFable(email)) fire('fable-' + email, 'WARN', email + ' Fable ' + r.fable + '% passed below ' + limits.fable + ' while the proxy serves Fable sessions from it');
     else if (r.fable >= limits.fable) clear('fable-' + email);
   }
 
-  // The pool is every account the proxy serves with share left and no hold. Its use is each account's fall since the reading about
-  // 30 minutes back (the oldest kept when none is that old), scaled to 30 minutes; when the pool is short of that use, one RESET NOW
-  // line names the account to reset: of the accounts with a reset ticket left, the one with the least share.
-  const serving = Object.entries(rows).filter(([email, r]) => r.cpa === 'on' && !state.held[email] && !r.hold).map(([, r]) => r);
-  const drained = serving.length && serving.every(r => r.weekly === 0 && Date.parse(r.resetAt) > now.getTime());
-  state.hist = [...state.hist, { at: now.toISOString(), w: Object.fromEntries(Object.entries(rows).filter(([, r]) => typeof r.weekly === 'number').map(([e, r]) => [e, r.weekly])), ...(drained ? { drainedUntil: Math.min(...serving.map(r => Date.parse(r.resetAt))) } : {}) }].slice(-limits.history);
-  const pool = Object.entries(rows).filter(([e, r]) => r.cpa === 'on' && typeof r.weekly === 'number' && r.weekly > 0 && !state.held[e]);
-  const poolLeft = pool.reduce((s, [, r]) => s + r.weekly, 0);
+  // An all-blocked row contributes no room. Only a verified zero weekly balance confirms depletion, not an unread account.
+  const seats = Object.entries(rows).filter(([email, r]) => serving(r, state.held[email]));
+  const drained = seats.length && seats.every(([, r]) => r.weekly === 0 && Date.parse(r.resetAt) > now.getTime());
+  const observed = Object.fromEntries(seats.filter(([email, r]) => eligible(email, r) && points(r.weekly)).map(([email, r]) => [email, r.weekly]));
+  state.hist = [...state.hist, { at: now.toISOString(), w: observed, ...(drained ? { drainedUntil: Math.min(...seats.map(([, r]) => Date.parse(r.resetAt))) } : {}) }].slice(-limits.history);
+  const poolLeft = Object.values(observed).reduce((sum, w) => sum + w, 0);
   const back = [...state.hist].reverse().find((h) => now - Date.parse(h.at) >= 25 * 60000) ?? state.hist[0];
   let use30 = null;
   if (back !== state.hist.at(-1)) {
     const mins = (now - Date.parse(back.at)) / 60000;
-    let fall = 0;
-    for (const [e, r] of Object.entries(rows)) if (typeof r.weekly === 'number' && typeof back.w[e] === 'number' && back.w[e] > r.weekly) fall += back.w[e] - r.weekly;
+    const fall = Object.entries(observed).reduce((sum, [email, w]) => sum + Math.max(0, (back.w[email] ?? w) - w), 0);
     if (mins >= 10) use30 = fall * 30 / mins;
   }
   if (use30 !== null && use30 > 0 && poolLeft < use30) {
-    const withTicket = Object.entries(rows).filter(([, r]) => (r.ticketsLeft ?? 0) > 0 && typeof r.weekly === 'number').sort((a, b) => a[1].weekly - b[1].weekly);
-    const pick = withTicket.length ? withTicket[0][0] + ' (weekly ' + withTicket[0][1].weekly + '%, ' + withTicket[0][1].ticketsLeft + ' tickets left)' : 'none has a ticket left: add an account';
-    fire('reset-pool', 'WARN', 'RESET NOW pool ' + poolLeft + '% left < ' + use30.toFixed(1) + '% used in 30 minutes at ' + stamp(now).slice(11, 16) + ' (' + pool.map(([e, r]) => e + ' ' + r.weekly).join(', ') + '): reset ' + pick);
+    fire('reset-pool', 'WARN', 'POOL ' + poolLeft + '% left < ' + use30.toFixed(1) + '% used in 30 minutes: add an account or wait for a weekly reset');
   } else if (use30 !== null && poolLeft >= use30 * 2) clear('reset-pool');
 
   // Which accounts carried the load since the reading before.
@@ -213,8 +223,9 @@ function readTable(launcher) {
   const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command];
   let r = spawnSync('pwsh', args, { encoding: 'utf8', windowsHide: true, timeout: 120000 });
   if (r.error?.code === 'ENOENT') r = spawnSync('powershell', args, { encoding: 'utf8', windowsHide: true, timeout: 120000 });
-  if (r.error) throw new Error('the quota launcher did not run: ' + r.error.message);
-  return (r.stdout ?? '') + (r.stderr ? '\n[stderr]\n' + r.stderr : '');
+  if (r.error) throw r.error;
+  if (r.status !== 0) throw new Error('quota launcher exited without a reading (status ' + r.status + ')');
+  return r.stdout;
 }
 
 function toast(title, body) {
@@ -244,13 +255,17 @@ function main() {
   const authDir = (values['auth-dir'] ?? '~/.cli-proxy-api').replace(/^~(?=$|[\\/])/, os.homedir());
   const now = values.now ? new Date(values.now) : new Date();
   if (Number.isNaN(now.getTime())) { console.error('--now takes an ISO time\n' + USAGE); return 2; }
-  let table;
-  try { table = values.table ? fs.readFileSync(values.table, 'utf8') : readTable(path.join(here, 'cli-proxy-api-quota.cmd')); }
-  catch (e) { console.error(e.message); return 1; }
+  let rows = {};
+  try { rows = parseTable(values.table ? fs.readFileSync(values.table, 'utf8') : readTable(path.join(here, 'cli-proxy-api-quota.cmd'))); }
+  catch (e) {
+    if (!(e instanceof Error)) throw e;
+    console.error('quota table read failed: ' + (e.code ?? e.message));
+  }
+  const read = Object.keys(rows).length > 0;
+  if (!read) console.error('quota table contained no account rows');
   fs.mkdirSync(dir, { recursive: true });
   const statePath = path.join(dir, 'state.json');
   const before = fs.existsSync(statePath) ? JSON.parse(fs.readFileSync(statePath, 'utf8')) : {};
-  const rows = parseTable(table);
   const priorities = Object.fromEntries(Object.keys(rows).map((email) => [email, priorityOf(authDir, email)]));
   const out = pass({ rows, state: before, now, servesFable: (email) => servesFable(authDir, email), keep: values.keep ?? [], priorities });
   const log = path.join(dir, 'quota-guard.log');
@@ -267,7 +282,7 @@ function main() {
   fs.writeFileSync(statePath + '.tmp', JSON.stringify(out.state, null, 1));
   fs.renameSync(statePath + '.tmp', statePath);
   console.log(out.line);
-  return 0;
+  return read ? 0 : 1;
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main();
