@@ -345,8 +345,7 @@ if ($Mode -eq 'Live') {
             $responses = [ordered]@{}
             foreach ($id in $manifest.codexPlugins.remote) { if ($haveCodex -contains $id) { $responses[$id] = Invoke-CodexAppProbe -PluginId $id } }
             foreach ($r in @(Get-CodexAppAuthFindings -Responses $responses)) {
-                Test-Check ($r.Status -ne 'reconnect') ('codex remote app authorization holds: ' + $r.Id + $(if ($r.Guidance) { '; ' + $r.Guidance } else { '' }))
-                if ($r.Status -eq 'unknown') { Test-Check $false ('codex remote app answered a read-only call: ' + $r.Id + '; ' + $r.Guidance) -Optional }
+                Test-Check ($r.Status -eq 'pass') ('codex remote app authorization holds: ' + $r.Id + $(if ($r.Guidance) { '; ' + $r.Guidance } else { '' })) -Optional:($r.Status -eq 'unknown')
             }
         } else { Write-Skip 'codex remote app authorization (pass -ProbeCodexApps; it runs a model)' }
     }
