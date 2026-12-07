@@ -2,6 +2,28 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.106.0",
+      "tag": "v0.106.0",
+      "at": "2026-12-08T06:38:13+09:00",
+      "through": "510f1280a0396a83996198c1f66cabd5ac4a4525",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "queue",
+          "subject": "give operators a locked row editing command",
+          "breaking": false,
+          "sha": "510f1280a0396a83996198c1f66cabd5ac4a4525"
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "serialize row updates and record revisions",
+          "breaking": false,
+          "sha": "130ee96970ad8a3ae99d1ee9b6969213c3d441a3"
+        }
+      ]
+    },
+    {
       "version": "0.105.21",
       "tag": "v0.105.21",
       "at": "2026-12-08T04:31:39+09:00",

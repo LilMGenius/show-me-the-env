@@ -1,6 +1,24 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.106.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "queue",
+          "subject": "give operators a locked row editing command",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "serialize row updates and record revisions",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.105.21": {
       "commits": [
         {
