@@ -1,6 +1,91 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.14": {
+      "commits": [
+        {
+          "type": "test",
+          "scope": "qa",
+          "subject": "reserved .test addresses failed the history canary",
+          "breaking": false,
+          "bullets": [
+            "Read the reserved .test top-level domain as synthetic beside .invalid, since c75af2e's <address> made repo-split happy fail history-canary-free on every qa run since",
+            "repo-split happy passes and its failure variant still fails on the planted private paths"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "runner exclusions outlived their incidents",
+          "breaking": false,
+          "bullets": [
+            "Apply row exclusions only until their timestamp, incident flag, or named drain clears",
+            "Warn once per pending unit about missing metadata or disguised exclusions",
+            "Preserve malformed-row isolation and share placement rules across dispatch, autofill, and waiting counts"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the quickstart hid the switch between machines",
+          "breaking": false,
+          "bullets": [
+            "Split the source, transfer, and destination steps without losing QA coverage",
+            "Clarified support evidence and the web-chat handoff"
+          ]
+        },
+        {
+          "type": "chore",
+          "scope": "docs",
+          "subject": "the web-chat guide lacked a checked full copy",
+          "breaking": false,
+          "bullets": [
+            "Generated the index and full text from the same sources and raw addresses",
+            "Checked both outputs byte for byte in the repository test suite"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the install and approval guidance overstated behavior",
+          "breaking": false,
+          "bullets": [
+            "Aligned the public promise and install routes with the shipped CLI and plugin IDs",
+            "Reran the measured restore comparison and the README capture on the new base"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "nested retries rejected original DONE names",
+          "breaking": false,
+          "bullets": [
+            "Accept the exact base name of the launched retry without matching sibling retries",
+            "Reproduce the false cut with a staged STATUS file and a matching wrapper"
+          ]
+        },
+        {
+          "type": "ci",
+          "scope": "budget",
+          "subject": "oversized Markdown escaped pushes and pull requests",
+          "breaking": false,
+          "bullets": [
+            "Vendored the repokit checker and supplied the event base SHA in CI",
+            "Tested UTF-8 and line limits, allowances, and missing base handling"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "budget",
+          "subject": "queue and cache references outgrew their pages",
+          "breaking": false,
+          "bullets": [
+            "Moved queue settings and dispatch decisions to linked references",
+            "Moved plugin cache cases without changing their stable IDs"
+          ]
+        }
+      ]
+    },
     "0.105.13": {
       "commits": [
         {

@@ -2,6 +2,42 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.14",
+      "tag": "v0.105.14",
+      "at": "2026-12-07T19:36:01+09:00",
+      "through": "091dedccdfc5e7c0670b41d45584d33398fac1bc",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "runner exclusions outlived their incidents",
+          "breaking": false,
+          "sha": "23afb64c43afacdfdcdb66459e6e6269a773559f"
+        },
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the quickstart hid the switch between machines",
+          "breaking": false,
+          "sha": "a6193e14ff161626fa2de95461b8dde4ffb3fbc7"
+        },
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the install and approval guidance overstated behavior",
+          "breaking": false,
+          "sha": "d252bb1c5946297077e06cbed0ef01fe2adf70b6"
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "nested retries rejected original DONE names",
+          "breaking": false,
+          "sha": "756d905224ae954b951e5f5baa93117758939a32"
+        }
+      ]
+    },
+    {
       "version": "0.105.13",
       "tag": "v0.105.13",
       "at": "2026-12-07T18:23:44+09:00",
