@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,9 +19,38 @@ test('the CPA service launcher source is a file the product package ships, not a
   assert.ok(existsSync(path.join(app, source)), 'launcherSource is missing from the product: ' + source);
   const shipped = read('packaging/allowlist.json').include;
   assert.ok(shipped.some((p) => (p.endsWith('/') ? source.startsWith(p) : source === p)), source + ' is outside packaging/allowlist.json');
-  const text = readFileSync(path.join(app, source), 'utf8');
-  assert.match(text, /ExpandEnvironmentStrings\("%CLI_PROXY_API_HOME%"\)/);
-  assert.match(text, /cli-proxy-api\.exe[\s\S]*config\.yaml[\s\S]*, 0, True\)/);
+});
+
+test('the Windows CPA service launcher runs from the release home, reads its config, and returns the process exit', { skip: process.platform !== 'win32' }, (t) => {
+  const system = process.env.SystemRoot;
+  const pwsh = path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const checkHome = execFileSync(pwsh, ['-NoProfile', '-NonInteractive', '-Command',
+    '[bool][Environment]::GetEnvironmentVariable("CLI_PROXY_API_HOME", "User")'],
+  { encoding: 'utf8', windowsHide: true, timeout: 15_000 }).trim();
+  if (checkHome === 'True') return t.skip('a persisted CPA home takes precedence; do not launch the installed service');
+  assert.equal(checkHome, 'False', 'could not establish isolation from the installed service');
+  const home = mkdtempSync(path.join(os.tmpdir(), 'agenv CPA launcher '));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const source = path.join(home, 'fixture.cs');
+  writeFileSync(source, `using System;
+using System.IO;
+class Fixture {
+    static int Main(string[] args) {
+        if (args.Length != 2 || args[0] != "-config") return 81;
+        if (Environment.CurrentDirectory != AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)) return 82;
+        if (!Path.IsPathRooted(args[1]) || !File.Exists(args[1]) || File.ReadAllText(args[1]) != "fixture config") return 83;
+        return 37;
+    }
+}`);
+  writeFileSync(path.join(home, 'config.yaml'), 'fixture config');
+  const compiler = path.join(system, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+  execFileSync(compiler, ['/nologo', '/out:' + path.join(home, 'cli-proxy-api.exe'), source], { windowsHide: true, timeout: 30_000 });
+  const launcher = path.join(app, read('manifest.json').tasks.cliProxyApi.launcherSource);
+  const result = spawnSync(path.join(system, 'System32', 'cscript.exe'), ['//nologo', launcher], {
+    cwd: os.tmpdir(), env: { ...process.env, CLI_PROXY_API_HOME: home }, windowsHide: true, encoding: 'utf8', timeout: 30_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 37, result.stderr);
 });
 
 // The restart launcher runs the PowerShell after its #PS marker from its own bytes, so a Desktop
