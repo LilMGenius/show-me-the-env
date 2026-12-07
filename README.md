@@ -1,49 +1,41 @@
 # show-me-the-env
 
-### Show me the env: `agenv` shows what your AI coding environment is made of, keeps it in a git repository you own, and brings it back on the next machine.
+### `agenv` — backup and restore for coding-agent setups
 
-`agenv` sets up a new Windows or Linux machine with the agent CLIs, settings, plugins and skills your last one had. Every change is shown first as a plan with a short hash, its digest, and nothing is written until you approve that digest.
+Save your coding-agent setup in a Git profile and restore it from a reviewed plan.
 
-Status: 0.x and still changing; every version is tagged, released and published to npm as `show-me-the-env`, verified on fresh Windows 11 and Ubuntu 24.04 virtual machines, not yet verified on macOS.
+Tool and settings coverage varies by platform; see [what has been verified](references/support.md) before relying on a restore.
 
-![The agenv window on the This machine view, showing the profile folder and Secrets: not included](references/window.jpg)
+![The agenv This machine view with an empty profile and Secrets: not included](references/window.jpg)
 
-The capture is the window `agenv ui` opens with its default settings.
+[Capture record](references/readme-runs.md#window): `agenv ui` on an empty example profile, showing the default settings. The capture took 6,152 milliseconds; this is not a startup benchmark.
 
 ## Install
 
-```sh
-npx show-me-the-env doctor --gaps
-```
+- Try the CLI once (Node 22 or newer): `npx --yes --package show-me-the-env agenv doctor --gaps`. The diagnostic does not change your setup; npm may download the package to its cache.
+- Keep the CLI on your PATH (Node 22 or newer): `npm install -g show-me-the-env`.
+- Add the standalone skills to the agents the skills installer detects (Node and npm; Bash or PowerShell): `npx -y skills@latest add LilMGenius/show-me-the-env --global --agent '*' --skill '*' -y`.
+- Install the skills and Windows hook repair together: see [Plugin hooks on Windows](#plugin-hooks-on-windows). For a native release candidate or a source checkout, see [all install routes](references/install.md).
+- Ask an agent to set it up with `https://github.com/LilMGenius/show-me-the-env`, or give a web chat the raw [plain-text guide](llms.txt): `https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/llms.txt`.
 
-That runs the package's one command, `agenv`, with Node 22 or newer, and changes nothing.
+## agenv or Git by hand?
 
-- `npm install -g show-me-the-env` keeps `agenv` on your PATH for the Quickstart below.
-- `npx -y skills@latest add LilMGenius/show-me-the-env --global --agent '*' --skill '*' -y` (bash or PowerShell) copies the skills below into the global skill folder of every coding agent the skills CLI finds, Claude Code and Codex among them.
-- [references/install.md](references/install.md) lists the native binaries and every other route, or hand your agent `https://github.com/LilMGenius/show-me-the-env` and ask it to set this up. For a web chat, give it the raw address of the [plain-text guide](llms.txt), `https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/llms.txt`.
+Both routes moved the same synthetic Codex setting between two empty user homes. Git by hand needs no agenv install; agenv gives you a plan tied to the proposed changes before it writes the setting. [Run record](references/readme-runs.md#one-setting-two-homes).
 
-## Skills
+| Route | What the run produced | Wall time |
+| --- | --- | ---: |
+| agenv | A save preview, a restore preview and the destination settings file after approval. | 2,169 milliseconds |
+| Git and a file copy | The same destination settings file; the copy writes directly, so checking the destination first is a separate step. | 420 milliseconds |
 
-A skill is a set of instructions your coding agent loads; each of these drives `agenv` for you, so you can ask in plain words instead of typing commands.
-
-| Skill | What it does |
-| --- | --- |
-| [`agenv:agenv`](skills/agenv/SKILL.md) | Start here if you are new to agenv or unsure which step to take next |
-| `agenv:init` | Starts a profile, or lists what this machine lacks with a suggested tool per role |
-| `agenv:save` | Previews what a save would change and writes only the plan whose digest you approve |
-| `agenv:load` | Brings this machine to your profile, previewing every change first |
-| `agenv:attach` | Attaches another computer you own so it can take this machine's long jobs; see [docs/MACHINES.md](docs/MACHINES.md) |
-| `agenv:patch` | Repairs Claude Code and Codex plugin hooks that fail on Windows, with the [hooks below](#plugin-hooks-on-windows) |
-| `agenv:contribute` | Turns what `agenv` could not install, configure or detect into an issue or pull request, sent once you approve its preview |
-
-The command is `agenv`, and its one plugin installs every skill under that name, `agenv:*`.
+This run did not measure tool installation, broad configuration coverage or operator time.
 
 ## Quickstart
 
-These lines assume `npm install -g show-me-the-env`; with npx, write `npx show-me-the-env` where they say `agenv`.
+For a source machine with Codex settings, run the lines one at a time in Bash (Git Bash on Windows). In PowerShell use an absolute profile path instead of `~/my-env`. With the one-off npm route, use `npx --yes --package show-me-the-env agenv` in place of `agenv`.
 
 ```sh
 agenv doctor --gaps
+agenv init --select codex
 agenv init --data-root ~/my-env --select codex
 agenv save --data-root ~/my-env
 agenv save --data-root ~/my-env --approve <digest>
@@ -52,12 +44,64 @@ agenv load --data-root ~/my-env --approve <digest>
 agenv ui --data-root ~/my-env
 ```
 
-1. `doctor --gaps` lists every tool `agenv` knows and what it finds here. `init --data-root <folder>` creates `manifest.json` there, and `--select <ids>` records the tools you name by the ids `doctor` prints, with the settings files `agenv` knows for them (for `codex`, `~/.codex/config.toml`).
-2. `save` and `load` print a plan and its digest, then exit 3, which means they wait for your approval. The same command with `--approve <digest>` applies exactly that plan; a digest from an older plan is refused.
-3. Keep the `--data-root` folder in git yourself and clone it on the other machine, then run the two `load` lines there. Leave `--data-root` out and `save` uses `~/.agenv` instead, committing and pushing each approved save; `save --create` makes it a private GitHub repository in your account.
-4. `ui` opens the same steps in a window served on 127.0.0.1.
+1. `doctor --gaps` lists tools and their status. `init` without a data-root flag reports missing prerequisites; with the flag it creates `manifest.json` immediately if one is not there. The tool IDs from `doctor` select known settings such as `~/.codex/config.toml`.
+2. When `save` or `load` finds a change to make, it exits 3 with a preview. Substitute that preview's digest for `<digest>` on the next line, or paste the approval command it prints. An older digest cannot approve a changed plan.
+3. After saving, put the profile folder in Git and clone it on the other machine before running `load` there. Do not use the application checkout as your data root. Without a flag or `AGENV_DATA_ROOT`, `save` uses the [default snapshot repository](docs/CONTRACT.md#snapshot-boundary); an approved save there can commit and push, and `--create` can create the private repository before a save preview exists.
+4. `ui` opens the same steps in your browser. See [Safe defaults](#safe-defaults) before changing a machine or profile.
 
-`agenv --help` lists every command with its options and exit codes, catalog, adopt, follow, contribute, ignored, run and machine among them. [docs/MACHINES.md](docs/MACHINES.md) explains run and machine, [docs/QUEUE.md](docs/QUEUE.md) the queued agent sessions of run, and [docs/IGNORED.md](docs/IGNORED.md) ignored.
+## Commands
+
+`agenv --help` lists flags and exit codes. The [run record](references/readme-runs.md) shows an example restore and the window.
+
+| Command | What it does |
+| --- | --- |
+| `doctor` | Report installed tools and other prerequisites or problems. |
+| `init` | Report prerequisites or start a profile with selected tools. |
+| `save` | Preview and save selected parts of this machine into a profile. |
+| `load` | Preview and restore what this machine lacks from a profile. |
+| `catalog` | List the example profiles, what they install and what they require. |
+| `adopt` | Preview and adopt a catalog profile. |
+| `follow` | Check a profile you follow for a new revision. |
+| `ignored` | Keep or restore ignored notes and evidence; see [the ignored-file guide](docs/IGNORED.md). |
+| `ui` | Open local status, install, save and restore screens in your browser. |
+| `desktop` | Open the same screens in the installed native window, if available. |
+| `machine` | Set up or inspect a computer you own as a runner; see [the machine guide](docs/MACHINES.md). |
+| `run` | Run a job at a Git revision on another machine or [queue agent sessions](docs/QUEUE.md). |
+| `win-hooks` | Inspect or repair Windows hooks for the supported hosts. |
+| `contribute` | Draft and review a report about a tool agenv could not install, configure or detect. |
+
+## Skills
+
+A skill lets your coding agent drive `agenv` from a plain-language request. The `agenv` plugin namespaces these skills as `agenv:*` where the host supports namespacing.
+
+| Skill | What it does |
+| --- | --- |
+| [`agenv:agenv`](skills/agenv/SKILL.md) | Start here if you are unsure which step comes next. |
+| [`agenv:init`](skills/init/SKILL.md) | Start a profile or find gaps in this machine's setup. |
+| [`agenv:save`](skills/save/SKILL.md) | Preview and save this machine's environment. |
+| [`agenv:load`](skills/load/SKILL.md) | Preview and restore an existing profile. |
+| [`agenv:attach`](skills/attach/SKILL.md) | Attach a spare computer to take jobs, without restoring a profile to it. |
+| [`agenv:patch`](skills/patch/SKILL.md) | Diagnose and repair [Windows plugin hooks](#plugin-hooks-on-windows). |
+| [`agenv:contribute`](skills/contribute/SKILL.md) | Triage a product gap and draft an issue or pull request for review. |
+
+## Safe defaults
+
+- `save`, `load` and `adopt` preview proposed changes before applying them with `--approve`; keep `follow` on its default review policy unless you want compatible updates applied automatically (`node scripts/qa.mjs --case journey-denied-consent`).
+- `secrets/` entries are left out unless you opt in with `--include-secrets`; a save stops rather than writing detected secret material into ordinary settings (`node scripts/qa.mjs --case save` and `node scripts/qa.mjs --case leak-canary`).
+- A contribution draft stays local until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
+- The UI listens only on 127.0.0.1 and requires a per-launch secret; requests from other origins are refused (`node scripts/qa.mjs --case desktop-ui`).
+- Not every command has a digest: `init --data-root` writes a new manifest, `save --create` can create the snapshot repository, and the write modes of `ignored`, `machine`, `run` and `win-hooks` act without digest approval. Check the linked guides and use the read-only command or mode first where available.
+
+## Plugin hooks on Windows
+
+The `agenv@show-me-the-env` plugin carries win-hooks. It repairs Windows-incompatible Claude Code and Codex plugin hooks at session start. Install into your host, then reload plugins or start a new session.
+
+```bash
+claude plugin marketplace add LilMGenius/show-me-the-env && claude plugin install agenv@show-me-the-env
+codex plugin marketplace add LilMGenius/show-me-the-env && codex plugin add agenv@show-me-the-env
+```
+
+For a one-off inspection without the plugin, run `npx --yes --package show-me-the-env agenv win-hooks status`. If you want to apply the repairs, change `status` to `patch`; it acts immediately, without a digest. [The win-hooks guide](plugins/win-hooks/README.md) covers repairs and migration from the earlier plugin IDs.
 
 ## Supported programs
 
@@ -98,27 +142,6 @@ agenv ui --data-root ~/my-env
 
 Verified means init, save, load, an update, a repeated load, a refused approval, a conflict while following a catalog profile and a contribution preview each passed on both virtual machines from the installed release candidate, with no Node, Git or checkout there.
 
-## Safe defaults
-
-- Nothing is written until you approve the digest of the plan you saw, and every install `load` runs is an action in that plan (`node scripts/qa.mjs --case journey-denied-consent`).
-- Entries under `secrets/` in a profile are left out of save and load unless `--include-secrets` is given (`node scripts/qa.mjs --case save`).
-- A save stops when a file it would write carries a token, a private key or a planted test secret, and writes nothing (`node scripts/qa.mjs --case leak-canary`).
-- A contribution draft stays on the machine until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
-- The window listens on 127.0.0.1 only, requires a per-launch secret on every request and refuses requests from other origins (`node scripts/qa.mjs --case desktop-ui`).
-
-## Plugin hooks on Windows
-
-The agenv plugin carries win-hooks, which repairs Claude Code and Codex plugin hooks that cannot run on Windows at every session start; it was published as win-hooks until that repository merged into this one, and then as the plugin show-me-the-env.
-
-```bash
-claude plugin marketplace add LilMGenius/show-me-the-env && claude plugin install agenv@show-me-the-env
-codex plugin marketplace add LilMGenius/show-me-the-env && codex plugin add agenv@show-me-the-env
-```
-
-Without installing the plugin, `npx show-me-the-env win-hooks patch` checks and repairs both hosts once, from any terminal.
-
-If you installed it as `show-me-the-env@show-me-the-env` or `win-hooks@win-hooks`, remove that install when you add this one; [plugins/win-hooks](plugins/win-hooks/README.md) says what win-hooks fixes and how to move.
-
 ## Limitations
 
 - Most tool cells are unverified or experimental; [references/support.md](references/support.md) lists them per tool, operation and platform.
@@ -134,10 +157,10 @@ If you installed it as `show-me-the-env@show-me-the-env` or `win-hooks@win-hooks
 - [references/install.md](references/install.md): every way to get `agenv`
 - [docs/CONTRACT.md](docs/CONTRACT.md): the restore, snapshot and verification procedure
 - [docs/ROADMAP.md](docs/ROADMAP.md): restore levels, coverage, milestones and how adoption is counted
-- [test/cases/release-docs.mjs](test/cases/release-docs.mjs): runs this page's Quickstart in an empty home and retakes the capture (`node scripts/qa.mjs --case release-docs --variant happy`, or on a release candidate's binary with `--param rc=<candidate folder>`); the journeys behind "verified" run with `node scripts/qa.mjs --case journey-<name> --live <guest>`
-- [AGENTS.md](AGENTS.md): the contract for agents working in this repository
+- [AGENTS.md](AGENTS.md): the contributor contract and the checks behind this page
 
 ## Author and license
 
 Created by [LilMGenius](https://github.com/LilMGenius). [MIT](LICENSE).
 
+Status: 0.x and still changing. Install the published build from npm as `show-me-the-env`; the platform table above says what has been verified.
