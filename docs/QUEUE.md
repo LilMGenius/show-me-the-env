@@ -30,7 +30,7 @@ The queue also requires free physical memory of at least `minFreeGB + sessionRes
 
 The 6 GiB memory default comes from four snapshots of 13 active sessions on a Windows runner. The busiest session used 4.73 GiB of sampled private working set, including 2.10 GiB from `chrome-headless-shell`. The default rounds up and adds 1 GiB for shared pages and sampling gaps. Tune it for the workloads on your runners.
 
-The queue counts one CI job per GitHub Actions `Runner.Worker` process on the runner. Set `runners[].ciWsl` to also count workers in that runner's Linux distribution. With reservations enabled, an unread CI count pauses new starts there without stopping existing sessions. The pass log reports any cap reduction once in its runner summary. The default trades one session seat for one job: five concurrent CI shards saturated a runner at 22 sessions, so the default would leave 17 seats in that case. This is a starting reservation, not a measured memory ratio; raise the cost for heavier jobs.
+The queue counts one CI job per GitHub Actions `Runner.Worker` process on the runner. Set `runners[].ciWsl` to also count workers in that runner's Linux distribution. The queue subtracts the larger of `ciReserve` and `CI jobs × ciSeatCost` from the session cap (down to zero). A CI job was measured using 3.4 CPU threads (2026-12-06), so `ciReserve` defaults to one seat to leave room before a job arrives. This is a scheduling allowance, not a CPU guarantee. Set `"ciReserve": 0` at the fleet level or on an individual `runners[]` entry to remove the idle reservation; running jobs still reduce the cap unless `ciSeatCost` is also `0`. With a positive job cost, an unread CI count pauses new starts without stopping existing sessions. The pass logs which CI limit reduced the cap.
 
 ## The fleet settings
 
@@ -48,7 +48,8 @@ Your own file: `--fleet <file>`, else `fleet.json` in agenv's state folder (`--s
 | `cap`, `minFreeGB` | Session cap and minimum free RAM and base disk space, for runners that do not override them | 6, 3 |
 | `sessionReserveGB` | Additional disk space per running or new session; a nonnegative number in GiB | 51 |
 | `sessionReserveMemGB` | Additional free physical memory per new queued session; a nonnegative number in GiB | 6 |
-| `ciSeatCost` | Whole session seats reserved per running CI job; `0` disables the reservation | 1 |
+| `ciReserve`, `runners[].ciReserve` | Minimum whole session seats reserved for CI; the runner entry overrides the fleet value, and `0` removes the minimum | 1 |
+| `ciSeatCost` | Whole session seats reserved per running CI job; `0` disables only the per-job cost | 1 |
 | `runners[].ciWsl` | Optional WSL distribution to query for additional CI jobs on that runner | Windows workers only |
 | `inputsRoot` | The folder a unit's `prompt` and input paths are read under | `workspace` |
 | `state`, `log` | The queue state and the pass log | `queue-state.json`, `queue-launch.log` beside the queue file |
@@ -105,7 +106,7 @@ Each decision a pass makes, and the test that holds it (`test/machines-queue.tes
 
 | Decision | Rule | Test |
 | --- | --- | --- |
-| Free slots | `--cap` replaces the base cap. Subtract CI reservations and running sessions, then limit starts to what the disk budget allows. No slots under the RAM floor or with unread load; each pick takes one, in queue order | slots, runner limits, `test/queue-ci-cap.test.mjs`, `test/queue-disk-floor.test.mjs` |
+| Free slots | `--cap` replaces the base cap. Subtract CI reservations and running sessions, then limit starts to what the disk budget allows. No slots under the RAM floor or with unread load; each pick takes one, in queue order | slots, runner limits, `test/queue-ci-cap.test.mjs`, `test/queue-ci-reserve.test.mjs`, `test/queue-disk-floor.test.mjs` |
 | Leader | A runner whose register row or settings entry has a `role` saying leader, whose machine or ssh host a register leader row names (host `local` naming this machine), or that is this machine while the register names it the leader, has no slot whatever `--cap` says and is never a candidate; a unit `--place`, its class or its start note puts on the leader is refused with one log line while the reason stands and is never moved to another runner; `startSession` refuses the leader before anything is sent, and refuses a runner whose start check answers with a leader's `COMPUTERNAME` | leader (three), leader (`test/machines-session.test.mjs`, two) |
 | Drain | A draining runner has zero free slots even with `--cap`, takes no new units even with `--place`, and is named as draining in the pass log. Existing sessions keep running and are tracked as usual. Other eligible runners can still take work | drain |
 | Who waits | Launched, skipped and held units, units outside `--only`, and units for your own machine (class `leader`, or a start note saying leader lane) are passed over | selection, runner units |

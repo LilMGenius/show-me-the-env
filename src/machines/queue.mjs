@@ -37,6 +37,8 @@ const SWEEP_MAX = 3;
 // Five concurrent CI shards saturated a runner at its 22-session cap. Start by trading one seat per job (17 seats in that case),
 // not by assuming a measured per-process memory ratio. Operators can raise the cost for heavier jobs.
 const DEFAULT_CI_SEAT_COST = 1;
+const DEFAULT_CI_RESERVE = 1;
+const validSeats = (n) => Number.isSafeInteger(n) && n >= 0;
 // A browser-heavy session peaked at 4.73 GiB of sampled private working set, including 2.10 GiB of headless Chrome.
 // Round up and leave another GiB for shared pages and sampling gaps. See docs/QUEUE.md.
 const DEFAULT_SESSION_RESERVE_MEM_GB = 6;
@@ -120,7 +122,9 @@ export function readFleet(file, { queueFile, home = os.homedir(), hostname = os.
   need(validMemReserve(sessionReserveMemGB), 'sessionReserveMemGB, a nonnegative number of GiB per new session');
   const defaults = { cap: raw.cap ?? 6, minFreeGB: raw.minFreeGB ?? 3, sessionReserveGB: raw.sessionReserveGB ?? DEFAULT_SESSION_RESERVE_GB, sessionReserveMemGB };
   const ciSeatCost = raw.ciSeatCost === undefined ? DEFAULT_CI_SEAT_COST : raw.ciSeatCost;
-  need(Number.isSafeInteger(ciSeatCost) && ciSeatCost >= 0, 'ciSeatCost, a nonnegative whole number of seats per CI job');
+  need(validSeats(ciSeatCost), 'ciSeatCost, a nonnegative whole number of seats per CI job');
+  const ciReserve = raw.ciReserve === undefined ? DEFAULT_CI_RESERVE : raw.ciReserve;
+  need(validSeats(ciReserve), 'ciReserve, a nonnegative whole number of seats reserved for CI');
   const register = raw.register ? raw.register.replace(/^~(?=[\\/]|$)/, home) : null;
   const rows = registerRows(register);
   const rowOf = (machine) => rows.find((row) => String(row.host ?? '').toLowerCase() === String(machine).toLowerCase());
@@ -131,7 +135,8 @@ export function readFleet(file, { queueFile, home = os.homedir(), hostname = os.
     const leader = leaderOf(r, rowOf(r.machine ?? r.id), { leaders, hostname });
     // A leader runner has no session slot, so no pass and no --runner auto picks it.
     need(r.ciWsl === undefined || (typeof r.ciWsl === 'string' && /^[\w.-]+$/.test(r.ciWsl)), 'runner ' + r.id + ': ciWsl, a WSL distribution name');
-    return { id: r.id, host: r.host, machine: r.machine ?? r.id, gpu: r.gpu === true, drain: Boolean(r.drain), ciWsl: r.ciWsl, ...runnerLimits(r, rowOf(r.machine ?? r.id), defaults), ...(leader ? { cap: 0, leader } : { leader: null }) };
+    need(r.ciReserve === undefined || validSeats(r.ciReserve), 'runner ' + r.id + ': ciReserve, a nonnegative whole number of seats reserved for CI');
+    return { id: r.id, host: r.host, machine: r.machine ?? r.id, gpu: r.gpu === true, drain: Boolean(r.drain), ciWsl: r.ciWsl, ciReserve: r.ciReserve, ...runnerLimits(r, rowOf(r.machine ?? r.id), defaults), ...(leader ? { cap: 0, leader } : { leader: null }) };
   });
   return {
     runners,
@@ -139,6 +144,7 @@ export function readFleet(file, { queueFile, home = os.homedir(), hostname = os.
     root,
     ...defaults,
     ciSeatCost,
+    ciReserve,
     register,
     workspace: raw.workspace,
     inputsRoot: raw.inputsRoot ?? raw.workspace,
@@ -244,11 +250,15 @@ export function namedSkills(text, roster) {
   return [...out];
 }
 
-function seatCaps(runner, load, { cap, capOverride, ciSeatCost = DEFAULT_CI_SEAT_COST }) {
+function seatCaps(runner, load, { cap, capOverride, ciSeatCost = DEFAULT_CI_SEAT_COST, ciReserve = DEFAULT_CI_RESERVE }) {
   const base = capOverride ?? runner.cap ?? cap;
-  // A failed CI probe is not an idle runner. Existing sessions are still reconciled from the rest of the load.
-  const effective = ciSeatCost === 0 ? base : load.ciJobs === null ? 0 : Math.max(0, base - (load.ciJobs ?? 0) * ciSeatCost);
-  return { base, effective };
+  // A failed CI probe is not an idle runner when the count affects capacity.
+  if (load.ciJobs === null && ciSeatCost > 0) return { base, effective: 0, ciReason: 'CI count unread' };
+  const floor = runner.ciReserve ?? ciReserve;
+  const jobSeats = (load.ciJobs ?? 0) * ciSeatCost;
+  const effective = Math.max(0, base - Math.max(floor, jobSeats));
+  const ciReason = floor > jobSeats ? 'CI reserve ' + floor : 'CI jobs ' + load.ciJobs;
+  return { base, effective, ciReason };
 }
 
 function memoryRoom({ freeGB }, runner, defaults) {
@@ -283,9 +293,9 @@ function freeSlots({ runners, loads, ...capacity }) {
 // preflightOf, when the settings name a dispatch check, runs for a unit that has a runner, before it takes the slot: a unit it holds
 // keeps the slot free for the next unit, and its reason is logged once. A batch whose files name no path gives the check no surface to
 // compare, so it is passed over with a log line and the batch rule of overlaps decides what runs beside it (leader, 2026-12-02).
-export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
+export async function chooseUnits({ units, state, runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, ciReserve, capOverride = null, only = null, place = {}, running = [], hasCheckout, commitOf, wantsOf, preflightOf = null, modelOf = null, leaders = [] }) {
   const byId = Object.fromEntries(units.map((u) => [u.id, u]));
-  const free = freeSlots({ runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, capOverride });
+  const free = freeSlots({ runners, loads, cap, minFreeGB, sessionReserveGB, sessionReserveMemGB, ciSeatCost, ciReserve, capOverride });
   const picks = [], notes = [], waits = new Map(), placementHeld = new Map();
   const skillHeld = { ...(state.skillHeld ?? {}) }, preflightHeld = { ...(state.preflightHeld ?? {}) }, leaderRefused = { ...(state.leaderRefused ?? {}) };
   const noCheckout = [], previousNoCheckout = new Set(state.noCheckout ?? []);
@@ -556,7 +566,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   const place = Object.fromEntries(list(options.place).map((x) => x.split('=')));
   for (const [id, runner] of Object.entries(place)) if (!runnerOf(runner)) throw new Error('--place ' + id + '=' + runner + ': no runner ' + runner + ' in the fleet settings');
   const pins = Object.fromEntries(list(options.effort).map((x) => x.split('=')));
-  const capacity = { cap: fleet.cap, minFreeGB: fleet.minFreeGB, sessionReserveGB: fleet.sessionReserveGB, sessionReserveMemGB: fleet.sessionReserveMemGB, ciSeatCost: fleet.ciSeatCost, capOverride: options.cap ? Number(options.cap) : null };
+  const capacity = { cap: fleet.cap, minFreeGB: fleet.minFreeGB, sessionReserveGB: fleet.sessionReserveGB, sessionReserveMemGB: fleet.sessionReserveMemGB, ciSeatCost: fleet.ciSeatCost, ciReserve: fleet.ciReserve, capOverride: options.cap ? Number(options.cap) : null };
   const { loads, down, health, notes } = await probeRunners(fleet, st.runnerHealth, { readLoads: io.readLoads, shadow, countFailure: countRunnerFailure });
   if (JSON.stringify(st.runnerHealth ?? {}) !== JSON.stringify(health)) { st.runnerHealth = health; save(); }
   for (const note of notes) say(note);
@@ -684,9 +694,8 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     const drain = r.drain ? 'drain, takes no new unit; ' : '';
     if (r.leader) return r.id + ' ' + drain + 'leader, takes no unit (' + r.leader + ')' + (l ? ', ' + l.running + ' sessions (' + (l.names.join(',') || '-') + ')' : '');
     if (!l) return r.id + ' ' + drain + (down.has(r.id) ? 'down' : 'unread');
-    const { base, effective } = seatCaps(r, l, capacity);
-    const ci = acceptsQueueUnits(r) && effective < base
-      ? (l.ciJobs === null ? ', CI count unread' : ', CI jobs ' + l.ciJobs) + ': cap ' + base + ' -> ' + effective : '';
+    const { base, effective, ciReason } = seatCaps(r, l, capacity);
+    const ci = acceptsQueueUnits(r) && effective < base ? ', ' + ciReason + ': cap ' + base + ' -> ' + effective : '';
     const diskSeats = diskRoom(l, r, capacity);
     const disk = acceptsQueueUnits(r) && diskSeats < effective - l.running
       ? ', disk floor: ' + (l.diskFreeGB == null ? 'unread' : l.diskFreeGB.toFixed(1) + ' GB free') + ', ' + diskSeats + ' new seats' : '';

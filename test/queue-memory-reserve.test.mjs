@@ -35,7 +35,7 @@ test('a watch pass uses memory-limited seats for autofill and logs the limit', a
   writeFileSync(queueFile, JSON.stringify({ units: [] }));
   writeFileSync(register, JSON.stringify({ machines: [{ host: 'RUNNER-C', sessionReserveMemGB: 0 }] }));
   writeFileSync(source, `import fs from 'node:fs'; fs.writeFileSync(process.argv[2], fs.readFileSync(0)); console.log('{"candidates":[]}');`);
-  const settings = { runners, register, sessionReserveMemGB: 1, runnerRoot: 'C:/runner', workspace: dir,
+  const settings = { runners, register, sessionReserveMemGB: 1, ciReserve: 0, runnerRoot: 'C:/runner', workspace: dir,
     agentCli: 'agent.exe', routes: { claude: 'http://127.0.0.1:9' }, autofill: { command: ['node', source, request] } };
   writeFileSync(fleetFile, JSON.stringify(settings));
   const fleet = readFleet(fleetFile, { queueFile, home: dir });

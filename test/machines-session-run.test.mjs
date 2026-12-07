@@ -135,7 +135,7 @@ test('permissions: the queue sends only per-unit needs to launch.json and the CL
   fs.writeFileSync(at('omo.json'), JSON.stringify({ '[codex]': { agents: { worker: { model, reasoning: 'low' } } } }));
   fs.writeFileSync(at('models.json'), JSON.stringify({ modelDiscovery: { knownModels: { relay: { ids: [model] } } } }));
   const fleet = {
-    runners: [{ id: 'RUNNER-A', cap: 2 }], cap: 2, minFreeGB: 0, workspace: base, inputsRoot: base, promptsDir: at('prompts'), promptNotes: [],
+    runners: [{ id: 'RUNNER-A' }], cap: 3, minFreeGB: 0, workspace: base, inputsRoot: base, promptsDir: at('prompts'), promptNotes: [],
     state: at('state.json'), log: at('queue.log'), alertFile: at('alerts.md'), sweep: { hours: 24 }, agentCli: FAKE, routes: { claude: 'http://127.0.0.1:1', gpt: up.base },
     sessionPrompts: { continuePrompt: 'Finish the unit.', needs: ['docker'] },
     models: { omo: at('omo.json'), routes: at('models.json'), modelchk: at('prompt.md'), ladder: at('prompt.md'), decisions: [], whenThrottled: {} },
