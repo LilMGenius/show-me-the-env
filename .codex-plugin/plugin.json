@@ -23,7 +23,7 @@
   "interface": {
     "displayName": "agenv",
     "shortDescription": "Save and restore your agent environment",
-    "longDescription": "agenv saves this machine's agent and coding environment into a versioned .agenv repository and brings another machine to it. On Windows its win-hooks hooks repair, at every session start and after every plugin update, the plugin hooks that cannot run there: .sh scripts cmd.exe cannot execute, bare Unix commands that do not resolve, UTF-8 BOMs, backslash paths, and version folders an upgrade removed under open sessions.",
+    "longDescription": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan. On Windows, win-hooks checks plugin hooks at session start and checks for changes on later prompts. It handles shell scripts that cmd.exe cannot execute, missing Unix commands, UTF-8 BOMs, path handling, and plugin folders removed by an upgrade while a session still uses them.",
     "developerName": "LilMGenius",
     "category": "Developer Tools",
     "capabilities": [

@@ -15,8 +15,8 @@ Tool and settings coverage varies by platform; see [what has been verified](refe
 - Try the CLI once (Node 22 or newer): `npx --yes --package show-me-the-env agenv doctor --gaps`. The diagnostic does not change your setup; npm may download the package to its cache.
 - Keep the CLI on your PATH (Node 22 or newer): `npm install -g show-me-the-env`.
 - Add the standalone skills to the agents the skills installer detects (Node and npm; Bash or PowerShell): `npx -y skills@latest add LilMGenius/show-me-the-env --global --agent '*' --skill '*' -y`.
-- Install the skills and Windows hook repair together: see [Plugin hooks on Windows](#plugin-hooks-on-windows). For a native release candidate or a source checkout, see [all install routes](references/install.md).
-- Ask an agent to set it up with `https://github.com/LilMGenius/show-me-the-env`, or give a web chat the raw [plain-text guide](llms.txt): `https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/llms.txt`.
+- Install the skills and Windows hook repair together: see [Plugin hooks on Windows](#plugin-hooks-on-windows). npm is the public download; a native build needs a separate release-candidate folder. See [all install routes](references/install.md) for native and source prerequisites.
+- Ask an agent with terminal access to set it up with `https://github.com/LilMGenius/show-me-the-env`. For a chat that can fetch files, give it `https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/llms.txt`; otherwise paste or attach the [full text](llms-full.txt). A text-only chat can guide you through the steps, not inspect or change the machine.
 
 ## agenv or Git by hand?
 
@@ -27,27 +27,42 @@ Both routes moved the same synthetic Codex setting between two empty user homes.
 | agenv | A save preview, a restore preview and the destination settings file after approval. | 869 milliseconds |
 | Git and a file copy | The same destination settings file; the copy writes directly, so checking the destination first is a separate step. | 175 milliseconds |
 
-This run did not measure tool installation, broad configuration coverage or operator time.
+The times describe one run, not a performance ranking. It did not measure tool installation, broad configuration coverage or operator time.
 
 ## Quickstart
 
-For a source machine with Codex settings, run the lines one at a time in Bash (Git Bash on Windows). In PowerShell use an absolute profile path instead of `~/my-env`. With the one-off npm route, use `npx --yes --package show-me-the-env agenv` in place of `agenv`.
+Run these lines one at a time in Bash (Git Bash on Windows). In PowerShell, substitute an absolute profile path for `~/my-env`. With the one-off npm route, use `npx --yes --package show-me-the-env agenv` in place of `agenv`.
+
+### On the source machine
+
+Start on a machine with Codex settings. `doctor --gaps` lists tool IDs; `init --select codex` checks prerequisites without writing a profile. `init --data-root <folder>` creates `manifest.json` immediately if you do not already have a profile. Skip that line if you are using an existing profile folder. Selecting `codex` includes known settings such as `~/.codex/config.toml`.
 
 ```sh
 agenv doctor --gaps
 agenv init --select codex
 agenv init --data-root ~/my-env --select codex
 agenv save --data-root ~/my-env
+```
+
+If the save exits 3 with a preview, review it and paste the approval command it printed, or substitute its digest for `<digest>`. If it reports no changes, skip approval.
+
+```sh
 agenv save --data-root ~/my-env --approve <digest>
+```
+
+### Transfer the profile
+
+With an explicit data root, the CLI writes only to that profile and does not commit or push it. Review its changes, put it in a Git repository you control and clone it on the destination; do not use the application checkout as your profile. The [save skill](skills/save/SKILL.md#steps) has a separate Git commit and push step; ask for a local-only save to skip it.
+
+### On the destination machine
+
+Install `agenv` first and use the path of the cloned profile on this machine. A restore can replace existing settings and there is no rollback command. Review the load preview, save copies of settings you need and, if the command exits 3, approve with the new digest from this machine. An old digest cannot approve a changed plan. `ui` opens the profile screens in your browser.
+
+```sh
 agenv load --data-root ~/my-env
 agenv load --data-root ~/my-env --approve <digest>
 agenv ui --data-root ~/my-env
 ```
-
-1. `doctor --gaps` lists tools and their status. `init` without a data-root flag reports missing prerequisites; with the flag it creates `manifest.json` immediately if one is not there. The tool IDs from `doctor` select known settings such as `~/.codex/config.toml`.
-2. When `save` or `load` finds a change to make, it exits 3 with a preview. Substitute that preview's digest for `<digest>` on the next line, or paste the approval command it prints. An older digest cannot approve a changed plan.
-3. After saving, put the profile folder in Git and clone it on the other machine before running `load` there. Do not use the application checkout as your data root. Without a flag or `AGENV_DATA_ROOT`, `save` uses the [default snapshot repository](docs/CONTRACT.md#snapshot-boundary); an approved save there can commit and push, and `--create` can create the private repository before a save preview exists.
-4. `ui` opens the same steps in your browser. See [Safe defaults](#safe-defaults) before changing a machine or profile.
 
 ## Commands
 
@@ -86,11 +101,12 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 
 ## Safe defaults
 
-- `save`, `load` and `adopt` preview proposed changes before applying them with `--approve`; keep `follow` on its default review policy unless you want compatible updates applied automatically (`node scripts/qa.mjs --case journey-denied-consent`).
+- `save`, `load` and `adopt` preview proposed changes before applying them with `--approve`. Any installs that `load` would run are part of its plan. Keep `follow` on its default review policy unless you want compatible updates applied automatically (`node scripts/qa.mjs --case journey-denied-consent`).
 - `secrets/` entries are left out unless you opt in with `--include-secrets`; a save stops rather than writing detected secret material into ordinary settings (`node scripts/qa.mjs --case save` and `node scripts/qa.mjs --case leak-canary`).
 - A contribution draft stays local until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
 - The UI listens only on 127.0.0.1 and requires a per-launch secret; requests from other origins are refused (`node scripts/qa.mjs --case desktop-ui`).
-- Not every command has a digest: `init --data-root` writes a new manifest, `save --create` can create the snapshot repository, and the write modes of `ignored`, `machine`, `run` and `win-hooks` act without digest approval. Check the linked guides and use the read-only command or mode first where available.
+- Without a root flag or `AGENV_DATA_ROOT`, `save` uses the [default snapshot repository](docs/CONTRACT.md#snapshot-boundary) (`~/.agenv` by default). An approved save there can commit and push; `save --create` can create the private repository even before a save preview exists.
+- Not every command has a digest: `init --data-root` writes a new manifest, and the write modes of `ignored`, `machine`, `run` and `win-hooks` act without digest approval. Check the linked guides and use the read-only command or mode first where available.
 
 ## Plugin hooks on Windows
 
@@ -105,7 +121,9 @@ For a one-off inspection without the plugin, run `npx --yes --package show-me-th
 
 ## Supported programs
 
-✅ Full: settings and lists are saved, restored and checked against the machine. 🟡 Partial: some of the program's state is saved. 👀 Detected: found on the maintainer's reference machine, nothing saved yet. 🗓️ Planned: not built yet. A blank cell is zero. Each category links to its rows in [the support matrix](docs/SUPPORT-MATRIX.md), and [references/support.md](references/support.md) says which operations a fresh machine verified on each platform.
+These counts describe what the profile can capture, not which platform operations have been tested. For example, the [Codex settings run](references/readme-runs.md#one-setting-two-homes) restored one file; check the separate [per-platform evidence](references/support.md) before relying on detection or installation.
+
+✅ Full: settings and lists are saved, restored and checked against the machine. 🟡 Partial: some of the program's state is saved. 👀 Detected: found on the maintainer's reference machine, nothing saved yet. 🗓️ Planned: not on the reference machine or not built yet. A blank cell is zero. Each category links to its rows in [the support matrix](docs/SUPPORT-MATRIX.md).
 
 <!-- support-summary:start -->
 
@@ -147,7 +165,7 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 - Most tool cells are unverified or experimental; [references/support.md](references/support.md) lists them per tool, operation and platform.
 - On Windows the native binary's first launch unpacks its payload and is slower than later launches, as [references/architecture.md](references/architecture.md) measures.
 - `load` installs a missing tool only at the version the profile pins. `init --select` pins a tool that is not installed at the version its adapter (the module that knows that tool) names; where the adapter names none, `init` says so and `load` reports that install as unsupported (exit 5) until `manifest.json` names a version.
-- There is no rollback command yet, and while you follow a catalog profile, a conflict is found only for the tool settings that profile sets.
+- When you follow a catalog profile, conflict detection covers only the tool settings that profile sets.
 
 ## Source of truth
 
