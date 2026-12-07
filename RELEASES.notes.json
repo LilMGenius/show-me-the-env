@@ -1,6 +1,30 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.16": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "art and sound judgment rejected Opus",
+          "breaking": false,
+          "bullets": [
+            "Preferred Opus at high and kept Fable subject to quota admission",
+            "Covered Opus acceptance, default routing, and the Fable allowance gate"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "the load skill stopped naming the agenv --help check",
+          "breaking": false,
+          "bullets": [
+            "Name the agenv --help check again where the load skill sends readers to Find the engine, which the channels case reads as the skill pointing to a working install route",
+            "87891cb's wording dropped it, and qa failed on every main run since 2026-12-07 07:15 UTC through the channels failure variant; that variant now fails only its two planted checks. llms-full.txt is regenerated"
+          ]
+        }
+      ]
+    },
     "0.105.15": {
       "commits": [
         {

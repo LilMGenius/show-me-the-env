@@ -1,6 +1,6 @@
 {
   "name": "agenv",
-  "version": "0.105.15",
+  "version": "0.105.16",
   "description": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan.",
   "skills": [
     "./skills/agenv",
