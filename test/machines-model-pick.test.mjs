@@ -29,7 +29,6 @@ test('kind outranks a stale opus default, visual mark and visual skills; log the
   for (const [u, kind, model, effort] of [
     [{ title: 'Windows service PR upstream', model: 'opus' }, 'upstream-pr', sol, 'high'],
     [{ title: 'Shelf status tabs: draft count', visual: true, skills: ['studio:uiux'] }, 'ui-fix', sol, 'high'],
-    [{ title: 'Judge the sound direction' }, 'art-sound-judgment', 'claude-fable-9-10', 'high'],
     [{ title: 'Review an architecture change' }, 'review-gate', sol, 'high'],
     [{ title: 'Implement the approved architecture' }, 'engineering', sol, 'high'],
     [{ title: 'Architecture implementation' }, 'engineering', sol, 'high'],
@@ -204,8 +203,8 @@ test('liveModels names unauthorized, unreachable and missing relay causes', asyn
 });
 
 // Founder rulings 2026-12-05 07:32, 07:41 and 07:42, against docs/daedal/MODEL-ROUTING.md.
-// The table this file reads is the only work-kind table; ordinary work is Sol high, creative work is
-// Fable with Astra only as its fallback, and the simplest kinds are grok-4.7 at xhigh (high at least).
+// The work-kind table owns route order and effort; ordinary work is Sol high, and the simplest
+// kinds are Grok 4.7 at xhigh (high at least).
 test('ordinary work is Sol at high and a doc row no longer defaults to Astra', t => {
   const s = home(t);
   for (const kind of ['engineering', 'bug-fix', 'test-repair', 'ops-stability', 'review-gate', 'research', 'ontology-cleanup', 'game-harness', 'upstream-pr', 'ui-fix', 'release-history']) {
@@ -218,9 +217,41 @@ test('ordinary work is Sol at high and a doc row no longer defaults to Astra', t
   assert.notEqual(doc.model, astra);
 });
 
-test('creative work is Fable, and Astra runs only when Fable cannot', t => {
+test('art and sound judgment accepts pinned Opus high when Fable has no weekly remainder', t => {
   const s = home(t);
-  for (const kind of ['creative-design', 'art-sound-judgment', 'brand-copy']) {
+  fs.writeFileSync(s.omo, JSON.stringify({ '[codex]': { agents: {} } }));
+  const kind = 'art-sound-judgment', fable = 'claude-fable-9-10';
+  const noFableRoom = { now, admission: model => model === fable
+    ? { ok: false, why: 'Claude weekly remainder 0.00 points available' }
+    : { ok: true, why: 'Claude weekly remainder 10.00 points available' } };
+
+  const opus = pick({ kind, model: 'opus', modelPinned: true }, s, noFableRoom);
+  assert.equal(opus.held, false, opus.why);
+  assert.deepEqual([opus.model, opus.effort], ['opus', 'high']);
+  const fablePin = { kind, model: 'fable' };
+  const held = pick(fablePin, s, noFableRoom);
+  assert.equal(held.held, true);
+  assert.match(held.why, /weekly remainder 0\.00/);
+  const allowed = pick(fablePin, s, room);
+  assert.deepEqual([allowed.model, allowed.effort, allowed.held], [fable, 'high', false]);
+});
+
+test('sound judgment defaults to Opus high and can fall back to Fable, not Astra', t => {
+  const s = home(t);
+  fs.writeFileSync(s.omo, JSON.stringify({ '[codex]': { agents: {} } }));
+  const unit = { title: 'Judge the sound direction' };
+  const picked = pick(unit, s, room);
+  assert.deepEqual([picked.kind, picked.model, picked.effort, picked.held], ['art-sound-judgment', 'opus', 'high', false]);
+  const fallback = pick(unit, s, { ...room, throttled: { opus: now } });
+  assert.deepEqual([fallback.model, fallback.effort, fallback.held], ['claude-fable-9-10', 'high', false]);
+  const astraPin = pick({ ...unit, model: astra }, s, room);
+  assert.equal(astraPin.held, true);
+  assert.match(astraPin.why, /conflicts with kind art-sound-judgment/);
+});
+
+test('creative design and brand copy are Fable, and Astra runs only when Fable cannot', t => {
+  const s = home(t);
+  for (const kind of ['creative-design', 'brand-copy']) {
     const p = pick({ kind }, s, room);
     assert.equal(p.model, 'claude-fable-9-10');
     assert.equal(p.effort, 'high');
