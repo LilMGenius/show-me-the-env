@@ -1,6 +1,6 @@
 {
   "name": "show-me-the-env",
-  "version": "0.105.20",
+  "version": "0.105.21",
   "description": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan.",
   "type": "module",
   "keywords": [

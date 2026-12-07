@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.105.21",
+      "tag": "v0.105.21",
+      "at": "2026-12-08T04:31:39+09:00",
+      "through": "fcaccec2ba71f592edf63e93759d7033319a4b61",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "stop retrying sessions finished in out",
+          "breaking": false,
+          "sha": "fcaccec2ba71f592edf63e93759d7033319a4b61"
+        }
+      ]
+    },
+    {
       "version": "0.105.20",
       "tag": "v0.105.20",
       "at": "2026-12-08T01:56:54+09:00",

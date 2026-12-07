@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.105.21": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "stop retrying sessions finished in out",
+          "breaking": false,
+          "bullets": [
+            "Read the first terminal line from the three session status paths before deciding whether to retry",
+            "Keep result-name validation and cover precedence and carry failure with watcher tests"
+          ]
+        }
+      ]
+    },
     "0.105.20": {
       "commits": [
         {
