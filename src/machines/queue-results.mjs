@@ -13,12 +13,13 @@ export async function collectResult({ fleet, io, runner, name, unitName = name }
   try {
     const result = await io.fetchEnded({ ...fleet, resultsDir: stage }, runner, name);
     const source = path.join(stage, name);
-    // On a retry the prompt may still name the original unit. Neither the wrapper nor either STATUS file may name a different one.
+    // A retry of an already retried queue entry may still report the original name from its brief.
+    const acceptedNames = new Set([name, unitName, name.replace(/(?:-r\d+)+$/, '')]);
     for (const line of [result.last, statusLast(path.join(source, 'work', 'STATUS.md')), statusLast(path.join(source, 'STATUS.md'))]) {
       const named = /^\s*DONE\s+(\S+?)[,:.]?(?=\s|$)/.exec(String(line ?? ''))?.[1];
-      if (named && named !== name && named !== unitName) {
+      if (named && !acceptedNames.has(named)) {
         const observed = /^[a-z0-9][a-z0-9-]{0,47}$/.test(named) ? ': ' + named : '';
-        return { rejected: 'result names another unit' + observed + ' (expected ' + name + (unitName === name ? '' : ' or ' + unitName) + ')' };
+        return { rejected: 'result names another unit' + observed + ' (expected ' + [...acceptedNames].join(' or ') + ')' };
       }
     }
     if (fs.existsSync(source)) {

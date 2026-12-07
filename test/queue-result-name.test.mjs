@@ -15,11 +15,12 @@ const temp = (t) => {
   return dir;
 };
 
-for (const [label, name, last, wrong, statusFileLine] of [
+for (const [label, name, last, wrong, statusFileLine, queueName = 'unit-one'] of [
   ['foreign DONE', 'unit-one', 'DONE unit-other', true],
   ['foreign STATUS despite a matching wrapper line', 'unit-one', 'DONE unit-one', true, 'DONE unit-other'],
   ['retry run name', 'unit-one-r1', 'DONE unit-one-r1', false],
   ['retry prompt’s unit name', 'unit-one-r1', 'DONE unit-one complete', false],
+  ['original name in a nested retry STATUS', 'unit-one-r4-r1', 'DONE unit-one-r4-r1', false, 'DONE unit-one 123456789', 'unit-one-r4'],
   ['different retry name', 'unit-one-r1', 'DONE unit-one-r2', true],
 ]) {
   test(`watcher: ${label} ${wrong ? 'is cut and not published' : 'is accepted'}`, async (t) => {
@@ -28,7 +29,7 @@ for (const [label, name, last, wrong, statusFileLine] of [
     fs.mkdirSync(path.join(workspace, 'project', '.git'), { recursive: true });
     const queueFile = path.join(dir, 'QUEUE.json'), fleetFile = path.join(dir, 'fleet.json');
     const ledgerEntry = 'project TODO.local.md the first unit';
-    fs.writeFileSync(queueFile, JSON.stringify({ units: [{ id: 'U1', name: 'unit-one', base: 'project@origin/main', ledgerEntry }] }));
+    fs.writeFileSync(queueFile, JSON.stringify({ units: [{ id: 'U1', name: queueName, base: 'project@origin/main', ledgerEntry }] }));
     fs.writeFileSync(fleetFile, JSON.stringify({ runners: [runner], runnerRoot: 'C:/runner', workspace, agentCli: 'agents/cli/agent.exe', routes: { claude: 'http://127.0.0.1:9' } }));
     const fleet = readFleet(fleetFile, { queueFile, home: dir });
     fs.writeFileSync(fleet.state, JSON.stringify({ launched: { U1: { name, host: runner.id } } }));
@@ -60,6 +61,7 @@ for (const [label, name, last, wrong, statusFileLine] of [
       assert.match(entry, /not carried: result names another unit/);
       assert.doesNotMatch(fs.readFileSync(fleet.log, 'utf8'), /: DONE |fetch fixture branch/);
     } else {
+      assert.equal(state.cut?.U1, undefined, state.cut?.U1?.[0]?.why);
       assert.equal(state.launched.U1.last, last);
       assert.equal(state.carried[name].to, 'refs/rescue/' + name);
       assert.equal(fs.readFileSync(report, 'utf8'), 'result payload\n');
