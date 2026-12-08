@@ -1,6 +1,45 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.107.4": {
+      "commits": [
+        {
+          "type": "ci",
+          "scope": "win-hooks",
+          "subject": "run hook checks when root plugin manifests change",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "test",
+          "scope": "skills",
+          "subject": "catch drift between shipped skills and their indexes",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "keep install links usable outside the checkout",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "docs",
+          "scope": "win-hooks",
+          "subject": "separate archive history from release ownership",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "test",
+          "scope": "skills",
+          "subject": "retire the old product prefix from the twins fixture",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.107.3": {
       "commits": [
         {

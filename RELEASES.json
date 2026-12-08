@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.107.4",
+      "tag": "v0.107.4",
+      "at": "2026-12-08T21:28:05+09:00",
+      "through": "4656ae8eae36a6a4ccbe5a12c773663858df7b32",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "keep install links usable outside the checkout",
+          "breaking": false,
+          "sha": "4770d4ada1671f393733bf6b1b54ee4c2a9b00ec"
+        }
+      ]
+    },
+    {
       "version": "0.107.3",
       "tag": "v0.107.3",
       "at": "2026-12-08T19:28:06+09:00",
