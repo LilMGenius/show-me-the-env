@@ -2,7 +2,7 @@
 import { run } from '../runtime.mjs';
 import { SSH_CALL_MS, SSH_OPTIONS } from './transport.mjs';
 
-async function scrubFolder({ root, name, tips, capture, home }) {
+async function scrubFolder({ root, name, tips, capture, home, verdictOnly }) {
   const fs = await import('node:fs');
   const path = (await import('node:path')).default;
   const { homedir } = await import('node:os');
@@ -52,6 +52,10 @@ async function scrubFolder({ root, name, tips, capture, home }) {
     if (!stat(work)?.isDirectory() || !stat(path.join(work, '.git'))?.isDirectory()) return kept('no standalone work checkout');
     const head = git('rev-parse', '--verify', 'HEAD^{commit}');
     if (!tips.includes(head)) return kept('the runner head does not match the leader carry or rescue');
+    if (verdictOnly) {
+      const file = path.join(dir, 'VERDICT.md'), s = stat(file);
+      return { verdict: s?.isFile() && s.size <= 16_384 ? fs.readFileSync(file, 'utf8') : null };
+    }
     if (anotherCheckout()) return kept('the folder holds another checkout');
 
     // The checkout and scratch scrubbers call this same guard. An old or missing skill is never permission to delete.
