@@ -11,6 +11,25 @@
       "name": "agenv",
       "source": "./",
       "description": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan.",
+      "keywords": [
+        "claude-code",
+        "codex",
+        "agent-skills",
+        "ai-agents",
+        "backup",
+        "restore",
+        "dotfiles",
+        "configuration-management",
+        "git",
+        "cli",
+        "developer-tools",
+        "windows",
+        "linux",
+        "hooks",
+        "claude-code-plugin",
+        "codex-plugin",
+        "plugins"
+      ],
       "version": "0.107.4"
     }
   ]
