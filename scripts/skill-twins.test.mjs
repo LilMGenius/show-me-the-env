@@ -16,7 +16,7 @@ function skill(dir) {
 }
 
 function fakeHome() {
-  const home = mkdtempSync(path.join(os.tmpdir(), 'vg-twins-'));
+  const home = mkdtempSync(path.join(os.tmpdir(), 'agenv-twins-'));
   const codexPlugin = path.join(home, '.codex', 'plugins', 'cache', 'mkt', 'codexclaw');
   skill(path.join(codexPlugin, '0.2.9', 'skills', 'dev-visualizer'));
   skill(path.join(codexPlugin, '0.2.43+codex.1', 'skills', 'dev-visualizer'));
