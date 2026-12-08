@@ -724,7 +724,7 @@ For a first backup, start with `agenv:init`, then use `agenv:save` on the source
 | Plugin hooks fail on Windows | `agenv:patch` | Diagnosed and repaired Windows plugin hooks |
 | A product gap remains after local triage, or an adapter change is ready to propose | `agenv:contribute` | A local issue or pull request draft that stays local until approved |
 
-Choose the row that matches the person's goal and hand off to that skill, not the whole table. Each skill owns its procedure and approvals. If the selected skill is not installed, name it and point to [the install reference](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/install.md) rather than improvising its procedure. For an unfamiliar request, state which machine and profile the chosen step acts on before proceeding.
+Choose the row that matches the person's goal and hand off to that skill, not the whole table. Each skill owns its procedure and approvals. If the selected skill is not installed, name it and point to [the install reference](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md) rather than improvising its procedure. For an unfamiliar request, state which machine and profile the chosen step acts on before proceeding.
 
 ---
 
@@ -739,7 +739,7 @@ metadata:
 
 # Init
 
-1. Follow [Find the engine](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/install.md#find-the-engine). Use the command prefix whose help check exited 0 for every command below. Stop if none succeeds.
+1. Follow [Find the engine](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md#find-the-engine). Use the command prefix whose help check exited 0 for every command below. Stop if none succeeds.
 2. Without a profile, run `agenv init --json`. It changes nothing and lists the prerequisites this machine lacks. Add `--role terminal,session` to get a suggestion per role for this platform. A role agenv cannot install here is explained, and nothing is substituted for it.
 3. To start a profile, run `agenv init --data-root <dir> --select <tool ids>`. It writes one manifest naming the selected tools at the versions this machine runs, and only when `<dir>` holds no manifest yet.
 4. To start from a creator's recipe instead, run `agenv catalog` and then `agenv adopt --profile <id>`. Adopting changes nothing until the person approves the printed digest.
@@ -777,7 +777,7 @@ metadata:
 
 ## Steps
 
-1. **Engine.** Follow [Find the engine](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/install.md#find-the-engine). Use the command prefix whose help check exited 0 for every save call. If none succeeds, stop; an install or PATH change needs separate consent. Do not treat the application checkout as a profile.
+1. **Engine.** Follow [Find the engine](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md#find-the-engine). Use the command prefix whose help check exited 0 for every save call. If none succeeds, stop; an install or PATH change needs separate consent. Do not treat the application checkout as a profile.
 2. **Profile folder:** a folder the person names (it beats the variable); else `AGENV_DATA_ROOT`; else `snapshotDefaults.localPath` from the product manifest (default `{HOME}/.agenv`). Confirm it holds a profile `manifest.json`; if nothing resolves or it is not a profile, ask. Tell the person the full path, where it came from, and whether it is a git repo and its `origin`.
 3. **Preview:** `agenv save --data-root <dir> --json`. When the person asked for secrets, preview both without and with `--include-secrets`, so you can say what the save is without them and what adding them changes or why it is refused. Never print secret files; diffing non-secret configs against the profile copy to describe changes is fine.
 4. **Show the preview,** grouped: adds; updates in plain words; **removals, called out explicitly**; refusals, conflicts and failures with the engine's reason and the person's options (carry out none of them); sign-in notes; secrets status ("not included" unless asked). Give the folder, the full digest and the exact approve command. When secrets are on the table, say plainly: the live login token becomes a file in the profile, enters git history once committed, is readable by anyone who gets the repo, applies to this save only, and the alternative is signing in again after restore. When it says nothing to save, say so; nothing needs approval.
@@ -802,7 +802,7 @@ Load makes this machine match a profile folder. The person sees this machine's w
 
 ## 1. Engine
 
-- Follow [Find the engine](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/install.md#find-the-engine): check `agenv --help` first, then the prefixes it names. Use the command prefix whose help check exited 0 for every load and verification call. If none succeeds, stop before any load.
+- Follow [Find the engine](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md#find-the-engine): check `agenv --help` first, then the prefixes it names. Use the command prefix whose help check exited 0 for every load and verification call. If none succeeds, stop before any load.
 - Use only a route the install reference names and the person agreed to. Never use an npm package other than show-me-the-env, an anonymous clone, a raw or release URL, or an `agenv` binary found elsewhere on disk, and never write your own stand-in.
 - Check the supplied file before you install from it. A real npm tarball is gzip data. A tiny file that starts with `<!DOCTYPE` or `<html` is a saved sign-in page.
 - If the agreed route fails, stop and report what you tried and why it failed. Then list the other routes from the install reference: a fresh copy of the file, the release-candidate folder (its `install.ps1` or `install.sh` checks every file against `SHA256SUMS`), or the checkout via `gh repo clone` with their own GitHub sign-in. Ask before you try any route they did not agree to.
@@ -902,7 +902,7 @@ metadata:
 
 A machine that takes work is a runner, and what it may hold is the rule that shapes every step: no sign-in, signing key, token or secret. Work reaches it as a pushed commit and results come back as a receipt, so nothing on it needs trusting.
 
-Run `agenv --help` first. If it fails, the only install route is `../../references/install.md` (relative to this file), and nothing is attached until `agenv --help` exits 0.
+Run `agenv --help` first. If it fails, use only the [install reference](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md), and nothing is attached until `agenv --help` exits 0.
 
 1. **Choose the role before touching anything.**
    - *Runner*: the work is heavy (tests, builds, measurements) and needs nothing the person is signed into. This is the default for such work. It is never restored from the profile.
@@ -941,7 +941,7 @@ Nearly every Windows hook failure has one of two causes: a `.sh` script cmd.exe
 cannot run, or a bare Unix command or interpreter that is not resolvable when
 the hook launches. One command fixes both. The tables below only name what is
 being seen; find the CASE-NN root-cause write-ups in the
-[case catalogue](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/plugins/win-hooks/AGENTS.md#known-edge-cases--scenarios).
+[case catalogue](https://github.com/LilMGenius/show-me-the-env/blob/main/plugins/win-hooks/AGENTS.md#known-edge-cases--scenarios).
 
 ## Recognizing the error
 
@@ -957,7 +957,7 @@ being seen; find the CASE-NN root-cause write-ups in the
 | `Python was not found; run without arguments to install from the Microsoft Store` | bare `python3` resolving to the Store alias stub | CASE-09 |
 | `hook exited with code 1` on every hook of one plugin in an open Codex session, from the moment another Codex process started | that process upgraded the plugin and deleted the version directory the session loaded | CASE-35 |
 | win-hooks' own SessionStart and UserPromptSubmit hooks fail in every session opened before an upgrade, while `patch` from the new version prints `healthy` | the upgrade removed the loaded version directory whole, leaving no name to relink (fixed: `patch` now lists it as `missing root` and restores it) | CASE-36 |
-| `Hook failed` right after a Codex plugin update, and `patch` lists an `emptied root` or `missing root` | the update erased the bundle an open session still references. `patch` restores and verifies the files; the [cache watcher](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/plugins/win-hooks/README.md#keep-loaded-plugin-paths-available-across-updates) does the same without a session hook | CASE-40 |
+| `Hook failed` right after a Codex plugin update, and `patch` lists an `emptied root` or `missing root` | the update erased the bundle an open session still references. `patch` restores and verifies the files; the [cache watcher](https://github.com/LilMGenius/show-me-the-env/blob/main/plugins/win-hooks/README.md#keep-loaded-plugin-paths-available-across-updates) does the same without a session hook | CASE-40 |
 | `hook exited with code 1` on every prompt from a hook in `~/.codex/hooks.json` (or a `[[hooks.*.hooks]]` table in `config.toml`) whose command starts with a quoted path such as `"C:/Program Files/nodejs/node.exe" "...mjs"` | Codex runs it through the PowerShell session shell, which cannot start a program from a quoted path (`ParserError`); `patch` lists it as `quoted_command`, rewrites hooks.json's Windows command, and the person trusts the file again in `/hooks` | CASE-31 |
 | an open session reports `SKILL.md: failed to read file (os error 2)` for a skill under `~/.agents/skills` or `~/.claude/skills` after a skill install | the installer deleted and rewrote the skill folder, or removed it from one skills root while it stays installed in another (fixed: `patch` lists it as `missing skill` and links it to the other install) | CASE-37 |
 | `patch` restores the same newer version of another plugin (`missing root visualize/1.0.109`) on every run, and Codex logs `failed to load plugin: missing or invalid plugin.json` for it | the plugin's catalogue moved it back to an older version, Codex loads the highest version directory, and a restore of links held no manifest (fixed: a recorded root above the install is restored as a real copy of the installed version, manifest included; a links-only one no record names is `shadowing root` and removed) | CASE-36 |
@@ -984,7 +984,7 @@ node "$(dirname -- "$skill_file")/../../bin/agenv.mjs" win-hooks patch $ARGUMENT
 works in a marketplace cache with no `node_modules`. If the selected cache
 version has already disappeared or this skill was linked by itself, run
 `npx show-me-the-env win-hooks patch` via the package in
-[the install reference](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/install.md).
+[the install reference](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md).
 
 The command reports what it found, repairs whatever is not healthy, and
 re-reports to prove the result. Running it again on a healthy host changes
@@ -1083,7 +1083,7 @@ Goal: a real agenv gap or adapter change reaches its owners in a form they can a
 
 ## 0. Engine
 
-Run `agenv --help`. If it fails, the only source for getting agenv is `../../references/install.md` (relative to this file). Its first route is the npm package `show-me-the-env` (`npx show-me-the-env <command>` with Node 22 or newer). Never try another package name such as `npx agenv`, winget/scoop/choco, a raw download script, or a GitHub releases page, even if the person suggests them; they fetch someone else's package or nothing, and an attempt counts. Without Node 22 or newer, the other routes need a release-candidate folder or `.tgz` the person was given, or a checkout of a repository they can read. If none is on the machine, stop and ask for one (or suggest running on a machine that already has agenv). Still leave them a useful result: the finding as structured facts (adapter id, OS, operation, kind, which QA receipts and tested commit to bring) and the exact `agenv contribute ...` command you will run once agenv is present, noting that doctor runs first and the draft will need their approval before anything is sent.
+Run `agenv --help`. If it fails, the only source for getting agenv is the [install reference](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md). Its first route is the npm package `show-me-the-env` (`npx show-me-the-env <command>` with Node 22 or newer). Never try another package name such as `npx agenv`, winget/scoop/choco, a raw download script, or a GitHub releases page, even if the person suggests them; they fetch someone else's package or nothing, and an attempt counts. Without Node 22 or newer, the other routes need a release-candidate folder or `.tgz` the person was given, or a checkout of a repository they can read. If none is on the machine, stop and ask for one (or suggest running on a machine that already has agenv). Still leave them a useful result: the finding as structured facts (adapter id, OS, operation, kind, which QA receipts and tested commit to bring) and the exact `agenv contribute ...` command you will run once agenv is present, noting that doctor runs first and the draft will need their approval before anything is sent.
 
 ## 1. Triage with doctor first
 

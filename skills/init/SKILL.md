@@ -7,7 +7,7 @@ metadata:
 
 # Init
 
-1. Follow [Find the engine](../../references/install.md#find-the-engine). Use the command prefix whose help check exited 0 for every command below. Stop if none succeeds.
+1. Follow [Find the engine](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md#find-the-engine). Use the command prefix whose help check exited 0 for every command below. Stop if none succeeds.
 2. Without a profile, run `agenv init --json`. It changes nothing and lists the prerequisites this machine lacks. Add `--role terminal,session` to get a suggestion per role for this platform. A role agenv cannot install here is explained, and nothing is substituted for it.
 3. To start a profile, run `agenv init --data-root <dir> --select <tool ids>`. It writes one manifest naming the selected tools at the versions this machine runs, and only when `<dir>` holds no manifest yet.
 4. To start from a creator's recipe instead, run `agenv catalog` and then `agenv adopt --profile <id>`. Adopting changes nothing until the person approves the printed digest.
