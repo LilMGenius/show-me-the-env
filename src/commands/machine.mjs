@@ -117,9 +117,12 @@ async function browserSkill(values, m) {
   if (host !== 'local') {
     try { ssh = await sshProgram(m.env); } catch (e) { throw new UsageError(e.message); }
   }
-  const done = await setUpBrowserSkill({ kit, command: (script) => powershellCommand({ host, ssh, script, env: m.env }) });
-  const next = done.ok && done.browsers === 0 ? ownerStep(kit) : done.ok ? ['A browser is connected, so BrowserSkill is ready on this computer.'] : [];
-  return { status: done.ok ? 'satisfied' : 'failed', exitCode: done.ok ? EXIT.ok : EXIT.failure, lines: [...done.lines, ...next] };
+  const { ok, needsAction, ...result } = await setUpBrowserSkill({ kit, command: (script) => powershellCommand({ host, ssh, script, env: m.env }) });
+  return {
+    status: ok ? 'satisfied' : needsAction ? 'needs-consent' : 'failed',
+    exitCode: ok ? EXIT.ok : needsAction ? EXIT.userAction : EXIT.failure,
+    ...result,
+  };
 }
 
 // Brings a write session's branch home by the commit id it reported, into a ref of its own; nothing is checked out, merged or signed.
