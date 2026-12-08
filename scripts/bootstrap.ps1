@@ -253,6 +253,9 @@ if ($IsWindows) {
     Invoke-Step ('Register-ScheduledTask \' + $product.tasks.skillLinks.taskName + ' (checkout skill junctions at logon and hourly)') {
         & (Join-Path $PSScriptRoot 'repair-skill-links-task.ps1')
     }
+    Invoke-Step ('Unregister-ScheduledTask ' + $product.tasks.retiredQuotaGuard.taskName + ' (the quota guard task moved to machinekit)') {
+        & (Join-Path $PSScriptRoot 'retire-quota-guard-task.ps1')
+    }
 } else {
     Write-Skip 'cli-proxy-api scheduled task (Windows only)'
 }

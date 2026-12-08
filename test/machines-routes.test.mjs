@@ -6,7 +6,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
-import { readFleet } from '../src/machines/queue.mjs';
+import { readRouteSettings as readFleet } from '../src/machines/route-settings.mjs';
 import { adoptTunnels, cliProxyKey, keepTunnels, startRelay, tunnelArgs } from '../src/machines/routes.mjs';
 
 // The routes agenv run --routes keeps (docs/QUEUE.md, the model routes). Every value is invented: the key, hosts, ports and folders.

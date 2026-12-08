@@ -12,7 +12,7 @@ test('task repairs refuse a foreign home before any OS or filesystem write', { s
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-task-guard-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const common = `
-function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ cliProxyApi = [pscustomobject]@{ launcherSource='launcher'; launcher='runner'; taskName='agenv-test'; taskPath='\\' }; omoShims = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; skillLinks = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; runnerSkills = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\'; minute=5 }; quotaGuard = [pscustomobject]@{ runner='runner'; dir='dir'; log='log'; taskName='agenv-test'; taskPath='\\'; minutes=15 }; pingAdminWatch = [pscustomobject]@{ taskName='agenv-test'; taskPath=''; every=60; restartCount=999 } } } }
+function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ cliProxyApi = [pscustomobject]@{ launcherSource='launcher'; launcher='runner'; taskName='agenv-test'; taskPath='\\' }; omoShims = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; skillLinks = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; runnerSkills = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\'; minute=5 }; retiredQuotaGuard = [pscustomobject]@{ taskName='agenv-test'; taskPath='\\'; replacedBy='machinekit-test'; installedUnder='home' }; pingAdminWatch = [pscustomobject]@{ taskName='agenv-test'; taskPath=''; every=60; restartCount=999 } } } }
 function Get-ProfileManifest { [pscustomobject]@{ skillLinks = [pscustomobject]@{ sources = @() } } }
 function Get-ApplicationRoot { $PSScriptRoot }
 function Get-CliProxyHome($manifest) { 'install' }
@@ -27,12 +27,57 @@ function Unregister-ScheduledTask { throw 'REMOVAL WAS REACHED' }
 `;
   writeFileSync(path.join(dir, 'common.ps1'), common);
   const failures = [];
-  for (const name of ['repair-service.ps1', 'repair-omo-shim-task.ps1', 'repair-skill-links-task.ps1', 'repair-runner-skills-task.ps1', 'repair-quota-guard-task.ps1', 'repair-ping-admin-watch-task.ps1']) {
+  for (const name of ['repair-service.ps1', 'repair-omo-shim-task.ps1', 'repair-skill-links-task.ps1', 'repair-runner-skills-task.ps1', 'retire-quota-guard-task.ps1', 'repair-ping-admin-watch-task.ps1']) {
     copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(dir, name));
     const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(dir, name)], { encoding: 'utf8', windowsHide: true });
-    if (result.status === 0 || !/refusing to register a user task/.test(result.stderr)) failures.push(name + ': ' + result.stderr);
+    if (result.status === 0 || !/refusing to (register|remove) a user task/.test(result.stderr)) failures.push(name + ': ' + result.stderr);
   }
   assert.deepEqual(failures, []);
+});
+
+// The retire script against a scheduler it can ask and tell: which tasks exist is the test's input, what it stops and removes is its output.
+function retireRun(t, { old, replacement, check = false }) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-retire-guard-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const calls = path.join(dir, 'calls.txt');
+  writeFileSync(path.join(dir, 'common.ps1'), `
+function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ retiredQuotaGuard = [pscustomobject]@{ taskName='agenv-quota-guard'; taskPath='\\'; replacedBy='machinekit-quota-guard'; installedUnder='home' } } } }
+function Get-ProfileManifest { [pscustomobject]@{} }
+function Expand-Token($value, $manifest) { $value }
+function Test-UserEnvWrite($value) { return $true }
+function Get-ScheduledTask { param($TaskName, $TaskPath) if (($TaskName -eq 'agenv-quota-guard' -and ${old ? '$true' : '$false'}) -or ($TaskName -eq 'machinekit-quota-guard' -and ${replacement ? '$true' : '$false'})) { return [pscustomobject]@{ TaskName = $TaskName } } }
+function Stop-ScheduledTask { param($TaskName, $TaskPath) Add-Content -LiteralPath '${calls}' -Value ('stop ' + $TaskName) }
+function Unregister-ScheduledTask { param($TaskName, $TaskPath, $Confirm) Add-Content -LiteralPath '${calls}' -Value ('unregister ' + $TaskName) }
+`);
+  copyFileSync(path.resolve(import.meta.dirname, '../scripts/retire-quota-guard-task.ps1'), path.join(dir, 'retire-quota-guard-task.ps1'));
+  const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(dir, 'retire-quota-guard-task.ps1'), ...(check ? ['-Check'] : [])], { encoding: 'utf8', windowsHide: true });
+  return { result, calls: existsSync(calls) ? readFileSync(calls, 'utf8').trim().split(/\r?\n/) : [] };
+}
+
+test('the retired quota guard task is removed only while its replacement is registered', { skip: process.platform !== 'win32' }, (t) => {
+  const both = retireRun(t, { old: true, replacement: true });
+  assert.equal(both.result.status, 0, both.result.stderr);
+  assert.deepEqual(both.calls, ['stop agenv-quota-guard', 'unregister agenv-quota-guard']);
+  assert.match(both.result.stdout, /machinekit-quota-guard reads the accounts/);
+
+  const alone = retireRun(t, { old: true, replacement: false });
+  assert.equal(alone.result.status, 0, alone.result.stderr);
+  assert.deepEqual(alone.calls, [], 'the only guard task stays until another one reads the accounts');
+  assert.match(alone.result.stdout, /KEPT: agenv-quota-guard stays until machinekit-quota-guard is registered/);
+
+  const clean = retireRun(t, { old: false, replacement: true });
+  assert.equal(clean.result.status, 0, clean.result.stderr);
+  assert.deepEqual(clean.calls, []);
+  assert.match(clean.result.stdout, /PASS/);
+});
+
+test('the retired quota guard check writes nothing and fails while the old task remains', { skip: process.platform !== 'win32' }, (t) => {
+  const present = retireRun(t, { old: true, replacement: true, check: true });
+  assert.notEqual(present.result.status, 0);
+  assert.match(present.result.stderr, /agenv-quota-guard task is still registered/);
+  assert.deepEqual(present.calls, []);
+  const gone = retireRun(t, { old: false, replacement: true, check: true });
+  assert.equal(gone.result.status, 0, gone.result.stderr);
 });
 
 test('fresh Windows launch refuses a foreign home before creating a probe task', { skip: process.platform !== 'win32' }, (t) => {

@@ -81,7 +81,7 @@ agenv ui --data-root ~/my-env
 | `ui` | Open local status, install, save and restore screens in your browser. |
 | `desktop` | Open the same screens in the installed native window, if available. |
 | `machine` | Set up or inspect a computer you own as a runner; see [the machine guide](docs/MACHINES.md). |
-| `run` | Run a job at a Git revision on another machine or [queue agent sessions](docs/QUEUE.md). |
+| `run` | Run a job at a Git revision on another machine, or keep the [model routes](docs/MACHINES.md#the-model-routes) runner sessions use. |
 | `win-hooks` | Inspect or repair Windows hooks for the supported hosts. |
 | `contribute` | Draft and review a report about a tool agenv could not install, configure or detect. |
 
