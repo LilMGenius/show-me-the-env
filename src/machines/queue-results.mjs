@@ -9,6 +9,17 @@ export function statusLast(file) {
 
 export const isTerminalStatus = (line) => /^\s*(?:DONE(?:\s|$)|BLOCKED\b)/.test(line ?? '');
 
+// A lander's disposition, not a runner's DONE line or an intent to land.
+const disposition = /^[ \t]*(?:[-#]+[ \t]+)?(?:\*\*)?(?:(?:(?:verdict|판정)\s*:\s*)?(landed\b|dropped\b|착륙 완료(?=\s|[.:*]|$)|기각(?=\s|[.:*]|$))|(?:verdict|판정)\s*:\s*(land|drop)\b)/im;
+export function readSessionVerdict(resultsDir, name) {
+  if (!/^[a-z\d][a-z\d-]*$/.test(name ?? '')) return null;
+  try {
+    const match = disposition.exec(fs.readFileSync(path.join(resultsDir, name, 'VERDICT.md'), 'utf8'));
+    if (!match) return null;
+    return /^(?:land|착륙)/i.test(match[1] ?? match[2]) ? 'landed' : 'dropped';
+  } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+}
+
 export async function collectResult({ fleet, io, runner, name, unitName = name }) {
   fs.mkdirSync(fleet.resultsDir, { recursive: true });
   const stage = fs.mkdtempSync(path.join(fleet.resultsDir, '.incoming-'));
