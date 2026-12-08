@@ -29,7 +29,7 @@ Start at the entry point, then follow the implementation, packaging and checks:
 
 - `bin/agenv.mjs` dispatches CLI commands to `src/commands/`; planning, execution, receipts and profile handling live in `src/`.
 - `adapters/` owns tool discovery and per-tool behavior; `schemas/` validates profile and engine inputs. `ui/` and `desktop/` host the local interface.
-- `skills/` is the shared skill tree. The marketplace name is `show-me-the-env`; the installed plugin ID is `agenv@show-me-the-env`. Keep it distinct from the npm package name `show-me-the-env` and command `agenv`; the [plugin migration record](./plugins/win-hooks/docs/cases/plugin-discovery-and-hosts.md) explains why. `plugins/win-hooks/` owns Windows hook repair.
+- `skills/<skill>/` is the shared skill tree, with `agenv` as its entry. Register each skill in the Claude manifest and README table; the Codex manifest discovers the same tree. The marketplace name is `show-me-the-env`; the installed plugin ID is `agenv@show-me-the-env`. Keep it distinct from the npm package name `show-me-the-env` and command `agenv`; the [plugin migration record](./plugins/win-hooks/docs/cases/plugin-discovery-and-hosts.md) explains why. `plugins/win-hooks/` owns Windows hook repair.
 - `packaging/` owns the distributable payload, `tools/release/` its versioning and publication, `test/` the engine tests and QA cases, and `lab/` fresh-machine verification.
 - The product checkout is not a profile. Use `--data-root <profile-dir>` for the CLI, `-DataRoot <profile-dir>` for PowerShell, or `AGENV_DATA_ROOT`. PowerShell profile scripts require a named root; the CLI `save` can instead use the default snapshot repo described in the [contract](./docs/CONTRACT.md#snapshot-boundary). CI dry-runs against the synthetic profile in `test/fixtures/profile`, whose values are all invented.
 
@@ -40,6 +40,7 @@ Start at the entry point, then follow the implementation, packaging and checks:
 | `npm ci --ignore-scripts` | Installs the lockfile's dependencies before running checks. Use Node 22 or newer. |
 | `pwsh -NoProfile -File ./scripts/verify.ps1 -Mode Repo` | Product layout, package boundary, openness, support data and regression suites; the CI entry point. The [contract](./docs/CONTRACT.md#verification) distinguishes this from live verification. |
 | `pwsh -NoProfile -File ./scripts/bootstrap.ps1 -DryRun -DataRoot ./test/fixtures/profile` | Checks the bootstrap plan without applying it. |
+| `node --test scripts/skill-meta.test.mjs` | Verifies skill names, metadata, host registration and the README index. |
 | `node tools/llms-doc.mjs --check` | Confirms the web-chat index and full text match the sources. `test/llms-doc.test.mjs` enforces it in Repo verification; regenerate with `--write`. |
 | `node scripts/qa.mjs --case release-docs --variant happy --evidence-dir <output>` | Runs README's Quickstart in disposable homes, checks public claims and checks the screenshot against the running UI. Use `--param rc=<candidate folder>` to test a built binary or `--param write-screenshot=1` to retake the image. |
 | `node scripts/qa.mjs --case journey-<name> --live <guest> --evidence-dir <output>` | Checks the installed release candidate on a clean guest. A passing Repo check or dry run is not live evidence. |
