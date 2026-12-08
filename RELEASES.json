@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.107.1",
+      "tag": "v0.107.1",
+      "at": "2026-12-08T18:21:23+09:00",
+      "through": "4c6bda28d120d9c3b5bcbaddc78d11d4bb3a9394",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "tasks",
+          "subject": "the ping-admin watch task broke the agenv- task prefix",
+          "breaking": false,
+          "sha": "4c6bda28d120d9c3b5bcbaddc78d11d4bb3a9394"
+        }
+      ]
+    },
+    {
       "version": "0.107.0",
       "tag": "v0.107.0",
       "at": "2026-12-08T15:26:18+09:00",

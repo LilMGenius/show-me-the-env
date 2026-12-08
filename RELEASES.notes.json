@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.107.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "tasks",
+          "subject": "the ping-admin watch task broke the agenv- task prefix",
+          "breaking": false,
+          "bullets": [
+            "Rename the task to agenv-ping-admin-watch at the root task path so verify lists every product task by one prefix",
+            "The repair script removes the hand-registered \\daedal\\ping-admin-watch so one copy runs",
+            "Update the task test and docs/MACHINES.md to the new name"
+          ]
+        }
+      ]
+    },
     "0.107.0": {
       "commits": [
         {
