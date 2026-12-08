@@ -40,11 +40,15 @@ export function passModels({ fleet, queueFile, state, pins, shadow, routeReads, 
   const { shareFile, claudeLaunchPoints: launchPoints, claudePacing: pacing = true } = fleet.models;
   const budget = (u, model, options) => claudeAdmission({ shareFile, ledgerFile: shareFile && shareFile + '.dispatch.json', launchPoints, model, minutes: u.minutes ?? 60, pacing, ...options });
   const held = new Set(), reported = new Set();
-  let planned = 0, refreshed;
-  const refreshOnce = () => refreshed ??= refresh(fleet.quotaGuard);
-  const retryQuote = (quote, failure) => quote.staleReading
-    ? { ...quote, why: 'Claude quota guard refresh failed: ' + (failure ?? 'the reading is still missing or older than two passes') }
-    : quote;
+  let planned = 0, refreshed, refreshFailure;
+  const refreshOnce = () => refreshed ??= refresh(fleet.quotaGuard).then(failure => { refreshFailure = failure; });
+  const explainQuote = (quote) => {
+    if (quote.ok) return quote;
+    // A failed guard run can stamp an empty observation. Preserve the failure even though its timestamp is fresh.
+    if (refreshFailure) return { ...quote, why: `Claude quota guard refresh failed: ${refreshFailure}; ${quote.why}` };
+    if (refreshed && quote.staleReading) return { ...quote, why: 'Claude quota guard refresh completed without a usable reading; ' + quote.why };
+    return quote;
+  };
   const observe = async (base, model, read, label) => {
     const key = JSON.stringify([base, fleet.token, model]);
     if (!routeReads.has(key)) {
@@ -74,11 +78,10 @@ export function passModels({ fleet, queueFile, state, pins, shadow, routeReads, 
     const base = watcherGptBase(fleet, runner);
     const list = await observe(base, null, () => liveModels(base, fleet.token), 'model list');
     let quote;
-    const select = (now, refreshFailure) => {
+    const select = (now) => {
       quote = undefined;
       const admission = (model, at) => {
-        quote = budget(u, model, { now: at });
-        if (refreshFailure !== undefined) quote = retryQuote(quote, refreshFailure);
+        quote = explainQuote(budget(u, model, { now: at }));
         return pacing && quote.ok && quote.available - planned < launchPoints ? { ok: false, why: 'daily allowance already allocated to earlier picks in this pass' } : quote;
       };
       return pick(u, fleet.models, { admission, depleted: poolDepleted(shareFile, now), now, hasGptRoute: !!fleet.routes.gpt,
@@ -86,8 +89,8 @@ export function passModels({ fleet, queueFile, state, pins, shadow, routeReads, 
     };
     let chosen = select(Date.now());
     if (quote?.staleReading && !shadow) {
-      const failure = await refreshOnce();
-      chosen = select(Date.now(), failure);
+      await refreshOnce();
+      chosen = select(Date.now());
     }
     if (!chosen.held && isGpt(chosen.model) && list.status !== null && ![401, 403].includes(list.status)) {
       const probe = await observe(base, chosen.model, () => probeGptModel(base, fleet.token, chosen.model), 'GPT route probe');
@@ -104,12 +107,13 @@ export function passModels({ fleet, queueFile, state, pins, shadow, routeReads, 
   const reserve = async (u, model, holdReason) => {
     let quote = budget(u, model, { reserve: pacing });
     if (quote.staleReading) {
-      const failure = await refreshOnce();
+      await refreshOnce();
       const why = holdReason();
-      quote = why ? { ok: false, why } : retryQuote(budget(u, model, { reserve: pacing }), failure);
+      if (why) return { ok: false, why };
+      quote = budget(u, model, { reserve: pacing });
     }
     if (!quote.ok) held.add(u.id);
-    return quote;
+    return explainQuote(quote);
   };
   return { modelOf, reserve, held };
 }

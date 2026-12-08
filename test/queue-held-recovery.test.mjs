@@ -3,10 +3,10 @@ import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fillPass } from '../src/machines/queue.mjs';
 import { updateQueue } from '../src/machines/queue-rows.mjs';
-import { load, unit, world } from './helpers/queue-world.mjs';
+import { unit, world } from './helpers/queue-world.mjs';
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
-const passesInMs = 30 * 60_000;
+const quotaMaxAgeMs = 30 * 60_000;
 
 for (const initial of ['missing', 'stale']) {
   test(`a ${initial} Claude quota reading is refreshed and reserved in the same pass`, async (t) => {
@@ -17,7 +17,7 @@ for (const initial of ['missing', 'stale']) {
     if (initial === 'missing') unlinkSync(shareFile);
     else {
       const stale = read(shareFile);
-      stale.hist.at(-1).at = new Date(Date.now() - passesInMs - 1).toISOString();
+      stale.hist.at(-1).at = new Date(Date.now() - quotaMaxAgeMs - 1).toISOString();
       writeFileSync(shareFile, JSON.stringify(stale));
     }
     const io = w.io({ refreshQuotaGuard: async () => { writeFileSync(shareFile, fresh); return null; } });
@@ -38,6 +38,54 @@ test('a failed quota refresh holds only Claude work with the new reason and is s
   assert.deepEqual((await fillPass({ fleet, queueFile: w.queueFile, io })).launched, ['Bug']);
   assert.equal(reads, 1);
   for (const id of ['Creative', 'Copy']) assert.match(readFileSync(fleet.log, 'utf8'), new RegExp(`launch HELD ${id}: .*quota launcher exited without a reading`));
+});
+
+test('a failed guard run that records an empty observation still reports its failure to each held row', async (t) => {
+  const w = world(t), fleet = w.fleet(), { shareFile } = fleet.models;
+  w.units([unit('Creative', { kind: 'creative-design' }), unit('Copy', { kind: 'brand-copy' })]);
+  unlinkSync(shareFile);
+  const io = w.io({ refreshQuotaGuard: async () => {
+    // Like a failed guard pass: the attempt has a timestamp but observed no accounts.
+    writeFileSync(shareFile, JSON.stringify({ hist: [{ at: new Date().toISOString(), w: {} }], last: {} }));
+    return 'the quota guard task returned 1';
+  } });
+
+  assert.deepEqual((await fillPass({ fleet, queueFile: w.queueFile, io })).launched, []);
+  for (const id of ['Creative', 'Copy']) assert.match(readFileSync(fleet.log, 'utf8'), new RegExp(`launch HELD ${id}: .*quota guard task returned 1`));
+});
+
+test('a reading that expires after selection is refreshed before making a launch reservation', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2030-12-31T15:00:00Z') });
+  const w = world(t), fleet = w.fleet(), { shareFile } = fleet.models;
+  w.units([unit('Creative', { kind: 'creative-design' })]);
+  const io = w.io();
+  const gatherInputs = io.gatherInputs;
+  io.gatherInputs = async (...args) => {
+    t.mock.timers.tick(quotaMaxAgeMs + 1);
+    return gatherInputs(...args);
+  };
+  io.refreshQuotaGuard = async () => {
+    const fresh = read(shareFile), at = new Date().toISOString();
+    fresh.hist.at(-1).at = at;
+    for (const seat of Object.values(fresh.last)) seat.at = at;
+    writeFileSync(shareFile, JSON.stringify(fresh));
+    return null;
+  };
+
+  assert.deepEqual((await fillPass({ fleet, queueFile: w.queueFile, io })).launched, ['Creative']);
+  assert.equal(read(shareFile + '.dispatch.json').length, 1);
+});
+
+test('shadow plans a corrected pin without writing the queue or refreshing missing Claude quota', async (t) => {
+  const w = world(t), fleet = w.fleet();
+  const rows = [unit('Creative', { kind: 'creative-design' }), unit('Bug', { kind: 'bug-fix', model: 'fable' })];
+  w.units(rows);
+  unlinkSync(fleet.models.shareFile);
+  const io = w.io({ refreshQuotaGuard: async () => { assert.fail('shadow started the quota guard'); } });
+
+  assert.deepEqual((await fillPass({ fleet, queueFile: w.queueFile, io, shadow: true })).picks.map(({ id }) => id), ['Bug']);
+  assert.deepEqual(read(w.queueFile).units, rows);
+  assert.deepEqual(w.calls.started, []);
 });
 
 test('the pass writes a conflicting pin through the queue lock before launching on the kind model', async (t) => {
@@ -69,7 +117,7 @@ test('model repair does not overwrite or launch a row changed by an operator aft
   const row = unit('Target', { kind: 'source-tidy', model: 'gpt-6.2-sol' });
   w.units([row]);
   const updated = { ...row, kind: 'bug-fix', title: 'Operator changed the deliverable' };
-  const io = w.io({ readLoads: async () => ({ 'RUNNER-A': load(5), 'RUNNER-B': load(6) }), git: async (dir, args) => {
+  const io = w.io({ git: async (_dir, args) => {
     if (args[0] === 'rev-parse') await updateQueue(w.queueFile, (queue) => { queue.units[0] = updated; }, 'operator');
     return 'd'.repeat(40);
   } });
