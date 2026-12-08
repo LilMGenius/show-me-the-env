@@ -7,17 +7,27 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const app = fileURLToPath(new URL('../', import.meta.url));
+const windows = process.platform === 'win32';
 
-test('CPA maintenance activates the new pin without removing the old release files', (t) => {
+for (const [scenario, destinationConfig] of [
+  ['keeps the destination config', 'port: 6124\n'],
+  // Windows reads the active home from the real user environment, so only POSIX exercises migration.
+  ...(!windows ? [['copies the active config when the destination has none', undefined]] : []),
+]) {
+  test(`CPA maintenance ${scenario} and retains the old release`, (t) => {
+    checkUpgrade(t, destinationConfig);
+  });
+}
+
+function checkUpgrade(t, destinationConfig) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv CPA upgrade '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const windows = process.platform === 'win32';
   const platform = { win32: 'windows', darwin: 'darwin', linux: 'linux' }[process.platform];
   const arch = { x64: 'amd64', arm64: 'aarch64' }[os.machine() === 'aarch64' || os.machine() === 'arm64' ? 'arm64' : process.arch];
   const bin = windows ? 'cli-proxy-api.exe' : 'cli-proxy-api';
   const release = (version) => `CLIProxyAPI_${version}_${platform}_${arch}`;
   const old = release('8.1.8'), next = release('8.1.9');
-  for (const dir of ['scripts', 'profile', 'stage', old, next]) mkdirSync(path.join(root, dir));
+  for (const dir of ['scripts', 'profile', 'stage', old]) mkdirSync(path.join(root, dir));
   for (const file of ['manifest.json', 'scripts/maintain.ps1', 'scripts/common.ps1']) {
     copyFileSync(path.join(app, file), path.join(root, file));
   }
@@ -25,8 +35,10 @@ test('CPA maintenance activates the new pin without removing the old release fil
   writeFileSync(path.join(root, 'scripts/repair-service.ps1'), 'New-Item (Join-Path $env:USERPROFILE repair-called) -ItemType File | Out-Null\n');
   const oldFiles = { [bin]: 'previous executable\n', 'config.yaml': 'port: 6123\n', 'rollback.txt': 'previous release\n' };
   for (const [file, contents] of Object.entries(oldFiles)) writeFileSync(path.join(root, old, file), contents);
-  // A pre-existing new config lets the test run without reading any user-owned config on Windows.
-  writeFileSync(path.join(root, next, 'config.yaml'), 'port: 6124\n');
+  if (destinationConfig !== undefined) {
+    mkdirSync(path.join(root, next));
+    writeFileSync(path.join(root, next, 'config.yaml'), destinationConfig);
+  }
   const profile = path.join(root, 'profile', 'manifest.json');
   const homeKey = windows ? 'CLI_PROXY_API_HOME' : 'CLI_PROXY_API_HOME_POSIX';
   writeFileSync(profile, JSON.stringify({
@@ -59,7 +71,7 @@ function Invoke-WebRequest($Uri, $OutFile, $TimeoutSec) { Copy-Item -LiteralPath
 `);
 
   execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(root, 'upgrade.ps1')], {
-    env: { ...process.env, USERPROFILE: root, HOME: root, TEMP: root, TMP: root, TMPDIR: root, CLI_PROXY_API_HOME: path.join(root, old) },
+    env: { ...process.env, USERPROFILE: windows ? root : '', HOME: root, TEMP: root, TMP: root, TMPDIR: root, CLI_PROXY_API_HOME: path.join(root, old) },
     timeout: 60_000, windowsHide: true, stdio: 'pipe',
   });
 
@@ -67,7 +79,8 @@ function Invoke-WebRequest($Uri, $OutFile, $TimeoutSec) { Copy-Item -LiteralPath
   assert.equal(manifest.tools[0].version, '8.1.9');
   assert.equal(manifest.env[homeKey], '{HOME}/' + next);
   assert.deepEqual(readFileSync(path.join(root, next, bin)), readFileSync(path.join(root, 'stage', bin)));
+  assert.deepEqual(readFileSync(path.join(root, next, 'config.yaml')), Buffer.from(destinationConfig ?? oldFiles['config.yaml']));
   if (windows) assert.equal(readFileSync(path.join(root, 'repair-called'), 'utf8'), '');
   const contents = Object.fromEntries(readdirSync(path.join(root, old)).map((file) => [file, readFileSync(path.join(root, old, file), 'utf8')]));
   assert.deepEqual(contents, oldFiles);
-});
+}
