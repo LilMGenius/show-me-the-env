@@ -64,6 +64,13 @@
       "log": "{HOME}/.local/share/show-me-the-env/quota-guard-task.log",
       "minutes": 15,
       "note": "Every 15 minutes on the quarter hours: a pass takes about five seconds, and at the fastest fall measured (7 points in 30 minutes, 2026-12-02) an account's last 10 points last about 40 minutes, so at least two readings fall inside that time."
+    },
+    "pingAdminWatch": {
+      "taskName": "ping-admin-watch",
+      "taskPath": "\\daedal\\",
+      "every": 60,
+      "restartCount": 999,
+      "note": "Not agenv-prefixed on purpose: runners already hold the hand-registered task under this name and path, and the repair leaves an identical one untouched. The checkout (pingAdmin.tree) and the state folder (pingAdmin.state) come from the profile; the watcher reads its own token file."
     }
   },
   "desktopLaunchers": [

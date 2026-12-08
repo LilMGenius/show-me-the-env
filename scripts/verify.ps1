@@ -321,6 +321,9 @@ if ($Mode -eq 'Live') {
         $quotaOk = $true
         try { & (Join-Path $PSScriptRoot 'repair-quota-guard-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $quotaOk = $false; Write-Info $_.Exception.Message }
         Test-Check $quotaOk 'the hidden quota guard task reads the proxy accounts every 15 minutes on the quarter hours; repair: scripts/repair-quota-guard-task.ps1'
+        $pingOk = $true
+        try { & (Join-Path $PSScriptRoot 'repair-ping-admin-watch-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $pingOk = $false; Write-Info $_.Exception.Message }
+        Test-Check $pingOk 'the hidden ping-admin watch task runs the watcher at startup and logon when the profile names pingAdmin; repair: scripts/repair-ping-admin-watch-task.ps1'
     }
     $skillSources = @($manifest.skillLinks.sources | ForEach-Object { Expand-Token $_ $manifest })
     if ($skillSources.Count -gt 0) {

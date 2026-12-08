@@ -49,6 +49,7 @@ function Register-ScheduledTask {
     Add-Content -LiteralPath (Join-Path $script:ApplicationRoot 'registrations.log') -Value $TaskName
 }
 function Start-ScheduledTask($TaskName, $TaskPath) { Add-Content -LiteralPath (Join-Path $script:ApplicationRoot 'starts.log') -Value $TaskName }
+function Stop-ScheduledTask { param($TaskName, $TaskPath) Add-Content -LiteralPath (Join-Path $script:ApplicationRoot 'stops.log') -Value $TaskName }
 function Unregister-ScheduledTask { throw 'REMOVAL WAS REACHED' }
 `);
   const profile = { pingAdmin: { tree: slash(tree), state: slash(state) } };
@@ -60,7 +61,7 @@ function Unregister-ScheduledTask { throw 'REMOVAL WAS REACHED' }
       { encoding: 'utf8', windowsHide: true, env: { ...process.env, PING_ADMIN_SECRETS: secrets } });
     return { status: r.status, text: (r.stdout ?? '') + (r.stderr ?? '') };
   };
-  return { root, profile, writeProfile, tree, state, secrets, run, registrations: () => lines('registrations.log'), starts: () => lines('starts.log'), stored: () => JSON.parse(readFileSync(path.join(root, 'ping-admin-watch.json'), 'utf8')) };
+  return { root, profile, writeProfile, tree, state, secrets, run, registrations: () => lines('registrations.log'), stops: () => lines('stops.log'), starts: () => lines('starts.log'), stored: () => JSON.parse(readFileSync(path.join(root, 'ping-admin-watch.json'), 'utf8')) };
 }
 
 test('the check is red until the task is registered, then green, and a matching task is left untouched', { skip: process.platform !== 'win32' }, (t) => {
@@ -106,6 +107,7 @@ test('a task that differs from the profile is red in the check and re-registered
   assert.equal(w.registrations().length, 1, '-Check never re-registers');
   assert.equal(w.run().status, 0);
   assert.equal(w.registrations().length, 2);
+  assert.deepEqual(w.stops(), ['ping-admin-watch'], 'a running copy with the old command is stopped before the new start');
   assert.match(w.stored().Actions[0].Arguments, /watch --every 30 /);
   assert.equal(w.run('-Check').status, 0);
 });

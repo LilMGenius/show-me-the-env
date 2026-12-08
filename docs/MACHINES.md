@@ -105,3 +105,11 @@ One JSON file per run, in the receipts folder under the state root (`agenv --sta
 `agenv machine browser-skill --host <name>` runs its steps over the same hop as a specification reading, as the machine's own user and without elevation: the command line at the pinned version through the project's own installer, the daemon as a task that starts at logon and now, and the shortcut. It then reads `bsk status --json` back. One step stays the owner's, once per machine, because the extension lives in their own Chrome profile: press the shortcut it placed (or open the store page it prints), add the extension and switch its connection on. Running the command again then shows the browser as connected. The version, installer address, port and names are `machineKit.browserSkill` in `manifest.json` and nowhere else.
 
 The setup script and the runner half are for Windows machines today; another system stops with exit 70 and says so.
+
+### The ping-admin watcher
+
+A profile that carries a `pingAdmin` section (`tree`, the ping checkout; `state`, the folder for `answers.jsonl` and `watch.log`; optional `every` seconds) keeps the ping-admin watcher running on that machine through the hidden task `tasks.pingAdminWatch` in `manifest.json` (`daedalping-admin-watch`, the name runners already hold, so it has no `agenv-` prefix and an identical hand-registered task passes as it is). The task starts at startup and at logon as the current user without a stored password (S4U), has no time limit, and restarts the watcher every minute up to 999 times. The checkout itself is not made here: the repair stops when `<tree>/scripts/ping-admin.ts` is missing.
+
+`scripts/repair-ping-admin-watch-task.ps1` registers the task, starts the watcher when it changes the task and leaves a matching task alone; `-Check` writes nothing, and `verify.ps1 -Mode Live` fails while the task is missing or differs. Registering a startup trigger needs an elevated PowerShell. A profile without the section needs no task, and a task already there is not removed.
+
+The watcher finds its token file itself (`PING_ADMIN_SECRETS`, else `~/.agenv/secrets/discord-ping.local.json`). The script only tests that the file exists, by path, and never opens it, so no output, log or task action can carry the token; a missing file fails both modes before any registration.
