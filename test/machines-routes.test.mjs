@@ -9,7 +9,7 @@ import { once } from 'node:events';
 import { readRouteSettings as readFleet } from '../src/machines/route-settings.mjs';
 import { adoptTunnels, cliProxyKey, keepTunnels, startRelay, tunnelArgs } from '../src/machines/routes.mjs';
 
-// The routes agenv run --routes keeps (docs/QUEUE.md, the model routes). Every value is invented: the key, hosts, ports and folders.
+// The routes agenv run --routes keeps (docs/MACHINES.md, the model routes). Every value is invented: the key, hosts, ports and folders.
 const KEY = 'test-key-' + 'x'.repeat(24);
 const temp = (t, prefix) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
