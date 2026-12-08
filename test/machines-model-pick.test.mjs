@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
 import { modelSettings, pick, THROTTLE_MS } from '../src/machines/model-pick.mjs';
+import { workKinds } from '../src/machines/work-kinds.mjs';
 
 const astra = 'gpt-6.2-astra', sol = 'gpt-6.2-sol', grok = 'xai/grok-4.7';
 const now = Date.now();
@@ -23,6 +24,42 @@ function home(t, disabledModels = []) {
   fs.writeFileSync(settings.routes, JSON.stringify({ modelDiscovery: { knownModels: { relay: { ids: [astra, sol, 'gpt-9-fast', 'grok-9'] }, xai: { ids: ['grok-4.7'] }, cpa: { ids: ['claude-opus-9', 'claude-sonnet-9', 'claude-fable-9-2', 'claude-fable-9-10', 'claude-fable-10'] } } }, disabledModels: ['cpa/claude-fable-10', ...disabledModels] }));
   return settings;
 }
+
+const sonnet = 'claude-sonnet-5-5';
+test('GPT and Grok quota overflow uses exact Sonnet at high for relay work', t => {
+  const s = home(t);
+  s.whenThrottled = { [sol]: 'opus', [grok]: 'fable' };
+  const listModels = () => [sol, grok, sonnet];
+  const throttled = { [sol]: now, 'grok-4.7': now };
+  for (const work of workKinds.filter(work => [sol, grok].includes(work.routes[0]))) {
+    for (const unit of [{ kind: work.kind }, { kind: work.kind, model: work.routes[0], modelPinned: true }]) {
+      const p = pick(unit, s, { ...room, throttled, listModels, effortPin: 'xhigh' });
+      assert.deepEqual([p.model, p.effort, p.held], [sonnet, 'high', false], work.kind);
+      assert.match(p.basis, /relay quota overflow.*cooling down/);
+    }
+    const recovered = pick({ kind: work.kind }, s, { throttled, listModels, now: now + THROTTLE_MS });
+    assert.deepEqual([recovered.model, recovered.held], [work.routes[0], false], work.kind);
+  }
+});
+
+test('only a model-wide cooldown triggers overflow, and Sonnet still needs admission and discovery', t => {
+  const s = home(t), unit = { kind: 'engineering', model: sol, routeKey: 'relay-a' };
+  const throttled = { [sol]: now }, listModels = () => [sol, grok, sonnet];
+  const scoped = { 'route:relay-a': now };
+  for (const marks of [{}, throttled]) {
+    const p = pick(unit, s, { ...room, throttled: marks, throttledScopes: scoped, listModels });
+    assert.deepEqual([p.model, p.held], [sol, true]);
+  }
+  assert.match(pick(unit, s, { ...room, listModels: () => [sonnet] }).why, /unavailable in the live/);
+  assert.match(pick(unit, home(t, [sonnet]), { ...room, throttled, listModels }).why, /claude-sonnet-5-5 unavailable/);
+  assert.match(pick(unit, s, { ...room, throttled }).why, /claude-sonnet-5-5 unavailable/, 'another Sonnet version is not a substitute');
+  assert.match(pick(unit, s, { ...room, throttled: { ...throttled, sonnet: now }, listModels }).why, /claude-sonnet-5-5 cooling down/);
+  const denied = pick(unit, s, { ...room, throttled, listModels, admission: model => {
+    assert.equal(model, sonnet);
+    return { ok: false, why: 'no daily allowance' };
+  } });
+  assert.deepEqual([denied.model, denied.held, denied.why], [sonnet, true, 'no daily allowance']);
+});
 
 test('kind outranks a stale opus default, visual mark and visual skills; log the inference', t => {
   const settings = home(t);
@@ -96,6 +133,7 @@ test('an inferred ordinary kind keeps an existing row pin instead of substitutin
   for (const [model, expected] of [[sol, sol], ['opus', 'opus'], ['sonnet', 'sonnet']]) {
     const pinned = { ...unit, model, modelPinned: true };
     assert.deepEqual([pick(pinned, s, room).model, pick(pinned, s, room).held], [expected, false]);
+    if (model === sol) continue; // Relay pins use the same quota overflow as ordinary picks.
     const hot = pick(pinned, s, { now, throttled: { [model]: now } });
     assert.equal(hot.model, expected);
     assert.match(hot.why, /429/);

@@ -240,43 +240,53 @@ export function pick(u, settings, { admission, depleted = false, effortPin = nul
   const candidates = [...new Set(routes)];
   const tried = [];
   for (let i = 0; i < candidates.length; i++) {
-    const route = candidates[i];
+    const primary = candidates[i];
+    const overflow = row.overflow && isRelay(primary) && !scopedHold && coolingDown(primary, {}, { throttled, now }) ? row.overflow : null;
+    const route = overflow?.model ?? primary;
+    if (overflow) {
+      tried.push(primary + ' cooling down');
+      basis += '; relay quota overflow';
+      effort = overflow.effort;
+    }
+    const claude = isClaude(family(route));
     if (isGpt(route) && live && !live.some(id => bare(id) === route)) {
       model = null;
       tried.push(route + ' unavailable in the live opencodex list');
       continue;
     }
     model = resolve(route, ids);
-    if (!model && unread && !isClaude(route) && !found?.disabled.has(route) && !found?.disabled.has(bare(route))) {
+    if (!model && unread && !claude && !found?.disabled.has(route) && !found?.disabled.has(bare(route))) {
       model = route;
       alert = 'opencodex model list unreadable; ' + route + ' runs as named';
     }
     if (!model) { tried.push(route + ' unavailable'); continue; }
-    if (scopedHold || [model, route, bare(route)].some(id => hot(throttled[id]))) {
+    if (scopedHold || (overflow ? coolingDown(model, {}, { throttled, now }) : [model, route, bare(route)].some(id => hot(throttled[id])))) {
       tried.push(model + (scopedHold ? ' account or route' : '') + ' cooling down after a 429 or hard stop');
       const fallback = family(settings.whenThrottled[model] ?? settings.whenThrottled[route] ?? settings.whenThrottled[bare(route)] ?? '');
       const next = candidates.indexOf(fallback, i + 1);
       if (next > i + 1) candidates.splice(i + 1, 0, ...candidates.splice(next, 1));
       continue;
     }
-    if (isClaude(route)) {
+    if (claude) {
       const budget = admission?.(model, now);
       if (!budget?.ok) return hold(budget?.why ?? 'no Claude daily allowance reading');
       basis += '; ' + budget.why;
     } else if (!hasGptRoute) return hold('no opencodex session route (routes.gpt)');
-    // modelchk's effort dial is independent of the kind. Honor a configured ceiling for this model; never let a low pin buy Fable.
-    const agents = Object.values(read(settings.omo)['[codex]'].agents);
-    const ceilings = agents.filter(a => family(a.model) === route).map(a => efforts.indexOf(a.reasoning)).filter(n => n >= 0);
-    const intent = { glance: 'low', measured: 'medium', thorough: 'high', exhaustive: 'max' }[u.modelchkEffort];
-    const requested = intent ?? row.effort;
-    effort = effortPin ?? (ceilings.length ? efforts[Math.min(efforts.indexOf(requested), Math.max(...ceilings))] : requested);
-    if (!efforts.includes(effort)) return hold('invalid effort ' + effort);
-    if (route === 'fable' && efforts.indexOf(effort) < efforts.indexOf('high')) effort = 'high';
-    // grok-4.7 never runs below high, and runs at xhigh unless the route's ceiling or an explicit pin is only high (founder 2026-12-05 07:42).
-    if (route === 'xai/grok-4.7' || bare(route) === 'grok-4.7') {
-      const cap = ceilings.length ? Math.max(...ceilings) : efforts.indexOf('xhigh');
-      const want = effortPin ? efforts.indexOf(effortPin) : efforts.indexOf('xhigh');
-      effort = efforts[Math.max(efforts.indexOf('high'), Math.min(want, cap))];
+    if (!overflow) {
+      // modelchk's effort dial is independent of the kind. Honor a configured ceiling; never let a low pin buy Fable.
+      const agents = Object.values(read(settings.omo)['[codex]'].agents);
+      const ceilings = agents.filter(a => family(a.model) === route).map(a => efforts.indexOf(a.reasoning)).filter(n => n >= 0);
+      const intent = { glance: 'low', measured: 'medium', thorough: 'high', exhaustive: 'max' }[u.modelchkEffort];
+      const requested = intent ?? row.effort;
+      effort = effortPin ?? (ceilings.length ? efforts[Math.min(efforts.indexOf(requested), Math.max(...ceilings))] : requested);
+      if (!efforts.includes(effort)) return hold('invalid effort ' + effort);
+      if (route === 'fable' && efforts.indexOf(effort) < efforts.indexOf('high')) effort = 'high';
+      // Grok 4.7 defaults to xhigh and never runs below high (founder 2026-12-05 07:42).
+      if (route === 'xai/grok-4.7' || bare(route) === 'grok-4.7') {
+        const cap = ceilings.length ? Math.max(...ceilings) : efforts.indexOf('xhigh');
+        const want = effortPin ? efforts.indexOf(effortPin) : efforts.indexOf('xhigh');
+        effort = efforts[Math.max(efforts.indexOf('high'), Math.min(want, cap))];
+      }
     }
     if (tried.length) basis += '; skipped ' + tried.join('; ');
     if (alert) basis += '; ' + alert;
