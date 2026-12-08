@@ -6,6 +6,7 @@ import { run } from '../runtime.mjs';
 import { classify, workKinds } from './work-kinds.mjs';
 import { coolingDown, family } from './model-pick.mjs';
 import { ledgerKey, parseQueue, updateQueue } from './queue-rows.mjs';
+import { readSessionVerdict } from './queue-results.mjs';
 
 export async function requestCandidates(command, home, request) {
   const [program, ...args] = command.map((arg) => arg.replace(/^~(?=[\\/])/, home));
@@ -80,14 +81,7 @@ const LANDING_WAIT_MS = 6 * 3_600_000;
 const open = (entry) => entry.status === '진행' || entry.status === '보류';
 const tokens = (text) => String(text ?? '').toLowerCase().match(/[\w-]+(?:\.[\w-]+)*/g) ?? [];
 const entryRef = (entry) => `${entry.repo} ${entry.file} ${entry.id ?? '"' + entry.title + '"'}`;
-const disposition = /^[ \t]*(?:[-#]+[ \t]+)?(?:\*\*)?(?:(?:(?:verdict|판정)\s*:\s*)?(?:landed\b|dropped\b|착륙 완료(?=\s|[.:*]|$)|기각(?=\s|[.:*]|$))|(?:verdict|판정)\s*:\s*(?:land|drop)\b)/im;
 const lineDisposition = /(?:^|\s)([\w.-]+)(?:\s+판정\s*:?\s*(?:land(?:ed)?|drop(?:ped)?)\b|:\s*(?:landed|dropped)\b)/gi;
-
-function hasVerdict(resultsDir, name) {
-  if (!/^[a-z\d][a-z\d-]*$/.test(name ?? '')) return false;
-  try { return disposition.test(fs.readFileSync(path.join(resultsDir, name, 'VERDICT.md'), 'utf8')); }
-  catch (e) { if (e instanceof Error && e.code === 'ENOENT') return false; throw e; }
-}
 
 function ledgerClaims(units, state, { ledger, now, resultsDir }) {
   const refs = new Map(), byEntry = new Map(), named = new Map();
@@ -107,7 +101,7 @@ function ledgerClaims(units, state, { ledger, now, resultsDir }) {
     const key = ledgerKey(u);
     if (key && (!ended || (generated(u) && (state.hold?.includes(u.id) || state.skip?.includes(u.id))))) claim(key, u.id);
     const session = launch?.name ?? u.name;
-    if (ended && (!(now - Date.parse(launch.ended) < LANDING_WAIT_MS) || hasVerdict(resultsDir, session))) continue;
+    if (ended && (!(now - Date.parse(launch.ended) < LANDING_WAIT_MS) || readSessionVerdict(resultsDir, session))) continue;
     const names = [u.id, u.name, session].filter(Boolean).map((name) => name.toLowerCase());
     const decided = (entry) => [...entry.text.matchAll(lineDisposition)].some((m) => names.includes(m[1].toLowerCase()));
     for (const name of names) named.set(name, { id: u.id, ended, decided });

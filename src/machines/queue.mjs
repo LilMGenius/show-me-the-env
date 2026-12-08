@@ -15,6 +15,7 @@ import { autofillClaimContext, filterPendingAutofill, replenish, staleAutofill }
 import { DEFAULT_SESSION_RESERVE_GB, diskRoom } from './session-disk.mjs';
 import { probeRunners } from './runner-health.mjs';
 import { collectResult, isTerminalStatus } from './queue-results.mjs';
+import { scrubLanded } from './queue-scrub.mjs';
 import { isRowFault, ledgerKey, markLedger, readQueueRows } from './queue-rows.mjs';
 import { installedQuotaGuard, syncQuotaGuard } from './quota-guard-sync.mjs';
 
@@ -115,6 +116,9 @@ export function readFleet(file, { queueFile, home = os.homedir(), hostname = os.
   need(raw.autofill === undefined || isCommand(raw.autofill?.command), 'autofill.command, a list of arguments whose first is node or an absolute program');
   const incidents = raw.incidents === undefined ? {} : raw.incidents;
   need(incidents && typeof incidents === 'object' && !Array.isArray(incidents) && Object.values(incidents).every((on) => typeof on === 'boolean'), 'incidents, an object of named boolean flags');
+  const runnerPaths = (paths) => paths === undefined || (Array.isArray(paths) && paths.every((p) => typeof p === 'string' && /^(?:[a-z]:[\\/]|\\\\[^\\])/i.test(p)));
+  const scrubCapture = raw.scrubCapture;
+  need(scrubCapture === undefined || (scrubCapture && typeof scrubCapture === 'object' && !Array.isArray(scrubCapture) && runnerPaths(scrubCapture.repo) && runnerPaths(scrubCapture.snapshots)), 'scrubCapture.repo and scrubCapture.snapshots, lists of absolute capture paths on the runners');
   const isPort = (p) => Number.isInteger(p) && p > 0 && p < 65536;
   // A relay puts a key in, so its proxy is on this machine and the key never crosses a network.
   need(raw.relays === undefined || (Array.isArray(raw.relays) && raw.relays.every((r) => isPort(r?.port) && /^http:\/\/(127\.0\.0\.1|localhost):\d+\/?$/.test(r.upstream ?? '') && (r.key === undefined || r.key === 'cli-proxy-api'))), 'relays, each with a port, an upstream http address on this machine and key cli-proxy-api or none');
@@ -158,6 +162,7 @@ export function readFleet(file, { queueFile, home = os.homedir(), hostname = os.
     log: raw.log ?? path.join(dir, 'queue-launch.log'),
     alertFile: raw.alertFile ?? path.join(path.dirname(raw.state ?? path.join(dir, 'queue-state.json')), 'queue-alerts.md'),
     sweep: { hours: raw.sweep?.hours ?? 24, skip: (raw.sweep?.skip ?? []).map((p) => new RegExp(p)) },
+    scrubCapture: scrubCapture && { repo: scrubCapture.repo, snapshots: scrubCapture.snapshots },
     inputsDir: raw.inputsDir ?? path.join(dir, 'session-inputs'),
     promptsDir: raw.promptsDir ?? path.join(dir, 'launched-prompts'),
     resultsDir: raw.resultsDir ?? path.join(dir, 'sessions'),
@@ -531,7 +536,7 @@ function writeWaitAlerts(file, alerts) {
 }
 
 // One pass. io is the runner side (session.mjs) and git; a test passes its own. Returns what the pass did, or in shadow mode what it would.
-export async function fillPass({ fleet, queueFile, home = os.homedir(), options = {}, shadow = false, autofill = false, io, onLine = () => {}, staleCheck, countRunnerFailure = true, routeReads = new Map() }) {
+export async function fillPass({ fleet, queueFile, home = os.homedir(), options = {}, shadow = false, autofill = false, scrubAttempts, io, onLine = () => {}, staleCheck, countRunnerFailure = true, routeReads = new Map() }) {
   const say = (s) => { const line = stamp() + ' ' + (shadow ? 'shadow ' : '') + s; if (!shadow) fs.appendFileSync(fleet.log, line + '\n'); onLine(line); };
   const { units: initialUnits } = readQueueRows(queueFile);
   const loaded = loadState(fleet.state);
@@ -653,7 +658,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     let backlog = CARRY_BACKLOG;
     for (const [id, l] of Object.entries(st.launched)) {
       if (backlog <= 0) break;
-      if (l.ended && !l.rejected && !st.carried?.[l.name] && (loads[l.host] || !runnerOf(l.host))) { backlog -= 1; await carryOf(id, l); }
+      if (l.ended && !l.rejected && !l.scrubbed && !st.carried?.[l.name] && (loads[l.host] || !runnerOf(l.host))) { backlog -= 1; await carryOf(id, l); }
     }
     save();
   }
@@ -809,6 +814,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   })));
   const waiting = waitingUnits(dispatchable, st);
   await sweepResults({ fleet, st, loads, io, say, save });
+  if (scrubAttempts) await scrubLanded({ fleet, state: st, units: unitOf, loads, io, attempts: scrubAttempts, hasCheckout, say, save });
   const stillRunning = [...running, ...launchedNow];
   const waitingFor = runnableBy(waiting.filter((u) => !Object.hasOwn(st.preflightHeld, u.id) && !modelHeld.has(u.id)), {
     runners, loads, running: stillRunning, units, place, wantsOf, exclusions,
@@ -855,6 +861,7 @@ export async function sweepResults({ fleet, st, loads, io, say, save, shadow = f
 export async function watchQueue(ctx, { gapMs = WATCH_GAP_MS, signal, checkEvery = WATCH_CHECK_EVERY, beforePass } = {}) {
   const { skip, hold, release, retry, ...each } = ctx.options ?? {};
   let fleet = ctx.fleet, pass = 0;
+  const scrubAttempts = new Map();
   const readSettings = () => ctx.fleetFile ? readFleet(ctx.fleetFile, { queueFile: ctx.queueFile, home: ctx.home }) : ctx.fleet;
   const note = (text) => { const line = stamp() + ' ' + text; if (!ctx.shadow) fs.appendFileSync(fleet.log, line + '\n'); ctx.onLine?.(line); };
   const staleCheck = async (picks, say, routeReads) => {
@@ -880,11 +887,11 @@ export async function watchQueue(ctx, { gapMs = WATCH_GAP_MS, signal, checkEvery
     if (!ctx.shadow) beforePass?.(note);
     try {
       // Do not check the first pass, where state options can be applied only once.
-      const result = await fillPass({ ...ctx, fleet, autofill: true, options: pass === 1 ? ctx.options : each, staleCheck: pass > 1 && pass % checkEvery === 0 ? staleCheck : null });
+      const result = await fillPass({ ...ctx, fleet, autofill: true, scrubAttempts, options: pass === 1 ? ctx.options : each, staleCheck: pass > 1 && pass % checkEvery === 0 ? staleCheck : null });
       if (result.stale && !signal?.aborted) {
         // A new pass resets all transient decisions. Launch history, holds and throttles remain on disk.
         fleet = readSettings();
-        await fillPass({ ...ctx, fleet, autofill: true, options: each, countRunnerFailure: false });
+        await fillPass({ ...ctx, fleet, autofill: true, scrubAttempts, options: each, countRunnerFailure: false });
       }
     } catch (e) { note('pass error: ' + e.message); }
     if (!signal?.aborted) await sleep(gapMs);

@@ -15,6 +15,7 @@ import { run } from '../runtime.mjs';
 import { carrySession, sessionWork } from './carry.mjs';
 import { localRoster, UNREACHABLE } from './queue.mjs';
 import { repositoryName } from './remote-run.mjs';
+import { scrubRunnerSession } from './session-scrub.mjs';
 import { SSH_CALL_MS, SSH_OPTIONS, SSH_TRANSFER_MS, sshCommand, sshProgram, sshTransport } from './transport.mjs';
 
 // The half that runs on the runner, copied to <runner root>/bin under its own name when the runner's copy differs.
@@ -482,6 +483,7 @@ export async function runnerIo(env = process.env, home = os.homedir()) {
     sessionStatus: (fleet, runner, name) => sessionStatus(fleet, tools, runner, name),
     doneSessions: (fleet, runner) => doneSessions(fleet, tools, runner),
     fetchEnded: (fleet, runner, name) => fetchEnded(fleet, tools, runner, name),
+    scrubSession: (fleet, runner, request) => scrubRunnerSession(fleet, tools, runner, request),
     gatherInputs: (fleet, unit) => gatherInputs(fleet, tools, unit),
     ensureShared: (fleet, runner, rel) => ensureShared(fleet, tools, runner, rel),
     startSession: (fleet, runner, opts) => startSession(fleet, tools, runner, opts),
