@@ -11,13 +11,26 @@ export const isTerminalStatus = (line) => /^\s*(?:DONE(?:\s|$)|BLOCKED\b)/.test(
 
 // A lander's disposition, not a runner's DONE line or an intent to land.
 const disposition = /^[ \t]*(?:[-#]+[ \t]+)?(?:\*\*)?(?:(?:(?:verdict|판정)\s*:\s*)?(landed\b|dropped\b|착륙 완료(?=\s|[.:*]|$)|기각(?=\s|[.:*]|$))|(?:verdict|판정)\s*:\s*(land|drop)\b)/im;
+const validVerdictName = (name) => /^[a-z\d][a-z\d-]*$/.test(name ?? '');
+function verdictOf(text) {
+  const match = typeof text === 'string' && disposition.exec(text);
+  if (!match) return null;
+  return /^(?:land|착륙)/i.test(match[1] ?? match[2]) ? 'landed' : 'dropped';
+}
 export function readSessionVerdict(resultsDir, name) {
-  if (!/^[a-z\d][a-z\d-]*$/.test(name ?? '')) return null;
-  try {
-    const match = disposition.exec(fs.readFileSync(path.join(resultsDir, name, 'VERDICT.md'), 'utf8'));
-    if (!match) return null;
-    return /^(?:land|착륙)/i.test(match[1] ?? match[2]) ? 'landed' : 'dropped';
-  } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  if (!validVerdictName(name)) return null;
+  try { return verdictOf(fs.readFileSync(path.join(resultsDir, name, 'VERDICT.md'), 'utf8')); }
+  catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+}
+
+// Preserve a runner-only stamp before removing its folder, without overwriting a decision already on the leader.
+export function saveRunnerLanding(resultsDir, name, text) {
+  if (!validVerdictName(name) || verdictOf(text) !== 'landed') return false;
+  const dir = path.join(resultsDir, name);
+  fs.mkdirSync(dir, { recursive: true });
+  try { fs.writeFileSync(path.join(dir, 'VERDICT.md'), text, { flag: 'wx' }); }
+  catch (e) { if (e.code === 'EEXIST') return readSessionVerdict(resultsDir, name) === 'landed'; throw e; }
+  return true;
 }
 
 export async function collectResult({ fleet, io, runner, name, unitName = name }) {

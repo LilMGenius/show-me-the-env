@@ -1,9 +1,9 @@
 // A landing stamp and a leader ref are both required. The runner checks that the folder still matches before removing it.
 import path from 'node:path';
 import { carryRef, rescueRef } from './carry.mjs';
-import { readSessionVerdict } from './queue-results.mjs';
+import { readSessionVerdict, saveRunnerLanding } from './queue-results.mjs';
 
-const SCRUB_LIMIT = 3; // Like result collection, bound the number of SSH calls a pass can spend on old sessions.
+const SCRUB_LIMIT = 3; // Like result collection, bound how many old sessions a pass can process.
 
 export async function scrubLanded({ fleet, state, units, loads, io, attempts, hasCheckout, say, save }) {
   if (!io.scrubSession || !io.gitResult) return;
@@ -17,16 +17,17 @@ export async function scrubLanded({ fleet, state, units, loads, io, attempts, ha
     const repo = unit?.base?.split('@')[0] || unit?.repository;
     if (!repo || !hasCheckout(repo)) continue;
     try {
-      if (readSessionVerdict(fleet.resultsDir, name) === 'landed') candidates.push({ l, runner, repo });
+      const verdict = readSessionVerdict(fleet.resultsDir, name);
+      if (verdict === 'landed' || (!verdict && io.runnerVerdict)) candidates.push({ l, runner, repo, verdict });
     } catch (e) {
       if (attempts.get(name)?.reason !== e.code) say('scrub kept ' + name + ' on ' + host + ': the leader verdict could not be read');
       attempts.set(name, { at: Date.now(), reason: e.code });
     }
   }
   candidates.sort((a, b) => (attempts.get(a.l.name)?.at ?? -1) - (attempts.get(b.l.name)?.at ?? -1));
-  for (const { l, runner, repo } of candidates.slice(0, SCRUB_LIMIT)) {
+  for (const { l, runner, repo, verdict } of candidates.slice(0, SCRUB_LIMIT)) {
     const { name, host } = l;
-    let reason;
+    let result;
     try {
       const dir = path.join(fleet.workspace, repo);
       const tips = new Set();
@@ -36,20 +37,23 @@ export async function scrubLanded({ fleet, state, units, loads, io, attempts, ha
         if (r.ok && /^[0-9a-f]{40}$/.test(tip)) tips.add(tip);
       }
       if (tips.size) {
-        const result = await io.scrubSession(fleet, runner, { name, tips: [...tips] });
-        if (result.removed || result.missing) {
-          l.scrubbed = new Date().toISOString();
-          save();
-          if (result.removed) say('scrubbed ' + name + ' on ' + host);
-          attempts.delete(name);
-          continue;
-        }
-        reason = result.kept;
-      } else reason = 'no carry or rescue ref in the leader checkout';
+        const request = { name, tips: [...tips] };
+        const stamped = verdict ? readSessionVerdict(fleet.resultsDir, name) === 'landed'
+          : saveRunnerLanding(fleet.resultsDir, name, (await io.runnerVerdict(fleet, runner, request)).verdict);
+        if (stamped) result = await io.scrubSession(fleet, runner, request);
+      } else if (verdict) result = { kept: 'no carry or rescue ref in the leader checkout' };
     } catch {
-      reason = 'the carry or runner cleanup could not be checked';
+      result = { kept: 'the carry, verdict, or runner cleanup could not be checked' };
     }
-    if (reason && attempts.get(name)?.reason !== reason) say('scrub kept ' + name + ' on ' + host + ': ' + reason);
-    attempts.set(name, { at: Date.now(), reason });
+    if (result?.removed || result?.missing) {
+      l.scrubbed = new Date().toISOString();
+      save();
+      if (result.removed) say('scrubbed ' + name + ' on ' + host);
+      attempts.delete(name);
+    } else {
+      const reason = result?.kept;
+      if (reason && attempts.get(name)?.reason !== reason) say('scrub kept ' + name + ' on ' + host + ': ' + reason);
+      attempts.set(name, { at: Date.now(), reason });
+    }
   }
 }

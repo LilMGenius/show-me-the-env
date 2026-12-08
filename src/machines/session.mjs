@@ -483,6 +483,7 @@ export async function runnerIo(env = process.env, home = os.homedir()) {
     sessionStatus: (fleet, runner, name) => sessionStatus(fleet, tools, runner, name),
     doneSessions: (fleet, runner) => doneSessions(fleet, tools, runner),
     fetchEnded: (fleet, runner, name) => fetchEnded(fleet, tools, runner, name),
+    runnerVerdict: (fleet, runner, request) => scrubRunnerSession(fleet, tools, runner, { ...request, verdictOnly: true }),
     scrubSession: (fleet, runner, request) => scrubRunnerSession(fleet, tools, runner, request),
     gatherInputs: (fleet, unit) => gatherInputs(fleet, tools, unit),
     ensureShared: (fleet, runner, rel) => ensureShared(fleet, tools, runner, rel),

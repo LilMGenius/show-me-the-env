@@ -30,6 +30,9 @@ const put = (file, body) => { mkdirSync(path.dirname(file), { recursive: true })
 
 test('runner scrub needs its guard and keeps a changed or live checkout', (t) => {
   const s = fixture(t);
+  put(path.join(s.dir, 'VERDICT.md'), 'Verdict: landed\n');
+  assert.deepEqual(s.run({ verdictOnly: true }), { verdict: 'Verdict: landed\n' });
+  assert.equal(existsSync(s.dir), true, 'reading the runner stamp never removes the folder');
   assert.match(s.run().kept, /capture guard is not installed/);
   put(guardPath(s.home, '.agents'), 'export const directoryCapture = async () => null;\n');
   assert.match(s.run({ tips: ['a'.repeat(40)] }).kept, /head does not match/);
