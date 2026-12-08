@@ -1,9 +1,9 @@
 # win-hooks cases against show-me-the-env
 
-win-hooks became this repository on 2026-12-03, and its plugin ships from [plugins/win-hooks](../plugins/win-hooks/README.md). This table holds every case number win-hooks catalogued, CASE-01 to CASE-39, beside what proves it here. Each case closes its gap in a pull request of its own, and the npm pin that four cases shared closed in one more (#38); agenv has since run the CLI it ships instead of that npm package. A pull request merges only when the case's test and the rest of CI pass on GitHub's runners. win-hooks' history, with its tests and catalogue as they stood, is the branch `win-hooks/20261203-130954`.
+The standalone win-hooks project joined show-me-the-env on 2026-12-03. Its engine now ships from [plugins/win-hooks](../plugins/win-hooks/README.md) inside the root `agenv@show-me-the-env` plugin. This table records the CASE-01 through CASE-39 migration and its proofs; use the [case catalogue](../plugins/win-hooks/AGENTS.md#known-edge-cases--scenarios) for current cases. The standalone project's history, with its tests and catalogue as they stood, is recorded on `win-hooks/20261203-130954`.
 
-- G1: no test in this repository's CI proves the case. The plugin's runtime arrived byte for byte from win-hooks 1.17.0, while the win-hooks tests named after each case stayed on the archive branch.
-- G2: agenv's repair and detect run an older win-hooks than the plugin's hooks do. They run the CLI agenv ships in `plugins/win-hooks`, the release the plugin's own hooks start, so no case has this gap.
+- G1 tracked cases not yet tested in this repository's CI. The original import brought over the 1.17.0 runtime, not its test suite. The table points to the tests ported here or the recorded waiver.
+- G2 tracked cases where the agenv adapter ran an older npm pin than the shipped hooks. Both now use the bundled engine in `plugins/win-hooks`.
 
 | Case | What breaks | Runtime here | Proof in this repository's CI | agenv route | Gap | Pull request |
 | --- | --- | --- | --- | --- | --- | --- |
