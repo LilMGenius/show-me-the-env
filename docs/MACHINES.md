@@ -25,7 +25,7 @@ Each job is weighed from the lightest rung up, and the verdict names what the ru
 | `agenv machine bootstrap` | Writes the script the new machine runs: SSH server, a firewall rule limited to the subnet, one public key | shipped |
 | `agenv machine specs` and `register` | Reads the machine's specification (no serial number, no user name) and writes its row in the private register, changing only that row | shipped |
 | `agenv machine lanes` | Runs one command in 1, 3, 6 ... lanes at once while sampling the machine, and reports the largest count measured with every job passing | shipped |
-| `agenv machine browser-skill` | Sets BrowserSkill up on a machine: its command line at the one version `manifest.json` pins, its daemon as a per-user `agenv-bsk-daemon-<hash>` task, a desktop shortcut to the extension's store page, a read-back; `--print` shows the steps and runs nothing | shipped |
+| `agenv machine browser-skill` | Sets up the pinned BrowserSkill CLI, per-user `agenv-bsk-daemon-<hash>` task and store shortcut; checks the daemon and the extension in each configured agent Chrome profile. `--print` shows the steps and runs nothing | shipped |
 | `agenv machine fetch` | Brings a write session's branch home by the full commit id it reported, into `refs/agenv/handback/<12 hex>`; checks out, merges and signs nothing, and keeps nothing when the branch has moved past that id | shipped |
 | `agenv machine detach` | Stops the temporary server, removes the firewall rule it opened with --open-firewall and reads back that both are gone | shipped |
 
@@ -102,7 +102,9 @@ One JSON file per run, in the receipts folder under the state root (`agenv --sta
 
 ### BrowserSkill
 
-`agenv machine browser-skill --host <name>` runs its steps over the same hop as a specification reading, as the machine's own user and without elevation: the command line at the pinned version through the project's own installer, the daemon as a task that starts at logon and now, and the shortcut. It then reads `bsk status --json` back. One step stays the owner's, once per machine, because the extension lives in their own Chrome profile: press the shortcut it placed (or open the store page it prints), add the extension and switch its connection on. Running the command again then shows the browser as connected. The version, installer address, port and names are `machineKit.browserSkill` in `manifest.json` and nowhere else.
+On the target Windows account, set `%LOCALAPPDATA%\agenv\browser-skill.json` to the Chrome profile directories the agents use, for example `{"chromeProfiles":["Default","Profile 3"]}`. The list is required: agenv cannot infer which of the account's profiles belong to agents. Use the last component of each profile's **Profile Path** in `chrome://version`, not the display name. The check reads the standard Chrome `User Data` folder and uses display names from `Local State` when available.
+
+`agenv machine browser-skill --host <name>` updates the CLI to the version pinned in `manifest.json`, starts the per-user daemon task and places a store shortcut. It reports live daemon connections separately from the per-profile check, so a closed but enabled profile passes and one connected profile does not hide another with no extension. `Secure Preferences` takes precedence over `Preferences` for the extension's record. Files in `Extensions` alone do not prove enablement. The command exits 3 and prints the click to install or enable BrowserSkill for the affected profiles, or exits 5 if a profile or the settings cannot be verified. It does not open Chrome or modify its profiles. The version, installer address, port and store URL are owned by `machineKit.browserSkill` in `manifest.json`.
 
 The setup script and the runner half are for Windows machines today; another system stops with exit 70 and says so.
 
