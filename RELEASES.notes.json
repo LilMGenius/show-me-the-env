@@ -1,6 +1,40 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.106.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "route exhausted Sol and Grok work to Sonnet",
+          "breaking": false,
+          "bullets": [
+            "Send ordinary and clerical work to Sonnet 5.5 at high on a model-wide relay cooldown, subject to Claude admission",
+            "Keep each autofill row on its normal route so the next pick can recover after cooldown"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "retain quota refresh failures in holds",
+          "breaking": false,
+          "bullets": [
+            "Keep the guard failure when it timestamps an empty observation",
+            "Cover expiration before reservation and the read-only shadow pass"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "recover stale quota and conflicting model pins",
+          "breaking": false,
+          "bullets": [
+            "Request a fresh guard reading in the pass and keep admission checks intact",
+            "Repair conflicting pins under the queue lock before attempting launch"
+          ]
+        }
+      ]
+    },
     "0.106.1": {
       "commits": [
         {

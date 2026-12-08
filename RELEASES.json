@@ -2,6 +2,35 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.106.2",
+      "tag": "v0.106.2",
+      "at": "2026-12-08T13:19:47+09:00",
+      "through": "98b5085e4c13a8d395fcb9e133c11d31476b0826",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "route exhausted Sol and Grok work to Sonnet",
+          "breaking": false,
+          "sha": "98b5085e4c13a8d395fcb9e133c11d31476b0826"
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "retain quota refresh failures in holds",
+          "breaking": false,
+          "sha": "7988a072e2c58088f0f819c977b82e92788ae7a1"
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "recover stale quota and conflicting model pins",
+          "breaking": false,
+          "sha": "54450e33c46ee4815ef97ccf8afd419dd55a405f"
+        }
+      ]
+    },
+    {
       "version": "0.106.1",
       "tag": "v0.106.1",
       "at": "2026-12-08T07:46:30+09:00",
