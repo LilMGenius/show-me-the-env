@@ -11,8 +11,8 @@ export const THROTTLE_MS = 30 * 60 * 1000;
 // Two anonymous ends less than 10 minutes apart corroborate a model-wide issue over several watch passes,
 // without turning one account's transient 429 into a fleet-wide hold.
 const CORROBORATION_MS = 10 * 60 * 1000;
-const hardStop = /(?<![\w-])402(?![\w-])|payment required|billing[ _-]?exhausted|hard[ _-]?lock|account is blocked|insufficient credits?|out of credits?|credit balance (?:is )?(?:too low|exhausted)|quota[ _-]?exhausted/i;
-const rateStop = /(?<![\w-])429(?![\w-])|rate[ _-]?limit|overloaded|insufficient[ _-]?quota|quota[ _-]?(?:exceeded|reached|limit)|usage[ _-]?limit/i;
+const hardStop = /(?<![\w-])402(?![\w-])|payment required|billing[ _-]?exhausted|hard[ _-]?lock|account is blocked|insufficient[ _-]?credits?|out of credits?|credits?[ _-]?exhausted|credit balance (?:is )?(?:too low|exhausted)|quota[ _-]?exhausted/i;
+const rateStop = /(?<![\w-])429(?![\w-])|rate[ _-]?limit|overloaded|insufficient[ _-]?quota|quota[ _-]?(?:exceeded|reached|limit)|usage[ _-]?limit|(?:exceeded|reached) your (?:current )?quota/i;
 const routeStop = /the model route (?:failed|did not answer)/i;
 const scopeKey = (scope, id) => typeof id === 'string' && /^[\w.@-]{1,128}$/.test(id) ? scope + ':' + id : null;
 

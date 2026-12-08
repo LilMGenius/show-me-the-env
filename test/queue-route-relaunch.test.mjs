@@ -26,7 +26,9 @@ for (const [label, input] of [
   ['HTTP 402 with a zero CLI exit', { endRecord: { error: 'API Error: 402 Payment Required' }, status: 'done exit 0, 1 turns, 3 s' }],
   ['a single HTTP 429', { endRecord: { error: 'API Error: 429 Too Many Requests' } }],
   ['Grok quota exhaustion', { model: grok, kind: 'source-tidy', endRecord: { error: 'quota_exceeded' } }],
+  ['a relay quota denial in plain text', { endRecord: { error: 'You exceeded your current quota, please check your plan and billing details.' } }],
   ['an explicit credit BLOCKED', { last: 'BLOCKED u1: insufficient credits' }],
+  ['an explicit exhausted credit balance', { endRecord: { error: 'credits exhausted' } }],
   ['the wrapper giving up on a failed route', { endRecord: { continueStop: 'the model route did not answer for 20 min (HTTP timeout)' } }],
 ]) {
   test(`route retry: ${label} relaunches the cut unit as Sonnet high`, async t => {
