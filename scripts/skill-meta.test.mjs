@@ -9,7 +9,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SKILLS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills');
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SKILLS = path.join(ROOT, 'skills');
+
+function skillFolders(dir) {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(path.join(dir, entry.name, 'SKILL.md')))
+    .map((entry) => entry.name)
+    .sort();
+}
 
 export function openaiYamlProblems(src, name) {
   if (src == null) return ['agents/openai.yaml missing'];
@@ -38,6 +46,17 @@ test('every skill has a readable openai.yaml naming itself', () => {
     const file = path.join(SKILLS, name, 'agents', 'openai.yaml');
     assert.deepEqual(openaiYamlProblems(existsSync(file) ? readFileSync(file, 'utf8') : null, name), [], name);
   }
+});
+
+test('both plugin manifests expose every shipped skill including their entry skill', () => {
+  const skills = skillFolders(SKILLS);
+  const readManifest = (dir) => JSON.parse(readFileSync(path.join(ROOT, dir, 'plugin.json'), 'utf8'));
+  const claude = readManifest('.claude-plugin');
+  const codex = readManifest('.codex-plugin');
+  assert.deepEqual([...claude.skills].sort(), skills.map((name) => './skills/' + name));
+  assert.equal(path.resolve(ROOT, codex.skills), SKILLS);
+  assert.ok(skills.includes(claude.name), 'Claude plugin entry skill missing');
+  assert.ok(skills.includes(codex.name), 'Codex plugin entry skill missing');
 });
 
 test('the check fails a missing file, a short blurb, a prompt naming another skill and an unquoted value', () => {
