@@ -1,6 +1,31 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.107.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "tasks",
+          "subject": "a repair script keeps the ping-admin watch task registered",
+          "breaking": false,
+          "bullets": [
+            "scripts/repair-ping-admin-watch-task.ps1 registers startup and logon S4U task, with -Check; an identical task is left alone",
+            "The token file is tested by path only, never opened; verify -Mode Live runs the check",
+            "Profile pingAdmin names the checkout and state folder; docs in MACHINES.md"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ping-admin",
+          "subject": "the watch task needs a repair script and a check",
+          "breaking": false,
+          "bullets": [
+            "Red first: the fake scheduler finds no scripts/repair-ping-admin-watch-task.ps1",
+            "Covers -Check red then green, an identical task left alone, drift, a token path never read, a missing checkout"
+          ]
+        }
+      ]
+    },
     "0.106.2": {
       "commits": [
         {

@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.107.0",
+      "tag": "v0.107.0",
+      "at": "2026-12-08T15:26:18+09:00",
+      "through": "495eb570534e61b67dcf8e5808330a97b3feaf99",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "tasks",
+          "subject": "a repair script keeps the ping-admin watch task registered",
+          "breaking": false,
+          "sha": "495eb570534e61b67dcf8e5808330a97b3feaf99"
+        }
+      ]
+    },
+    {
       "version": "0.106.2",
       "tag": "v0.106.2",
       "at": "2026-12-08T13:19:47+09:00",
