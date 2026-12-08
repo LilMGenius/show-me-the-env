@@ -11,18 +11,29 @@ export const THROTTLE_MS = 30 * 60 * 1000;
 // Two anonymous ends less than 10 minutes apart corroborate a model-wide issue over several watch passes,
 // without turning one account's transient 429 into a fleet-wide hold.
 const CORROBORATION_MS = 10 * 60 * 1000;
-const hardStop = /billing[ _-]?exhausted|hard[ _-]?lock|account is blocked/i;
-const rateStop = /(?<![\w-])429(?![\w-])|rate[ _-]?limit|overloaded|the model route failed/i;
+const hardStop = /(?<![\w-])402(?![\w-])|payment required|billing[ _-]?exhausted|hard[ _-]?lock|account is blocked|insufficient credits?|out of credits?|credit balance (?:is )?(?:too low|exhausted)|quota[ _-]?exhausted/i;
+const rateStop = /(?<![\w-])429(?![\w-])|rate[ _-]?limit|overloaded|insufficient[ _-]?quota|quota[ _-]?(?:exceeded|reached|limit)|usage[ _-]?limit/i;
+const routeStop = /the model route (?:failed|did not answer)/i;
 const scopeKey = (scope, id) => typeof id === 'string' && /^[\w.@-]{1,128}$/.test(id) ? scope + ':' + id : null;
 
-// Reconciliation records each ended session once. Observations and holds both live in queue state.
-export function recordThrottle(state, { model, endStatus, last, endRecord = {} }, now) {
-  const finalLine = String(endRecord.statusLine ?? last ?? '').replace(/^[\s>*_\x60#-]+/, '');
-  if (/^DONE\b/.test(finalLine) || endRecord.continueStop === 'STATUS.md ends with DONE' || /\(done: STATUS\.md ends with DONE\)/.test(endStatus)) return null;
-  const status = endStatus.slice(endStatus.indexOf(' | ') < 0 ? 0 : endStatus.indexOf(' | ') + 3);
-  const text = [status, finalLine, endRecord.continueStop, endRecord.error].join('\n');
-  const hard = hardStop.test(text);
-  if (!hard && !rateStop.test(text)) return null;
+// A provider cut can switch this unit even when there is not enough evidence for an automatic fleet-wide hold.
+export function observeModelEnd(state, { model, endStatus, last, endRecord = {} }, now) {
+  const reportLine = (line) => String(line ?? '').replace(/^[\s>*_\x60#-]+/, '');
+  const finalLine = reportLine(endRecord.statusLine ?? last);
+  if (/^DONE\b/.test(reportLine(last)) || /^DONE\b/.test(finalLine) || endRecord.continueStop === 'STATUS.md ends with DONE' || /\(done: STATUS\.md ends with DONE\)/.test(endStatus)) return { failed: false };
+  // Only the wrapper's route stop reason is evidence, not numbers in the duration, turns or cost fields.
+  const wrapperStop = /\(done: (the model route [^\r\n]*)\)$/.exec(endStatus)?.[1];
+  const evidence = [wrapperStop, endRecord.continueStop, endRecord.error].join('\n');
+  // A report discussing an HTTP regression is not itself provider evidence. A BLOCKED line must lead with the failure.
+  const blocker = /^BLOCKED(?:\s+[\w-]+)?:\s*(.*)/.exec(finalLine)?.[1] ?? '';
+  const reported = blocker.replace(/^(?:API Error:?\s*)?(?:HTTP\s+)?/i, '');
+  const hard = hardStop.test(evidence) || reported.search(hardStop) === 0;
+  const failed = hard || rateStop.test(evidence) || routeStop.test(evidence) || reported.search(rateStop) === 0 || reported.search(routeStop) === 0
+    || /^API Error[^\n]*(?:connection refused|ECONNREFUSED|ECONNRESET|connection timed out)/i.test(endRecord.error ?? '');
+  return { failed, mark: failed ? recordThrottle(state, model, endRecord, [evidence, reported].join('\n'), hard, now) : null };
+}
+
+function recordThrottle(state, model, endRecord, text, hard, now) {
   const account = scopeKey('account', endRecord.account ?? /\baccount=([\w.@-]+)(?=\s|[,;)]|$)/i.exec(text)?.[1]);
   const route = scopeKey('route', endRecord.routeKey ?? /\brouteKey=([\w.@-]+)(?=\s|[,;)]|$)/i.exec(text)?.[1]);
   const endedAt = Date.parse(endRecord.endedAt);
@@ -86,7 +97,7 @@ const read = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\s*\/\/.
 const bare = id => String(id).split('/').at(-1);
 export const isClaude = route => ['opus', 'sonnet', 'fable'].includes(route);
 export const isGpt = route => /^gpt-/.test(route);
-const isRelay = route => isGpt(route) || /^xai\/grok-/.test(route);
+export const isRelay = route => isGpt(route) || /^xai\/grok-/.test(route);
 export const family = id => {
   const m = bare(id);
   if (/^claude-(opus|sonnet|fable)-/.test(m)) return m.split('-')[1];
@@ -205,15 +216,18 @@ export function correctRowModel(u) {
 
 // Quote at the same observation time as cooldowns. The dispatcher checks again before starting, reserving only when pacing.
 // listModels returns the models opencodex serves, or null when it cannot say; a caller that passes none keeps the discovery rows alone.
-export function pick(u, settings, { admission, depleted = false, effortPin = null, throttled = {}, throttledScopes = {}, now = Date.now(), hasGptRoute = true, listModels } = {}) {
+export function pick(u, settings, { admission, depleted = false, effortPin = null, throttled = {}, throttledScopes = {}, now = Date.now(), hasGptRoute = true, listModels, routeRetry } = {}) {
   const { kind, source, row, pin, conflict } = routingOf(u);
   let basis = `kind ${kind} (${source})`, model = null, effort = effortPin ?? row?.effort;
+  const failedRoute = routeRetry?.model && family(routeRetry.model);
+  if (routeRetry) basis += '; model-route retry';
   const hold = why => ({ kind, model, effort, basis, held: true, why });
   if (!row) return hold('unknown unit kind: ' + kind);
   for (const [key, label] of [['modelchk', 'modelchk'], ['ladder', 'model-ladder']]) {
     if (!fs.existsSync(settings[key])) throw new Error('model pick: missing ' + label + ' at ' + settings[key]);
   }
   if (conflict) return hold('row model ' + u.model + ' conflicts with kind ' + kind);
+  if (routeRetry && !failedRoute) return hold('the failed model route is unknown');
   if (depleted && !row.easy && !isRelay(pin)) return hold('weekly Claude pool empty: only easy work or an explicit eligible non-Claude assignment continues');
   const { routes, basis: decision } = pin ? { routes: [pin], basis: 'model named on the queue row' } : measuredRoutes(settings, row);
   basis += '; ' + decision;
@@ -241,11 +255,17 @@ export function pick(u, settings, { admission, depleted = false, effortPin = nul
   const tried = [];
   for (let i = 0; i < candidates.length; i++) {
     const primary = candidates[i];
-    const overflow = row.overflow && isRelay(primary) && !scopedHold && coolingDown(primary, {}, { throttled, now }) ? row.overflow : null;
+    const retryOffPrimary = failedRoute === primary;
+    const relayCooled = isRelay(primary) && coolingDown(primary, {}, { throttled, now });
+    const overflow = isRelay(primary) && !scopedHold && (retryOffPrimary || relayCooled) ? row.overflow : null;
     const route = overflow?.model ?? primary;
+    if (family(route) === failedRoute) {
+      tried.push(route + ' already failed for this unit');
+      continue;
+    }
     if (overflow) {
-      tried.push(primary + ' cooling down');
-      basis += '; relay quota overflow';
+      tried.push(primary + (retryOffPrimary ? ' already failed for this unit' : ' cooling down'));
+      basis += relayCooled ? '; relay quota overflow' : '; retry off the failed relay model';
       effort = overflow.effort;
     }
     const claude = isClaude(family(route));

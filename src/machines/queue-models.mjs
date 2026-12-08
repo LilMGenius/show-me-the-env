@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { claudeAdmission, poolDepleted } from './claude-budget.mjs';
-import { correctRowModel, isGpt, liveModels, pick, probeGptModel } from './model-pick.mjs';
+import { correctRowModel, family, isGpt, isRelay, liveModels, pick, probeGptModel } from './model-pick.mjs';
 import { QueueConflictError, updateQueue } from './queue-rows.mjs';
 import { refreshQuotaGuard } from './quota-guard-sync.mjs';
 
@@ -75,6 +75,7 @@ export function passModels({ fleet, queueFile, state, pins, shadow, routeReads, 
       }
       say(`launch WARN ${u.id}: row model ${queued.model} corrected to ${u.model}`.replace(/\s+/g, ' '));
     }
+    const routeRetry = Object.hasOwn(state.routeRetries ?? {}, u.id) ? state.routeRetries[u.id] : undefined;
     const base = watcherGptBase(fleet, runner);
     const list = await observe(base, null, () => liveModels(base, fleet.token), 'model list');
     let quote;
@@ -85,19 +86,24 @@ export function passModels({ fleet, queueFile, state, pins, shadow, routeReads, 
         return pacing && quote.ok && quote.available - planned < launchPoints ? { ok: false, why: 'daily allowance already allocated to earlier picks in this pass' } : quote;
       };
       return pick(u, fleet.models, { admission, depleted: poolDepleted(shareFile, now), now, hasGptRoute: !!fleet.routes.gpt,
-        effortPin: pins[u.id] ?? u.effort, throttled: state.throttled, throttledScopes: state.throttledScopes, listModels: () => list.ids ?? null });
+        effortPin: pins[u.id] ?? u.effort, throttled: state.throttled, throttledScopes: state.throttledScopes, listModels: () => list.ids ?? null, routeRetry });
     };
     let chosen = select(Date.now());
     if (quote?.staleReading && !shadow) {
       await refreshOnce();
       chosen = select(Date.now());
     }
-    if (!chosen.held && isGpt(chosen.model) && list.status !== null && ![401, 403].includes(list.status)) {
+    const checkRetryRelay = routeRetry && isRelay(chosen.model);
+    const checkGpt = isGpt(chosen.model) && list.status !== null && ![401, 403].includes(list.status);
+    if (!chosen.held && (checkRetryRelay || checkGpt)) {
       const probe = await observe(base, chosen.model, () => probeGptModel(base, fleet.token, chosen.model), 'GPT route probe');
-      if (probe?.claude) {
-        chosen.held = true;
-        chosen.why = `opencodex ${chosen.model} answered by ${probe.model}; holding GPT dispatch on this route`;
+      let why;
+      if (probe?.claude) why = `opencodex ${chosen.model} answered by ${probe.model}; holding GPT dispatch on this route`;
+      else if (checkRetryRelay && probe) {
+        if (!probe.model) why = 'alternative relay route did not answer successfully: ' + routeResult(probe);
+        else if (family(probe.model) === family(routeRetry.model)) why = 'alternative relay answered with the failed model ' + probe.model;
       }
+      if (why) chosen = { ...chosen, held: true, why };
     }
     if (chosen.held) held.add(u.id);
     else if (pacing && quote) planned += launchPoints;

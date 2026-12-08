@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { modelSettings, recordThrottle } from './model-pick.mjs';
+import { modelSettings, observeModelEnd } from './model-pick.mjs';
 import { acceptsQueueUnits, exclusionWarning, forRunners, leaderPlacement, LEADER_ROLE, placementFor } from './queue-placement.mjs';
 import { passModels } from './queue-models.mjs';
 import { withDispatchChecks } from './queue-preflight.mjs';
@@ -588,13 +588,14 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
   };
 
   // A cut moves the launch to cut and marks its ledger entry for retry under the next run name. A unit cut CUT_RETRIES times is held.
-  const markCut = async (id, l, carry, why) => {
+  const markCut = async (id, l, carry, why, routeRetry) => {
     const u = unitOf[id];
     const note = cutNote({ machine: runnerOf(l.host)?.machine ?? l.host, root: fleet.root, name: l.name, carry });
-    const cuts = (st.cut ??= {})[id] = [...(st.cut[id] ?? []), { name: l.name, host: l.host, at: l.at, ended: l.ended, endStatus: l.endStatus, sha: carry?.sha ?? null, why, note }];
+    const cuts = (st.cut ??= {})[id] = [...(st.cut[id] ?? []), { name: l.name, host: l.host, at: l.at, ended: l.ended, endStatus: l.endStatus, sha: carry?.sha ?? null, why, note, ...routeRetry }];
     const entry = u ? await markLedger(queueFile, id, note) : null;
     if (entry === null) { l.cut = note; say('cut ' + id + ' ' + l.name + ' on ' + l.host + ': ' + why + '; no unit ' + id + ' in the queue to mark, ' + note); return; }
     delete st.launched[id];
+    if (routeRetry) (st.routeRetries ??= {})[id] = routeRetry;
     st.retry[id] = (st.retry[id] ?? 0) + 1;
     if (cuts.length >= CUT_RETRIES) {
       st.hold = [...new Set([...(st.hold ?? []), id])];
@@ -634,18 +635,21 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
       save();
       continue;
     }
-    const throttle = recordThrottle(st, { ...l, endStatus: s, endRecord }, Date.now());
-    if (throttle) say('throttled after ' + id + ' ended: ' + throttle);
+    const model = l.model ?? endRecord?.model ?? null;
+    const { failed, mark } = observeModelEnd(st, { model, endStatus: s, last: l.last, endRecord }, Date.now());
+    if (mark) say('throttled after ' + id + ' ended: ' + mark);
     say('ended ' + id + ' ' + l.name + ' on ' + l.host + ': ' + (l.last || s.slice(0, 160)) + (l.fetch ? ' | ' + l.fetch + ' (tip ' + l.tip + ')' : ''));
     // A runner that does not answer now still has its head on the remote when its branch tip is the commit an earlier carry placed.
     const before = st.carried?.[l.name];
     const placed = before?.to && before.sha === l.tip ? { ok: true, sha: before.sha, to: before.to } : null;
     const carry = await carryOf(id, l);
     const known = carry?.ok ? carry : placed ?? carry;
-    // A carry failure is a landing problem, not a reason to rerun a unit that reported DONE.
+    // A carry failure is a landing problem. Only explicit provider failure evidence overrides an otherwise terminal BLOCKED.
     const terminal = isTerminalStatus(l.last);
-    const why = terminal ? null : rebootReason ?? cutReason(l.endStatus) ?? (!known || known.ok ? null : 'its head is on no remote');
-    if (why) await markCut(id, l, known, why);
+    const exitReason = cutReason(s);
+    const routeRetry = failed && !rebootReason && exitReason !== 'the time limit' ? { model } : null;
+    const why = routeRetry ? 'the model route failed' : terminal ? null : rebootReason ?? exitReason ?? (!known || known.ok ? null : 'its head is on no remote');
+    if (why) await markCut(id, l, known, why, routeRetry);
     save();
   }
   if (!shadow && io.carry) {
@@ -796,6 +800,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
       return;
     }
     if (started.exists === 'live') {
+      if (st.routeRetries) delete st.routeRetries[u.id];
       st.launched[u.id] = { name, host: runner, at: stamp(), model: null, minutes, adopted: true };
       say('adopted ' + u.id + ' ' + name + ' on ' + runner + ': a live session of that name that this state had not recorded');
       save();
@@ -803,6 +808,7 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     }
     say((started.ok ? 'launched ' : 'launch FAILED ') + u.id + ' ' + name + ' on ' + runner + ' (' + chosen.model + ', ' + minutes + ' min, inputs ' + Math.round(p.inputs.bytes / 1048576) + ' MB' + (p.inputs.shared.length ? ' + shared ' + p.inputs.shared.join(',') : '') + ', ' + p.inputs.skipped + ' left out)' + (started.ok ? '' : ': ' + started.message.slice(-300)));
     if (!started.ok) return;
+    if (st.routeRetries) delete st.routeRetries[u.id];
     st.launched[u.id] = { name, host: runner, at: stamp(), kind: chosen.kind, model: chosen.model, minutes, effort: chosen.effort };
     launchedNow.push(u.id);
     save();

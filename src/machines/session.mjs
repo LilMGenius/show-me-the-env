@@ -364,9 +364,9 @@ export async function fetchEnded(fleet, tools, runner, name) {
     try { status = JSON.parse(read('out/status.json') || '{}') ?? {}; }
     catch (e) { if (!(e instanceof SyntaxError)) throw e; } // A stopped wrapper may have left a partial terminal record.
   }
-  const { endedAt, statusLine, continueStop, account, routeKey } = status;
+  const { endedAt, statusLine, continueStop, account, routeKey, model } = status;
   const error = status.isError ? read('out/result.md').slice(0, 4000) : '';
-  return { fetch: r.fetch ?? '', tip: r.tip ?? '', last: statusLine, endRecord: { endedAt, statusLine, continueStop, account, routeKey, error } };
+  return { fetch: r.fetch ?? '', tip: r.tip ?? '', last: statusLine, endRecord: { endedAt, statusLine, continueStop, account, routeKey, model, error } };
 }
 
 const skipsFolder = (fleet, name) => name === 'node_modules' || name === '.git' || name.endsWith('.local') || fleet.skipFolders.includes(name);
