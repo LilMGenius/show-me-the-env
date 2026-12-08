@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.107.5",
+      "tag": "v0.107.5",
+      "at": "2026-12-09T05:27:10+09:00",
+      "through": "9c86ffbbdfd1fe9eb0a68787d1c715183e58ecea",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "manifests",
+          "subject": "one keyword set across package and plugin files",
+          "breaking": false,
+          "sha": "9c86ffbbdfd1fe9eb0a68787d1c715183e58ecea"
+        }
+      ]
+    },
+    {
       "version": "0.107.4",
       "tag": "v0.107.4",
       "at": "2026-12-08T21:28:05+09:00",

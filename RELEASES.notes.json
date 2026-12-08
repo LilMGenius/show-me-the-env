@@ -1,6 +1,39 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.107.5": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "manifests",
+          "subject": "one keyword set across package and plugin files",
+          "breaking": false,
+          "bullets": [
+            "Publish the same 17 keywords in the npm package, both plugin descriptors and the Claude marketplace entry",
+            "Check keyword parity in Repo verification without changing any release version"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "agents",
+          "subject": "point the plugin migration record at its case",
+          "breaking": false,
+          "bullets": [
+            "The win-hooks plugin rename is recorded in CASE-38 of plugin-cache-recovery.md, not in plugin-discovery-and-hosts.md",
+            "Regenerate llms-full.txt from current main so it retains the skill registration guidance"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "machines",
+          "subject": "skill-name fixtures use a name that is not retired",
+          "breaking": false,
+          "bullets": [
+            "The skill-name fixtures say moatwheel where they said todo-split, a name retired on 2026-12-09"
+          ]
+        }
+      ]
+    },
     "0.107.4": {
       "commits": [
         {
