@@ -61,7 +61,7 @@ function Unregister-ScheduledTask { throw 'REMOVAL WAS REACHED' }
       { encoding: 'utf8', windowsHide: true, env: { ...process.env, PING_ADMIN_SECRETS: secrets } });
     return { status: r.status, text: (r.stdout ?? '') + (r.stderr ?? '') };
   };
-  return { root, profile, writeProfile, tree, state, secrets, run, registrations: () => lines('registrations.log'), stops: () => lines('stops.log'), starts: () => lines('starts.log'), stored: () => JSON.parse(readFileSync(path.join(root, 'ping-admin-watch.json'), 'utf8')) };
+  return { root, profile, writeProfile, tree, state, secrets, run, registrations: () => lines('registrations.log'), stops: () => lines('stops.log'), starts: () => lines('starts.log'), stored: () => JSON.parse(readFileSync(path.join(root, 'agenv-ping-admin-watch.json'), 'utf8')) };
 }
 
 test('the check is red until the task is registered, then green, and a matching task is left untouched', { skip: process.platform !== 'win32' }, (t) => {
@@ -73,8 +73,8 @@ test('the check is red until the task is registered, then green, and a matching 
 
   const repaired = w.run();
   assert.equal(repaired.status, 0, repaired.text);
-  assert.deepEqual(w.registrations(), ['ping-admin-watch']);
-  assert.deepEqual(w.starts(), ['ping-admin-watch'], 'a fresh registration starts the watcher now');
+  assert.deepEqual(w.registrations(), ['agenv-ping-admin-watch']);
+  assert.deepEqual(w.starts(), ['agenv-ping-admin-watch'], 'a fresh registration starts the watcher now');
   const task = w.stored();
   assert.equal(task.Principal.LogonType, 'S4U');
   assert.equal(task.Principal.RunLevel, 'Limited');
@@ -92,8 +92,8 @@ test('the check is red until the task is registered, then green, and a matching 
 
   const again = w.run();
   assert.equal(again.status, 0, again.text);
-  assert.deepEqual(w.registrations(), ['ping-admin-watch'], 'an identical task is not registered a second time');
-  assert.deepEqual(w.starts(), ['ping-admin-watch'], 'and not started a second time');
+  assert.deepEqual(w.registrations(), ['agenv-ping-admin-watch'], 'an identical task is not registered a second time');
+  assert.deepEqual(w.starts(), ['agenv-ping-admin-watch'], 'and not started a second time');
 });
 
 test('a task that differs from the profile is red in the check and re-registered by the repair', { skip: process.platform !== 'win32' }, (t) => {
@@ -107,7 +107,7 @@ test('a task that differs from the profile is red in the check and re-registered
   assert.equal(w.registrations().length, 1, '-Check never re-registers');
   assert.equal(w.run().status, 0);
   assert.equal(w.registrations().length, 2);
-  assert.deepEqual(w.stops(), ['ping-admin-watch'], 'a running copy with the old command is stopped before the new start');
+  assert.deepEqual(w.stops(), ['agenv-ping-admin-watch'], 'a running copy with the old command is stopped before the new start');
   assert.match(w.stored().Actions[0].Arguments, /watch --every 30 /);
   assert.equal(w.run('-Check').status, 0);
 });
@@ -117,12 +117,12 @@ test('the token file is named by path only and its value is never read into any 
   const before = [readFileSync(w.secrets, 'utf8'), statSync(w.secrets).mtimeMs];
   const outputs = [w.run('-Check'), w.run(), w.run('-Check')].map((r) => r.text);
   assert.ok(!outputs.some((text) => text.includes(SENTINEL)), 'no output carries the token');
-  assert.ok(!readFileSync(path.join(w.root, 'ping-admin-watch.json'), 'utf8').includes(SENTINEL), 'the task carries no token');
+  assert.ok(!readFileSync(path.join(w.root, 'agenv-ping-admin-watch.json'), 'utf8').includes(SENTINEL), 'the task carries no token');
   assert.ok(!w.stored().Actions[0].Arguments.includes(w.secrets), 'the watcher finds its file by its own default or PING_ADMIN_SECRETS, not by an argument');
   assert.deepEqual([readFileSync(w.secrets, 'utf8'), statSync(w.secrets).mtimeMs], before, 'the file is untouched');
 
   rmSync(w.secrets);
-  rmSync(path.join(w.root, 'ping-admin-watch.json'));
+  rmSync(path.join(w.root, 'agenv-ping-admin-watch.json'));
   const missing = w.run('-Check');
   assert.notEqual(missing.status, 0);
   assert.ok(missing.text.includes(w.secrets), 'the failure names the path it looked at');

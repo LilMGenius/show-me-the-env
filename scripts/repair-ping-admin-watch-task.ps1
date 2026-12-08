@@ -71,6 +71,12 @@ function Get-PingAdminTaskDifferences($Task) {
 
 $task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
 if (-not $Check -and (-not $task -or @(Get-PingAdminTaskDifferences $task).Count -gt 0)) {
+    # Runners held the watcher hand-registered as \daedal\ping-admin-watch before it took the product prefix; one copy runs.
+    $legacy = Get-ScheduledTask -TaskName 'ping-admin-watch' -TaskPath '\daedal\' -ErrorAction SilentlyContinue
+    if ($legacy) {
+        Stop-ScheduledTask -TaskName 'ping-admin-watch' -TaskPath '\daedal\' -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName 'ping-admin-watch' -TaskPath '\daedal\' -Confirm:$false
+    }
     New-Item -ItemType Directory -Path $state -Force | Out-Null
     $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Limited
     $triggers = @((New-ScheduledTaskTrigger -AtStartup), (New-ScheduledTaskTrigger -AtLogOn -User $user))
