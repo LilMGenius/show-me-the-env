@@ -89,7 +89,7 @@ agenv ui --data-root ~/my-env
 | `ui` | Open local status, install, save and restore screens in your browser. |
 | `desktop` | Open the same screens in the installed native window, if available. |
 | `machine` | Set up or inspect a computer you own as a runner; see [the machine guide](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md). |
-| `run` | Run a job at a Git revision on another machine or [queue agent sessions](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/QUEUE.md). |
+| `run` | Run a job at a Git revision on another machine, or keep the [model routes](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md#the-model-routes) runner sessions use. |
 | `win-hooks` | Inspect or repair Windows hooks for the supported hosts. |
 | `contribute` | Draft and review a report about a tool agenv could not install, configure or detect. |
 
@@ -258,7 +258,7 @@ Use `-SkipInstall` to omit package and plugin installation, `-SkipSecrets` to om
 
 The launchers are under `launchers/`. Windows invokes the scheduled task; macOS/Linux execute the CPA binary directly. Both resolve `CLI_PROXY_API_HOME` at runtime and contain no release-specific absolute path.
 
-The hidden `agenv-quota-guard` task (`tasks.quotaGuard`) runs `scripts/quota-guard.mjs` from an installed copy every 15 minutes on the quarter hours, with `launchers/cli-proxy-api-quota.cmd` copied beside it. Each pass reads every Claude account the proxy serves (weekly share, Fable share, reset tickets, and an account hold, read by counting the tokens of one word, which generates nothing), appends one line to `quota-guard.log` and keeps `state.json` in `tasks.quotaGuard.dir`, the readings `agenv run` reads as `models.shareFile`. It raises one alert line and a notification when an account falls under 10%, the eligible accounts together fall under 20%, their quota falls short of their last 30 minutes of use, a Fable share falls under 20% on an account serving Fable, or a weekly balance recovers to 90% or more. It records the scheduled reset and any measured depletion forecasts for [queue admission](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/QUEUE-MODELS.md#claude-allowance). Ticket counts do not establish whether a ticket can refill weekly quota; the guard neither recommends a weekly ticket from that count nor executes a reset. When the model API answers an account with a hold (error code `organization_on_hold`), it raises one HOLD alert and takes that account out of the proxy's rotation by giving its auth file a priority under every other account's, so new sessions go to the others (a session the proxy already keeps on that account stays there), and it puts the old priority back the first pass the account reads a share without the hold; an account the profile's `cliProxyApi.keepInRotation` names gets the alert only. It never turns an account off, signs it out, removes its auth file or stops any work. `scripts/repair-quota-guard-task.ps1` registers it with the auth folder the profile's `cliProxyApi.authDir` names and one `--keep` for each `keepInRotation` account, and `verify.ps1 -Mode Live` fails while it is missing or differs.
+The Claude quota guard is no longer a product task: its script, its scheduled task and its alerts moved to the machinekit skill, which registers `machinekit-quota-guard` with its own repair script. `scripts/retire-quota-guard-task.ps1` removes the `agenv-quota-guard` task and the guard copy this product installed (`tasks.retiredQuotaGuard` names both); `bootstrap.ps1` runs it, and `verify.ps1 -Mode Live` fails while that task or copy remains. It leaves the guard's state folder, its log and `launchers/cli-proxy-api-quota.cmd`, which the new task reads.
 
 The profile's `pingAdmin` section keeps the ping-admin watcher running through `tasks.pingAdminWatch`; `scripts/repair-ping-admin-watch-task.ps1` registers it and `verify.ps1 -Mode Live` fails while it is missing or differs ([MACHINES.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md#the-ping-admin-watcher)).
 
@@ -283,7 +283,7 @@ On macOS and Linux an entry with a `start` is reported unsupported: agenv has no
 
 `agenv save` keeps the declared entries as written and adds one entry for each marked `agenv-<id>` task the profile lacks, with the command its task runs and home paths written as `{HOME}`; it never makes an entry from any other scheduled task and runs no health command. `verify.ps1 -Mode Live` runs `scripts/keep-running-check.mjs`, which fails while an entry's task is missing or differs, a `health` does not answer, or a marked task outlives its entry.
 
-`agenv run --routes` and `agenv run --queue <file> --watch` hold one lock each per settings or queue file under the state root, so either can be a `keepRunning` entry and still run once: a second copy, such as the logon task beside a hand-started one, exits with code 75 before it opens a port, a tunnel or a log line, and the task's failure restart starts it again each minute until the first copy ends.
+`agenv run --routes` holds one lock per settings file under the state root, so it can be a `keepRunning` entry and still run once: a second copy, such as the logon task beside a hand-started one, exits with code 75 before it opens a port, a tunnel or a log line, and the task's failure restart starts it again each minute until the first copy ends.
 
 ## Scheduled operation verification
 
@@ -1156,7 +1156,8 @@ Each job is weighed from the lightest rung up, and the verdict names what the ru
 | Command | What it does | State |
 | --- | --- | --- |
 | `agenv run` | Sends the commit, runs a command in a free lane, keeps a receipt | shipped |
-| `agenv run --queue` | Starts queued agent sessions on the runners whenever a slot is free there, and starts, lists and fetches one by hand; see [QUEUE.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/QUEUE.md) | shipped |
+| `agenv run --routes` | Keeps the model relays on this machine and the tunnels that bring them to the runners, until stopped; see [The model routes](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md#the-model-routes) | shipped |
+| `agenv run --queue` | Prints one line: the queue, the sessions it starts and the quota guard moved to the machinekit skill | moved |
 | `agenv machine serve` | Serves the one-line bootstrap on the local subnet for a bounded time, to that subnet only | shipped |
 | `agenv machine bootstrap` | Writes the script the new machine runs: SSH server, a firewall rule limited to the subnet, one public key | shipped |
 | `agenv machine specs` and `register` | Reads the machine's specification (no serial number, no user name) and writes its row in the private register, changing only that row | shipped |
@@ -1180,10 +1181,7 @@ One module owns each operation, so a second place that needs it asks the owner.
 | BrowserSkill on a machine: the steps and their pinned values (`machineKit.browserSkill` in [manifest.json](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/manifest.json)) | [src/machines/browserskill.mjs](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/src/machines/browserskill.mjs) |
 | Taking a write session's commits home, and reading the last line of its `STATUS.md` (`DONE`, `BLOCKED` or still open) | [src/machines/handback.mjs](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/src/machines/handback.mjs) |
 | Sending, streaming and the receipt | [src/machines/remote-run.mjs](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/src/machines/remote-run.mjs) |
-| Which queued unit starts where, a pass and the watch | [src/machines/queue.mjs](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/src/machines/queue.mjs) |
-| The model and effort a queued unit runs on | [src/machines/model-pick.mjs](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/src/machines/model-pick.mjs) |
-| A runner's load, starting, listing and fetching an agent session, and its inputs | [src/machines/session.mjs](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/src/machines/session.mjs) |
-| The agent session on the runner and its continuations | [src/machines/session-run.mjs](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/src/machines/session-run.mjs) |
+| The model relays and runner tunnels `agenv run --routes` keeps, and the settings it reads | [src/machines/routes.mjs](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/src/machines/routes.mjs), [src/machines/route-settings.mjs](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/src/machines/route-settings.mjs) |
 | The command a person types | [src/commands/run.mjs](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/src/commands/run.mjs) |
 
 ## Rules
@@ -1226,7 +1224,7 @@ One JSON file per run, in the receipts folder under the state root (`agenv --sta
 
 ### The register of machines
 
-`agenv machine register` keeps one row per machine in a JSON file the person owns (by default `secrets/machines.json` in their profile folder, or the file `--register` names). The file is an object with a `machines` list; each row has `id` (the key, a short name the person chooses) and, as read from the machine, `model`, `os`, `memoryGB`, `cpu`, `memory`, `gpu`, `storage`, `display`, `network`, `host` and `source`; the person may add `place`, `role`, `reach`, `state` and any other key, and a later reading changes only the keys it reads. A `role` containing the word leader marks the person's own machine, on which the queue starts no session ([queue decisions](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/QUEUE-DECISIONS.md#decisions), Leader). No serial number, user name or address is read. The file is never part of this repository.
+`agenv machine register` keeps one row per machine in a JSON file the person owns (by default `secrets/machines.json` in their profile folder, or the file `--register` names). The file is an object with a `machines` list; each row has `id` (the key, a short name the person chooses) and, as read from the machine, `model`, `os`, `memoryGB`, `cpu`, `memory`, `gpu`, `storage`, `display`, `network`, `host` and `source`; the person may add `place`, `role`, `reach`, `state` and any other key, and a later reading changes only the keys it reads. A `role` containing the word leader marks the person's own machine, on which the queue starts no session (the machinekit queue's decisions, Leader). No serial number, user name or address is read. The file is never part of this repository.
 
 ### Setting up the other machine, step by step
 
@@ -1252,6 +1250,24 @@ A profile that carries a `pingAdmin` section (`tree`, the ping checkout; `state`
 
 The watcher finds its token file itself (`PING_ADMIN_SECRETS`, else `~/.agenv/secrets/discord-ping.local.json`). The script only tests that the file exists, by path, and never opens it, so no output, log or task action can carry the token; a missing file fails both modes before any registration.
 
+## The model routes
+
+A runner session holds no sign-in, key or token. Its agent CLI reaches the model through a route on the runner that answers a placeholder token, and `agenv run --routes` keeps those routes until it is stopped. It reads these keys of the fleet settings file (`--fleet`, else `fleet.json` under the state root); the queue's own keys in the same file belong to the machinekit skill.
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `runners` | `[{ id, host }]`: each runner and the ssh host that reaches it | required |
+| `routeToken` | The placeholder token a relay accepts | `relay` |
+| `relays` | `[{ port, upstream, key, logDir }]`: a relay on this machine's loopback `port` to the proxy `upstream` (an http address on this machine); `key` `cli-proxy-api` puts that proxy's key in the placeholder's place, none passes the placeholder on | none; `logDir` `relay-logs/<port>` beside the settings |
+| `tunnels` | `[{ runner, remote, local }]`: an ssh reverse forward from port `remote` on the runner's loopback to the relay port `local` here | none |
+| `routesLog` | The routes' log, one line per relay start and tunnel event | `routes.log` beside the settings |
+
+A relay listens on its port on this machine's loopback, refuses a request without the placeholder token before it reaches the proxy, puts the proxy's key in the token's place when its `key` says so (read once at start from `config.yaml` under `CLI_PROXY_API_HOME`, never written or logged), streams the answer back as it arrives and writes one JSON line per request to its day's file in `logDir`. A tunnel is one `ssh -N -R` from this machine that brings the runner's port `remote` to the relay port `local` here, so the key never reaches the runner. A relay whose port another process holds takes it within a quarter of a second of it coming free, so a keeper started before the one it replaces is stopped keeps the routes down for under a second. A tunnel's ssh outlives the keeper that started it, and the next keeper takes over each one it finds by its command line. An ssh that exits starts again after 10 s, 10 s more for each exit within a minute of its start, at most a minute; one the runner refused because an sshd whose client is gone still held its port has that sshd stopped first; and every minute each runner is asked which tunnel ports listen there, and one closed for two readings while its ssh runs is restarted, its ssh ended only while that process number still runs it. A second keeper for the same settings file exits with code 75 before it touches a port, a tunnel or the log. Tests: `test/machines-routes.test.mjs`, `test/run-once.test.mjs`.
+
+## The queue moved
+
+The queue, the sessions it starts, carry, model selection and the Claude quota guard run from the machinekit skill (`node scripts/queue/run.mjs --queue <file> [--watch]`, `--session`, `--sessions`, `--fetch`; its references hold the settings, decisions and model rules). `agenv run --queue`, `--session`, `--sessions`, `--fetch` and `agenv queue` print one line saying so and start nothing.
+
 ---
 
 Source: [Repository guide](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/AGENTS.md)
@@ -1275,10 +1291,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Every program the product knows and its support level | [`support.json`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/support.json), rendered into [`docs/SUPPORT-MATRIX.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md) |
 | Restore levels and planned work | [`docs/ROADMAP.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/ROADMAP.md) |
 | Keeping ignored ledgers, evidence and notes in the profile | [`docs/IGNORED.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/IGNORED.md) |
-| Attaching another machine, what a runner may hold, and `agenv run` | [`docs/MACHINES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md) |
-| Queued agent sessions, commands, dispatch checks, carry and model routes | [`docs/QUEUE.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/QUEUE.md) |
-| Runner limits, fleet settings, autofill, the queue and state files | [`docs/QUEUE-SETTINGS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/QUEUE-SETTINGS.md) |
-| Queue decisions and their tests; model selection and quota admission | [`docs/QUEUE-DECISIONS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/QUEUE-DECISIONS.md), [`docs/QUEUE-MODELS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/QUEUE-MODELS.md) |
+| Attaching another machine, what a runner may hold, `agenv run` and the model routes `agenv run --routes` keeps | [`docs/MACHINES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md) |
 | What the interim personal repository holds against agenv and the founder's profile, row by row | [`docs/INTERIM-PARITY.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/INTERIM-PARITY.md) |
 
 ## Repository map

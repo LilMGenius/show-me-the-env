@@ -10,7 +10,19 @@ import http from 'node:http';
 import path from 'node:path';
 import { parseProcessList, processListCommand } from '../platform/startup.mjs';
 import { run } from '../runtime.mjs';
-import { ps } from './session.mjs';
+import { SSH_CALL_MS, SSH_OPTIONS, sshProgram } from './transport.mjs';
+
+// The one program the keeper reaches a runner with: ssh.
+export async function routeTools(env = process.env) {
+  return { ssh: await sshProgram(env), env };
+}
+
+// One PowerShell script on a runner over ssh; unread is true when ssh itself failed, not the script.
+async function ps(tools, host, script, timeoutMs = SSH_CALL_MS) {
+  const r = await run({ executable: tools.ssh, args: [...SSH_OPTIONS, host, 'powershell -NoProfile -NonInteractive -EncodedCommand ' + Buffer.from(script, 'utf16le').toString('base64')], env: tools.env, timeoutMs });
+  const unread = Boolean(r.error || r.exit === 255 || r.exit === null);
+  return { ok: r.status === 'satisfied', exit: r.exit, unread, out: unread ? '' : r.stdout.text, err: r.stderr.text.replace(/#< CLIXML[\s\S]*$/, '').trim() || (r.timedOut ? 'SSH timed out after ' + timeoutMs / 1000 + ' s' : r.error ?? '') };
+}
 
 const HOP_HEADERS = new Set(['host', 'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
 // A relay asks for its port again this often while another process holds it, so a relay started before the one it replaces is

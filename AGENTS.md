@@ -17,10 +17,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Every program the product knows and its support level | [`support.json`](./support.json), rendered into [`docs/SUPPORT-MATRIX.md`](./docs/SUPPORT-MATRIX.md) |
 | Restore levels and planned work | [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
 | Keeping ignored ledgers, evidence and notes in the profile | [`docs/IGNORED.md`](./docs/IGNORED.md) |
-| Attaching another machine, what a runner may hold, and `agenv run` | [`docs/MACHINES.md`](./docs/MACHINES.md) |
-| Queued agent sessions, commands, dispatch checks, carry and model routes | [`docs/QUEUE.md`](./docs/QUEUE.md) |
-| Runner limits, fleet settings, autofill, the queue and state files | [`docs/QUEUE-SETTINGS.md`](./docs/QUEUE-SETTINGS.md) |
-| Queue decisions and their tests; model selection and quota admission | [`docs/QUEUE-DECISIONS.md`](./docs/QUEUE-DECISIONS.md), [`docs/QUEUE-MODELS.md`](./docs/QUEUE-MODELS.md) |
+| Attaching another machine, what a runner may hold, `agenv run` and the model routes `agenv run --routes` keeps | [`docs/MACHINES.md`](./docs/MACHINES.md) |
 | What the interim personal repository holds against agenv and the founder's profile, row by row | [`docs/INTERIM-PARITY.md`](./docs/INTERIM-PARITY.md) |
 
 ## Repository map

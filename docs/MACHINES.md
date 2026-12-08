@@ -20,7 +20,8 @@ Each job is weighed from the lightest rung up, and the verdict names what the ru
 | Command | What it does | State |
 | --- | --- | --- |
 | `agenv run` | Sends the commit, runs a command in a free lane, keeps a receipt | shipped |
-| `agenv run --queue` | Starts queued agent sessions on the runners whenever a slot is free there, and starts, lists and fetches one by hand; see [QUEUE.md](./QUEUE.md) | shipped |
+| `agenv run --routes` | Keeps the model relays on this machine and the tunnels that bring them to the runners, until stopped; see [The model routes](#the-model-routes) | shipped |
+| `agenv run --queue` | Prints one line: the queue, the sessions it starts and the quota guard moved to the machinekit skill | moved |
 | `agenv machine serve` | Serves the one-line bootstrap on the local subnet for a bounded time, to that subnet only | shipped |
 | `agenv machine bootstrap` | Writes the script the new machine runs: SSH server, a firewall rule limited to the subnet, one public key | shipped |
 | `agenv machine specs` and `register` | Reads the machine's specification (no serial number, no user name) and writes its row in the private register, changing only that row | shipped |
@@ -44,10 +45,7 @@ One module owns each operation, so a second place that needs it asks the owner.
 | BrowserSkill on a machine: the steps and their pinned values (`machineKit.browserSkill` in [manifest.json](../manifest.json)) | [src/machines/browserskill.mjs](../src/machines/browserskill.mjs) |
 | Taking a write session's commits home, and reading the last line of its `STATUS.md` (`DONE`, `BLOCKED` or still open) | [src/machines/handback.mjs](../src/machines/handback.mjs) |
 | Sending, streaming and the receipt | [src/machines/remote-run.mjs](../src/machines/remote-run.mjs) |
-| Which queued unit starts where, a pass and the watch | [src/machines/queue.mjs](../src/machines/queue.mjs) |
-| The model and effort a queued unit runs on | [src/machines/model-pick.mjs](../src/machines/model-pick.mjs) |
-| A runner's load, starting, listing and fetching an agent session, and its inputs | [src/machines/session.mjs](../src/machines/session.mjs) |
-| The agent session on the runner and its continuations | [src/machines/session-run.mjs](../src/machines/session-run.mjs) |
+| The model relays and runner tunnels `agenv run --routes` keeps, and the settings it reads | [src/machines/routes.mjs](../src/machines/routes.mjs), [src/machines/route-settings.mjs](../src/machines/route-settings.mjs) |
 | The command a person types | [src/commands/run.mjs](../src/commands/run.mjs) |
 
 ## Rules
@@ -90,7 +88,7 @@ One JSON file per run, in the receipts folder under the state root (`agenv --sta
 
 ### The register of machines
 
-`agenv machine register` keeps one row per machine in a JSON file the person owns (by default `secrets/machines.json` in their profile folder, or the file `--register` names). The file is an object with a `machines` list; each row has `id` (the key, a short name the person chooses) and, as read from the machine, `model`, `os`, `memoryGB`, `cpu`, `memory`, `gpu`, `storage`, `display`, `network`, `host` and `source`; the person may add `place`, `role`, `reach`, `state` and any other key, and a later reading changes only the keys it reads. A `role` containing the word leader marks the person's own machine, on which the queue starts no session ([queue decisions](./QUEUE-DECISIONS.md#decisions), Leader). No serial number, user name or address is read. The file is never part of this repository.
+`agenv machine register` keeps one row per machine in a JSON file the person owns (by default `secrets/machines.json` in their profile folder, or the file `--register` names). The file is an object with a `machines` list; each row has `id` (the key, a short name the person chooses) and, as read from the machine, `model`, `os`, `memoryGB`, `cpu`, `memory`, `gpu`, `storage`, `display`, `network`, `host` and `source`; the person may add `place`, `role`, `reach`, `state` and any other key, and a later reading changes only the keys it reads. A `role` containing the word leader marks the person's own machine, on which the queue starts no session (the machinekit queue's decisions, Leader). No serial number, user name or address is read. The file is never part of this repository.
 
 ### Setting up the other machine, step by step
 
@@ -115,3 +113,21 @@ A profile that carries a `pingAdmin` section (`tree`, the ping checkout; `state`
 `scripts/repair-ping-admin-watch-task.ps1` registers the task, starts the watcher when it changes the task and leaves a matching task alone; `-Check` writes nothing, and `verify.ps1 -Mode Live` fails while the task is missing or differs. Registering a startup trigger needs an elevated PowerShell. A profile without the section needs no task, and a task already there is not removed.
 
 The watcher finds its token file itself (`PING_ADMIN_SECRETS`, else `~/.agenv/secrets/discord-ping.local.json`). The script only tests that the file exists, by path, and never opens it, so no output, log or task action can carry the token; a missing file fails both modes before any registration.
+
+## The model routes
+
+A runner session holds no sign-in, key or token. Its agent CLI reaches the model through a route on the runner that answers a placeholder token, and `agenv run --routes` keeps those routes until it is stopped. It reads these keys of the fleet settings file (`--fleet`, else `fleet.json` under the state root); the queue's own keys in the same file belong to the machinekit skill.
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `runners` | `[{ id, host }]`: each runner and the ssh host that reaches it | required |
+| `routeToken` | The placeholder token a relay accepts | `relay` |
+| `relays` | `[{ port, upstream, key, logDir }]`: a relay on this machine's loopback `port` to the proxy `upstream` (an http address on this machine); `key` `cli-proxy-api` puts that proxy's key in the placeholder's place, none passes the placeholder on | none; `logDir` `relay-logs/<port>` beside the settings |
+| `tunnels` | `[{ runner, remote, local }]`: an ssh reverse forward from port `remote` on the runner's loopback to the relay port `local` here | none |
+| `routesLog` | The routes' log, one line per relay start and tunnel event | `routes.log` beside the settings |
+
+A relay listens on its port on this machine's loopback, refuses a request without the placeholder token before it reaches the proxy, puts the proxy's key in the token's place when its `key` says so (read once at start from `config.yaml` under `CLI_PROXY_API_HOME`, never written or logged), streams the answer back as it arrives and writes one JSON line per request to its day's file in `logDir`. A tunnel is one `ssh -N -R` from this machine that brings the runner's port `remote` to the relay port `local` here, so the key never reaches the runner. A relay whose port another process holds takes it within a quarter of a second of it coming free, so a keeper started before the one it replaces is stopped keeps the routes down for under a second. A tunnel's ssh outlives the keeper that started it, and the next keeper takes over each one it finds by its command line. An ssh that exits starts again after 10 s, 10 s more for each exit within a minute of its start, at most a minute; one the runner refused because an sshd whose client is gone still held its port has that sshd stopped first; and every minute each runner is asked which tunnel ports listen there, and one closed for two readings while its ssh runs is restarted, its ssh ended only while that process number still runs it. A second keeper for the same settings file exits with code 75 before it touches a port, a tunnel or the log. Tests: `test/machines-routes.test.mjs`, `test/run-once.test.mjs`.
+
+## The queue moved
+
+The queue, the sessions it starts, carry, model selection and the Claude quota guard run from the machinekit skill (`node scripts/queue/run.mjs --queue <file> [--watch]`, `--session`, `--sessions`, `--fetch`; its references hold the settings, decisions and model rules). `agenv run --queue`, `--session`, `--sessions`, `--fetch` and `agenv queue` print one line saying so and start nothing.

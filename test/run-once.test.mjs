@@ -1,4 +1,4 @@
-// The routes keeper and the queue watcher run once per settings file: a second copy, as a logon task
+// The routes keeper runs once per settings file: a second copy, as a logon task
 // started beside a hand-started keeper, exits with EXIT_HELD before it opens a port, a tunnel or a log
 // line, and the first keeps running. Both copies are real agenv processes.
 import { test } from 'node:test';
@@ -36,17 +36,15 @@ test('a second routes keeper exits before it touches a port or the log, and the 
   assert.equal(readFileSync(s.routesLog, 'utf8').match(/ start: /g).length, 1, 'only the first keeper wrote its start');
 });
 
-test('a second queue watcher exits before its first pass', async (t) => {
-  const s = setup(t);
-  const queue = path.join(s.dir, 'queue.json');
-  writeFileSync(queue, JSON.stringify({ units: [] }));
-  writeFileSync(s.fleet, JSON.stringify({ runners: [{ id: 'RUNNER-A', host: 'runner-a.example' }], runnerRoot: 'C:/runner', workspace: s.dir, agentCli: 'agents/cli/agent.exe', routes: { claude: 'http://127.0.0.1:9' } }));
-  const args = [AGENV, 'run', '--queue', queue, '--watch', '--fleet', s.fleet, '--state-root', s.state];
-  const first = spawn(process.execPath, args, { stdio: 'ignore', windowsHide: true });
-  t.after(() => first.kill());
-  assert.ok(await until(() => existsSync(path.join(s.state, 'locks'))), 'the first watcher takes its lock');
-  const second = spawnSync(process.execPath, args, { encoding: 'utf8', windowsHide: true, timeout: 60_000 });
-  assert.equal(second.status, EXIT_HELD, second.stdout + second.stderr);
-  assert.match(second.stdout + second.stderr, /--queue --watch: another copy already runs/);
-  assert.equal(first.exitCode, null, 'the first watcher still runs');
+test('agenv run --queue prints one line that points at machinekit and starts nothing', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-queue-moved-'));
+  try {
+    for (const args of [['run', '--queue', path.join(dir, 'queue.json'), '--watch'], ['run', '--session', 'x', '--runner', 'auto', '--prompt', 'p'], ['run', '--sessions'], ['run', '--fetch', 'x', '--runner', 'r'], ['queue', 'add', '--queue', path.join(dir, 'queue.json'), '--from', 'row.json']]) {
+      const r = spawnSync(process.execPath, [AGENV, ...args, '--state-root', path.join(dir, 'state')], { encoding: 'utf8', windowsHide: true, timeout: 60_000 });
+      assert.equal(r.status, 2, args.join(' '));
+      assert.equal((r.stdout + r.stderr).trim().split(/\r?\n/).length, 1, 'one line');
+      assert.match(r.stderr, /machinekit/);
+    }
+    assert.equal(existsSync(path.join(dir, 'state')), false, 'nothing was created');
+  } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
 });
