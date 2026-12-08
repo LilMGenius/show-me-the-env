@@ -92,4 +92,4 @@ win-hooks runs entirely on your machine and sends nothing anywhere. No telemetry
 
 ## License
 
-[MIT](LICENSE). See the [architecture map](AGENTS.md#architecture) and [catalogue of failure modes](AGENTS.md#known-edge-cases--scenarios).
+[MIT](LICENSE). In the source repository, see the [architecture map](https://github.com/LilMGenius/show-me-the-env/blob/main/plugins/win-hooks/AGENTS.md#architecture) and [catalogue of failure modes](https://github.com/LilMGenius/show-me-the-env/blob/main/plugins/win-hooks/AGENTS.md#known-edge-cases--scenarios).
