@@ -1,7 +1,7 @@
 // Task 40's channels as a repeatable case. The npm tarball npm pack makes from the allowlist runs
 // through npx from an empty folder with no checkout around it, and its load plan for a disposable
 // profile must equal the plan bin/agenv.mjs makes for the same profile (and the native binary's,
-// when a release candidate is given). Every skill must point to the one install reference, which
+// when a release candidate is given). Every skill must link to the public install guide, which
 // must name the npm package and no raw file URL or release page. Failure removes the engine
 // from a skill-only home (a skill must still point somewhere that resolves) and plants a private
 // file in the package (npm pack must refuse it through package-check).
@@ -26,6 +26,10 @@ function profile(ctx) {
 }
 
 const planOf = (r) => { try { const j = JSON.parse(r.stdout.toString()); return j.plan?.actions?.map((a) => a.operation + " " + a.target) ?? null } catch { return null } }
+
+const homepage = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).homepage.split("#")[0]
+const installGuide = `${homepage}/blob/main/references/install.md`
+const linksToInstallGuide = (text) => text.includes(`](${installGuide})`) || text.includes(`](${installGuide}#find-the-engine)`)
 
 export async function pack(ctx) {
   const out = ctx.tmp("pack")
@@ -55,7 +59,8 @@ export async function happy(ctx) {
     ctx.check("native-plan-equals-bin-plan", JSON.stringify(planOf(viaNative)) === JSON.stringify(planOf(viaBin)), { native: planOf(viaNative) })
   } else ctx.notRun("native-plan-equals-bin-plan", "no release candidate folder named in AGENV_RC_DIR")
   const skills = readdirSync(path.join(ROOT, "skills")).map((s) => [s, readFileSync(path.join(ROOT, "skills", s, "SKILL.md"), "utf8")])
-  ctx.check("every-skill-points-to-one-install-route", skills.every(([, t]) => /references\/install\.md/.test(t) && !/\b(curl|irm|iwr|Invoke-WebRequest|bootstrap\.ps1|git clone)\b/.test(t)), skills.filter(([, t]) => !/references\/install\.md/.test(t)).map(([s]) => s))
+  const badInstallLinks = skills.filter(([, t]) => !linksToInstallGuide(t) || /\b(curl|irm|iwr|Invoke-WebRequest|bootstrap\.ps1|git clone)\b/.test(t)).map(([s]) => s)
+  ctx.check("every-skill-points-to-one-install-route", badInstallLinks.length === 0, badInstallLinks)
   const install = readFileSync(path.join(ROOT, "references", "install.md"), "utf8")
   ctx.check("install-route-names-the-npm-package", /npx show-me-the-env\b/.test(install) && !/raw\.githubusercontent|github\.com\/[^ ]+\/releases/.test(install), null)
 }
@@ -65,8 +70,10 @@ export async function failure(ctx) {
   delete env.AGENV_DATA_ROOT
   const noEngine = await ctx.run(process.execPath, ["-e", "process.exit(require('child_process').spawnSync('agenv', ['--help'], { shell: false }).error ? 9 : 0)"], { env: { ...env, PATH: ctx.tmp("nopath"), Path: undefined }, expectExit: "any" })
   ctx.check("engine-found-without-install", noEngine.record.exit === 0, { exit: noEngine.record.exit })
-  const skill = readFileSync(path.join(ROOT, "skills", "load", "SKILL.md"), "utf8")
-  ctx.check("skill-points-to-install-route", /agenv --help/.test(skill) && /references\/install\.md/.test(skill) && existsSync(path.join(ROOT, "references", "install.md")), null)
+  const standalone = ctx.tmp("standalone-skill")
+  cpSync(path.join(ROOT, "skills", "load"), standalone, { recursive: true })
+  const skill = readFileSync(path.join(standalone, "SKILL.md"), "utf8")
+  ctx.check("skill-points-to-install-route", /agenv --help/.test(skill) && linksToInstallGuide(skill) && existsSync(path.join(ROOT, "references", "install.md")), null)
   const copy = ctx.tmp("leaky")
   for (const part of ["package.json", "packaging", "scripts", "bin", "src", "schemas", "adapters", "profiles", "skills", "references", ".claude-plugin", "README.md", "manifest.json", "support.json", "launchers"]) if (existsSync(path.join(ROOT, part))) cpSync(path.join(ROOT, part), path.join(copy, part), { recursive: true })
   mkdirSync(path.join(copy, "ui", "dist"), { recursive: true })
