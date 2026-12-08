@@ -118,15 +118,15 @@ test('state options: skip and hold persist, release frees a hold, retry counts a
 });
 
 test('skill names: a prompt names a skill as $name or namespace:name, and only skills this machine has count', () => {
-  const roster = { names: new Set(['todo-split', 'uiux', 'test']), spaces: new Set(['kit', 'studio']) };
-  const text = 'Use $todo-split and studio:uiux. Run node:test and read C:/kit:test, kit:unknown, $missing.';
-  assert.deepEqual(namedSkills(text, roster).sort(), ['todo-split', 'uiux']);
+  const roster = { names: new Set(['moatwheel', 'uiux', 'test']), spaces: new Set(['kit', 'studio']) };
+  const text = 'Use $moatwheel and studio:uiux. Run node:test and read C:/kit:test, kit:unknown, $missing.';
+  assert.deepEqual(namedSkills(text, roster).sort(), ['moatwheel', 'uiux']);
 });
 
 test('skill names: a skill the founder names inside a brief\'s 대표님 원문 section is his words, not a skill the unit runs', () => {
-  const roster = { names: new Set(['todo-split', 'uiux', 'ast-grep', 'ulw-execute']), spaces: new Set(['kit', 'omo']) };
-  const text = ['Run $todo-split on the ledger.', '', '## 대표님 원문', '', '### PROMPT-20261204-080315', '', '```text', 'fork it and run $ast-grep and omo:ulw-execute on it', '```', '', '## 같은 낱말의 대표님 판정', '', 'Then kit:uiux reads the page.'].join('\n');
-  assert.deepEqual(namedSkills(text, roster).sort(), ['todo-split', 'uiux']);
+  const roster = { names: new Set(['moatwheel', 'uiux', 'ast-grep', 'ulw-execute']), spaces: new Set(['kit', 'omo']) };
+  const text = ['Run $moatwheel on the ledger.', '', '## 대표님 원문', '', '### PROMPT-20261204-080315', '', '```text', 'fork it and run $ast-grep and omo:ulw-execute on it', '```', '', '## 같은 낱말의 대표님 판정', '', 'Then kit:uiux reads the page.'].join('\n');
+  assert.deepEqual(namedSkills(text, roster).sort(), ['moatwheel', 'uiux']);
 });
 
 test('placement: --place wins, a GPU unit goes to the GPU runners, a named runner while it has room, else the most free slots first', () => {
