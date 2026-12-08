@@ -829,6 +829,22 @@ for (const reason of ['billing exhausted', 'account hard-locked', 'account is bl
   });
 }
 
+test('pass: GPT billing exhaustion sends a pinned engineering row through Claude admission to Sonnet high', async t => {
+  const w = world(t), fleet = w.fleet();
+  const sonnet = 'claude-sonnet-5-5';
+  writeFileSync(fleet.models.routes, JSON.stringify({ modelDiscovery: { knownModels: { relay: { ids: [throttleModel, sonnet] } } } }));
+  w.units([pinned('Next', { kind: 'engineering', modelPinned: true, effort: 'medium' })]);
+  writeFileSync(fleet.state, JSON.stringify({ launched: { U0: failure('u0') } }));
+  const io = w.io({ sessionStatus: async () => 'u0 | done exit 1, 1 turns, 3 s', fetchEnded: async () => ({ last: 'BLOCKED u0', endRecord: { error: 'billing exhausted' } }) });
+
+  assert.deepEqual((await fillPass({ fleet, queueFile: w.queueFile, io })).launched, ['Next']);
+  assert.deepEqual(w.calls.started.map(s => [s.model, s.effort]), [[sonnet, 'high']]);
+  const state = JSON.parse(readFileSync(fleet.state, 'utf8'));
+  assert.ok(state.throttled[throttleModel]);
+  assert.deepEqual([state.launched.Next.model, state.launched.Next.effort], [sonnet, 'high']);
+  assert.ok(existsSync(fleet.models.shareFile + '.dispatch.json'), 'Claude quota was reserved');
+});
+
 test('pass: a unit whose session start fails is not recorded and waits for the next pass', async (t) => {
   const w = world(t);
   w.units([unit('U1')]);
@@ -1052,15 +1068,13 @@ test('state edits during a pass: a hold, skip or release written while a pass ru
   assert.deepEqual(next.launched, ['U3'], 'the released unit starts on the next pass');
 });
 
-// 2026-12-06: gpt-6.2-sol was cooling down after a billing stop and whenThrottled named another model, yet autofill wrote every row as
-// a pinned gpt-6.2-sol, so the rows waited and then launched on sol the moment the hold ended.
 function autofillWorld(t, { models = {}, state = {}, titles = ['Fix an example'] } = {}) {
   const w = world(t);
   w.units([]);
   const settings = JSON.parse(readFileSync(w.fleetFile, 'utf8'));
   settings.models = { ...settings.models, ...models };
   writeFileSync(w.fleetFile, JSON.stringify(settings));
-  writeFileSync(path.join(w.home, '.opencodex', 'config.json'), JSON.stringify({ modelDiscovery: { knownModels: { route: { ids: ['claude-fable-9-1', 'claude-sonnet-9-9', 'claude-opus-9-9', 'gpt-6.2-sol', 'gpt-6.2-astra', 'xai/grok-4.7'] } } } }));
+  writeFileSync(path.join(w.home, '.opencodex', 'config.json'), JSON.stringify({ modelDiscovery: { knownModels: { route: { ids: ['claude-fable-9-1', 'claude-sonnet-5-5', 'claude-opus-9-9', 'gpt-6.2-sol', 'gpt-6.2-astra', 'xai/grok-4.7'] } } } }));
   const fleet = w.fleet();
   writeFileSync(fleet.state, JSON.stringify(state));
   const selector = path.join(w.base, 'selector.mjs');
@@ -1075,34 +1089,35 @@ function autofillWorld(t, { models = {}, state = {}, titles = ['Fix an example']
   return { w, fleet, run };
 }
 
-test('autofill: a row is written on the whenThrottled replacement while its model cools down, and launches on it', async (t) => {
-  const { w, run } = autofillWorld(t, { models: { whenThrottled: { 'gpt-6.2-sol': 'sonnet' } }, state: { throttled: { 'gpt-6.2-sol': Date.now() } } });
-  const [row] = await run();
-  assert.deepEqual([row.model, row.effort, row.modelBeforeThrottle, row.modelPinned], ['sonnet', 'high', 'gpt-6.2-sol', true]);
-  assert.equal('kind' in row, false, 'sonnet is outside the engineering kind, so the row is a legacy pin pick() accepts');
-  assert.deepEqual(w.calls.started.map((s) => [s.name, s.model]), [['auto-0', 'sonnet']]);
-});
-
-test('autofill: the replacement chain follows cooling models to the first that is not, and a GPT replacement outside the kind is not written', async (t) => {
-  const now = Date.now(), models = { whenThrottled: { 'xai/grok-4.7': 'gpt-6.2-sol', 'gpt-6.2-sol': 'sonnet' } };
-  const [chained] = await autofillWorld(t, { titles: ['Summarize the notes'], models, state: { throttled: { 'grok-4.7': now, 'gpt-6.2-sol': now } } }).run();
-  assert.deepEqual([chained.model, chained.modelBeforeThrottle], ['sonnet', 'xai/grok-4.7']);
-  const [kept] = await autofillWorld(t, { titles: ['Summarize the notes'], models, state: { throttled: { 'grok-4.7': now } } }).run();
-  assert.deepEqual([kept.model, kept.effort, kept.kind, kept.modelBeforeThrottle], ['xai/grok-4.7', 'xhigh', 'read-summary', undefined], 'sol is outside read-summary, which pick() would refuse');
-  const [sol] = await autofillWorld(t, { models: { whenThrottled: { 'gpt-6.2-sol': 'xai/grok-4.7', 'xai/grok-4.7': 'sonnet' } }, state: { throttled: { 'gpt-6.2-sol': now, 'xai/grok-4.7': now } } }).run();
-  assert.deepEqual([sol.model, sol.modelBeforeThrottle], ['sonnet', 'gpt-6.2-sol']);
-});
-
-test('autofill: a row keeps its model when nothing is cooling down, the mark has ended, or no replacement is named', async (t) => {
-  for (const [models, state] of [
-    [{ whenThrottled: { 'gpt-6.2-sol': 'sonnet' } }, {}],
-    [{ whenThrottled: { 'gpt-6.2-sol': 'sonnet' } }, { throttled: { 'gpt-6.2-sol': Date.now() - 31 * 60_000 } }],
-    [{}, { throttled: { 'gpt-6.2-sol': Date.now() } }],
-    [{ whenThrottled: { 'gpt-6.2-sol': 'xai/grok-4.7' } }, { throttled: { 'gpt-6.2-sol': Date.now() } }],
+test('autofill: Sol and Grok rows keep their normal model but launch on Sonnet high during overflow', async t => {
+  for (const [title, kind, primary, effort] of [
+    ['Fix an example', 'bug-fix', 'gpt-6.2-sol', 'high'],
+    ['Summarize the notes', 'read-summary', 'xai/grok-4.7', 'xhigh'],
   ]) {
-    const [row] = await autofillWorld(t, { models, state }).run();
-    assert.deepEqual([row.model, row.kind, row.modelBeforeThrottle], ['gpt-6.2-sol', 'bug-fix', undefined]);
+    const models = { whenThrottled: { [primary]: 'opus' } };
+    const state = { throttled: { [primary]: Date.now() } };
+    const { w, run } = autofillWorld(t, { titles: [title], models, state });
+    const [row] = await run();
+    assert.deepEqual([row.model, row.effort, row.kind, row.modelPinned], [primary, effort, kind, true]);
+    assert.deepEqual(w.calls.started.map(s => [s.name, s.model, s.effort]), [['auto-0', 'claude-sonnet-5-5', 'high']]);
   }
+});
+
+test('autofill: ordinary work uses its normal model after cooldown', async t => {
+  const state = { throttled: { 'gpt-6.2-sol': Date.now() - 31 * 60_000 } };
+  const { w, run } = autofillWorld(t, { state });
+  const [row] = await run();
+  assert.equal(row.model, 'gpt-6.2-sol');
+  assert.deepEqual(w.calls.started.map(s => s.model), ['gpt-6.2-sol']);
+});
+
+test('autofill: sound judgment keeps its configured Opus-to-Fable replacement', async t => {
+  const models = { whenThrottled: { opus: 'fable' } };
+  const state = { throttled: { opus: Date.now() } };
+  const { w, run } = autofillWorld(t, { titles: ['Judge the sound direction'], models, state });
+  const [row] = await run();
+  assert.deepEqual([row.kind, row.model, row.modelBeforeThrottle], ['art-sound-judgment', 'fable', 'opus']);
+  assert.deepEqual(w.calls.started.map(s => s.model), ['claude-fable-9-1']);
 });
 
 test('state marks: a model hold a person writes to the state file between passes survives the next pass\'s save', async (t) => {

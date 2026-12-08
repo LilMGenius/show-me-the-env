@@ -6,6 +6,8 @@ const astra = 'gpt-6.2-astra', sol = 'gpt-6.2-sol', grok = 'xai/grok-4.7';
 // grok-4.7, and their effort is raised to xhigh below (07:42). The table lives in one file; the
 // policy it follows is daedal-games docs/daedal/MODEL-ROUTING.md.
 const ordinary = [sol], creative = ['fable', astra], simple = [grok];
+// PROMPT-20261208-111700: relay quota overflow is separate from the normal route ladder.
+const relayOverflow = { model: 'claude-sonnet-5-5', effort: 'high' };
 export const workKinds = [
   // kind, routes, default effort, rule, title pattern, optional path pattern
   ['test-repair', ordinary, 'high', 'Repair a failing test or flaky fixture.', /flak[ey]|failing tests?|test repair|repair.*tests?|시험.*(?:만료|실패)/i, /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i],
@@ -26,7 +28,11 @@ export const workKinds = [
   ['ledger-evidence', simple, 'xhigh', 'Close already evidenced items against named sources; no release or code changes.', /close.evidence|evidence clos|bulk clos|ledger (?:tidy|clos)|원장 정리|증거 대조/i],
   ['source-tidy', simple, 'xhigh', 'Normalize existing links, citations and source lists.', /source.tid|tidy.*source|citation cleanup|출처 정리/i],
   ['engineering', ordinary, 'high', 'Unclassified or mixed work: ordinary engineering at Sol high, not an Astra or premium dispatch.'],
-].map(([kind, routes, effort, rule, title, file]) => ({ kind, routes, effort, rule, title, file, easy: routes === simple || kind === 'research' }));
+].map(([kind, routes, effort, rule, title, file]) => ({
+  kind, routes, effort, rule, title, file,
+  easy: routes === simple || kind === 'research',
+  overflow: routes === ordinary || routes === simple ? relayOverflow : null,
+}));
 
 export function classify(u) {
   if (u.kind != null) return { kind: u.kind, source: 'explicit' };

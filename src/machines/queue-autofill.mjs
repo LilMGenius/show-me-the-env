@@ -16,19 +16,14 @@ export async function requestCandidates(command, home, request) {
   return candidates;
 }
 
-// The model a row would carry, or its whenThrottled replacement while that model cools down. pick() refuses a pinned model outside the
-// row's kind unless it is a legacy pin (opus or sonnet on a row with no explicit kind), so a Claude replacement the kind does not list
-// is written without the kind field (classify reads the same title and files, so the kind is the same, only no longer explicit); a GPT or
-// Grok replacement the kind does not list is not written, and the row keeps its model and waits for the cooldown as pick() holds it.
+// Keep the ordinary route on the row so pick() can apply quota overflow or return to the primary after a cooldown.
+// For other kinds, a configured Claude replacement outside the kind still uses the legacy inferred-kind pin.
 function modelFor(title, files, { whenThrottled = {}, throttled = {}, throttledScopes = {}, now = Date.now() } = {}) {
   const { kind } = classify({ title, files });
   const work = workKinds.find((row) => row.kind === kind);
-  const route = work.routes[0];
-  const clerical = route === 'xai/grok-4.7';
-  const named = route === 'fable' || route === 'opus' ? route : clerical ? route : 'gpt-6.2-sol';
-  const row = route === 'fable' || route === 'opus'
-    ? { kind, model: route, effort: work.effort, modelPinned: true, visual: route === 'fable' }
-    : { kind, model: named, effort: clerical ? 'xhigh' : 'high', modelPinned: true, visual: false };
+  const [named] = work.routes;
+  const row = { kind, model: named, effort: work.effort, modelPinned: true, visual: named === 'fable' };
+  if (work.overflow) return row;
   const marks = { throttled, throttledScopes, now };
   const next = (id) => {
     const key = Object.keys(whenThrottled).find((k) => k === id || family(k) === family(id));
