@@ -1,9 +1,9 @@
 # win-hooks cases against show-me-the-env
 
-win-hooks became this repository on 2026-12-03, and its plugin ships from [plugins/win-hooks](../plugins/win-hooks/README.md). This table holds every case number win-hooks catalogued, CASE-01 to CASE-39, beside what proves it here. Each case closes its gap in a pull request of its own, and the npm pin that four cases shared closed in one more (#38); agenv has since run the CLI it ships instead of that npm package. A pull request merges only when the case's test and the rest of CI pass on GitHub's runners. win-hooks' history, with its tests and catalogue as they stood, is the branch `win-hooks/20261203-130954`.
+This is the migration record for the 2026-12-03 win-hooks join: CASE-01 through CASE-37 came from the standalone project; CASE-38 and CASE-39 were added here during the transition. The branch `win-hooks/20261203-130954` is the archive of the standalone project. See the [case catalogue](../plugins/win-hooks/AGENTS.md#known-edge-cases--scenarios) for current coverage. The win-hooks engine now ships as part of the [agenv plugin](../plugins/win-hooks/README.md).
 
-- G1: no test in this repository's CI proves the case. The plugin's runtime arrived byte for byte from win-hooks 1.17.0, while the win-hooks tests named after each case stayed on the archive branch.
-- G2: agenv's repair and detect run an older win-hooks than the plugin's hooks do. They run the CLI agenv ships in `plugins/win-hooks`, the release the plugin's own hooks start, so no case has this gap.
+- G1 (closed): the runtime arrived from win-hooks 1.17.0 before its case tests did. The proof column identifies the tests now here or the documented exception.
+- G2 (closed): agenv initially ran an older npm release for detection and repair. It now starts the same bundled CLI as the plugin hooks.
 
 | Case | What breaks | Runtime here | Proof in this repository's CI | agenv route | Gap | Pull request |
 | --- | --- | --- | --- | --- | --- | --- |
