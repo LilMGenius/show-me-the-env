@@ -101,10 +101,15 @@ Test-Check (@($profileKeys).Count -eq 0) ('the product manifest holds no profile
 Test-Check ($LASTEXITCODE -eq 0) 'the package payload equals packaging/allowlist.json and carries no private data'
 
 Write-Step 'Product manifest'
-# Everything the product registers is named with its prefix, so one query lists all of it.
-$tasks = @($product.tasks.PSObject.Properties.Value)
-$badNames = @($tasks | Where-Object { $_.taskName -notlike ($product.taskPrefix + '*') -or $_.taskPath -ne '\' } | ForEach-Object { $_.taskName })
-Test-Check ($product.taskPrefix -eq 'agenv-' -and $tasks.Count -gt 0 -and $badNames.Count -eq 0) ('every product task is \' + $product.taskPrefix + '*: ' + (($tasks | ForEach-Object taskName) -join ', '))
+# keepRunning derives task names from the profile; the ping-admin repair reuses a runner-owned task.
+$tasks = @($product.tasks.PSObject.Properties | Where-Object { $_.Name -notin @('keepRunning', 'pingAdminWatch') })
+$badNames = @($tasks | Where-Object {
+    $spec = $_.Value
+    # The win-hooks installer gives the scheduler a bare name, which uses the root folder.
+    $taskPath = if ($_.Name -eq 'winHooksWatch' -and $null -eq $spec.taskPath) { '\' } else { $spec.taskPath }
+    $spec.taskName -notlike ($product.taskPrefix + '*') -or $taskPath -ne '\'
+})
+Test-Check ($product.taskPrefix -eq 'agenv-' -and $tasks.Count -gt 0 -and $badNames.Count -eq 0) ('every product task is \' + $product.taskPrefix + '*: ' + (($tasks | ForEach-Object { $_.Value.taskName }) -join ', '))
 $cpaService = $product.tasks.cliProxyApi
 Test-Check ($cpaService.trigger -eq 'logon') 'cli-proxy-api task uses a logon trigger'
 Test-Check ($cpaService.launcher -notmatch 'CLIProxyAPI_|\{CLI_PROXY_API_HOME\}') 'scheduled launcher location is independent of release'

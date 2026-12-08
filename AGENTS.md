@@ -50,7 +50,7 @@ Start at the entry point, then follow the implementation, packaging and checks:
 - Write for a stranger installing on a different machine. No value specific to one person, household or company's machines (name, handle, mail address, host name, network address, key file name, user name, home or evidence path) appears in code, defaults, tests, fixtures, docs, skills or commit messages. Take values from arguments, discovery or configuration; [`docs/MACHINES.md`](./docs/MACHINES.md) owns their shape. Use invented values in tests, and never link to a private repository by URL or checkout path.
 - One module owns each operation. Keep README claims tied to their checks or measurements, and edit `support.json` or its adapter sources instead of the generated support table. `node scripts/support-table.mjs --check` and `node scripts/support-doc.mjs --check` verify the published copies.
 - `scripts/openness-check.mjs` is enforced by Repo verification and CI. Counts in `scripts/openness-baseline.json` may only fall; the owner also runs it with `--needles <file>` from their own records, outside any repository. Search history with `paperthin:deid` before pushing a unit.
-- Everything the product registers on a machine (scheduled tasks, services, launchers) is named with the `agenv-` prefix.
+- Agenv-owned machine registrations use the `agenv-` prefix. The [ping-admin watcher repair](./docs/MACHINES.md#the-ping-admin-watcher) keeps the runner's existing task identity from `manifest.json`.
 
 ## Commits and releases
 
