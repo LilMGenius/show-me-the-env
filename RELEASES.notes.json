@@ -1,6 +1,29 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.107.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "a runner-only verdict was missed by cleanup",
+          "breaking": false,
+          "bullets": [
+            "Copy the runner landing stamp to leader results before cleanup without replacing a leader decision"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "queue",
+          "subject": "landed sessions stayed on runners after verdicts",
+          "breaking": false,
+          "bullets": [
+            "Scrub only ended, positively stamped sessions whose runner head is held by a leader carry or rescue ref",
+            "Require the installed noise-scrub capture guard and keep live or locally changed folders"
+          ]
+        }
+      ]
+    },
     "0.107.2": {
       "commits": [
         {
