@@ -6,7 +6,7 @@
 
 **Codex and Claude hook surfaces differ.** Claude repair rewrites the hook `command` in place; Codex repair preserves `command` and adds `commandWindows`, because Codex has a first-class Windows hook field and the portable command must keep working on macOS and Linux. That difference lives in `src/hosts.mjs` and nowhere else — scanning, descriptor generation, and verification are shared.
 
-**A sentence a user reads lives in one place.** `package.json` holds the version, the one-liner (`description`), the paragraph an agent reads (`longDescription`), and the keywords; every manifest field and the README's bold line are copies that `scripts/sync-manifests.mjs` writes and CI rejects drift on. The one-liner is what a human skims in a plugin list, the paragraph is what a model reads to decide whether win-hooks applies. Claude's manifest has only `description`, so it gets the paragraph and its marketplace card carries the one-liner. A `description` labelling something *other* than the product — `hooks/*.json` naming their own hook — is not a copy and stays as it is.
+**The module README and the root plugin have separate owners.** The module's `package.json` supplies the bold line of this directory's README; `scripts/sync-manifests.mjs` checks that copy. The plugin manifests and marketplaces at the repository root describe agenv. Descriptions in `hooks/*.json` identify individual hooks.
 
 **One root cause = one issue type.** Extend an existing check for a variant instead of adding a new one; fold an overlapping new CASE into the existing one, and merge a single-CASE section into a neighbor. **CASE-NN are stable discovery-order IDs** — append at the next free number and never renumber, because SKILL.md and git reference them.
 
@@ -17,14 +17,14 @@
 3. **[skills/patch/SKILL.md](../../skills/patch/SKILL.md)** at the repository root — new symptom, issue type, or CLI surface change.
 4. **src/verify.mjs** — new issue type → add the check.
 5. **test/run.mjs** — new CASE → a fixture in `test/fixtures.mjs` and a test, in the same commit.
-6. **Cross-check** — the issue-type vocabulary matches between `src/verify.mjs` and SKILL.md.
-7. **One-liner** — `package.json` owns the README's bold line; run `node scripts/sync-manifests.mjs`. win-hooks has no manifest or version of its own: it ships inside the agenv plugin at the repository root, whose manifests and version the version commit writes. New detection or repair capability is `feat:` (minor); fixing existing detection, docs, and refactors are patch.
+6. **Cross-check** — the issue-type vocabulary matches between `src/verify.mjs` and the patch skill.
+7. **One-liner** — run `node scripts/sync-manifests.mjs --check` from this directory.
 
 ### Commits and releases
 
 **Commit messages:** a `type(scope): problem` subject of at most 72 characters, then one bullet per line, no wrapping inside a bullet, no co-author tags, no version-bump lines. The repository root's `hooks/commit-msg` checks each commit, and `.github/workflows/commits.yml` every pushed one.
 
-**Releases.** win-hooks ships inside agenv's one plugin, `agenv@show-me-the-env`, from the repository root: the root `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json` declare this folder's `hooks/hooks.json` and `hooks/codex-hooks.json`, whose commands start `${PLUGIN_ROOT}/plugins/win-hooks/hooks/run-hook.cmd`, and the patch skill lives at the root's `skills/patch`. The version commit (`tools/release/release.mjs`) writes the repository's version into those manifests and the marketplace entry, and the root `scripts/package-check.mjs` fails when any of them differs from the root `package.json`. The show-me-the-env package on npm carries this plugin's `bin/`, `hooks/`, `src/` and `package.json`: `agenv win-hooks` (`npx show-me-the-env win-hooks`) starts its CLI with every word and flag after the name, and agenv's win-hooks adapter detects and repairs through the same CLI and reads its version from the package's own `package.json`, since this one names none. win-hooks published `@lilmgenius/win-hooks` to npm from its own tags up to 1.17.0; that workflow and its runbook stay on the branch `win-hooks/20261203-130954`, and nothing in this repository publishes that package (`package.json` is `private`).
+**Releases.** win-hooks ships inside agenv's one plugin, `agenv@show-me-the-env`, from the repository root: the root `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json` declare this folder's `hooks/hooks.json` and `hooks/codex-hooks.json`, whose commands start `${PLUGIN_ROOT}/plugins/win-hooks/hooks/run-hook.cmd`. The patch skill lives at the root's `skills/patch`. The [repository's release rules](../../AGENTS.md#commits-and-releases) govern the plugin and npm package. `scripts/package-check.mjs` at the root checks their shared version. The npm package carries this module's CLI, hooks and runtime; both `agenv win-hooks` and the win-hooks adapter use that CLI, and the adapter reads the version from the root `package.json`. The nested `package.json` is private and unversioned. The standalone `@lilmgenius/win-hooks` package was published through 1.17.0; its workflow and runbook are on the history branch `win-hooks/20261203-130954`.
 
 ---
 
