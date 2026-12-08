@@ -1,13 +1,25 @@
 name: win-hooks
 
-# The plugin under plugins/win-hooks is Windows-only (it exits 0 off-Windows), so its suite only means anything on a
-# Windows runner. The manifest check keeps its version and descriptions equal to its package.json.
+# Windows-only. The suite checks the hook files declared by the root plugin manifests;
+# the separate sync check compares the win-hooks README one-liner with its package.json.
 on:
   push:
     branches: [main]
-    paths: [plugins/win-hooks/**, .claude-plugin/marketplace.json, .agents/plugins/marketplace.json, .github/workflows/win-hooks.yml]
+    paths:
+      - 'plugins/win-hooks/**'
+      - '.claude-plugin/plugin.json'
+      - '.codex-plugin/plugin.json'
+      - '.claude-plugin/marketplace.json'
+      - '.agents/plugins/marketplace.json'
+      - '.github/workflows/win-hooks.yml'
   pull_request:
-    paths: [plugins/win-hooks/**, .claude-plugin/marketplace.json, .agents/plugins/marketplace.json, .github/workflows/win-hooks.yml]
+    paths:
+      - 'plugins/win-hooks/**'
+      - '.claude-plugin/plugin.json'
+      - '.codex-plugin/plugin.json'
+      - '.claude-plugin/marketplace.json'
+      - '.agents/plugins/marketplace.json'
+      - '.github/workflows/win-hooks.yml'
 
 permissions:
   contents: read
