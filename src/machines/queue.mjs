@@ -7,9 +7,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isGpt, isVisual, liveModels, modelSettings, pick as pickModel, probeGptModel, recordThrottle } from './model-pick.mjs';
+import { modelSettings, recordThrottle } from './model-pick.mjs';
 import { acceptsQueueUnits, exclusionWarning, forRunners, leaderPlacement, LEADER_ROLE, placementFor } from './queue-placement.mjs';
-import { claudeAdmission, poolDepleted } from './claude-budget.mjs';
+import { passModels } from './queue-models.mjs';
 import { withDispatchChecks } from './queue-preflight.mjs';
 import { autofillClaimContext, filterPendingAutofill, replenish, staleAutofill } from './queue-autofill.mjs';
 import { DEFAULT_SESSION_RESERVE_GB, diskRoom } from './session-disk.mjs';
@@ -530,22 +530,6 @@ function writeWaitAlerts(file, alerts) {
   fs.renameSync(tmp, file);
 }
 
-// routes.gpt is where the runner connects. The watcher is on the other end of the runner's reverse forward.
-function watcherGptBase(fleet, runner) {
-  const base = fleet.routes.gpt;
-  if (!base || !URL.canParse(base)) return base;
-  const url = new URL(base);
-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return base;
-  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
-  const tunnel = fleet.tunnels?.find(t => t.runner === runner && t.remote === port);
-  if (!tunnel) return base;
-  url.hostname = '127.0.0.1';
-  url.port = String(tunnel.local);
-  return url.href;
-}
-
-const routeResult = ({ endpoint, status, error }) => [endpoint, status === null ? 'no HTTP response' : `HTTP ${status}`, error].filter(Boolean).join(': ');
-
 // One pass. io is the runner side (session.mjs) and git; a test passes its own. Returns what the pass did, or in shadow mode what it would.
 export async function fillPass({ fleet, queueFile, home = os.homedir(), options = {}, shadow = false, autofill = false, io, onLine = () => {}, staleCheck, countRunnerFailure = true, routeReads = new Map() }) {
   const say = (s) => { const line = stamp() + ' ' + (shadow ? 'shadow ' : '') + s; if (!shadow) fs.appendFileSync(fleet.log, line + '\n'); onLine(line); };
@@ -706,53 +690,12 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     if (!sha && !shadow && /^[0-9a-f]{40}$/.test(want)) { try { await io.git(dir, ['fetch', '-q', 'origin', want]); } catch {} sha = await resolve(); }
     return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
   };
-  const { shareFile, claudeLaunchPoints: launchPoints, claudePacing: pacing = true } = fleet.models;
-  const budget = (u, { model, reserve, now }) => claudeAdmission({ shareFile, ledgerFile: shareFile && shareFile + '.dispatch.json', launchPoints, model, minutes: u.minutes ?? 60, pacing, reserve, now });
-  const now = Date.now(), depleted = poolDepleted(shareFile, now);
-  const modelHeld = new Set();
-  const reported = new Set();
-  const observe = async (base, model, read, label) => {
-    const key = JSON.stringify([base, fleet.token, model]);
-    if (!routeReads.has(key)) {
-      // Shadow plans reuse real observations for the self-check but never spend model quota themselves.
-      if (shadow && model) return null;
-      routeReads.set(key, read());
-    }
-    const result = await routeReads.get(key);
-    if (!reported.has(key)) {
-      reported.add(key);
-      say(label + (result.error || result.claude ? ' alert: ' : ': ') + routeResult(result)
-        + (result.model ? '; ' + model + ' answered by ' + result.model : ''));
-    }
-    return result;
-  };
-  let planned = 0;
-  const modelOf = async (u, runner) => {
-    let needsClaudeAdmission = false;
-    const admission = (model, at) => {
-      needsClaudeAdmission = true;
-      const quote = budget(u, { model, now: at });
-      return pacing && quote.ok && quote.available - planned < launchPoints ? { ok: false, why: 'daily allowance already allocated to earlier picks in this pass' } : quote;
-    };
-    const base = watcherGptBase(fleet, runner);
-    const list = await observe(base, null, () => liveModels(base, fleet.token), 'model list');
-    const chosen = pickModel(u, fleet.models, { admission, depleted, now, hasGptRoute: !!fleet.routes.gpt, effortPin: pins[u.id] ?? u.effort, throttled: st.throttled, throttledScopes: st.throttledScopes, listModels: () => list.ids ?? null });
-    if (!chosen.held && isGpt(chosen.model) && list.status !== null && ![401, 403].includes(list.status)) {
-      const probe = await observe(base, chosen.model, () => probeGptModel(base, fleet.token, chosen.model), 'GPT route probe');
-      if (probe?.claude) {
-        chosen.held = true;
-        chosen.why = `opencodex ${chosen.model} answered by ${probe.model}; holding GPT dispatch on this route`;
-      }
-    }
-    if (chosen.held) modelHeld.add(u.id);
-    else if (pacing && needsClaudeAdmission) planned += launchPoints;
-    return { ...chosen, needsClaudeAdmission };
-  };
+  const { modelOf, reserve, held: modelHeld } = passModels({ fleet, queueFile, state: st, pins, shadow, routeReads, say, refresh: io.refreshQuotaGuard });
   let filtered = new Map();
   const choice = await withDispatchChecks({ shadow, gitResult: io.gitResult, tar: io.tools?.tar, home }, async (check) => {
     const preflightOf = !fleet.preflight ? null : io.preflight ? (u) => io.preflight(fleet, u) : preflightUnit(fleet, check);
     const pending = () => waitingUnits(units, st).filter((u) => !faults.has(u.id));
-    const claimsContext = autofillClaimContext({ fleet, home, now });
+    const claimsContext = autofillClaimContext({ fleet, home, now: Date.now() });
     const screen = () => filterPendingAutofill({ units, waiting: pending(), state: st, preflightOf, claimsContext });
     filtered = await screen();
     if (autofill && !shadow && !options.only && fleet.autofill) {
@@ -823,13 +766,18 @@ export async function fillPass({ fleet, queueFile, home = os.homedir(), options 
     const { unit: u, runner } = p;
     const name = names[u.id], minutes = u.minutes ?? 60;
     if (p.inputs.shared.some((rel) => !sharedAt[runner + ' ' + rel])) { say('launch HELD ' + u.id + ': its shared input could not be placed on ' + runner); return; }
-    const onDisk = listsOf(loadState(fleet.state));
-    if (onDisk.hold.has(u.id) || onDisk.skip.has(u.id)) { say('launch HELD ' + u.id + ': ' + (onDisk.hold.has(u.id) ? 'held' : 'skipped') + ' in the state file while this pass ran'); return; }
+    const holdReason = () => {
+      const { hold, skip } = listsOf(loadState(fleet.state));
+      const mark = hold.has(u.id) ? 'held' : skip.has(u.id) ? 'skipped' : null;
+      return mark && mark + ' in the state file while this pass ran';
+    };
+    const why = holdReason();
+    if (why) { say('launch HELD ' + u.id + ': ' + why); return; }
     const { chosen } = p;
     say('pick ' + u.id + ' -> ' + chosen.model + ' ' + chosen.effort + ': ' + chosen.basis);
     if (chosen.needsClaudeAdmission) {
-      const admission = budget(u, { model: chosen.model, reserve: pacing });
-      if (!admission.ok) { modelHeld.add(u.id); say('launch HELD ' + u.id + ': ' + admission.why); return; }
+      const admission = await reserve(u, chosen.model, holdReason);
+      if (!admission.ok) { say('launch HELD ' + u.id + ': ' + admission.why); return; }
     }
     // launchFile spreads sessionPrompts into launch.json. Use a per-launch copy so needs never carries over to another unit.
     const launchFleet = { ...fleet, sessionPrompts: { ...fleet.sessionPrompts, needs: u.needs } };

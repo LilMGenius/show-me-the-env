@@ -1,0 +1,115 @@
+import { isDeepStrictEqual } from 'node:util';
+import { claudeAdmission, poolDepleted } from './claude-budget.mjs';
+import { correctRowModel, isGpt, liveModels, pick, probeGptModel } from './model-pick.mjs';
+import { QueueConflictError, updateQueue } from './queue-rows.mjs';
+import { refreshQuotaGuard } from './quota-guard-sync.mjs';
+
+// routes.gpt is where the runner connects. The watcher is on the other end of the runner's reverse forward.
+function watcherGptBase(fleet, runner) {
+  const base = fleet.routes.gpt;
+  if (!base || !URL.canParse(base)) return base;
+  const url = new URL(base);
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return base;
+  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
+  const tunnel = fleet.tunnels?.find(t => t.runner === runner && t.remote === port);
+  if (!tunnel) return base;
+  url.hostname = '127.0.0.1';
+  url.port = String(tunnel.local);
+  return url.href;
+}
+
+const routeResult = ({ endpoint, status, error }) => [endpoint, status === null ? 'no HTTP response' : `HTTP ${status}`, error].filter(Boolean).join(': ');
+
+async function saveCorrection(queueFile, before, after) {
+  try {
+    const written = await updateQueue(queueFile, (queue) => {
+      const rows = queue.units.filter((row) => row?.id === before.id);
+      if (rows.length !== 1 || !isDeepStrictEqual(rows[0], before)) return false;
+      rows[0].model = after.model;
+      if (after.modelPinned === true) rows[0].modelPinned = true;
+      return true;
+    }, 'watcher-model-repair');
+    return written ? null : 'queue row changed before its model could be repaired; retrying next pass';
+  } catch (error) {
+    if (error instanceof QueueConflictError) return 'queue write conflict while repairing the row model; retrying next pass';
+    throw error;
+  }
+}
+
+export function passModels({ fleet, queueFile, state, pins, shadow, routeReads, say, refresh = refreshQuotaGuard }) {
+  const { shareFile, claudeLaunchPoints: launchPoints, claudePacing: pacing = true } = fleet.models;
+  const budget = (u, model, options) => claudeAdmission({ shareFile, ledgerFile: shareFile && shareFile + '.dispatch.json', launchPoints, model, minutes: u.minutes ?? 60, pacing, ...options });
+  const held = new Set(), reported = new Set();
+  let planned = 0, refreshed;
+  const refreshOnce = () => refreshed ??= refresh(fleet.quotaGuard);
+  const retryQuote = (quote, failure) => quote.staleReading
+    ? { ...quote, why: 'Claude quota guard refresh failed: ' + (failure ?? 'the reading is still missing or older than two passes') }
+    : quote;
+  const observe = async (base, model, read, label) => {
+    const key = JSON.stringify([base, fleet.token, model]);
+    if (!routeReads.has(key)) {
+      // Shadow plans reuse real observations for the self-check but never spend model quota themselves.
+      if (shadow && model) return null;
+      routeReads.set(key, read());
+    }
+    const result = await routeReads.get(key);
+    if (!reported.has(key)) {
+      reported.add(key);
+      say(label + (result.error || result.claude ? ' alert: ' : ': ') + routeResult(result)
+        + (result.model ? '; ' + model + ' answered by ' + result.model : ''));
+    }
+    return result;
+  };
+
+  const modelOf = async (queued, runner) => {
+    const u = correctRowModel(queued);
+    if (u !== queued && !shadow) {
+      const why = await saveCorrection(queueFile, queued, u);
+      if (why) {
+        held.add(u.id);
+        return { held: true, basis: 'model repair', why };
+      }
+      say(`launch WARN ${u.id}: row model ${queued.model} corrected to ${u.model}`.replace(/\s+/g, ' '));
+    }
+    const base = watcherGptBase(fleet, runner);
+    const list = await observe(base, null, () => liveModels(base, fleet.token), 'model list');
+    let quote;
+    const select = (now, refreshFailure) => {
+      quote = undefined;
+      const admission = (model, at) => {
+        quote = budget(u, model, { now: at });
+        if (refreshFailure !== undefined) quote = retryQuote(quote, refreshFailure);
+        return pacing && quote.ok && quote.available - planned < launchPoints ? { ok: false, why: 'daily allowance already allocated to earlier picks in this pass' } : quote;
+      };
+      return pick(u, fleet.models, { admission, depleted: poolDepleted(shareFile, now), now, hasGptRoute: !!fleet.routes.gpt,
+        effortPin: pins[u.id] ?? u.effort, throttled: state.throttled, throttledScopes: state.throttledScopes, listModels: () => list.ids ?? null });
+    };
+    let chosen = select(Date.now());
+    if (quote?.staleReading && !shadow) {
+      const failure = await refreshOnce();
+      chosen = select(Date.now(), failure);
+    }
+    if (!chosen.held && isGpt(chosen.model) && list.status !== null && ![401, 403].includes(list.status)) {
+      const probe = await observe(base, chosen.model, () => probeGptModel(base, fleet.token, chosen.model), 'GPT route probe');
+      if (probe?.claude) {
+        chosen.held = true;
+        chosen.why = `opencodex ${chosen.model} answered by ${probe.model}; holding GPT dispatch on this route`;
+      }
+    }
+    if (chosen.held) held.add(u.id);
+    else if (pacing && quote) planned += launchPoints;
+    return { ...chosen, needsClaudeAdmission: Boolean(quote) };
+  };
+
+  const reserve = async (u, model, holdReason) => {
+    let quote = budget(u, model, { reserve: pacing });
+    if (quote.staleReading) {
+      const failure = await refreshOnce();
+      const why = holdReason();
+      quote = why ? { ok: false, why } : retryQuote(budget(u, model, { reserve: pacing }), failure);
+    }
+    if (!quote.ok) held.add(u.id);
+    return quote;
+  };
+  return { modelOf, reserve, held };
+}
