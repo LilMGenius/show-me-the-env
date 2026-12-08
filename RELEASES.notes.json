@@ -1,6 +1,36 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.107.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "machine",
+          "subject": "check BrowserSkill in each agent Chrome profile",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "docs",
+          "scope": "llms",
+          "subject": "the full text missed the ping-admin task rename",
+          "breaking": false,
+          "bullets": [
+            "Regenerate llms-full.txt with tools/llms-doc.mjs so the verify byte check matches docs/MACHINES.md"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "maintain",
+          "subject": "CPA config migration lacked a rollback check",
+          "breaking": false,
+          "bullets": [
+            "Exercise the missing destination config in a disposable POSIX home and verify both copies",
+            "Document what maintenance retains and how to investigate a missing release"
+          ]
+        }
+      ]
+    },
     "0.107.1": {
       "commits": [
         {

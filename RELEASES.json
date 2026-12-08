@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.107.2",
+      "tag": "v0.107.2",
+      "at": "2026-12-08T19:10:02+09:00",
+      "through": "e63871e832ddb954d94680c363ded359bb1701d0",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "machine",
+          "subject": "check BrowserSkill in each agent Chrome profile",
+          "breaking": false,
+          "sha": "e63871e832ddb954d94680c363ded359bb1701d0"
+        }
+      ]
+    },
+    {
       "version": "0.107.1",
       "tag": "v0.107.1",
       "at": "2026-12-08T18:21:23+09:00",
