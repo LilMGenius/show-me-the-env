@@ -8,6 +8,7 @@ const points = (n) => Number.isFinite(n) && n >= 0 && n <= 100;
 const validForecast = (at) => at === null || Number.isFinite(at);
 const no = (why) => ({ ok: false, available: 0, why });
 const json = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+const staleReading = () => ({ ...no('Claude quota guard reading missing or older than two passes'), staleReading: true });
 
 // An empty *weekly* pool restricts automatic handoffs. A missing observation grants no Claude, but does not mean GPT itself is down.
 export function poolDepleted(file, now = Date.now()) {
@@ -29,9 +30,15 @@ export function claudeAdmission({ shareFile, ledgerFile, launchPoints, model = '
   try {
     // Exclusive mkdir serializes even two watcher processes on the leader. A crashed holder's lock fails closed.
     if (daily && reserve) { fs.mkdirSync(lock); locked = true; }
-    const { last, hist } = json(shareFile);
-    const sample = hist.at(-1)?.at, sampledAt = Date.parse(sample);
-    if (!Number.isFinite(sampledAt) || sampledAt > now || now - sampledAt > 30 * minute) return no('Claude quota guard reading missing or older than two passes');
+    let reading;
+    try { reading = json(shareFile); }
+    catch (error) {
+      if (error instanceof Error && error.code === 'ENOENT') return staleReading();
+      throw error;
+    }
+    const { last, hist } = reading;
+    const sample = hist?.at(-1)?.at, sampledAt = Date.parse(sample);
+    if (!Number.isFinite(sampledAt) || sampledAt > now || now - sampledAt > 30 * minute) return staleReading();
     const fable = /fable/i.test(model), deadline = now + minutes * minute;
     let available = 0, forecastHold = false, missingForecast = false;
     for (const { at, weekly, pace } of Object.values(last)) {

@@ -67,7 +67,11 @@ export function modelSettings(models = {}, home = os.homedir()) {
 }
 
 // Machine placement, not permission to spend Fable: a frontend fix can need a visual runner but not a creative model.
-export const isVisual = u => u.visual === true || u.model === 'fable' || u.skills?.some(s => /uiux|frontend|video|brand|design/i.test(s)) || workKinds.find(r => r.kind === classify(u).kind)?.routes.includes('fable');
+export function isVisual(u) {
+  if (u.visual === true || u.skills?.some(s => /uiux|frontend|video|brand|design/i.test(s))) return true;
+  const { row, conflict } = routingOf(u);
+  return (!conflict && u.model === 'fable') || row?.routes.includes('fable');
+}
 
 // Aggregate share for readers of the guard's history; daily admission uses reset-window data instead.
 export function shareLeft(file) {
@@ -181,22 +185,35 @@ export function coolingDown(model, u = {}, { throttled = {}, throttledScopes = {
   return Object.entries(throttled ?? {}).some(([key, at]) => hotMark(at, now) && (key === model || family(key) === want || (isClaude(want) && bare(key).startsWith('claude-' + want + '-'))));
 }
 
+const legacyDefault = (model) => model === 'opus' || model === 'sonnet';
+
+function routingOf(u) {
+  const { kind, source } = classify(u), row = workKinds.find(r => r.kind === kind);
+  const named = u.model ? family(u.model) : null;
+  // Old opus/sonnet defaults are not pins; legacy explicit assignments can override inference, not an explicit kind.
+  const pin = named && (u.modelPinned === true || !legacyDefault(named)) ? named : null;
+  const conflict = Boolean(row && pin && !row.routes.includes(pin) && !(source !== 'explicit' && legacyDefault(pin)));
+  return { kind, source, row, pin, conflict };
+}
+
+export function correctRowModel(u) {
+  const { row, conflict } = routingOf(u);
+  if (!conflict) return u;
+  const [model] = row.routes;
+  return { ...u, model, ...(legacyDefault(model) && { modelPinned: true }) };
+}
+
 // Quote at the same observation time as cooldowns. The dispatcher checks again before starting, reserving only when pacing.
 // listModels returns the models opencodex serves, or null when it cannot say; a caller that passes none keeps the discovery rows alone.
 export function pick(u, settings, { admission, depleted = false, effortPin = null, throttled = {}, throttledScopes = {}, now = Date.now(), hasGptRoute = true, listModels } = {}) {
-  const { kind, source } = classify(u), row = workKinds.find(r => r.kind === kind);
+  const { kind, source, row, pin, conflict } = routingOf(u);
   let basis = `kind ${kind} (${source})`, model = null, effort = effortPin ?? row?.effort;
   const hold = why => ({ kind, model, effort, basis, held: true, why });
   if (!row) return hold('unknown unit kind: ' + kind);
   for (const [key, label] of [['modelchk', 'modelchk'], ['ladder', 'model-ladder']]) {
     if (!fs.existsSync(settings[key])) throw new Error('model pick: missing ' + label + ' at ' + settings[key]);
   }
-  const named = u.model ? family(u.model) : null;
-  // Old opus/sonnet defaults are not pins. Inference cannot override a legacy row's explicit assignment,
-  // but a Claude-only quality floor or an explicitly named kind still sets the permitted routes.
-  const pin = named && (u.modelPinned === true || !['opus', 'sonnet'].includes(named)) ? named : null;
-  const legacyPin = pin && source !== 'explicit' && (row.routes.includes(pin) || ['opus', 'sonnet'].includes(pin));
-  if (pin && !row.routes.includes(pin) && !legacyPin) return hold('row model ' + u.model + ' conflicts with kind ' + kind);
+  if (conflict) return hold('row model ' + u.model + ' conflicts with kind ' + kind);
   if (depleted && !row.easy && !isRelay(pin)) return hold('weekly Claude pool empty: only easy work or an explicit eligible non-Claude assignment continues');
   const { routes, basis: decision } = pin ? { routes: [pin], basis: 'model named on the queue row' } : measuredRoutes(settings, row);
   basis += '; ' + decision;
