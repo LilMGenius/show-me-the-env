@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.108.0",
+      "tag": "v0.108.0",
+      "at": "2026-12-10T04:03:56+09:00",
+      "through": "8b2ebca79e7b6a60aaa67cf7f8d8520776b3974c",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "launchers",
+          "subject": "the quota table mixed stopped and serving accounts",
+          "breaking": false,
+          "sha": "8b2ebca79e7b6a60aaa67cf7f8d8520776b3974c"
+        }
+      ]
+    },
+    {
       "version": "0.107.8",
       "tag": "v0.107.8",
       "at": "2026-12-10T02:56:13+09:00",

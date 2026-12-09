@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.108.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "launchers",
+          "subject": "the quota table mixed stopped and serving accounts",
+          "breaking": false,
+          "bullets": [
+            "An account CPA turned off, signed out (401), refused (403) or put on hold now leaves the table for one short \"Stopped\" line with its reason, in both the Windows and the macOS launcher",
+            "A 429 answer reads \"rate limited\" instead of a long localized exception message",
+            "The quota guard's machine rows are unchanged"
+          ]
+        }
+      ]
+    },
     "0.107.8": {
       "commits": [
         {
