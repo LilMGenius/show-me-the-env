@@ -15,7 +15,8 @@ function copyPlugin(target) {
   for (const part of ['hook-dispatch', 'src/hooks']) cpSync(join(plugin, part), join(target, part), { recursive: true });
 }
 
-test('a running watcher switches to newer agenv code without being reinstalled', { timeout: 25_000 }, async (t) => {
+// The watcher repairs Windows hook roots; it ran only in the Windows hook workflow before the fold, and on Linux its CLI exits at once.
+test('a running watcher switches to newer agenv code without being reinstalled', { skip: process.platform !== 'win32' && 'the hook watcher runs on Windows only', timeout: 25_000 }, async (t) => {
   const home = mkdtempSync(join(tmpdir(), 'agenv-hooks-upgrade-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const staged = join(home, 'scheduled copy');
