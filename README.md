@@ -82,7 +82,7 @@ agenv ui --data-root ~/my-env
 | `desktop` | Open the same screens in the installed native window, if available. |
 | `machine` | Set up or inspect a computer you own as a runner; see [the machine guide](docs/MACHINES.md). |
 | `run` | Run a job at a Git revision on another machine, or keep the [model routes](docs/MACHINES.md#the-model-routes) runner sessions use. |
-| `win-hooks` | Inspect or repair Windows hooks for the supported hosts. |
+| `hooks` | Inspect or repair Windows hooks for the supported hosts. |
 | `contribute` | Draft and review a report about a tool agenv could not install, configure or detect. |
 
 ## Skills
@@ -106,18 +106,18 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 - A contribution draft stays local until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
 - The UI listens only on 127.0.0.1 and requires a per-launch secret; requests from other origins are refused (`node scripts/qa.mjs --case desktop-ui`).
 - Without a root flag or `AGENV_DATA_ROOT`, `save` uses the [default snapshot repository](docs/CONTRACT.md#snapshot-boundary) (`~/.agenv` by default). An approved save there can commit and push; `save --create` can create the private repository even before a save preview exists.
-- Not every command has a digest: `init --data-root` writes a new manifest, and the write modes of `ignored`, `machine`, `run` and `win-hooks` act without digest approval. Check the linked guides and use the read-only command or mode first where available.
+- Not every command has a digest: `init --data-root` writes a new manifest, and the write modes of `ignored`, `machine`, `run` and `hooks` act without digest approval. Check the linked guides and use the read-only command or mode first where available.
 
 ## Plugin hooks on Windows
 
-The `agenv@show-me-the-env` plugin carries win-hooks. It repairs Windows-incompatible Claude Code and Codex plugin hooks at session start. Install into your host, then reload plugins or start a new session.
+The `agenv@show-me-the-env` plugin carries the hook repair. It repairs Windows-incompatible Claude Code and Codex plugin hooks at session start. Install into your host, then reload plugins or start a new session.
 
 ```bash
 claude plugin marketplace add LilMGenius/show-me-the-env && claude plugin install agenv@show-me-the-env
 codex plugin marketplace add LilMGenius/show-me-the-env && codex plugin add agenv@show-me-the-env
 ```
 
-For a one-off inspection without the plugin, run `npx --yes --package show-me-the-env agenv win-hooks status`. If you want to apply the repairs, change `status` to `patch`; it acts immediately, without a digest. [The win-hooks guide](plugins/win-hooks/README.md) covers repairs and migration from the earlier plugin IDs.
+For a one-off inspection without the plugin, run `npx --yes --package show-me-the-env agenv hooks status`. If you want to apply the repairs, change `status` to `patch`; it acts immediately, without a digest. [The hook repair guide](docs/HOOKS.md) covers repairs, the watcher and moving from the earlier standalone plugin; `agenv load` removes that plugin's cache from a machine that still has it.
 
 ## Supported programs
 

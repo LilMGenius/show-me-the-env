@@ -1,0 +1,3 @@
+{
+  "agenv-hooks": { "exec": "node", "target": "src/hooks/cli.mjs" }
+}

@@ -5,7 +5,7 @@
   },
   "creator": "LilMGenius",
   "id": "lilmgenius-agent-setup",
-  "intendedWorkflow": "Codex-first coding agent work on Windows, with Claude Code and VS Code beside it, model requests routed through a local CLIProxyAPI and OpenCodex, and Windows plugin-hook repair through win-hooks.",
+  "intendedWorkflow": "Codex-first coding agent work on Windows, with Claude Code and VS Code beside it, model requests routed through a local CLIProxyAPI and OpenCodex, and Windows plugin-hook repair through the agenv plugin.",
   "kind": "public-profile",
   "license": "MIT",
   "permissions": [
@@ -22,7 +22,7 @@
   ],
   "schemaVersion": 1,
   "settings": {
-    "win-hooks": {
+    "hook-repair": {
       "hosts": [
         "claude",
         "codex"
@@ -47,6 +47,10 @@
       "version": "2.55.0.5"
     },
     {
+      "id": "hook-repair",
+      "version": "1"
+    },
+    {
       "id": "lazycodex",
       "version": "5.1.59"
     },
@@ -61,10 +65,6 @@
     {
       "id": "vscode-cli",
       "version": "1.144.1"
-    },
-    {
-      "id": "win-hooks",
-      "version": "1"
     }
   ]
 }

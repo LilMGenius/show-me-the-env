@@ -14,8 +14,8 @@
     }
   },
   "tasks": {
-    "winHooksWatch": {
-      "taskName": "agenv-win-hooks-watch",
+    "hookWatch": {
+      "taskName": "agenv-hook-watch",
       "trigger": "logon",
       "hidden": true
     },

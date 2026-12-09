@@ -13,6 +13,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Repository kit, desktop launcher links, omo shims and Codex hook timing | [`docs/MAINTENANCE.md`](./docs/MAINTENANCE.md) |
 | Global package and CPA updates, npm lifecycle payload replay, skill links on this machine and on the runners | [`docs/UPDATES.md`](./docs/UPDATES.md) |
 | Language-server configuration, recovery and live diagnostics | [`docs/LANGUAGE-SERVERS.md`](./docs/LANGUAGE-SERVERS.md) |
+| Windows hook repair: how it is built, its cases and their tests, the watcher task and what an upgrade retires | [`docs/HOOKS.md`](./docs/HOOKS.md), [`docs/HOOK-CASES.md`](./docs/HOOK-CASES.md), [`docs/hook-cases/`](./docs/hook-cases/) |
 | Runtime boundary preflight, Windows-hosted provider from WSL, complete review evidence | [`docs/RUNTIME-PREFLIGHT.md`](./docs/RUNTIME-PREFLIGHT.md) |
 | Every program the product knows and its support level | [`support.json`](./support.json), rendered into [`docs/SUPPORT-MATRIX.md`](./docs/SUPPORT-MATRIX.md) |
 | Restore levels and planned work | [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
@@ -26,7 +27,7 @@ Start at the entry point, then follow the implementation, packaging and checks:
 
 - `bin/agenv.mjs` dispatches CLI commands to `src/commands/`; planning, execution, receipts and profile handling live in `src/`.
 - `adapters/` owns tool discovery and per-tool behavior; `schemas/` validates profile and engine inputs. `ui/` and `desktop/` host the local interface.
-- `skills/<skill>/` is the shared skill tree, with `agenv` as its entry. Register each skill in the Claude manifest and README table; the Codex manifest discovers the same tree. The marketplace name is `show-me-the-env`; the installed plugin ID is `agenv@show-me-the-env`. Keep it distinct from the npm package name `show-me-the-env` and command `agenv`; the [plugin migration record](./plugins/win-hooks/docs/cases/plugin-cache-recovery.md#case-38-the-plugin-moved-to-another-name-and-sessions-opened-under-the-earlier-one-lost-their-hooks) explains why. `plugins/win-hooks/` owns Windows hook repair.
+- `skills/<skill>/` is the shared skill tree, with `agenv` as its entry. Register each skill in the Claude manifest and README table; the Codex manifest discovers the same tree. The marketplace name is `show-me-the-env`; the installed plugin ID is `agenv@show-me-the-env`. Keep it distinct from the npm package name `show-me-the-env` and command `agenv`; the [plugin migration record](./docs/hook-cases/plugin-cache-recovery.md#case-38-the-plugin-moved-to-another-name-and-sessions-opened-under-the-earlier-one-lost-their-hooks) explains why. `src/hooks/` with `hook-dispatch/` owns Windows hook repair, and no folder, plugin, command or task carries another name for it.
 - `packaging/` owns the distributable payload, `tools/release/` its versioning and publication, `test/` the engine tests and QA cases, and `lab/` fresh-machine verification.
 - The product checkout is not a profile. Use `--data-root <profile-dir>` for the CLI, `-DataRoot <profile-dir>` for PowerShell, or `AGENV_DATA_ROOT`. PowerShell profile scripts require a named root; the CLI `save` can instead use the default snapshot repo described in the [contract](./docs/CONTRACT.md#snapshot-boundary). CI dry-runs against the synthetic profile in `test/fixtures/profile`, whose values are all invented.
 

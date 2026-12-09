@@ -2,7 +2,7 @@
 // settings, changes that setting by hand, and the profile's next revision sets it to a third value;
 // agenv follow exits 4 (conflict), leaves the person's file byte-identical and keeps the adoption
 // on the revision they approved. No shipped adapter with a settings route detects as installed on
-// a bare guest (public profiles carry only tool settings, and win-hooks needs its hosts and the
+// a bare guest (public profiles carry only tool settings, and hook repair needs its hosts and the
 // network), so the journey stages the package source with one fixture adapter, settingtool
 // (test/helpers/journey-follow, kept as .fixture files so node --test never imports them in
 // place), and runs the real agenv CLI from it under the pinned Node.

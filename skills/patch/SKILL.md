@@ -18,7 +18,7 @@ Nearly every Windows hook failure has one of two causes: a `.sh` script cmd.exe
 cannot run, or a bare Unix command or interpreter that is not resolvable when
 the hook launches. One command fixes both. The tables below only name what is
 being seen; find the CASE-NN root-cause write-ups in the
-[case catalogue](https://github.com/LilMGenius/show-me-the-env/blob/main/plugins/win-hooks/AGENTS.md#known-edge-cases--scenarios).
+[case catalogue](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/HOOK-CASES.md).
 
 ## Recognizing the error
 
@@ -33,12 +33,12 @@ being seen; find the CASE-NN root-cause write-ups in the
 | `bash: .../<interpreter>: No such file or directory` | a hook entry whose target is the interpreter name instead of the script | CASE-24 |
 | `Python was not found; run without arguments to install from the Microsoft Store` | bare `python3` resolving to the Store alias stub | CASE-09 |
 | `hook exited with code 1` on every hook of one plugin in an open Codex session, from the moment another Codex process started | that process upgraded the plugin and deleted the version directory the session loaded | CASE-35 |
-| win-hooks' own SessionStart and UserPromptSubmit hooks fail in every session opened before an upgrade, while `patch` from the new version prints `healthy` | the upgrade removed the loaded version directory whole, leaving no name to relink (fixed: `patch` now lists it as `missing root` and restores it) | CASE-36 |
-| `Hook failed` right after a Codex plugin update, and `patch` lists an `emptied root` or `missing root` | the update erased the bundle an open session still references. `patch` restores and verifies the files; the [cache watcher](https://github.com/LilMGenius/show-me-the-env/blob/main/plugins/win-hooks/README.md#keep-loaded-plugin-paths-available-across-updates) does the same without a session hook | CASE-40 |
+| agenv's own SessionStart and UserPromptSubmit hooks fail in every session opened before an upgrade, while `patch` from the new version prints `healthy` | the upgrade removed the loaded version directory whole, leaving no name to relink (fixed: `patch` now lists it as `missing root` and restores it) | CASE-36 |
+| `Hook failed` right after a Codex plugin update, and `patch` lists an `emptied root` or `missing root` | the update erased the bundle an open session still references. `patch` restores and verifies the files; the [cache watcher](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/HOOKS.md#keep-loaded-plugin-paths-available-across-updates) does the same without a session hook | CASE-40 |
 | `hook exited with code 1` on every prompt from a hook in `~/.codex/hooks.json` (or a `[[hooks.*.hooks]]` table in `config.toml`) whose command starts with a quoted path such as `"C:/Program Files/nodejs/node.exe" "...mjs"` | Codex runs it through the PowerShell session shell, which cannot start a program from a quoted path (`ParserError`); `patch` lists it as `quoted_command`, rewrites hooks.json's Windows command, and the person trusts the file again in `/hooks` | CASE-31 |
 | an open session reports `SKILL.md: failed to read file (os error 2)` for a skill under `~/.agents/skills` or `~/.claude/skills` after a skill install | the installer deleted and rewrote the skill folder, or removed it from one skills root while it stays installed in another (fixed: `patch` lists it as `missing skill` and links it to the other install) | CASE-37 |
 | `patch` restores the same newer version of another plugin (`missing root visualize/1.0.109`) on every run, and Codex logs `failed to load plugin: missing or invalid plugin.json` for it | the plugin's catalogue moved it back to an older version, Codex loads the highest version directory, and a restore of links held no manifest (fixed: a recorded root above the install is restored as a real copy of the installed version, manifest included; a links-only one no record names is `shadowing root` and removed) | CASE-36 |
-| win-hooks' own hooks fail with `plugin root is not a directory` or `hook exited with code 1` in sessions opened before the installed version number went down (1.18.0 to 0.96.6), or before the plugin moved from `show-me-the-env@show-me-the-env` into `agenv@show-me-the-env` | the root those sessions run from ranks above the install, or belongs to the earlier plugin name; a junction made in its place, or inside it, is refused by Codex (fixed: `patch` restores it as a real copy either way) | CASE-36, CASE-38, CASE-39 |
+| agenv's own hooks fail with `plugin root is not a directory` or `hook exited with code 1` in sessions opened before the installed version number went down (1.18.0 to 0.96.6), or before the plugin moved from `show-me-the-env@show-me-the-env` into `agenv@show-me-the-env` | the root those sessions run from ranks above the install, or belongs to the earlier plugin name; a junction made in its place, or inside it, is refused by Codex (fixed: `patch` restores it as a real copy either way) | CASE-36, CASE-38, CASE-39 |
 | `unsupported plugin entry type: ...\<version>\bin` or `plugin root is not a directory` for a version folder a session runs from | the folder, or an entry in it, is a junction, and Codex refuses any reparse point in a plugin root (fixed: `patch` lists it as `emptied root` and replaces it with a real copy) | CASE-39 |
 
 The two CP949-garbled errors look alike but are not: `<<(을)를 지정된 경로...` is a
@@ -54,13 +54,13 @@ Use the plugin that supplied this skill. Set `skill_file` to the absolute path
 of the `SKILL.md` you just read, then run:
 
 ```bash
-node "$(dirname -- "$skill_file")/../../bin/agenv.mjs" win-hooks patch $ARGUMENTS
+node "$(dirname -- "$skill_file")/../../bin/agenv.mjs" hooks patch $ARGUMENTS
 ```
 
 `$ARGUMENTS` is optionally `claude` or `codex`; with neither, both are done. This
 works in a marketplace cache with no `node_modules`. If the selected cache
 version has already disappeared or this skill was linked by itself, run
-`npx show-me-the-env win-hooks patch` via the package in
+`npx show-me-the-env hooks patch` via the package in
 [the install reference](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md).
 
 The command reports what it found, repairs whatever is not healthy, and
@@ -103,7 +103,7 @@ sessions still running from it. `missing skill`, `emptied skill` and `dangling s
 
 The `last runs` block is the heartbeat: one line per run with its duration and
 how many plugins were scanned and patched. It does not prove the hook ran, since
-a hand-run repair writes the same line. win-hooks heals at every SessionStart,
+a hand-run repair writes the same line. The repair heals at every SessionStart,
 announcing the result in one line so a clean run is distinguishable from a hook
 that never fired (CASE-32). It heals again silently on the next prompt after a
 plugin's hooks change (CASE-26). No lines at all means it never dispatched -
@@ -111,7 +111,7 @@ usually the plugin is disabled or Node is not on PATH. On Codex there is one
 more cause: an upgrade changes the hook manifest, which invalidates the trust
 hash Codex recorded for it, and an untrusted hook is skipped with no message at
 all (CASE-33). Running `patch` by hand still repairs everything; re-trusting
-the hook is the user's call, never win-hooks'.
+the hook is the user's call, never the repair's.
 
 ## Report back
 
@@ -120,7 +120,7 @@ running session has already cached its hook config - tell the user to run
 `/reload-plugins`, or it applies in the next session (CASE-13).
 When the report names a Codex user hooks file to trust again, tell the user to
 open `/hooks` and trust it; until then Codex skips that file's hooks without a
-word, and granting trust is the user's call, never win-hooks' (CASE-33).
+word, and granting trust is the user's call, never the repair's (CASE-33).
 
 ## Troubleshooting
 
@@ -131,5 +131,5 @@ word, and granting trust is the user's call, never win-hooks' (CASE-33).
   non-standard install.
 - **Only the Microsoft Store python3 stub is installed:** install a real Python
   from [python.org](https://www.python.org/) and restart.
-- **A plugin update reverted a repair:** expected. win-hooks re-patches on the
+- **A plugin update reverted a repair:** expected. The repair patches again on the
   next prompt; `/reload-plugins` applies it (CASE-13/26).

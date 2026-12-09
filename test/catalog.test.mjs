@@ -64,7 +64,7 @@ test('a removed adapter, overstated support, forged authorship, private data and
   const leaky = copyCatalog(t);
   const file = path.join(leaky, 'lilmgenius-agent-setup', 'profile.json');
   const p = JSON.parse(readFileSync(file, 'utf8'));
-  p.settings['win-hooks'].note = 'see ghp_' + 'a'.repeat(30);
+  p.settings['hook-repair'].note = 'see ghp_' + 'a'.repeat(30);
   const bytes = profileBytes(p);
   writeFileSync(file, bytes);
   editIndex(leaky, (e) => Object.assign(e, indexEntry({ profile: p, bytes: Buffer.from(bytes), rel: e.path, creatorApproved: true, support })));
@@ -72,7 +72,7 @@ test('a removed adapter, overstated support, forged authorship, private data and
   const secretKey = copyCatalog(t);
   const f2 = path.join(secretKey, 'lilmgenius-agent-setup', 'profile.json');
   const p2 = JSON.parse(readFileSync(f2, 'utf8'));
-  p2.settings['win-hooks'].token = 'x';
+  p2.settings['hook-repair'].token = 'x';
   writeFileSync(f2, JSON.stringify(p2));
   assert.deepEqual(codes(checkCatalog({ registry: real, support, root: secretKey })), ['invalid-profile']);
   const escape = copyCatalog(t);
@@ -103,11 +103,11 @@ test('export reads only allowlisted facts, so paths, endpoints, accounts and sec
     name: 'private-save', description: 'mail me at someone@example.com', capturedFrom: { os: 'windows', home: 'D:\\Profiles\\pat' },
     npmGlobals: ['@openai/codex@0.166.0', 'some-private-tool@1.0.0'], tools: [{ id: 'cli-proxy-api', version: '8.0.29' }], cliProxyApi: { listen: '127.0.0.1:8317', authDir: '{HOME}/.cli-proxy-api' },
     env: { OPENAI_API_KEY: 'sk-' + 'b'.repeat(40) }, files: [{ repo: 'secrets/identity.json', live: '{HOME}/x' }], git: { config: 'configs/git/.gitconfig' },
-    codexPlugins: { marketplaces: { 'win-hooks': 'https://github.com/example/win-hooks.git' } }, chatgptConnectors: { list: ['acct-123e4567-e89b-12d3-a456-426614174000'] },
+    codexPlugins: { marketplaces: { 'show-me-the-env': 'https://github.com/example/show-me-the-env.git' } }, chatgptConnectors: { list: ['acct-123e4567-e89b-12d3-a456-426614174000'] },
   };
-  const { profile, omitted } = exportProfile({ manifest, versions: { git: '2.47.1', 'win-hooks': '1.14.0' }, registry, id: 'example', creator: 'example', intendedWorkflow: 'Codex work.' });
-  assert.deepEqual(profile.tools.map((t) => t.id), ['cli-proxy-api', 'codex', 'git', 'win-hooks']);
-  assert.deepEqual(profile.settings, { 'win-hooks': { hosts: ['codex'] } });
+  const { profile, omitted } = exportProfile({ manifest, versions: { git: '2.47.1', 'hook-repair': '1.14.0' }, registry, id: 'example', creator: 'example', intendedWorkflow: 'Codex work.' });
+  assert.deepEqual(profile.tools.map((t) => t.id), ['cli-proxy-api', 'codex', 'git', 'hook-repair']);
+  assert.deepEqual(profile.settings, { 'hook-repair': { hosts: ['codex'] } });
   assert.deepEqual(scanPublic(profile), []);
   const text = JSON.stringify(profile);
   for (const needle of ['127.0.0.1', 'example.com', 'Profiles', 'sk-', 'secrets', 'acct-', 'private-tool', '.gitconfig']) assert.ok(!text.includes(needle), needle);

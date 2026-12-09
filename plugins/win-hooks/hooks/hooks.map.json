@@ -1,3 +1,0 @@
-{
-  "win-hooks": { "exec": "node", "target": "bin/win-hooks.mjs" }
-}

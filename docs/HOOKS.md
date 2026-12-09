@@ -1,0 +1,94 @@
+# Hook repair
+
+agenv repairs the plugin hooks that break on a Windows machine, at every session start and again for plugins added later. This page owns how that engine is built, run and tested; [docs/HOOK-CASES.md](./HOOK-CASES.md) maps each case to its runtime and test, and [docs/hook-cases](./hook-cases/) writes the cases.
+
+## Use it
+
+The agenv plugin carries the hooks. Install it into your host, then reload plugins or start a new session.
+
+```bash
+claude plugin marketplace add LilMGenius/show-me-the-env && claude plugin install agenv@show-me-the-env
+codex plugin marketplace add LilMGenius/show-me-the-env && codex plugin add agenv@show-me-the-env
+```
+
+Without the plugin, `npx --yes --package show-me-the-env agenv hooks status` reports and `agenv hooks patch` repairs, immediately and without a digest. `/agenv:patch` does the same inside a session. At the start of a session the plugin says so in one line, so a clean run can be told from a hook that never fired.
+
+You need Windows 10 or 11 and Node.js, which Claude Code and Codex already bring. [Git for Windows](https://git-scm.com/download/win) matters only for plugins whose hooks are shell scripts.
+
+| The error you see | What was wrong |
+|---|---|
+| `check.sh: No such file or directory` | Windows cannot run a `.sh` script directly |
+| `semgrep: command not found` | The plugin expects a Unix tool you do not have |
+| `'node' is not recognized` | Works in Git Bash, invisible to the process that launches hooks |
+| `Python was not found; ... Microsoft Store` | Windows' placeholder `python3` shadows your real one |
+| `JSON Parse error: Unrecognized token` | An invisible byte (BOM) at the top of a config file |
+| `Cannot find module 'C:\Users...'` | Backslashes in a path eaten before the hook runs |
+| `hook exited with code 1` on every hook of a Codex session that was fine an hour ago | Another Codex window updated the plugin and deleted the version this session was running |
+| `SKILL.md: failed to read file (os error 2)` in a session opened before a skill install | The installer deleted the skill folder that session listed; the repair links it to the same skill installed elsewhere |
+| `hook exited with code 1` on every prompt, from a hook in `~/.codex/hooks.json` that starts with a quoted path | Codex runs it through PowerShell, which cannot start a program from a quoted path; the repair rewrites its Windows command, and you trust the file again in `/hooks` |
+
+It also repairs what no error message shows: CRLF line endings, a `hooks.json` no parser reads, and the patched entries themselves, whether one went missing, calls an interpreter on itself or aims at a target that is gone.
+
+### Keep loaded plugin paths available across updates
+
+Run `agenv hooks install-watch` in the Windows account that runs the agents. The hidden `agenv-hook-watch` task starts at once and at sign-in, outside the plugin cache, and checks for emptied or missing roots on cache changes and every five seconds. It prefers the retained original bundle when that is safe and otherwise copies the newest installed sibling; an interrupted restore rolls back what it published, and a concurrent install is left alone. Codex may ask for approval if the restored bytes differ. Verified restores go to `~/.codex/agenv-hooks/root-watch.log`. The task follows agenv upgrades in the package directory that registered it and in global npm installs on its PATH, and keeps its registered copy as the fallback; it does not follow temporary npx downloads.
+
+Everything runs on your machine and sends nothing anywhere. Outside the plugin cache it may back up and repair your hook settings and writes a short local run log.
+
+### Coming from the earlier standalone plugin
+
+The engine used to ship as a plugin and a scheduled task of its own. `agenv load` plans the removal of that plugin's cache on each host, through the host's own uninstall and marketplace-remove commands, and `agenv hooks install-watch` replaces the earlier watcher task. State, backups and restored copies carry over under their new names (CASE-42). Sessions opened before the move keep working while their root exists; the first one reopened runs the new layout.
+
+## Work principles
+
+**Automated self-healing, not one-off fixes.** When a Windows bug is reported, never fix it on the machine: match the error, encode the detection in `src/hooks/rules.mjs` or `src/hooks/verify.mjs`, and make the repair automatic, so it reaches every user's next session unattended.
+
+**Codex and Claude hook surfaces differ.** Claude repair rewrites the hook `command` in place; Codex repair keeps `command` and adds `commandWindows`, because Codex has a Windows hook field and the portable command must keep running on macOS and Linux. That difference lives in `src/hooks/hosts.mjs` and nowhere else.
+
+**One root cause is one issue type.** Extend an existing check for a variant, fold an overlapping case into the existing one. **CASE-NN are stable discovery-order IDs**: append at the next free number and never renumber, because the patch skill and git reference them.
+
+Before committing: add the CASE to docs/hook-cases, update `skills/patch/SKILL.md` for a new symptom, issue type or command, keep the issue-type vocabulary of `src/hooks/verify.mjs` and the skill equal, and add the fixture and test to `test/hooks` in the same commit.
+
+## Architecture
+
+One engine and one entry point: the plugin's own hooks, `agenv hooks` and the skill reach the same code.
+
+```
+src/hooks/cli.mjs      entry: [patch|heal|status|watch] [claude|codex] [--changed-only] [--announce]
+src/hooks/heal.mjs     orchestration, state folder, heartbeat, changed-only guard
+src/hooks/patch.mjs    scan installed plugins, write hook descriptors, rewrite hooks.json
+src/hooks/verify.mjs   post-patch health checks and auto-repair (the issue-type vocabulary)
+src/hooks/settings.mjs user-level hook-command rewrites: ~/.claude/settings.json, ~/.codex/hooks.json
+src/hooks/rules.mjs    what is incompatible, hook names, descriptor shapes
+src/hooks/hosts.mjs    Claude and Codex descriptors and plugin enumeration
+src/hooks/stale.mjs    restores a plugin version an open session still runs from (CASE-35, 36, 38, 39)
+src/hooks/retention.mjs, watch.mjs, watch-install.mjs   the resident watcher (CASE-40, 41)
+src/hooks/skills.mjs   links a skill folder an open session listed and lost (CASE-37)
+src/hooks/env.mjs      functional interpreter probes, encoding-safe file IO
+src/hooks/retired.mjs  the one module that names what earlier releases called things (CASE-42)
+src/commands/hook-watch.mjs   registers the scheduled watcher task
+hook-dispatch/         run-hook.cmd (cmd and bash polyglot, BOM-free, CASE-01), run.mjs (CASE-29), hooks.map.json, the two hook manifests
+```
+
+`heal` is the silent hook-driven repair, `status` the read-only report, and `patch` the one a person runs: report, then repair only if unhealthy (CASE-30). `src/hooks/rules.mjs` is the one module worth reading to understand what the repair does; the rest is plumbing.
+
+**Why Node, not bash.** The first version was a JSON transformation program written in a language that cannot parse JSON: text-matching hook commands with awk and sed caused CASE-05, 16, 19 and 24, and a 17 s profile was about 300 coreutils forks. Node is already a hard dependency of Claude Code, so it costs nothing, and a full repair run went from 21 s to 0.35 s.
+
+**Language boundary.** Everything is Node except `hook-dispatch/run-hook.cmd`, a cmd and bash polyglot, because cmd.exe dispatches a hook on Windows and cannot be handed a `.mjs`. Both halves start node on `hook-dispatch/run.mjs`, so no decision lives in either. Do not add a third language or widen this boundary.
+
+### State folder
+
+`~/.claude/agenv-hooks/` (`~/.codex/agenv-hooks/` for Codex) holds `root` (the newest real agenv install, or the engine that ran the heal: CASE-11), `stamp` and `seen.json` (the `--changed-only` baseline: CASE-26), `last-run.log` (the heartbeat), `roots.json` and `retired-roots.json` (version roots seen and first observed removals, forgotten a week later and only when no host process could still load them: CASE-36), `skills.json` (skill folders the host listed, kept 7 days: CASE-37) and `retained/` (original bundles: CASE-40).
+
+### Conventions
+
+1. **Fail-safe to no-op.** `run-hook.cmd` exits 0 when `node` is absent, `run.mjs` exits 0 when the hook name, its target or a usable bash is missing, each after one stderr line, `cli.mjs` exits 0 off Windows, every per-plugin repair is wrapped so one unreadable plugin never aborts the run, and interpreter probes return `null` instead of throwing. A missing shipped file is an installation defect and fails loud.
+2. **Do work once, boundedly.** Probes are memoized per process, directory checks run once per install tree, the `UserPromptSubmit` path stats a cached watch list and enumerates nothing (CASE-26), and every subprocess has a timeout.
+3. **Stay quiet, except where silence is the bug.** A `UserPromptSubmit` hook's stdout enters the model's context, so progress goes to stderr and proof of run to disk (CASE-25). `status`, `patch` and `heal --announce` at SessionStart speak on purpose (CASE-32).
+4. **Single sources of truth.** `rules.mjs` for decisions, `env.mjs` for probes and file IO (an interpreter counts only if it runs: CASE-09), `hosts.mjs` for host differences. `hook-dispatch/run.mjs` is the one file allowed a second copy, because it ships alone into foreign plugins; a test asserts it reads the descriptor file name `rules.mjs` exports.
+
+## Tests
+
+`node test/hooks/run.mjs` runs the CASE suite, and `test/hooks.test.mjs` runs it inside the repository's own test run on Windows. Coverage is derived from the catalogue: the runner reads every `CASE-NN` heading in docs/hook-cases and matches it with the CASE-NNs named in passing tests, so an uncovered CASE fails the run, and a CASE no test can exercise (CASE-14 is a work principle) needs a written waiver that goes stale when it stops being needed.
+
+`test/hooks/fixtures.mjs` holds the synthetic broken plugins as data, `test/hooks/harness.mjs` the sandbox with a private `$HOME`, and `test/hooks/run.mjs` the tests, so a run never touches a real machine's plugins. One fixture is executed, by the CASE-07 end-to-end gate; every other test reads the descriptor the repair wrote. The fake `codex` on `PATH` is the one unavoidable shim, since enumeration runs `codex plugin list --json`. There is no lane that clones real plugins: it would buy a network dependency to re-prove what a synthetic fixture proves.

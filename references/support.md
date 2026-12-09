@@ -35,6 +35,7 @@ Verified cells: Windows 28, Linux 35, macOS 0. Experimental cells: Windows 25, L
 | `grok-build` | unsupported: repair, service, uninstall | verified: detect (x64), install (x64); unsupported: repair, service, uninstall | unsupported: repair, service, uninstall |
 | `hermes` | unsupported: repair | verified: detect (x64), install (x64), uninstall (x64); unsupported: repair | unsupported: repair |
 | `hermes-wsl` | verified: detect (x64), install (x64); unsupported: repair | unsupported: install, repair, service, uninstall | unsupported: install, repair, service, uninstall |
+| `hook-repair` | experimental: detect; unsupported: uninstall | experimental: detect; unsupported: install, update, configure, repair, uninstall | experimental: detect; unsupported: install, update, configure, repair, uninstall |
 | `kiro` | verified: detect (x64), install (x64), uninstall (x64); unsupported: repair, service | unsupported: repair, service | unsupported: repair, service |
 | `lazycodex` | experimental: install (x64), update (x64), repair (x64), uninstall (x64); unsupported: service | verified: detect (x64), install (x64), update (x64), uninstall (x64); unsupported: service | unsupported: service |
 | `node` | verified: install (x64); experimental: detect, install (*); unsupported: repair, uninstall | verified: install (x64); experimental: detect, install (*); unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall |
@@ -47,6 +48,5 @@ Verified cells: Windows 28, Linux 35, macOS 0. Experimental cells: Windows 25, L
 | `tmux` | experimental: detect; unsupported: install, update, repair, uninstall | verified: install (x64); experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall |
 | `vscode` | verified: install (x64); experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall |
 | `vscode-cli` | verified: install (x64); experimental: detect; unsupported: update, uninstall | experimental: detect; unsupported: update, uninstall | experimental: detect; unsupported: update, uninstall |
-| `win-hooks` | experimental: detect; unsupported: uninstall | experimental: detect; unsupported: install, update, configure, repair, uninstall | experimental: detect; unsupported: install, update, configure, repair, uninstall |
 | `windows-terminal` | verified: detect (x64); unsupported: repair, service | unsupported: install, update, repair, service, uninstall | unsupported: install, update, repair, service, uninstall |
 | `wsl` | unsupported: repair, service | unsupported: install, update, repair, service, uninstall | unsupported: install, update, repair, service, uninstall |

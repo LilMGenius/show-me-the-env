@@ -1,0 +1,31 @@
+{
+  "description": "agenv hooks: repairs Codex plugin hooks for Windows",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${PLUGIN_ROOT}/hook-dispatch/run-hook.cmd\" agenv-hooks heal codex --announce",
+            "commandWindows": "cmd /c \"${PLUGIN_ROOT}\\hook-dispatch\\run-hook.cmd\" agenv-hooks heal codex --announce",
+            "timeout": 60,
+            "statusMessage": "agenv hooks: checking Codex plugin hooks"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${PLUGIN_ROOT}/hook-dispatch/run-hook.cmd\" agenv-hooks heal codex --changed-only",
+            "commandWindows": "cmd /c \"${PLUGIN_ROOT}\\hook-dispatch\\run-hook.cmd\" agenv-hooks heal codex --changed-only",
+            "timeout": 20,
+            "statusMessage": "agenv hooks: checking changed Codex plugin hooks"
+          }
+        ]
+      }
+    ]
+  }
+}

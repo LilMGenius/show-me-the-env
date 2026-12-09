@@ -15,6 +15,7 @@ import { compilePlan } from './planner.mjs';
 import { fromPortable, TEXT_EXTENSIONS } from './portable.mjs';
 import { keepPaths, putPaths, readProfileFiles, sameAt, sameWithAppWrites } from './profiles/files.mjs';
 import { fileDigest, ownedWrite } from './rollback.mjs';
+import { retireKey } from './retired-plugins.mjs';
 import { expandTokens } from './runtime.mjs';
 
 export class LoadError extends Error {
@@ -65,7 +66,7 @@ function wanted({ dataRoot, profile, home, platform, includeSecrets }) {
 // lists is what planLists (src/lists.mjs) found missing from the profile's manifest lists; each
 // entry runs after every tool action of this load, since a tool it installs may bring the program
 // that owns the list (npm with node, claude with claude-code).
-export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, includeSecrets = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [] }) {
+export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, includeSecrets = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [] }) {
   const os = { win32: 'windows', darwin: 'macos', linux: 'linux' }[platform];
   const expand = (live) => expandTokens(live, { home, cliProxyApiHome, windows: platform === 'win32' });
   const files = new Map();
@@ -149,6 +150,13 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     }
   }
   for (const l of lists) desired.push({ ...l, soft: [...softAfterTools, ...(l.soft ?? [])] });
+  // The plugin an earlier release of the product installed is removed by every load that finds it,
+  // whatever the profile says (retired are the installs src/retired-plugins.mjs found).
+  for (const r of retired) {
+    const key = retireKey(r);
+    observed[key] = { digest: 'present' };
+    desired.push({ id: key, adapterId: 'retired-plugins', operation: 'uninstall', inputs: { host: r.host, plugin: r.id }, writes: [key], permissions: ['write-home'] });
+  }
   const compiled = compilePlan({ profileRevision, platform: { os, arch: arch === 'arm64' ? 'arm64' : 'x64' }, desired, observed, support, approvedPermissions: ['write-home'], overrides, home });
   return { ...compiled, files, unchecked, derived };
 }

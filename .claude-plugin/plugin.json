@@ -30,5 +30,5 @@
     "./skills/patch",
     "./skills/contribute"
   ],
-  "hooks": "./plugins/win-hooks/hooks/hooks.json"
+  "hooks": "./hook-dispatch/hooks.json"
 }

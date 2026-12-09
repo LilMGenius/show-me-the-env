@@ -51,31 +51,31 @@ test('help explains every command and malformed input exits 2', async (t) => {
   assert.equal((await cli('load', '--jobs', '99')).exit, 2);
 });
 
-test('win-hooks hands its own words, flags and exit code to the win-hooks CLI the package ships', async (t) => {
+test('hooks hands its own words, flags and exit code to the hook repair CLI the package ships', async (t) => {
   const { cli } = world(t);
-  assert.match((await cli('--help')).out, /^  win-hooks  /m);
+  assert.match((await cli('--help')).out, /^  hooks  /m);
   // An unknown host is the CLI's own usage error on every platform, before it reads any host.
-  const r = await cli('win-hooks', 'status', 'nosuchhost', '--changed-only');
+  const r = await cli('hooks', 'status', 'nosuchhost', '--changed-only');
   assert.equal(r.exit, 2);
-  assert.match(r.err, /^usage: win-hooks\b/);
-  // npx show-me-the-env win-hooks runs from the published package, so the CLI and every file it
+  assert.match(r.err, /^usage: agenv hooks [[]/);
+  // npx show-me-the-env hooks runs from the published package, so the CLI and every file it
   // starts must be in the npm payload.
   const root = path.join(path.dirname(bin), '..');
   const include = JSON.parse(readFileSync(path.join(root, 'packaging', 'allowlist.json'), 'utf8')).include;
-  const shipped = ['bin', 'src', 'hooks'].flatMap((dir) => readdirSync(path.join(root, 'plugins', 'win-hooks', dir)).map((f) => 'plugins/win-hooks/' + dir + '/' + f));
-  assert.ok(shipped.includes('plugins/win-hooks/bin/win-hooks.mjs'));
+  const shipped = ['src/hooks', 'hook-dispatch'].flatMap((dir) => readdirSync(path.join(root, dir)).map((f) => dir + '/' + f));
+  assert.ok(shipped.includes('src/hooks/cli.mjs'));
   for (const f of shipped) assert.ok(matchesAllowlist(f, include), f + ' is not in the npm package');
 });
 
-test('win-hooks patch runs from a marketplace cache without npm dependencies', async (t) => {
+test('hooks patch runs from a marketplace cache without npm dependencies', async (t) => {
   const cache = tmp(t, 'plugin');
   const home = tmp(t, 'patch-home');
   const root = path.dirname(path.dirname(bin));
-  for (const entry of ['bin', 'adapters', 'manifest.json', 'package.json', 'plugins/win-hooks', 'src']) {
+  for (const entry of ['bin', 'adapters', 'manifest.json', 'package.json', 'hook-dispatch', 'src']) {
     cpSync(path.join(root, entry), path.join(cache, entry), { recursive: true });
   }
   const env = { ...process.env, HOME: home, USERPROFILE: home };
-  const result = await run({ executable: process.execPath, args: [path.join(cache, 'bin/agenv.mjs'), 'win-hooks', 'patch', 'claude'], env, timeoutMs: 30_000 });
+  const result = await run({ executable: process.execPath, args: [path.join(cache, 'bin/agenv.mjs'), 'hooks', 'patch', 'claude'], env, timeoutMs: 30_000 });
   assert.equal(result.exit, 0, result.stderr.text);
   assert.match(result.stdout.text + result.stderr.text, process.platform === 'win32' ? /healthy/ : /not Windows/);
 });

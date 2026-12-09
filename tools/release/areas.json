@@ -47,7 +47,7 @@
         "proxy",
         "quota",
         "launchers",
-        "win-hooks",
+        "hook-repair",
         "plugin"
       ]
     },
@@ -110,7 +110,7 @@
     "gh": "GitHub CLI",
     "gjc": "gajae-code",
     "vscode": "VS Code",
-    "win-hooks": "win-hooks",
+    "hook-repair": "Hook repair",
     "grok-build": "Grok Build",
     "lazycodex": "LazyCodex",
     "opencodex": "OpenCodex",
