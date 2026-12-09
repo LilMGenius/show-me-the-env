@@ -160,6 +160,26 @@ test('save proposes each list as its program reports it, and a second save has n
   assert.deepEqual(preview({ entries: [], conflicts: [], refused: [], failures: [], authRequirements: [], lists: again.values, dataRoot }).preview.listChanges, []);
 });
 
+// Measured 2026-12-10: Gemini's and Kiro's settings were never captured, so every save skipped their
+// MCP lists and a server deleted from the machine stayed in the profile until it was cut by hand.
+test('save empties an MCP list whose config file the profile does not hold, and a second save has nothing to change', async (t) => {
+  const m = machine(t, {});
+  const dataRoot = path.join(m.root, 'data');
+  mkdirSync(dataRoot);
+  const manifest = { files: [], dirs: [], mcpServers: { sources: { gemini: 'configs/gemini/settings.json' }, gemini: ['pencil stdio pencil.exe'] } };
+  writeFileSync(path.join(dataRoot, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  const file = () => null;
+  const lists = await readLists({ profile: manifest, ctx: m.ctx, file });
+  assert.deepEqual(lists.skipped, []);
+  const prepared = preview({ entries: [], conflicts: [], refused: [], failures: [], authRequirements: [], lists: lists.values, dataRoot });
+  assert.deepEqual(prepared.preview.listChanges, [{ key: 'mcpServers.gemini', removed: ['pencil stdio pencil.exe'], added: [] }]);
+  commitSave(prepared, { approval: prepared.preview.digest });
+  const saved = JSON.parse(readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8'));
+  assert.deepEqual(saved.mcpServers.gemini, []);
+  const again = await readLists({ profile: saved, ctx: m.ctx, file });
+  assert.deepEqual(preview({ entries: [], conflicts: [], refused: [], failures: [], authRequirements: [], lists: again.values, dataRoot }).preview.listChanges, []);
+});
+
 // The sections a profile manifest may carry: the schema's, the synthetic profile's, and every
 // $manifest.<section> the PowerShell restore and snapshot read.
 function knownSections() {

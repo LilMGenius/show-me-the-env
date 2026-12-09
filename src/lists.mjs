@@ -715,11 +715,14 @@ export async function readLists({ profile, ctx, file }) {
       else values[spec.key] = next;
     } catch (e) { skipped.push({ key: spec.key, reason: e.message }); }
   }
-  // MCP servers: one list per agent, derived from the config file each one names under sources.
+  // MCP servers: one list per agent, derived from the config file each one names under sources. The
+  // servers come back only with that file (COVERAGE.mcpServers), so a list whose file the profile does
+  // not hold restores nothing and is emptied: skipping it kept a deleted server in the profile with no
+  // save ever correcting it (Gemini and Kiro, measured 2026-12-10).
   for (const [agent, repo] of Object.entries(profile.mcpServers?.sources ?? {})) {
     if (!Array.isArray(profile.mcpServers[agent])) continue;
     const text = file(repo);
-    if (text === null) { skipped.push({ key: 'mcpServers.' + agent, reason: repo + ' is neither in the data root nor captured by this save' }); continue; }
+    if (text === null) { values['mcpServers.' + agent] = []; continue; }
     try { values['mcpServers.' + agent] = mcpServerLines(text, repo); } catch (e) { skipped.push({ key: 'mcpServers.' + agent, reason: repo + ': ' + e.message }); }
   }
   if (Array.isArray(values['packageLists.wingetPackages'])) values['packageLists.wingetPackages'] = [...values['packageLists.wingetPackages'], ...(await managerEntries(ctx, profile, values['packageLists.wingetPackages']))];
