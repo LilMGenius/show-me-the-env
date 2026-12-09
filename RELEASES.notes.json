@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.107.8": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "a save left other jobs' profile changes out of its commit",
+          "breaking": false,
+          "bullets": [
+            "The commit step named only the paths the save wrote, so a machine list or held record another job had changed stayed uncommitted and a restore missed it",
+            "The save now commits every uncommitted change in the profile, checking a file it did not write for a token first"
+          ]
+        }
+      ]
+    },
     "0.107.7": {
       "commits": [
         {
