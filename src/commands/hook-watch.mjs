@@ -163,16 +163,21 @@ function retireEarlier(watchRoot) {
   const root = join(dirname(watchRoot), RETIRED_WATCH_DIR);
   const earlierPaths = { versionsDir: join(root, 'versions') };
   const scheduler = commands('win32', { name: RETIRED_TASK_NAME, file: join(root, RETIRED_TASK_NAME + '.xml') });
-  return retireEarlierWatcher({
-    root,
-    task: readTask,
-    stopTask: () => requireSuccess(scheduler.stop),
-    deleteTask: () => requireSuccess(scheduler.unregister),
-    watchers: () => watcherProcesses(earlierPaths, RETIRED_WATCHER),
-    kill: (pids) => stopWatchers(pids.map((pid) => ({ pid }))),
-    exists: existsSync,
-    remove: (dir) => rmSync(dir, { recursive: true, force: true }),
-  });
+  // This release's watcher is already running, so a failure here is a note and not a failed install.
+  try {
+    return retireEarlierWatcher({
+      root,
+      task: readTask,
+      stopTask: () => requireSuccess(scheduler.stop),
+      deleteTask: () => requireSuccess(scheduler.unregister),
+      watchers: () => watcherProcesses(earlierPaths, RETIRED_WATCHER),
+      kill: (pids) => stopWatchers(pids.map((pid) => ({ pid }))),
+      exists: existsSync,
+      remove: (dir) => rmSync(dir, { recursive: true, force: true }),
+    });
+  } catch (error) {
+    return ['could not retire the earlier watcher - ' + error.message];
+  }
 }
 
 export async function installWatch(node) {
