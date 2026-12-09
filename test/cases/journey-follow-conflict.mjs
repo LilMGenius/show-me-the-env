@@ -29,7 +29,8 @@ async function stage(ctx) {
   mkdirSync(app, { recursive: true })
   const tar = path.join(ctx.tmp("archive"), "head.tar")
   const head = (await ctx.run("git", ["-C", ROOT, "rev-parse", "HEAD"])).stdout.toString().trim()
-  await ctx.run("git", ["-C", ROOT, "archive", "--format=tar", "-o", tar, head, "bin", "src", "schemas", "adapters", "package.json"])
+  // manifest.json ships in the package, and the load path reads it at import (src/platform/keep-running.mjs).
+  await ctx.run("git", ["-C", ROOT, "archive", "--format=tar", "-o", tar, head, "bin", "src", "schemas", "adapters", "package.json", "manifest.json"])
   await ctx.run(process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar", ["-xf", tar, "-C", app])
   cpSync(path.join(ROOT, "node_modules"), path.join(app, "node_modules"), { recursive: true })
   ctx.check("staged-committed-source", existsSync(path.join(app, "bin", "agenv.mjs")), { commit: head })
