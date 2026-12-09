@@ -21,7 +21,7 @@ const local = (t) => t ? new Date(t).toLocaleString('sv').slice(5, 16) : '';
     const row = { Account: a.email, CPA: a.disabled ? 'off' : 'on', 'Weekly left': '', 'Model left': '', Blocked: '', Resets: '', Tickets: '', 'Usable ticket': '' };
     try {
       const r = await fetch('https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1', { signal: AbortSignal.timeout(20000), headers: { Authorization: 'Bearer ' + a.access_token, 'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': 'claude-cli/2.1.280 (external, cli)' } });
-      if (!r.ok) { row['Weekly left'] = 'HTTP ' + r.status; row.Blocked = r.status === 401 ? 'login expired' : r.status === 403 ? 'no permission' : ''; rows.push(row); continue; }
+      if (!r.ok) { row['Weekly left'] = 'HTTP ' + r.status; row.Blocked = r.status === 401 ? 'login expired' : r.status === 403 ? 'no permission' : r.status === 429 ? 'rate limited' : ''; rows.push(row); continue; }
       const j = await r.json(), limits = j.limits || [];
       const all = limits.find((l) => l.kind === 'weekly_all');
       if (all) { row['Weekly left'] = 100 - all.percent + '%'; row.Resets = local(all.resets_at); }
@@ -35,7 +35,11 @@ const local = (t) => t ? new Date(t).toLocaleString('sv').slice(5, 16) : '';
     } catch (e) { row['Weekly left'] = 'error'; row.Blocked = String(e.message).slice(0, 60); }
     rows.push(row);
   }
-  console.table(rows);
+  // An account CPA turned off, signed out (401) or refused (403) serves nothing, so it leaves the table for one short line.
+  const stopped = (r) => r.CPA === 'off' || ['HTTP 401', 'HTTP 403'].includes(r['Weekly left']);
+  const serving = rows.filter((r) => !stopped(r)), halted = rows.filter(stopped);
+  if (serving.length) console.table(serving);
+  if (halted.length) console.log('Stopped (' + halted.length + '): ' + halted.map((r) => r.Account + ' (' + [r.CPA === 'off' ? 'CPA off' : '', r.Blocked || (r['Weekly left'].startsWith('HTTP') ? r['Weekly left'] : '')].filter(Boolean).join(', ') + ')').join(' · '));
   console.log('Left = 100% minus used; times are local.');
 })();
 EOF

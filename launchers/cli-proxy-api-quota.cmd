@@ -54,7 +54,7 @@ $rows = foreach ($f in $files) {
         $code = $_.Exception.Response.StatusCode.value__
         $named = & $errorCode $_
         $row['Weekly left'] = $(if ($code) { 'HTTP ' + $code } else { 'error' })
-        $row.Blocked = $(if ($named) { $named } elseif ($code -eq 401) { 'login expired' } elseif ($code -eq 403) { 'no permission' } else { $_.Exception.Message.Substring(0, [Math]::Min(60, $_.Exception.Message.Length)) })
+        $row.Blocked = $(if ($named) { $named } elseif ($code -eq 401) { 'login expired' } elseif ($code -eq 403) { 'no permission' } elseif ($code -eq 429) { 'rate limited' } else { $_.Exception.Message.Substring(0, [Math]::Min(60, $_.Exception.Message.Length)) })
     }
     # An account hold is an answer of the model API (error code organization_on_hold), which the usage endpoint above need not show.
     # Counting the tokens of one word generates nothing and spends no share; the error code a refusal names goes first in Blocked.
@@ -68,6 +68,14 @@ $rows = foreach ($f in $files) {
 }
 # Machine rows must not wrap an account's reset onto a second line.
 if ($agenvQuotaGuard) { $rows | ForEach-Object { ($_.PSObject.Properties.Value -join ' ') }; exit 0 }
-$rows | Format-Table -AutoSize -Wrap | Out-String -Width 220 | Write-Host
+# An account CPA turned off, signed out (401), refused (403) or put on hold serves nothing, so it leaves the table for one short line.
+$stopped = { param($r) $r.CPA -eq 'off' -or $r.'Weekly left' -in 'HTTP 401', 'HTTP 403' -or $r.Blocked -like '*organization_on_hold*' }
+$serving = @($rows | Where-Object { -not (& $stopped $_) })
+$halted = @($rows | Where-Object { & $stopped $_ })
+if ($serving.Count) { $serving | Format-Table -AutoSize -Wrap | Out-String -Width 220 | Write-Host }
+if ($halted.Count) {
+    $why = { param($r) (@($(if ($r.CPA -eq 'off') { 'CPA off' }), $(if ($r.Blocked) { $r.Blocked } elseif ($r.'Weekly left' -like 'HTTP*') { $r.'Weekly left' })) | Where-Object { $_ }) -join ', ' }
+    Write-Host ('Stopped (' + $halted.Count + '): ' + ((@($halted | ForEach-Object { $_.Account + ' (' + (& $why $_) + ')' })) -join ' · '))
+}
 Write-Host ('Read ' + (Get-Date -Format 'yyyy-MM-dd HH:mm') + '. Left = 100% minus used; times are local.')
 exit 0
