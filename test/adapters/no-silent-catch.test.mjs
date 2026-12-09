@@ -8,8 +8,8 @@ import { test } from "node:test"
 
 const scratch = (t) => { const d = mkdtempSync(path.join(os.tmpdir(), "agenv-catch-")); t.after(() => rmSync(d, { recursive: true, force: true })); return d }
 
-test("win-hooks activation: missing settings are off, unreadable or broken ones are errors", async (t) => {
-  const { activation } = await import("../../adapters/win-hooks/adapter.mjs")
+test("hook repair activation: missing settings are off, unreadable or broken ones are errors", async (t) => {
+  const { activation } = await import("../../adapters/hook-repair/adapter.mjs")
   const home = scratch(t)
   const env = { CLAUDE_CONFIG_DIR: path.join(home, ".claude"), CODEX_HOME: path.join(home, ".codex") }
   assert.deepEqual(activation({ home, env }), { claude: false, codex: false })

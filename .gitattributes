@@ -2,3 +2,6 @@
 * -text
 *.cmd text eol=crlf
 *.bat text eol=crlf
+
+# hook-dispatch/run-hook.cmd is a cmd.exe/bash polyglot and ships with LF and no BOM (CASE-01), against the *.cmd CRLF rule above.
+hook-dispatch/run-hook.cmd text eol=lf

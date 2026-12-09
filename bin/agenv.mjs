@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { CLI as WIN_HOOKS_CLI, nodeFor } from '../adapters/win-hooks/adapter.mjs';
+import { CLI as HOOKS_CLI, nodeFor } from '../adapters/hook-repair/adapter.mjs';
 import { EXIT } from '../src/exit-codes.mjs';
 
 const HELP = [
@@ -29,7 +29,7 @@ const HELP = [
   "  queue    Moved to the machinekit skill; prints where",
   "  ignored  Keep ignored ledgers, evidence and notes in your private profile, and put them back on another machine",
   "  machine  Attach another computer so it can take work: bootstrap writes its setup script, serve hands it over on this network",
-  "  win-hooks  Repair Windows plugin hooks: patch, status, heal [claude|codex], or install-watch",
+  "  hooks    Repair Windows plugin hooks: patch, status, heal [claude|codex], or install-watch",
   "",
   "Options",
   "  --data-root <dir>     The profile checkout (default: AGENV_DATA_ROOT)",
@@ -71,7 +71,7 @@ const HELP = [
 
 
 // Marketplace caches do not install npm dependencies. Load a profile command
-// only after selecting it so win-hooks can run directly from that cache.
+// only after selecting it so hook repair can run directly from that cache.
 const COMMANDS = new Map(Object.entries({
   init: () => import('../src/commands/init.mjs').then((m) => m.init),
   save: () => import('../src/commands/save.mjs').then((m) => m.save),
@@ -97,17 +97,17 @@ const OPTIONS = { 'data-root': { type: 'string' }, 'state-root': { type: 'string
 // Commands that wait for Ctrl+C themselves to stop a server (ui, desktop) keep their own handling.
 const STOPS_ITSELF = new Set(['ui', 'desktop']);
 
-// agenv win-hooks hands the CLI this package ships every word and flag after its name and answers
+// agenv hooks hands the CLI this package ships every word and flag after its name and answers
 // with its exit code, so a repair from a terminal needs no second package.
-async function winHooks(args, env) {
+async function hooks(args, env) {
   const node = await nodeFor(env);
-  if (!node) return { exitCode: EXIT.failure, text: 'agenv win-hooks: no Node on PATH to start ' + WIN_HOOKS_CLI };
+  if (!node) return { exitCode: EXIT.failure, text: 'agenv hooks: no Node on PATH to start ' + HOOKS_CLI };
   if (args.length === 1 && args[0] === 'install-watch') {
-    const { installWatch } = await import('../src/commands/win-hooks-watch.mjs');
+    const { installWatch } = await import('../src/commands/hook-watch.mjs');
     return installWatch(node);
   }
-  const r = spawnSync(node, [WIN_HOOKS_CLI, ...args], { env, stdio: ['inherit', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true });
-  if (r.error) return { exitCode: EXIT.failure, text: 'agenv win-hooks: ' + r.error.message };
+  const r = spawnSync(node, [HOOKS_CLI, ...args], { env, stdio: ['inherit', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true });
+  if (r.error) return { exitCode: EXIT.failure, text: 'agenv hooks: ' + r.error.message };
   return { exitCode: r.status ?? EXIT.failure, text: r.stdout.replace(/\r?\n$/, '') };
 }
 
@@ -127,8 +127,8 @@ function cancelOnInterrupt(controller) {
 }
 
 export async function main(argv, env = process.env, { interrupts = false } = {}) {
-  // win-hooks reads its own words and flags, so they reach its CLI unparsed.
-  if (argv[0] === 'win-hooks') return winHooks(argv.slice(1), env);
+  // hooks reads its own words and flags, so they reach its CLI unparsed.
+  if (argv[0] === 'hooks') return hooks(argv.slice(1), env);
   let parsed;
   try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS }, allowPositionals: true, strict: true }); }
   catch (e) { return { exitCode: EXIT.invalidInput, text: e.message + '\n\n' + HELP }; }

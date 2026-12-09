@@ -34,9 +34,10 @@ export function exportProfile({ manifest, versions = {}, registry, id, creator, 
   for (const app of manifest.desktopApps ?? []) for (const tool of APP_TOOLS[app.id] ?? []) if (!tools.has(tool)) add(tool, versions[tool], 'desktopApps');
   const settings = {};
   const hosts = [];
-  if (manifest.claudePlugins?.marketplaces?.['win-hooks']) hosts.push('claude');
-  if (manifest.codexPlugins?.marketplaces?.['win-hooks']) hosts.push('codex');
-  if (hosts.length) { add('win-hooks', versions['win-hooks'], 'plugin marketplaces'); if (tools.has('win-hooks')) settings['win-hooks'] = { hosts }; }
+  // Hook repair is carried by agenv's own plugin, so a host that has its marketplace has the repair.
+  if (manifest.claudePlugins?.marketplaces?.['show-me-the-env']) hosts.push('claude');
+  if (manifest.codexPlugins?.marketplaces?.['show-me-the-env']) hosts.push('codex');
+  if (hosts.length) { add('hook-repair', versions['hook-repair'], 'plugin marketplaces'); if (tools.has('hook-repair')) settings['hook-repair'] = { hosts }; }
   // Declared permissions: every permission an install, update or configure route of a selected tool
   // asks for on the profile's platforms, so adoption shows the whole scope up front.
   const permissions = new Set(['network']);

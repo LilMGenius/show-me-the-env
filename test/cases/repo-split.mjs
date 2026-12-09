@@ -1,7 +1,7 @@
 // Task 43's repository-split assertions as a repeatable case. The product repository holds no
 // private path, its whole history carries no personal home path or email, the copy-forward tool
 // refuses private paths and copies nothing, and the repository is public, as the founder ruled when
-// win-hooks became this repository (2026-12-03). Runs on a public clean
+// the standalone hook repair project became this repository (2026-12-03). Runs on a public clean
 // runner without the personal repository: the check that needs it runs only when a checkout is
 // passed as --param personal=<path>. Recording the interim id also needs --param interim=<owner/repo>.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
@@ -29,8 +29,8 @@ async function inspect(ctx, repo, { copyTool }) {
   const privatePaths = tracked.filter((p) => PRIVATE_DIRS.some((d) => p.startsWith(d)))
   ctx.check("no-private-paths", files.record.exit === 0 && tracked.length > 0 && privatePaths.length === 0, { tracked: tracked.length, privatePaths })
 
-  // An archive branch, named <what it was>/<yyyymmdd-hhmmss> (win-hooks/20261203-130954), keeps a
-  // history as it stood when it ended, here win-hooks' own, public since 2026-03; it is not this
+  // An archive branch, named <what it was>/<yyyymmdd-hhmmss> (<name>/20261203-130954), keeps a
+  // history as it stood when it ended, here the standalone project's own, public since 2026-03; it is not this
   // product's history.
   const ARCHIVE = "*/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]"
   const hist = await ctx.run("git", ["-C", repo, "log", "--exclude=refs/remotes/origin/" + ARCHIVE, "--exclude=refs/heads/" + ARCHIVE, "--all", "-p", "--format=", "--no-color", "--no-ext-diff"], { timeoutMs: 120_000 })

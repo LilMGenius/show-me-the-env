@@ -1,0 +1,224 @@
+{
+  "schemaVersion": 1,
+  "cells": [
+    {
+      "adapter": "hook-repair",
+      "os": "windows",
+      "arch": "*",
+      "operation": "detect",
+      "status": "experimental",
+      "reason": "reads the version of the CLI agenv carries (package.json) and hooks status, which changes nothing; tier F fixtures",
+      "evidence": "execution receipt task-24",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "macos",
+      "arch": "*",
+      "operation": "detect",
+      "status": "experimental",
+      "reason": "reports the CLI agenv carries; it has nothing to repair off Windows",
+      "evidence": "execution receipt task-24",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "linux",
+      "arch": "*",
+      "operation": "detect",
+      "status": "experimental",
+      "reason": "reports the CLI agenv carries; it has nothing to repair off Windows",
+      "evidence": "execution receipt task-24",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "windows",
+      "arch": "*",
+      "operation": "install",
+      "status": "not-applicable",
+      "reason": "hook repair ships inside agenv (src/hooks), so installing or updating agenv installs or updates it, and agenv installs no npm package for it",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "windows",
+      "arch": "*",
+      "operation": "update",
+      "status": "not-applicable",
+      "reason": "hook repair ships inside agenv (src/hooks), so installing or updating agenv installs or updates it, and agenv installs no npm package for it",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "windows",
+      "arch": "*",
+      "operation": "configure",
+      "status": "unverified",
+      "reason": "registers the plugin only with the hosts a profile names, through their own plugin commands",
+      "revision": "9a136a71d286"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "windows",
+      "arch": "*",
+      "operation": "repair",
+      "status": "unverified",
+      "reason": "hooks patch through the CLI agenv carries, then status must report every host healthy",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "macos",
+      "arch": "*",
+      "operation": "install",
+      "status": "unsupported",
+      "reason": "hook repair fixes plugin hooks that cannot run on Windows; on macOS and Linux they run natively",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "linux",
+      "arch": "*",
+      "operation": "install",
+      "status": "unsupported",
+      "reason": "hook repair fixes plugin hooks that cannot run on Windows; on macOS and Linux they run natively",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "macos",
+      "arch": "*",
+      "operation": "update",
+      "status": "unsupported",
+      "reason": "hook repair fixes plugin hooks that cannot run on Windows; on macOS and Linux they run natively",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "linux",
+      "arch": "*",
+      "operation": "update",
+      "status": "unsupported",
+      "reason": "hook repair fixes plugin hooks that cannot run on Windows; on macOS and Linux they run natively",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "macos",
+      "arch": "*",
+      "operation": "configure",
+      "status": "unsupported",
+      "reason": "hook repair fixes plugin hooks that cannot run on Windows; on macOS and Linux they run natively",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "linux",
+      "arch": "*",
+      "operation": "configure",
+      "status": "unsupported",
+      "reason": "hook repair fixes plugin hooks that cannot run on Windows; on macOS and Linux they run natively",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "macos",
+      "arch": "*",
+      "operation": "repair",
+      "status": "unsupported",
+      "reason": "hook repair fixes plugin hooks that cannot run on Windows; on macOS and Linux they run natively",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "linux",
+      "arch": "*",
+      "operation": "repair",
+      "status": "unsupported",
+      "reason": "hook repair fixes plugin hooks that cannot run on Windows; on macOS and Linux they run natively",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "windows",
+      "arch": "*",
+      "operation": "auth",
+      "status": "not-applicable",
+      "reason": "hook repair holds no account",
+      "revision": "9a136a71d286"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "macos",
+      "arch": "*",
+      "operation": "auth",
+      "status": "not-applicable",
+      "reason": "hook repair holds no account",
+      "revision": "9a136a71d286"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "linux",
+      "arch": "*",
+      "operation": "auth",
+      "status": "not-applicable",
+      "reason": "hook repair holds no account",
+      "revision": "9a136a71d286"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "windows",
+      "arch": "*",
+      "operation": "service",
+      "status": "not-applicable",
+      "reason": "hook repair runs from the hosts own session hooks, not as a service agenv manages",
+      "revision": "9a136a71d286"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "macos",
+      "arch": "*",
+      "operation": "service",
+      "status": "not-applicable",
+      "reason": "hook repair runs from the hosts own session hooks, not as a service agenv manages",
+      "revision": "9a136a71d286"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "linux",
+      "arch": "*",
+      "operation": "service",
+      "status": "not-applicable",
+      "reason": "hook repair runs from the hosts own session hooks, not as a service agenv manages",
+      "revision": "9a136a71d286"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "windows",
+      "arch": "*",
+      "operation": "uninstall",
+      "status": "unsupported",
+      "reason": "agenv does not remove hook repair, which ships inside it; each host's plugin remove command removes the plugin",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "macos",
+      "arch": "*",
+      "operation": "uninstall",
+      "status": "unsupported",
+      "reason": "hook repair fixes plugin hooks that cannot run on Windows; on macOS and Linux they run natively",
+      "revision": "a078d9f25c7c"
+    },
+    {
+      "adapter": "hook-repair",
+      "os": "linux",
+      "arch": "*",
+      "operation": "uninstall",
+      "status": "unsupported",
+      "reason": "hook repair fixes plugin hooks that cannot run on Windows; on macOS and Linux they run natively",
+      "revision": "a078d9f25c7c"
+    }
+  ]
+}

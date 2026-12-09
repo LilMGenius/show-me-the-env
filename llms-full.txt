@@ -90,7 +90,7 @@ agenv ui --data-root ~/my-env
 | `desktop` | Open the same screens in the installed native window, if available. |
 | `machine` | Set up or inspect a computer you own as a runner; see [the machine guide](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md). |
 | `run` | Run a job at a Git revision on another machine, or keep the [model routes](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md#the-model-routes) runner sessions use. |
-| `win-hooks` | Inspect or repair Windows hooks for the supported hosts. |
+| `hooks` | Inspect or repair Windows hooks for the supported hosts. |
 | `contribute` | Draft and review a report about a tool agenv could not install, configure or detect. |
 
 ## Skills
@@ -114,18 +114,18 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 - A contribution draft stays local until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
 - The UI listens only on 127.0.0.1 and requires a per-launch secret; requests from other origins are refused (`node scripts/qa.mjs --case desktop-ui`).
 - Without a root flag or `AGENV_DATA_ROOT`, `save` uses the [default snapshot repository](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md#snapshot-boundary) (`~/.agenv` by default). An approved save there can commit and push; `save --create` can create the private repository even before a save preview exists.
-- Not every command has a digest: `init --data-root` writes a new manifest, and the write modes of `ignored`, `machine`, `run` and `win-hooks` act without digest approval. Check the linked guides and use the read-only command or mode first where available.
+- Not every command has a digest: `init --data-root` writes a new manifest, and the write modes of `ignored`, `machine`, `run` and `hooks` act without digest approval. Check the linked guides and use the read-only command or mode first where available.
 
 ## Plugin hooks on Windows
 
-The `agenv@show-me-the-env` plugin carries win-hooks. It repairs Windows-incompatible Claude Code and Codex plugin hooks at session start. Install into your host, then reload plugins or start a new session.
+The `agenv@show-me-the-env` plugin carries the hook repair. It repairs Windows-incompatible Claude Code and Codex plugin hooks at session start. Install into your host, then reload plugins or start a new session.
 
 ```bash
 claude plugin marketplace add LilMGenius/show-me-the-env && claude plugin install agenv@show-me-the-env
 codex plugin marketplace add LilMGenius/show-me-the-env && codex plugin add agenv@show-me-the-env
 ```
 
-For a one-off inspection without the plugin, run `npx --yes --package show-me-the-env agenv win-hooks status`. If you want to apply the repairs, change `status` to `patch`; it acts immediately, without a digest. [The win-hooks guide](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/plugins/win-hooks/README.md) covers repairs and migration from the earlier plugin IDs.
+For a one-off inspection without the plugin, run `npx --yes --package show-me-the-env agenv hooks status`. If you want to apply the repairs, change `status` to `patch`; it acts immediately, without a digest. [The hook repair guide](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/HOOKS.md) covers repairs, the watcher and moving from the earlier standalone plugin; `agenv load` removes that plugin's cache from a machine that still has it.
 
 ## Supported programs
 
@@ -684,6 +684,7 @@ Verified cells: Windows 28, Linux 35, macOS 0. Experimental cells: Windows 25, L
 | `grok-build` | unsupported: repair, service, uninstall | verified: detect (x64), install (x64); unsupported: repair, service, uninstall | unsupported: repair, service, uninstall |
 | `hermes` | unsupported: repair | verified: detect (x64), install (x64), uninstall (x64); unsupported: repair | unsupported: repair |
 | `hermes-wsl` | verified: detect (x64), install (x64); unsupported: repair | unsupported: install, repair, service, uninstall | unsupported: install, repair, service, uninstall |
+| `hook-repair` | experimental: detect; unsupported: uninstall | experimental: detect; unsupported: install, update, configure, repair, uninstall | experimental: detect; unsupported: install, update, configure, repair, uninstall |
 | `kiro` | verified: detect (x64), install (x64), uninstall (x64); unsupported: repair, service | unsupported: repair, service | unsupported: repair, service |
 | `lazycodex` | experimental: install (x64), update (x64), repair (x64), uninstall (x64); unsupported: service | verified: detect (x64), install (x64), update (x64), uninstall (x64); unsupported: service | unsupported: service |
 | `node` | verified: install (x64); experimental: detect, install (*); unsupported: repair, uninstall | verified: install (x64); experimental: detect, install (*); unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall |
@@ -696,7 +697,6 @@ Verified cells: Windows 28, Linux 35, macOS 0. Experimental cells: Windows 25, L
 | `tmux` | experimental: detect; unsupported: install, update, repair, uninstall | verified: install (x64); experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall |
 | `vscode` | verified: install (x64); experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall |
 | `vscode-cli` | verified: install (x64); experimental: detect; unsupported: update, uninstall | experimental: detect; unsupported: update, uninstall | experimental: detect; unsupported: update, uninstall |
-| `win-hooks` | experimental: detect; unsupported: uninstall | experimental: detect; unsupported: install, update, configure, repair, uninstall | experimental: detect; unsupported: install, update, configure, repair, uninstall |
 | `windows-terminal` | verified: detect (x64); unsupported: repair, service | unsupported: install, update, repair, service, uninstall | unsupported: install, update, repair, service, uninstall |
 | `wsl` | unsupported: repair, service | unsupported: install, update, repair, service, uninstall | unsupported: install, update, repair, service, uninstall |
 
@@ -941,7 +941,7 @@ Nearly every Windows hook failure has one of two causes: a `.sh` script cmd.exe
 cannot run, or a bare Unix command or interpreter that is not resolvable when
 the hook launches. One command fixes both. The tables below only name what is
 being seen; find the CASE-NN root-cause write-ups in the
-[case catalogue](https://github.com/LilMGenius/show-me-the-env/blob/main/plugins/win-hooks/AGENTS.md#known-edge-cases--scenarios).
+[case catalogue](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/HOOK-CASES.md).
 
 ## Recognizing the error
 
@@ -956,12 +956,12 @@ being seen; find the CASE-NN root-cause write-ups in the
 | `bash: .../<interpreter>: No such file or directory` | a hook entry whose target is the interpreter name instead of the script | CASE-24 |
 | `Python was not found; run without arguments to install from the Microsoft Store` | bare `python3` resolving to the Store alias stub | CASE-09 |
 | `hook exited with code 1` on every hook of one plugin in an open Codex session, from the moment another Codex process started | that process upgraded the plugin and deleted the version directory the session loaded | CASE-35 |
-| win-hooks' own SessionStart and UserPromptSubmit hooks fail in every session opened before an upgrade, while `patch` from the new version prints `healthy` | the upgrade removed the loaded version directory whole, leaving no name to relink (fixed: `patch` now lists it as `missing root` and restores it) | CASE-36 |
-| `Hook failed` right after a Codex plugin update, and `patch` lists an `emptied root` or `missing root` | the update erased the bundle an open session still references. `patch` restores and verifies the files; the [cache watcher](https://github.com/LilMGenius/show-me-the-env/blob/main/plugins/win-hooks/README.md#keep-loaded-plugin-paths-available-across-updates) does the same without a session hook | CASE-40 |
+| agenv's own SessionStart and UserPromptSubmit hooks fail in every session opened before an upgrade, while `patch` from the new version prints `healthy` | the upgrade removed the loaded version directory whole, leaving no name to relink (fixed: `patch` now lists it as `missing root` and restores it) | CASE-36 |
+| `Hook failed` right after a Codex plugin update, and `patch` lists an `emptied root` or `missing root` | the update erased the bundle an open session still references. `patch` restores and verifies the files; the [cache watcher](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/HOOKS.md#keep-loaded-plugin-paths-available-across-updates) does the same without a session hook | CASE-40 |
 | `hook exited with code 1` on every prompt from a hook in `~/.codex/hooks.json` (or a `[[hooks.*.hooks]]` table in `config.toml`) whose command starts with a quoted path such as `"C:/Program Files/nodejs/node.exe" "...mjs"` | Codex runs it through the PowerShell session shell, which cannot start a program from a quoted path (`ParserError`); `patch` lists it as `quoted_command`, rewrites hooks.json's Windows command, and the person trusts the file again in `/hooks` | CASE-31 |
 | an open session reports `SKILL.md: failed to read file (os error 2)` for a skill under `~/.agents/skills` or `~/.claude/skills` after a skill install | the installer deleted and rewrote the skill folder, or removed it from one skills root while it stays installed in another (fixed: `patch` lists it as `missing skill` and links it to the other install) | CASE-37 |
 | `patch` restores the same newer version of another plugin (`missing root visualize/1.0.109`) on every run, and Codex logs `failed to load plugin: missing or invalid plugin.json` for it | the plugin's catalogue moved it back to an older version, Codex loads the highest version directory, and a restore of links held no manifest (fixed: a recorded root above the install is restored as a real copy of the installed version, manifest included; a links-only one no record names is `shadowing root` and removed) | CASE-36 |
-| win-hooks' own hooks fail with `plugin root is not a directory` or `hook exited with code 1` in sessions opened before the installed version number went down (1.18.0 to 0.96.6), or before the plugin moved from `show-me-the-env@show-me-the-env` into `agenv@show-me-the-env` | the root those sessions run from ranks above the install, or belongs to the earlier plugin name; a junction made in its place, or inside it, is refused by Codex (fixed: `patch` restores it as a real copy either way) | CASE-36, CASE-38, CASE-39 |
+| agenv's own hooks fail with `plugin root is not a directory` or `hook exited with code 1` in sessions opened before the installed version number went down (1.18.0 to 0.96.6), or before the plugin moved from `show-me-the-env@show-me-the-env` into `agenv@show-me-the-env` | the root those sessions run from ranks above the install, or belongs to the earlier plugin name; a junction made in its place, or inside it, is refused by Codex (fixed: `patch` restores it as a real copy either way) | CASE-36, CASE-38, CASE-39 |
 | `unsupported plugin entry type: ...\<version>\bin` or `plugin root is not a directory` for a version folder a session runs from | the folder, or an entry in it, is a junction, and Codex refuses any reparse point in a plugin root (fixed: `patch` lists it as `emptied root` and replaces it with a real copy) | CASE-39 |
 
 The two CP949-garbled errors look alike but are not: `<<(을)를 지정된 경로...` is a
@@ -977,13 +977,13 @@ Use the plugin that supplied this skill. Set `skill_file` to the absolute path
 of the `SKILL.md` you just read, then run:
 
 ```bash
-node "$(dirname -- "$skill_file")/../../bin/agenv.mjs" win-hooks patch $ARGUMENTS
+node "$(dirname -- "$skill_file")/../../bin/agenv.mjs" hooks patch $ARGUMENTS
 ```
 
 `$ARGUMENTS` is optionally `claude` or `codex`; with neither, both are done. This
 works in a marketplace cache with no `node_modules`. If the selected cache
 version has already disappeared or this skill was linked by itself, run
-`npx show-me-the-env win-hooks patch` via the package in
+`npx show-me-the-env hooks patch` via the package in
 [the install reference](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md).
 
 The command reports what it found, repairs whatever is not healthy, and
@@ -1026,7 +1026,7 @@ sessions still running from it. `missing skill`, `emptied skill` and `dangling s
 
 The `last runs` block is the heartbeat: one line per run with its duration and
 how many plugins were scanned and patched. It does not prove the hook ran, since
-a hand-run repair writes the same line. win-hooks heals at every SessionStart,
+a hand-run repair writes the same line. The repair heals at every SessionStart,
 announcing the result in one line so a clean run is distinguishable from a hook
 that never fired (CASE-32). It heals again silently on the next prompt after a
 plugin's hooks change (CASE-26). No lines at all means it never dispatched -
@@ -1034,7 +1034,7 @@ usually the plugin is disabled or Node is not on PATH. On Codex there is one
 more cause: an upgrade changes the hook manifest, which invalidates the trust
 hash Codex recorded for it, and an untrusted hook is skipped with no message at
 all (CASE-33). Running `patch` by hand still repairs everything; re-trusting
-the hook is the user's call, never win-hooks'.
+the hook is the user's call, never the repair's.
 
 ## Report back
 
@@ -1043,7 +1043,7 @@ running session has already cached its hook config - tell the user to run
 `/reload-plugins`, or it applies in the next session (CASE-13).
 When the report names a Codex user hooks file to trust again, tell the user to
 open `/hooks` and trust it; until then Codex skips that file's hooks without a
-word, and granting trust is the user's call, never win-hooks' (CASE-33).
+word, and granting trust is the user's call, never the repair's (CASE-33).
 
 ## Troubleshooting
 
@@ -1054,7 +1054,7 @@ word, and granting trust is the user's call, never win-hooks' (CASE-33).
   non-standard install.
 - **Only the Microsoft Store python3 stub is installed:** install a real Python
   from [python.org](https://www.python.org/) and restart.
-- **A plugin update reverted a repair:** expected. win-hooks re-patches on the
+- **A plugin update reverted a repair:** expected. The repair patches again on the
   next prompt; `/reload-plugins` applies it (CASE-13/26).
 
 ---
@@ -1287,6 +1287,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Repository kit, desktop launcher links, omo shims and Codex hook timing | [`docs/MAINTENANCE.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MAINTENANCE.md) |
 | Global package and CPA updates, npm lifecycle payload replay, skill links on this machine and on the runners | [`docs/UPDATES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UPDATES.md) |
 | Language-server configuration, recovery and live diagnostics | [`docs/LANGUAGE-SERVERS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/LANGUAGE-SERVERS.md) |
+| Windows hook repair: how it is built, its cases and their tests, the watcher task and what an upgrade retires | [`docs/HOOKS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/HOOKS.md), [`docs/HOOK-CASES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/HOOK-CASES.md), [`docs/hook-cases/`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/hook-cases/) |
 | Runtime boundary preflight, Windows-hosted provider from WSL, complete review evidence | [`docs/RUNTIME-PREFLIGHT.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/RUNTIME-PREFLIGHT.md) |
 | Every program the product knows and its support level | [`support.json`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/support.json), rendered into [`docs/SUPPORT-MATRIX.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md) |
 | Restore levels and planned work | [`docs/ROADMAP.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/ROADMAP.md) |
@@ -1300,7 +1301,7 @@ Start at the entry point, then follow the implementation, packaging and checks:
 
 - `bin/agenv.mjs` dispatches CLI commands to `src/commands/`; planning, execution, receipts and profile handling live in `src/`.
 - `adapters/` owns tool discovery and per-tool behavior; `schemas/` validates profile and engine inputs. `ui/` and `desktop/` host the local interface.
-- `skills/<skill>/` is the shared skill tree, with `agenv` as its entry. Register each skill in the Claude manifest and README table; the Codex manifest discovers the same tree. The marketplace name is `show-me-the-env`; the installed plugin ID is `agenv@show-me-the-env`. Keep it distinct from the npm package name `show-me-the-env` and command `agenv`; the [plugin migration record](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/plugins/win-hooks/docs/cases/plugin-cache-recovery.md#case-38-the-plugin-moved-to-another-name-and-sessions-opened-under-the-earlier-one-lost-their-hooks) explains why. `plugins/win-hooks/` owns Windows hook repair.
+- `skills/<skill>/` is the shared skill tree, with `agenv` as its entry. Register each skill in the Claude manifest and README table; the Codex manifest discovers the same tree. The marketplace name is `show-me-the-env`; the installed plugin ID is `agenv@show-me-the-env`. Keep it distinct from the npm package name `show-me-the-env` and command `agenv`; the [plugin migration record](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/hook-cases/plugin-cache-recovery.md#case-38-the-plugin-moved-to-another-name-and-sessions-opened-under-the-earlier-one-lost-their-hooks) explains why. `src/hooks/` with `hook-dispatch/` owns Windows hook repair, and no folder, plugin, command or task carries another name for it.
 - `packaging/` owns the distributable payload, `tools/release/` its versioning and publication, `test/` the engine tests and QA cases, and `lab/` fresh-machine verification.
 - The product checkout is not a profile. Use `--data-root <profile-dir>` for the CLI, `-DataRoot <profile-dir>` for PowerShell, or `AGENV_DATA_ROOT`. PowerShell profile scripts require a named root; the CLI `save` can instead use the default snapshot repo described in the [contract](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md#snapshot-boundary). CI dry-runs against the synthetic profile in `test/fixtures/profile`, whose values are all invented.
 

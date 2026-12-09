@@ -88,7 +88,7 @@ async function locate(ctx, command, fresh) {
   return f ? { file: f, fresh: true } : null;
 }
 
-async function exec(ctx, argv, { fresh = false, timeoutMs = 180_000, env = {} } = {}) {
+export async function exec(ctx, argv, { fresh = false, timeoutMs = 180_000, env = {} } = {}) {
   const at = await locate(ctx, argv[0], fresh);
   if (!at) return { missing: true, status: 'failed', reason: argv[0] + ' is not on PATH' };
   // VS Code's code.cmd starts Code.exe as Node on its CLI script, which the npm shim rules do not read.

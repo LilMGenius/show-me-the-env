@@ -29,11 +29,11 @@
     "plugins"
   ],
   "skills": "./skills/",
-  "hooks": "./plugins/win-hooks/hooks/codex-hooks.json",
+  "hooks": "./hook-dispatch/codex-hooks.json",
   "interface": {
     "displayName": "agenv",
     "shortDescription": "Save and restore your agent environment",
-    "longDescription": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan. On Windows, win-hooks checks plugin hooks at session start and checks for changes on later prompts. It handles shell scripts that cmd.exe cannot execute, missing Unix commands, UTF-8 BOMs, path handling, and plugin folders removed by an upgrade while a session still uses them.",
+    "longDescription": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan. On Windows, agenv checks plugin hooks at session start and checks for changes on later prompts. It handles shell scripts that cmd.exe cannot execute, missing Unix commands, UTF-8 BOMs, path handling, and plugin folders removed by an upgrade while a session still uses them.",
     "developerName": "LilMGenius",
     "category": "Developer Tools",
     "capabilities": [

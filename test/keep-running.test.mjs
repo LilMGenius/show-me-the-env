@@ -287,7 +287,7 @@ test('the check names ima2, bsk and Tailscale separately and fails the one that 
 
 test('an entry cannot take a task name the product registers itself', async () => {
   const { h, tasks } = host();
-  for (const id of ['bsk-daemon', 'cli-proxy-api', 'quota-guard', 'win-hooks-watch', 'skill-links']) {
+  for (const id of ['bsk-daemon', 'cli-proxy-api', 'quota-guard', 'hook-watch', 'skill-links']) {
     const e = readEntry({ id, start: ['node', '{HOME}/x.mjs'] }, { home: HOME, platform: 'win32' });
     assert.match(e.error, new RegExp('agenv-' + id + ' is a task the product registers itself'), id);
   }

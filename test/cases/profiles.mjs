@@ -48,7 +48,7 @@ const DRIVER = [
   "  out.removed = codes(checkCatalog({ registry: createRegistry(registry.ids().filter((id) => id !== 'codex').map((id) => registry.get(id))), support, root: copy('removed') }))",
   "  const over = copy('over'); edit(over, (e) => { const c = e.compatibility['windows-x64']; c[Object.keys(c).find((k) => c[k] !== 'verified')] = 'verified' }); out.overstated = codes(checkCatalog({ registry, support, root: over }))",
   "  const forged = copy('forged'); edit(forged, (e) => { e.creatorApproved = false }); out.forged = codes(checkCatalog({ registry, support, root: forged }))",
-  "  const secret = copy('secret'); const f = path.join(secret, 'lilmgenius-agent-setup', 'profile.json'); const p = JSON.parse(fs.readFileSync(f, 'utf8')); p.settings['win-hooks'].password = 'x'; fs.writeFileSync(f, JSON.stringify(p)); out.secret = codes(checkCatalog({ registry, support, root: secret }))",
+  "  const secret = copy('secret'); const f = path.join(secret, 'lilmgenius-agent-setup', 'profile.json'); const p = JSON.parse(fs.readFileSync(f, 'utf8')); p.settings['hook-repair'].password = 'x'; fs.writeFileSync(f, JSON.stringify(p)); out.secret = codes(checkCatalog({ registry, support, root: secret }))",
   "  const trav = copy('trav'); edit(trav, (e) => { e.path = '../../outside/profile.json' }); out.traversal = codes(checkCatalog({ registry, support, root: trav }))",
   "}",
   "console.log(JSON.stringify(out))",
