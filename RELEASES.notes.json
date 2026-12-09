@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.108.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "an MCP list whose config the profile lacks never changed",
+          "breaking": false,
+          "bullets": [
+            "Save empties mcpServers.<agent> when the profile holds no copy of that agent's config file, so a server deleted from the machine leaves the profile through the preview's removal and consent; it used to be skipped forever (Gemini and Kiro kept a deleted Pencil line until it was cut by hand)",
+            "The save skill shows listsSkipped with its reasons beside the list removals"
+          ]
+        }
+      ]
+    },
     "0.108.0": {
       "commits": [
         {

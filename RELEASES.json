@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.108.1",
+      "tag": "v0.108.1",
+      "at": "2026-12-10T07:56:43+09:00",
+      "through": "88cfa9d4769d1b738ea806fbd3f42e5a9317b994",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "an MCP list whose config the profile lacks never changed",
+          "breaking": false,
+          "sha": "88cfa9d4769d1b738ea806fbd3f42e5a9317b994"
+        }
+      ]
+    },
+    {
       "version": "0.108.0",
       "tag": "v0.108.0",
       "at": "2026-12-10T04:03:56+09:00",
