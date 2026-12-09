@@ -37,7 +37,7 @@ Everything runs on your machine and sends nothing anywhere. Outside the plugin c
 
 ### Coming from the earlier standalone plugin
 
-The engine used to ship as a plugin and a scheduled task of its own. `agenv load` plans the removal of that plugin's cache on each host, through the host's own uninstall and marketplace-remove commands, and `agenv hooks install-watch` replaces the earlier watcher task. State, backups and restored copies carry over under their new names (CASE-42). Sessions opened before the move keep working while their root exists; the first one reopened runs the new layout.
+The engine used to ship as a plugin and a scheduled task of its own. `agenv load` plans the removal of that plugin's cache on each host, through the host's own uninstall and marketplace-remove commands, and `agenv hooks install-watch` replaces the earlier watcher task. State, backups and restored copies carry over under their new names (CASE-42). Sessions opened before the move keep working: a root restored for one carries a dispatcher where its hook commands look, and a reopened session runs the new layout.
 
 ## Work principles
 

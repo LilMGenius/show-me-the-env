@@ -31,7 +31,7 @@
 import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { toPosix } from './env.mjs';
-import { readCopyMark, RETIRED_PLUGINS } from './retired.mjs';
+import { bridgeEarlierLayouts, readCopyMark, RETIRED_PLUGINS } from './retired.mjs';
 import { oldestHostProcess } from './processes.mjs';
 import { captureBundles, fillEmptyRoot, forgetBundle, isRetainedRoot, restoreBundle, retainedBundle, verifyBundle } from './retention.mjs';
 
@@ -358,6 +358,7 @@ function copyInto({ root, current, currentVersion }, host) {
         });
       }
       verifyBundle(current, target);
+      bridgeEarlierLayouts(target);
       writeFileSync(join(target, COPY_MARK), currentVersion + '\n', { flag: 'wx' });
     });
   }
@@ -368,6 +369,7 @@ function copyInto({ root, current, currentVersion }, host) {
     for (const name of childNames(root)) clear(join(root, name));
     cpSync(current, root, { recursive: true, dereference: true });
     verifyBundle(current, root);
+    bridgeEarlierLayouts(root);
     writeFileSync(join(root, COPY_MARK), currentVersion + '\n');
   } else {
     mkdirSync(dirname(root), { recursive: true });
@@ -376,6 +378,7 @@ function copyInto({ root, current, currentVersion }, host) {
       const staged = join(tmp, 'copy');
       cpSync(current, staged, { recursive: true, dereference: true });
       verifyBundle(current, staged);
+      bridgeEarlierLayouts(staged);
       writeFileSync(join(staged, COPY_MARK), currentVersion + '\n');
       if (st?.isSymbolicLink() && lstatOf(root)?.isSymbolicLink()) unlinkSync(root);
       if (lstatOf(root)) return false;

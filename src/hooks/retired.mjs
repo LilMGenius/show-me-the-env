@@ -5,8 +5,9 @@
 // ran on. The engine is agenv's own code now, so nothing else here uses the name; the places on a
 // machine that still do are found and moved, read or removed through the values below, and the
 // rename check lists this file as the one place the earlier name stays on purpose.
-import { existsSync, readFileSync, renameSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DISPATCHER_FILES, MAP_FILE } from './rules.mjs';
 
 const NAME = 'win-hooks';
 const pattern = (text) => text.replace(/[.\\-]/g, '\\$&');
@@ -56,4 +57,28 @@ export function readCopyMark(root, mark) {
     try { return readFileSync(join(root, name), 'utf8').trim(); } catch { /* no mark of this name */ }
   }
   return null;
+}
+
+// Where the earlier releases kept the dispatcher a session's hook command names, relative to the
+// plugin root, and the hook name those commands pass. A session opened before the engine moved
+// still runs from there, so a root restored for it carries a dispatcher at each of these places
+// that starts the engine where it is now (CASE-42). engine is the CLI relative to the folder above dir,
+// which is the plugin root the dispatcher resolves targets from.
+export const RETIRED_HOOK_NAME = NAME;
+export const RETIRED_LAYOUTS = Object.freeze([
+  { dir: 'hooks', engine: 'src/hooks/cli.mjs' },
+  { dir: 'plugins/' + NAME + '/hooks', engine: '../../src/hooks/cli.mjs' },
+]);
+
+// Lays the dispatcher at each earlier place in a root restored as a copy of an agenv install. A copy
+// of anything else holds no dispatcher to lay.
+export function bridgeEarlierLayouts(root) {
+  const source = join(root, 'hook-dispatch');
+  if (!DISPATCHER_FILES.every((name) => existsSync(join(source, name)))) return;
+  for (const { dir, engine } of RETIRED_LAYOUTS) {
+    const at = join(root, dir);
+    mkdirSync(at, { recursive: true });
+    for (const name of DISPATCHER_FILES) copyFileSync(join(source, name), join(at, name));
+    writeFileSync(join(at, MAP_FILE), JSON.stringify({ [NAME]: { exec: 'node', target: engine } }, null, 2) + '\n');
+  }
 }
