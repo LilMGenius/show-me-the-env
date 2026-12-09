@@ -1,6 +1,65 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.107.6": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a failed earlier-watcher cleanup is only a note",
+          "breaking": false,
+          "bullets": [
+            "The new watcher is already running when the earlier one is retired"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a root restored for an earlier layout still runs its hooks",
+          "breaking": false,
+          "bullets": [
+            "The restored copy carries a dispatcher at each earlier place a session's hook command names",
+            "CASE-42 tests both earlier layouts and goes red without the bridge"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "hooks",
+          "subject": "fold the win-hooks plugin into agenv's own code",
+          "breaking": false,
+          "bullets": [
+            "Move the engine to src/hooks, the dispatcher to hook-dispatch and its tests to test/hooks",
+            "Agenv hooks replaces agenv win-hooks, and the SessionStart line reads agenv hooks",
+            "The adapter, profile tool, task (agenv-hook-watch) and state folder lose the earlier name",
+            "src/hooks/retired.mjs is the one module that still spells the earlier names",
+            "An upgrade moves the state folder, honours earlier backups and marks and retires the earlier watcher",
+            "Agenv load plans and removes the earlier plugin cache of each host",
+            "Write CASE-42 and fold the case catalogue into docs/HOOKS.md and docs/HOOK-CASES.md"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "machines",
+          "subject": "routes test names the page that owns the model routes",
+          "breaking": false,
+          "bullets": [
+            "The comment in test/machines-routes.test.mjs pointed at the deleted queue page"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "machines",
+          "subject": "the queue and its sessions leave for machinekit",
+          "breaking": false,
+          "bullets": [
+            "Delete the queue, session, carry, model-pick and quota-guard code, the queue docs and their tests; machinekit holds them",
+            "Agenv run --queue, --session, --sessions, --fetch and agenv queue print one line pointing at machinekit and start nothing",
+            "Keep agenv run --routes on its own settings reader, route-settings.mjs, and document it in docs/MACHINES.md",
+            "Retire the agenv-quota-guard task through scripts/retire-quota-guard-task.ps1, only once machinekit-quota-guard exists"
+          ]
+        }
+      ]
+    },
     "0.107.5": {
       "commits": [
         {
