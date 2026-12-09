@@ -7,7 +7,7 @@ import fs, { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFi
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { RuntimeError, createRuntime, expandTokens, run, selectDataRoot, uniqueRoots } from '../src/runtime.mjs';
+import { RuntimeError, createRuntime, expandTokens, procStat, run, selectDataRoot, uniqueRoots } from '../src/runtime.mjs';
 
 const node = process.execPath;
 const code = (c) => (e) => e instanceof RuntimeError && e.code === c;
@@ -287,4 +287,14 @@ test('portable tokens expand from supplied values only', () => {
   assert.equal(expandTokens('{HOME}/.codex/config.toml', { home: 'D:/home dirs/Some One', windows: true }), 'D:\\home dirs\\Some One\\.codex\\config.toml');
   assert.equal(expandTokens('{CLI_PROXY_API_HOME}/config.yaml', { home: '/h', cliProxyApiHome: '/opt/cpa', windows: false }), '/opt/cpa/config.yaml');
   assert.throws(() => expandTokens('{CLI_PROXY_API_HOME}', { home: '/h', windows: false }), code('token-unresolved'));
+});
+
+test('a process that left /proc is gone, but an unreadable one is an error naming the file and its cause', () => {
+  const stat = '123 (a b) T 1 123 123 0 -1 0 0 0 0 0 0 0 0 0 20 0 3 0 777 0 0';
+  assert.deepEqual(procStat('/proc/123', () => stat), { state: 'T', parent: 1, session: 123, threads: 3, start: '777' });
+  for (const code of ['ENOENT', 'ESRCH']) {
+    assert.equal(procStat('/proc/123', () => { throw Object.assign(new Error(code), { code }); }), null, code);
+  }
+  const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+  assert.throws(() => procStat('/proc/123', () => { throw denied; }), (e) => /\/proc\/123\/stat/.test(e.message) && /EACCES/.test(e.message) && e.cause === denied);
 });

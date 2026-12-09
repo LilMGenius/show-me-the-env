@@ -185,11 +185,19 @@ function killTreePosix(child) {
   return Promise.resolve();
 }
 
-function procStat(dir) {
+// A process that exited between the listing and the read is the one expected failure: ENOENT, or
+// ESRCH when it ends during the read. Any other (EACCES under hidepid, EIO) says the tree cannot be
+// read, and reading it as "gone" would report a timeout with a member still running.
+const procGone = (e) => e?.code === 'ENOENT' || e?.code === 'ESRCH';
+
+export function procStat(dir, read = readFileSync) {
   try {
-    const f = readFileSync(dir + '/stat', 'utf8').replace(/^.*\) /s, '').split(' ');
+    const f = read(dir + '/stat', 'utf8').replace(/^.*\) /s, '').split(' ');
     return { state: f[0], parent: Number(f[1]), session: Number(f[3]), threads: Number(f[17]), start: f[19] };
-  } catch { return null; }
+  } catch (e) {
+    if (procGone(e)) return null;
+    throw new Error('cannot read ' + dir + '/stat: ' + (e?.code ?? e?.message), { cause: e });
+  }
 }
 
 async function killTreeProc(child, kill) {
@@ -208,7 +216,10 @@ async function killTreeProc(child, kill) {
         settled.add(tid);
       }
       return readdirSync(taskDir).every((tid) => settled.has(tid));
-    } catch { return false; }
+    } catch (e) {
+      if (procGone(e)) return false;
+      throw new Error('cannot list ' + taskDir + ': ' + (e?.code ?? e?.message), { cause: e });
+    }
   };
   const root = stat(child.pid);
   let next = dead(root) ? [] : [[child.pid, root]];
@@ -303,6 +314,7 @@ export function run({ executable, args = [], cwd, env = process.env, timeoutMs =
     let outputHeldOpen = false;
     let afterExit = null;
     let treeGone = null;
+    let treeError = null;
     const startedAt = Date.now();
     const child = spawn(executable, args, { cwd, env, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
     // input is written to the program's standard input and closed; a program that stops reading early is not an error of ours.
@@ -310,7 +322,14 @@ export function run({ executable, args = [], cwd, env = process.env, timeoutMs =
       child.stdin.on('error', () => {});
       child.stdin.end(input);
     }
-    const timer = setTimeout(() => { timedOut = true; treeGone = killTree(child, startedAt); }, timeoutMs);
+    // A tree that cannot be read is still sent SIGKILL by group and by id, and the run says why.
+    const timer = setTimeout(() => {
+      timedOut = true;
+      treeGone = killTree(child, startedAt).catch((e) => {
+        treeError = e.message;
+        for (const target of process.platform === 'win32' ? [child.pid] : [-child.pid, child.pid]) { try { process.kill(target, 'SIGKILL'); } catch {} }
+      });
+    }, timeoutMs);
     // onData sees each chunk as it arrives, for a caller that shows a long run's output while it happens.
     child.stdout.on('data', (c) => { out.add(c); onData?.(c, 'stdout'); });
     child.stderr.on('data', (c) => { err.add(c); onData?.(c, 'stderr'); });
@@ -334,7 +353,7 @@ export function run({ executable, args = [], cwd, env = process.env, timeoutMs =
         try { parsed = JSON.parse(stdout.text); } catch { status = 'failed'; error = 'invalid-output'; }
       }
       // A run past its deadline reports only once its whole tree is gone.
-      Promise.resolve(treeGone).then(() => resolve({ ...record, end: new Date().toISOString(), exit, signal, timedOut, error, status, stdout, stderr, ...(outputHeldOpen ? { outputHeldOpen } : {}), ...(parse === 'json' && status === 'satisfied' ? { parsed } : {}) }));
+      Promise.resolve(treeGone).then(() => resolve({ ...record, end: new Date().toISOString(), exit, signal, timedOut, error, status, stdout, stderr, ...(outputHeldOpen ? { outputHeldOpen } : {}), ...(treeError ? { treeError } : {}), ...(parse === 'json' && status === 'satisfied' ? { parsed } : {}) }));
     });
   });
 }
