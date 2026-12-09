@@ -15,7 +15,7 @@ import {
 } from './harness.mjs';
 import { DISPATCHER_FILES, isDispatchable, isIncompatible, MAP_FILE, orphanHookFiles, trailingArgs, hookName } from '../../src/hooks/rules.mjs';
 import { watchPass } from '../../src/hooks/heal.mjs';
-import { RETIRED_BACKUP_SUFFIXES, RETIRED_COPY_MARK, RETIRED_PLUGINS, RETIRED_STATE_DIR } from '../../src/hooks/retired.mjs';
+import { RETIRED_BACKUP_SUFFIXES, RETIRED_COPY_MARK, RETIRED_HOOK_NAME, RETIRED_LAYOUTS, RETIRED_PLUGINS, RETIRED_STATE_DIR } from '../../src/hooks/retired.mjs';
 import { eachHook, HOSTS } from '../../src/hooks/hosts.mjs';
 import { compareVersions, restoreStaleRoots } from '../../src/hooks/stale.mjs';
 
@@ -1166,6 +1166,29 @@ test('CASE-42: a copy the earlier release marked is still read as a copy, and is
   assert(runFrom(older).stdout.includes('ran 1.2.0'), 'a copy marked the earlier way must follow the installed version, not read as an install of its own');
   assert(existsSync(join(older, '.agenv-restored')) && !existsSync(join(older, RETIRED_COPY_MARK)), 'the recopy carries the current mark');
 });
+
+// What a session opened before the engine moved runs: the dispatcher of an earlier layout, named
+// by the hook command it loaded, under the root it loaded it from.
+const replayEarlier = (sb, root, layout, ...args) => spawnSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32/cmd.exe'),
+  ['/d', '/s', '/c', '"cmd /c "' + join(root, layout.dir, 'run-hook.cmd') + '" ' + RETIRED_HOOK_NAME + ' ' + args.join(' ') + '"'],
+  { encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true,
+    env: { ...process.env, HOME: sb.home, USERPROFILE: sb.home, PATH: sb.dir + ';' + process.env.PATH } });
+
+for (const layout of RETIRED_LAYOUTS) {
+  test('CASE-42: a root restored for a session opened under the earlier layout ' + layout.dir + ' still runs its hooks', (sb) => {
+    sb.install('shScript', 'case42bridge', 'codex');
+    const old = stageEngine(sb, 'codex', '1.0.0');
+    sb.runAt(old, 'heal', 'codex', '--announce');
+    const installed = stageEngine(sb, 'codex', '1.1.0');
+    rmSync(old, { recursive: true, force: true });
+    assert(replayEarlier(sb, old, layout, 'heal', 'codex', '--changed-only').status !== 0, 'the removed root breaks the earlier layout\'s hook before repair');
+    sb.runAt(installed, 'heal', 'codex', '--changed-only');
+    const r = replayEarlier(sb, old, layout, 'heal', 'codex', '--announce');
+    assert(r.status === 0 && /hook file\(s\) checked/.test(r.stdout), 'the earlier layout\'s hook should run the engine, got ' + r.status + ': ' + r.stdout + r.stderr);
+    assertNoReparsePoint(old);
+    assert(existsSync(join(old, 'hook-dispatch/run-hook.cmd')), 'the copy still carries the current dispatcher');
+  });
+}
 
 summarize('hook repair test suite', {
   'CASE-14': 'a work principle - never repair a machine by hand - not a code path a test can exercise',
