@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.107.7",
+      "tag": "v0.107.7",
+      "at": "2026-12-09T13:03:57+09:00",
+      "through": "1b29d4176cb27a62a3b2fc9848bb290f558a36e4",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "qa",
+          "subject": "the follow-conflict journey staged a package with no manifest",
+          "breaking": false,
+          "sha": "1b29d4176cb27a62a3b2fc9848bb290f558a36e4"
+        }
+      ]
+    },
+    {
       "version": "0.107.6",
       "tag": "v0.107.6",
       "at": "2026-12-09T12:10:19+09:00",

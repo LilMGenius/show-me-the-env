@@ -1,6 +1,30 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.107.7": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "qa",
+          "subject": "the follow-conflict journey staged a package with no manifest",
+          "breaking": false,
+          "bullets": [
+            "The fold made the adopt path import src/lists.mjs, whose keepRunning module reads manifest.json at import, so the staged copy of bin, src, schemas and adapters exited 1 and the happy run failed on every host since 2145c58",
+            "Stage manifest.json with the rest of the committed source, as the package ships it"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "the watcher upgrade test failed every Linux qa run",
+          "breaking": false,
+          "bullets": [
+            "The fold moved the watcher tests under test/, so the Linux qa leg runs them and the watcher CLI exits there at once",
+            "Skip it off Windows, as test/hooks.test.mjs already does for the case suite"
+          ]
+        }
+      ]
+    },
     "0.107.6": {
       "commits": [
         {
