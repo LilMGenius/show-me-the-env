@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -287,7 +287,9 @@ test('the update launchers name no package to update and no home path', async ()
 // A synthetic checkout whose maintain.ps1 and agenv.mjs only record how they were called, a profile,
 // and a log every fake writes to.
 function launcherRoot(t, file) {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv launcher '));
+  // A hosted runner's TEMP is an 8.3 short path (RUNNER~1), and Windows PowerShell's GetFullPath hands
+  // the profile on in its long form, so the fixture names every path in that long form too.
+  const root = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'agenv launcher ')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const dir of ['launchers', 'scripts', 'bin', 'profile', 'desktop', 'held']) mkdirSync(path.join(root, dir));
   copyFileSync(path.join(app, 'manifest.json'), path.join(root, 'manifest.json'));
