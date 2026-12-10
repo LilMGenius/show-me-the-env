@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+// PreToolUse guard: refuses a shell command an agent types when it would put a console window on a person's screen.
+// WMI's Create method on Win32_Process starts its process in the caller's desktop session with a console shown unless a
+// Win32_ProcessStartup carries ShowWindow 0, Start-Process shows one unless it passes -WindowStyle Hidden or -NoNewWindow,
+// and a node one-liner that detaches a child without windowsHide gives that child a console of its own (measured
+// 2026-12-10: an agent restarted two sheet servers with a hand-typed Invoke-CimMethod and two Windows Terminal windows
+// stayed on the founder's screen). Scripts in a repository are checked by LilMSkills repokit scripts/windowless.mjs and
+// scheduled tasks by scripts/verify.ps1; a command typed by hand reaches neither, so this hook reads it before it runs.
+// A line carrying "windowed: <reason>" is a window someone asked for and passes. Anything this hook cannot read is
+// allowed: a guard that breaks a session is worse than the window it prevents.
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const WMI_CREATE = /Win32_Process\b[^\n]*\bCreate\b|\bMethodName\s+Create\b|\bwmic(?:\.exe)?\s+process\s+call\s+create/i;
+const START_PROCESS = /\bStart-Process\s+(?:-FilePath\s+)?(?:['"$]|[\w.\\/:-]+\.exe\b|(?:pwsh|powershell|cmd|node|msiexec|wsl|bash|git|python|explorer)\b)/i;
+const NODE_EVAL = /\bnode(?:\.exe)?["']?\s+(?:--\S+\s+)*(?:-e|--eval|-p|--print)\b/i;
+const CHILD_CALL = /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork)\s*\(/;
+// A command that only searches, prints or records text names a launch without running one.
+const READS_TEXT = /^\s*(?:&\s*)?['"]?(?:rg|grep|git|findstr|Select-String|sls|Get-Content|cat|type|echo|Write-Output|Write-Host)(?:\.exe)?['"]?(?:\s|$)/i;
+
+const FIX = {
+  wmi: 'pass a Win32_ProcessStartup with ShowWindow = [uint16]0 as ProcessStartupInformation',
+  start: 'add -WindowStyle Hidden (or -NoNewWindow) to Start-Process',
+  node: 'pass windowsHide: true to every child_process call that detaches',
+};
+
+// Text inside -EncodedCommand arguments, decoded, so a wrapped command is read like a plain one.
+function decoded(command) {
+  const out = [];
+  for (const [, b64] of command.matchAll(/-(?:EncodedCommand|enc|e|ec)\s+([A-Za-z0-9+/=]{8,})/gi)) {
+    try { out.push(Buffer.from(b64, 'base64').toString('utf16le')); } catch { /* not base64 */ }
+  }
+  return out;
+}
+
+// Text of a local .ps1 handed to pwsh/powershell -File, up to 1 MB.
+function scripts(command) {
+  const out = [];
+  for (const [, quoted, bare] of command.matchAll(/-File\s+(?:"([^"]+\.ps1)"|'([^']+\.ps1)'|(\S+\.ps1))/gi).map((m) => [m[0], m[1] ?? m[2], m[3]])) {
+    const file = quoted ?? bare;
+    try { if (existsSync(file) && statSync(file).size < 1048576) out.push(readFileSync(file, 'utf8')); } catch { /* unreadable */ }
+  }
+  return out;
+}
+
+function reasonIn(text) {
+  const lines = text.split(/\r?\n|;\s*(?=\S)/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/windowed:\s*\S/.test(line)) continue;
+    const before = lines.slice(Math.max(0, i - 5), i + 1).join('\n');
+    if (WMI_CREATE.test(line) && !/ShowWindow/.test(before)) return 'WMI Create shows a console window: ' + FIX.wmi;
+    if (START_PROCESS.test(line) && !/-WindowStyle\s+['"]?Hidden|-NoNewWindow/i.test(line)) return 'Start-Process shows a window: ' + FIX.start;
+  }
+  if (NODE_EVAL.test(text) && CHILD_CALL.test(text) && /detached|\.unref\(/.test(text) && !/windowsHide/.test(text) && !/windowed:\s*\S/.test(text)) {
+    return 'a node one-liner detaches a child without windowsHide, which opens a console window: ' + FIX.node;
+  }
+  return null;
+}
+
+// The refusal reason for a shell command, or null when it shows no window.
+export function windowedReason(command) {
+  const text = Array.isArray(command) ? command.join(' ') : String(command ?? '');
+  if (!text || READS_TEXT.test(text)) return null;
+  for (const part of [text, ...decoded(text), ...scripts(text)]) {
+    const reason = reasonIn(part);
+    if (reason) return reason;
+  }
+  return null;
+}
+
+export function decide(payload) {
+  const input = payload?.tool_input ?? {};
+  const reason = windowedReason(input.command ?? input.cmd ?? input.script);
+  if (!reason) return null;
+  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'agenv window guard: ' + reason + ". A window that is the point carries a 'windowed: <reason>' comment." } };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  let raw = '';
+  try { raw = readFileSync(0, 'utf8'); } catch { process.exit(0); }
+  let payload;
+  try { payload = JSON.parse(raw.replace(/^\uFEFF/, '')); } catch { process.exit(0); }
+  const out = decide(payload);
+  if (out) process.stdout.write(JSON.stringify(out));
+  process.exit(0);
+}
+

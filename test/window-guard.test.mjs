@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { windowedReason } from '../src/platform/window-guard.mjs';
+
+const GUARD = fileURLToPath(new URL('../src/platform/window-guard.mjs', import.meta.url));
+const run = (payload) => spawnSync(process.execPath, [GUARD], { input: JSON.stringify(payload), encoding: 'utf8', windowsHide: true });
+const enc = (s) => Buffer.from(s, 'utf16le').toString('base64');
+
+test('window guard: a hand-typed launch that shows a console is refused with its fix', () => {
+  // The 2026-12-10 form: two sheet servers restarted through WMI raised two Windows Terminal windows.
+  assert.match(windowedReason("Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = 'cmd.exe /d /c node serve.mjs' }"), /ShowWindow/);
+  assert.match(windowedReason('wmic process call create "node x.mjs"'), /ShowWindow/);
+  assert.match(windowedReason('Start-Process node -ArgumentList serve.mjs'), /-WindowStyle Hidden/);
+  assert.match(windowedReason("node -e \"require('child_process').spawn('node', ['s.mjs'], { detached: true }).unref()\""), /windowsHide/);
+  assert.match(windowedReason('pwsh -NoProfile -EncodedCommand ' + enc('Start-Process pwsh -ArgumentList x')), /-WindowStyle Hidden/);
+});
+
+test('window guard: a hidden launch, a process read, an ordinary one-liner and a marked window pass', () => {
+  assert.equal(windowedReason("$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = 'x'; ProcessStartupInformation = $si }"), null);
+  assert.equal(windowedReason("Get-CimInstance Win32_Process -Filter \"Name='node.exe'\""), null);
+  assert.equal(windowedReason('Start-Process node -ArgumentList s.mjs -WindowStyle Hidden'), null);
+  assert.equal(windowedReason("node -e \"console.log(require('child_process').execSync('git status').toString())\""), null);
+  assert.equal(windowedReason("node -e \"require('child_process').spawn('node', ['s.mjs'], { detached: true, windowsHide: true }).unref()\""), null);
+  assert.equal(windowedReason('Start-Process pwsh -Verb RunAs # windowed: the founder asked to watch this repair'), null);
+  assert.equal(windowedReason('git log --oneline -5'), null);
+  assert.equal(windowedReason('rg -n "Start-Process pwsh" skills'), null);
+  assert.equal(windowedReason('git commit -m "Start-Process node now hidden"'), null);
+});
+
+test('window guard: a script handed to pwsh -File is read too', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'window-guard-'));
+  const file = join(dir, 'start.ps1');
+  writeFileSync(file, "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = 'x' }\n");
+  assert.match(windowedReason('pwsh -NoProfile -File "' + file + '"'), /ShowWindow/);
+});
+
+test('window guard hook: PreToolUse denies through hookSpecificOutput and stays silent otherwise', () => {
+  const denied = run({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'Start-Process node -ArgumentList s.mjs' } });
+  assert.equal(denied.status, 0);
+  const out = JSON.parse(denied.stdout);
+  assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
+  assert.match(out.hookSpecificOutput.permissionDecisionReason, /-WindowStyle Hidden/);
+  const shellArray = run({ hook_event_name: 'PreToolUse', tool_name: 'shell', tool_input: { command: ['pwsh', '-Command', 'Start-Process node'] } });
+  assert.equal(JSON.parse(shellArray.stdout).hookSpecificOutput.permissionDecision, 'deny');
+  const allowed = run({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git status' } });
+  assert.equal(allowed.status, 0);
+  assert.equal(allowed.stdout, '');
+  const broken = spawnSync(process.execPath, [GUARD], { input: 'not json', encoding: 'utf8', windowsHide: true });
+  assert.equal(broken.status, 0);
+  assert.equal(broken.stdout, '');
+});
+

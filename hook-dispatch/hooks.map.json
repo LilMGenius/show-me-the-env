@@ -1,3 +1,4 @@
 {
-  "agenv-hooks": { "exec": "node", "target": "src/hooks/cli.mjs" }
+  "agenv-hooks": { "exec": "node", "target": "src/hooks/cli.mjs" },
+  "agenv-window-guard": { "exec": "node", "target": "src/platform/window-guard.mjs" }
 }
