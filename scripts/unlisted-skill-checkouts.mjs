@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Finds checkouts that carry skills but reach no agent: a repository the person commits to, holding a plugin manifest or a SKILL.md,
 // that is neither a skillLinks source, nor installed (a plugin of that name, or a plugin marketplace, skill package or skills CLI
-// install whose source is one of its remotes, so a fork installed from its upstream counts), nor excluded with a reason.
+// install whose source is one of its remotes, so a fork installed from its upstream counts), nor linked into an agent's skill folder
+// by its own installer (an entry of ~/.agents/skills or ~/.claude/skills that resolves inside it), nor excluded with a reason.
 // A hand-written source list misses the checkout nobody remembered, and every check that reads only the list stays green. Read-only.
 // The folders searched are the parents of the listed source checkouts, so the check follows wherever the person keeps checkouts.
 // One repository counts once, however many worktrees or scratch clones of it sit beside each other (same origin or git common dir).
@@ -82,13 +83,28 @@ export function skillCheckouts(roots) {
 }
 
 // The repositories that reach no agent, each with the folders it was found in.
-export function unlistedCheckouts({ sources, exclude, installed, roots }) {
+// What the agent skill folders' entries resolve to. A checkout whose own install script linked its skill there (a plugin that links
+// its clone into ~/.agents/skills) loads in every session though no list names it; a dangling link reaches nothing and a copy stays put.
+export function linkedTargets(home) {
+  const targets = [];
+  for (const root of [path.join(home, '.agents', 'skills'), path.join(home, '.claude', 'skills')]) {
+    let names = [];
+    try { names = readdirSync(root); } catch { continue; }
+    for (const name of names) { try { targets.push(realpathSync(path.join(root, name))); } catch { /* a dangling link */ } }
+  }
+  return targets;
+}
+
+export function unlistedCheckouts({ sources, exclude, installed, roots, linked = [] }) {
   const sourceCheckouts = sources.map((s) => path.resolve(s).toLowerCase());
   const isSource = (dir) => sourceCheckouts.some((s) => s === dir.toLowerCase() || s.startsWith(dir.toLowerCase() + path.sep));
   const reasons = Object.entries(exclude || {}).filter(([, reason]) => typeof reason === 'string' && reason.trim());
   const isExcluded = (repo) => reasons.some(([name]) => repo.key.endsWith('/' + name.toLowerCase()) || repo.dirs.some((d) => path.basename(d).toLowerCase() === name.toLowerCase()));
   const isInstalled = (repo) => (repo.plugin && installed.names.has(repo.plugin)) || [...repo.remotes].some((r) => installed.sources.has(r));
-  return skillCheckouts(roots).filter((repo) => !repo.dirs.some(isSource) && !isInstalled(repo) && !isExcluded(repo));
+  const reached = linked.map((t) => t.toLowerCase());
+  const real = (dir) => { try { return realpathSync(dir).toLowerCase(); } catch { return path.resolve(dir).toLowerCase(); } };
+  const isLinked = (repo) => repo.dirs.map(real).some((dir) => reached.some((t) => t === dir || t.startsWith(dir + path.sep)));
+  return skillCheckouts(roots).filter((repo) => !repo.dirs.some(isSource) && !isInstalled(repo) && !isLinked(repo) && !isExcluded(repo));
 }
 
 function argument(name, fallback) {
@@ -110,7 +126,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     skillLock: read(path.join(home, '.agents', '.skill-lock.json'), JSON.parse),
     skillPackages: manifest.skillPackages,
   });
-  const found = unlistedCheckouts({ sources, exclude: manifest.skillLinks?.exclude, installed, roots });
+  const found = unlistedCheckouts({ sources, exclude: manifest.skillLinks?.exclude, installed, roots, linked: linkedTargets(home) });
   for (const repo of found) console.log(repo.dirs.join(', ') + ' carries skills that no agent loads; list its skills folder in skillLinks.sources, install it as a plugin, or name it in skillLinks.exclude with the reason');
   console.log(found.length ? found.length + ' unlisted skill checkout' + (found.length === 1 ? '' : 's') : 'every skill checkout under ' + roots.join(', ') + ' is listed, installed or excluded');
   process.exitCode = found.length ? 1 : 0;

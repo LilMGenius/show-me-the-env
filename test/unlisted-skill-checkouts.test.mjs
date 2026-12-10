@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { installRecords, unlistedCheckouts } from '../scripts/unlisted-skill-checkouts.mjs';
+import { installRecords, linkedTargets, unlistedCheckouts } from '../scripts/unlisted-skill-checkouts.mjs';
 
 // A hook that runs this test exports GIT_DIR and GIT_INDEX_FILE; the scratch repositories below must never write into the real one.
 for (const name of Object.keys(process.env)) if (name.startsWith('GIT_')) delete process.env[name];
@@ -74,4 +74,19 @@ test('install records read plugin names and every source address a plugin or ski
   });
   assert.deepEqual([...records.names].sort(), ['beta', 'gamma']);
   assert.deepEqual([...records.sources].sort(), ['https://example.invalid/a/one', 'https://example.invalid/c/three', 'https://example.invalid/d/four', 'https://github.com/b/two']);
+});
+
+test('a checkout whose own installer linked its skill into an agent skill folder reaches that agent, and a copied folder does not', (t) => {
+  const base = mkdtempSync(path.join(os.tmpdir(), 'agenv-unlisted-'));
+  t.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const root = path.join(base, 'work'), home = path.join(base, 'home');
+  const linkedOne = checkout(root, 'self-installed');
+  checkout(root, 'copied');
+  mkdirSync(path.join(home, '.agents', 'skills', 'copy-of-thing'), { recursive: true });
+  symlinkSync(path.join(linkedOne, 'skills', 'group', 'thing'), path.join(home, '.agents', 'skills', 'thing'), 'junction');
+  symlinkSync(path.join(base, 'gone'), path.join(home, '.agents', 'skills', 'dangling'), 'junction');
+  const none = installRecords({ codexConfig: '', claudeInstalled: null, claudeMarketplaces: null, skillLock: null, skillPackages: [] });
+  const names = (found) => found.map((repo) => repo.dirs.map((d) => path.basename(d))).sort();
+  assert.deepEqual(names(unlistedCheckouts({ sources: [], exclude: {}, installed: none, roots: [root] })), [['copied'], ['self-installed']]);
+  assert.deepEqual(names(unlistedCheckouts({ sources: [], exclude: {}, installed: none, roots: [root], linked: linkedTargets(home) })), [['copied']]);
 });
