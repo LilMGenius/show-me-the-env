@@ -3,7 +3,7 @@
 // Nothing leaves this machine on its own: the copy goes into the profile folder, which the person publishes or not.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_CLASSES, validateClasses } from '../ignored/classes.mjs';
+import { ALL_CLASSES, DEFAULT_CLASSES, validateClasses } from '../ignored/classes.mjs';
 import { scanRoots } from '../ignored/scan.mjs';
 import { applyCollect, applyRestore, planCollect, planRestore } from '../ignored/store.mjs';
 import { EXIT } from '../schema.mjs';
@@ -12,10 +12,11 @@ import { dataRootOf, UsageError } from './context.mjs';
 
 const USAGE = 'usage: agenv ignored --root <folder holding repositories>... [--class <names>] [--classes <file>] [--data-root <profile>] [--approve <digest>]\n       agenv ignored --restore --root <folder>... [--data-root <profile>] [--approve <digest>]';
 
-// The classes in play: the defaults or a person's classes file, narrowed to the names --class lists.
+// The classes in play: the default (the ledger) or a person's classes file, or the names --class lists, which may also pick the
+// built-in classes the default leaves out.
 function classes(values) {
-  const all = chosen(values);
-  if (!values.class) return all;
+  if (!values.class) return chosen(values);
+  const all = values.classes ? chosen(values) : ALL_CLASSES;
   const names = values.class.split(',').map((s) => s.trim()).filter(Boolean);
   const unknown = names.filter((n) => !(n in all));
   if (unknown.length) throw new UsageError('No class named ' + unknown.join(', ') + '; the classes are ' + Object.keys(all).join(', ') + '.');

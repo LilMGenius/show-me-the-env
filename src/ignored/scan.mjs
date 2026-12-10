@@ -1,26 +1,27 @@
 // Finds git repositories under the roots a person names and lists the ignored files in them that belong to a chosen class, leaving out
 // what must not be copied: dependency and build output, anything shaped like a secret by name or by text, files that are not text and
-// files larger than MAX_BYTES. Nothing is read from a place the person did not name, and nothing is written.
+// files larger than their class allows. Nothing is read from a place the person did not name, and nothing is written.
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { findGit, gitIn } from '../git.mjs';
 import { looksSecret, secretNamed } from '../redact.mjs';
-import { classOf } from './classes.mjs';
+import { classOf, maxBytesOf } from './classes.mjs';
 
-// Chosen, not measured: a ledger, an evidence note or a memo is text far below this size, and a text file above it is almost always a dump.
-export const MAX_BYTES = 2 * 1024 * 1024;
 // How deep under a root a repository is looked for (a root, a group of projects, a project, and one level more).
 const MAX_DEPTH = 4;
 const DEPENDENCY_OR_BUILD = new Set(['node_modules', 'dist', 'build', 'out', 'target', '.next', '.nuxt', '.cache', '.venv', 'venv', '__pycache__', 'coverage', '.gradle', '.git']);
 
 const posix = (p) => p.split(path.sep).join('/');
 
+// A repository is a folder holding .git, as a checkout or as a worktree's link file. The search stops at one: a clone or worktree kept
+// inside it is not the person's own checkout, and the same ledger would be read twice. A folder whose name starts with a dot (a clone
+// parked in .local, an agent's state) is not searched either; the root a person names is searched whatever it is called.
 function findRepos(root, depth, out) {
   let entries;
   try { entries = readdirSync(root, { withFileTypes: true }); } catch { return; }
-  if (entries.some((e) => e.name === '.git')) out.push(root);
+  if (entries.some((e) => e.name === '.git')) { out.push(root); return; }
   if (depth >= MAX_DEPTH) return;
-  for (const e of entries) if (e.isDirectory() && !DEPENDENCY_OR_BUILD.has(e.name)) findRepos(path.join(root, e.name), depth + 1, out);
+  for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.') && !DEPENDENCY_OR_BUILD.has(e.name)) findRepos(path.join(root, e.name), depth + 1, out);
 }
 
 // Every file under a collapsed ignored folder, so a class inside an ignored folder is still seen.
@@ -74,7 +75,7 @@ export async function scanRoots({ roots, classes, env = process.env }) {
         let stat;
         try { stat = statSync(abs); } catch { continue; }
         if (!stat.isFile()) continue;
-        if (stat.size > MAX_BYTES) { left.tooLarge++; continue; }
+        if (stat.size > maxBytesOf(className)) { left.tooLarge++; continue; }
         // A file that is not text is told by its first block, so a folder of screenshots is not read whole.
         if (firstBlockHasNul(abs)) { left.notText++; continue; }
         const bytes = readFileSync(abs);

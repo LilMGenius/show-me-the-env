@@ -8,7 +8,7 @@ import { whichAll } from '../src/adapters.mjs';
 import { run } from '../src/runtime.mjs';
 import { machine } from '../src/commands/context.mjs';
 import { ignoredCommand } from '../src/commands/ignored.mjs';
-import { DEFAULT_CLASSES, globToRegExp, classOf } from '../src/ignored/classes.mjs';
+import { ALL_CLASSES, DEFAULT_CLASSES, globToRegExp, classOf, validateClasses } from '../src/ignored/classes.mjs';
 import { scanRoots } from '../src/ignored/scan.mjs';
 
 // agenv ignored copies the ignored files a person chose by class (ledgers, evidence, notes) into their private profile and back.
@@ -33,6 +33,7 @@ async function world(t) {
   put(alpha, '.gitignore', 'TODO*.md\nevidence/\nnotes/\nnode_modules/\ndist/\n.env\n');
   put(alpha, 'README.md', 'tracked\n');
   put(alpha, 'TODO.mine.md', 'ledger one\n');
+  put(alpha, 'docs/TODO.deep.md', 'a ledger below the root\n');
   put(alpha, 'evidence/run1/log.txt', 'evidence one\n');
   put(alpha, 'notes/ideas.md', 'note one\n');
   put(alpha, 'notes/token.pem', 'x\n');
@@ -48,6 +49,17 @@ async function world(t) {
   await git(beta, 'init', '--quiet');
   put(beta, '.gitignore', 'TODO*.md\n');
   put(beta, 'TODO.b.md', 'ledger two\n');
+  // A clone parked in a dot folder and a repository inside another one: neither is a checkout the person keeps ledgers in.
+  const parked = path.join(root, '.parked', 'clone');
+  mkdirSync(parked, { recursive: true });
+  await git(parked, 'init', '--quiet');
+  put(parked, '.gitignore', 'TODO*.md\n');
+  put(parked, 'TODO.p.md', 'parked ledger\n');
+  const inner = path.join(alpha, 'inner');
+  mkdirSync(inner, { recursive: true });
+  await git(inner, 'init', '--quiet');
+  put(inner, '.gitignore', 'TODO*.md\n');
+  put(inner, 'TODO.i.md', 'inner ledger\n');
   const profile = path.join(base, 'profile');
   mkdirSync(profile);
   put(profile, 'manifest.json', '{}\n');
@@ -64,17 +76,51 @@ test('a pattern with no slash matches a name at any depth, ** crosses folders an
   assert.equal(globToRegExp('evidence/**').test('x/evidence/a.txt'), false);
   assert.equal(globToRegExp('**/evidence/**').test('x/y/evidence/a.txt'), true);
   assert.equal(globToRegExp('notes/*.md').test('notes/a/b.md'), false);
-  assert.deepEqual(classOf('notes/ideas.md', DEFAULT_CLASSES), 'notes');
-  assert.equal(classOf('src/main.js', DEFAULT_CLASSES), null);
+  assert.deepEqual(classOf('notes/ideas.md', ALL_CLASSES), 'notes');
+  assert.equal(classOf('src/main.js', ALL_CLASSES), null);
+});
+
+test('a leading slash anchors a pattern at the repository root, and the default keeps only the ledger there', () => {
+  assert.equal(globToRegExp('/TODO*.md').test('TODO.local.md'), true);
+  assert.equal(globToRegExp('/TODO*.md').test('docs/TODO.local.md'), false);
+  assert.equal(globToRegExp('/TODO*.md').test('MYTODO.md'), false);
+  assert.equal(classOf('TODO.local.md', DEFAULT_CLASSES), 'ledger');
+  assert.equal(classOf('docs/TODO.local.md', DEFAULT_CLASSES), null);
+  assert.equal(classOf('evidence/run/a.txt', DEFAULT_CLASSES), null);
+  assert.equal(classOf('evidence/run/a.txt', ALL_CLASSES), 'evidence');
+  assert.deepEqual(validateClasses({ root: ['/memo.md'] }), { root: ['/memo.md'] });
+  assert.throws(() => validateClasses({ bad: ['//etc/passwd'] }), /list of patterns/);
+  assert.throws(() => validateClasses({ bad: ['/'] }), /list of patterns/);
 });
 
 test('the scan lists only ignored files of a chosen class, and says why it left the others out', async (t) => {
   const w = await world(t);
-  const found = await scanRoots({ roots: [w.root], classes: DEFAULT_CLASSES });
+  const found = await scanRoots({ roots: [w.root], classes: ALL_CLASSES });
   assert.deepEqual(found.files.map((f) => f.repo + ':' + f.file + ':' + f.class), ['alpha:TODO.mine.md:ledger', 'alpha:evidence/run1/log.txt:evidence', 'alpha:notes/ideas.md:notes', 'group/beta:TODO.b.md:ledger'].sort((a, b) => a.localeCompare(b)));
   assert.deepEqual(found.left, { dependencyOrBuild: 2, secretShaped: 2, notText: 1, tooLarge: 1 });
-  assert.deepEqual(found.repos, ['alpha', 'group/beta']);
-  assert.equal((await scanRoots({ roots: [w.root], classes: { ledger: DEFAULT_CLASSES.ledger } })).files.length, 2);
+  assert.deepEqual(found.repos, ['alpha', 'group/beta'], 'a repository inside another or in a dot folder is not searched');
+});
+
+test('by default only ledgers at a repository root are read, whatever else the repository ignores', async (t) => {
+  const w = await world(t);
+  const found = await scanRoots({ roots: [w.root], classes: DEFAULT_CLASSES });
+  assert.deepEqual(found.files.map((f) => f.repo + ':' + f.file), ['alpha:TODO.mine.md', 'group/beta:TODO.b.md']);
+  const preview = await w.go({});
+  assert.deepEqual(preview.preview.actions.map((a) => a.path), ['alpha/TODO.mine.md', 'group/beta/TODO.b.md']);
+});
+
+test('a ledger may be larger than a note: one of 3 MiB is kept, one past the ledger limit and a 3 MiB note are left out', async (t) => {
+  const w = await world(t);
+  put(w.beta, 'TODO.big.md', 'x'.repeat(3 * 1024 * 1024));
+  put(w.beta, 'TODO.huge.md', 'x'.repeat(8 * 1024 * 1024 + 1));
+  put(w.beta, '.gitignore', 'TODO*.md\nNOTES*.md\n');
+  put(w.beta, 'NOTES.big.md', 'y'.repeat(3 * 1024 * 1024));
+  const found = await scanRoots({ roots: [w.root], classes: ALL_CLASSES });
+  const names = found.files.map((f) => f.repo + ':' + f.file);
+  assert.ok(names.includes('group/beta:TODO.big.md'));
+  assert.ok(!names.includes('group/beta:TODO.huge.md'));
+  assert.ok(!names.includes('group/beta:NOTES.big.md'));
+  assert.equal(found.left.tooLarge, 3);
 });
 
 test('a preview changes nothing, the digest copies exactly that, and a second run has nothing to do', async (t) => {
@@ -117,8 +163,8 @@ test('a profile whose remote is not private, or has none, receives nothing', asy
 
 test('restore puts back what is missing, leaves a differing file alone and reports it', async (t) => {
   const w = await world(t);
-  const first = await w.go({});
-  await w.go({ approve: first.preview.digest });
+  const first = await w.go({ class: 'ledger,evidence,notes' });
+  await w.go({ class: 'ledger,evidence,notes', approve: first.preview.digest });
   rmSync(w.alpha, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   mkdirSync(w.alpha, { recursive: true });
   await git(w.alpha, 'init', '--quiet');
