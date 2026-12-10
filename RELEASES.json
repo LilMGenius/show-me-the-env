@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.109.1",
+      "tag": "v0.109.1",
+      "at": "2026-12-10T09:24:52+09:00",
+      "through": "57efbb1aa47774cb6b2053bd9da42cafc7fd9b8b",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "maintain",
+          "subject": "ending a holder left its logon-only agenv task down",
+          "breaking": false,
+          "sha": "57efbb1aa47774cb6b2053bd9da42cafc7fd9b8b"
+        }
+      ]
+    },
+    {
       "version": "0.109.0",
       "tag": "v0.109.0",
       "at": "2026-12-10T09:01:16+09:00",

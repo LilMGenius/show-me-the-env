@@ -1,6 +1,31 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.109.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "maintain",
+          "subject": "ending a holder left its logon-only agenv task down",
+          "breaking": false,
+          "bullets": [
+            "maintain.ps1 records the running agenv task each holder it ends belongs to (the process Task Scheduler started for a task named with the product prefix, or one that process started, read from Schedule.Service GetRunningTasks) and starts that task again right after the package installer, and when the run ends if a scope stopped first; a task it cannot start fails the run by name",
+            "The Npm scope records the tasks of the holders it ends the same way, and agenv-update-all.cmd does the same for the processes its hand-off ends",
+            "Measured 2026-12-10: the hand-written desktop script ended every process under the Node folder, which ended agenv-hook-watch, whose only trigger is logon, and an hour later a plugin upgrade removed the versions open Codex sessions ran with nothing left to restore them",
+            "test/update-all-launcher.test.mjs drives the restart after an installer, the one at the end of a failed scope and the one after the hand-off with fake process tables and Task Scheduler"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "launchers",
+          "subject": "the update launcher test failed on a short TEMP path",
+          "breaking": false,
+          "bullets": [
+            "Verify (windows-latest) failed on 6dcc8d9 because the Windows launcher test named its profile through the hosted runner's 8.3 TEMP alias (RUNNER~1) while Windows PowerShell hands the profile on in its long form; the fixture now resolves its folder to the long form first, as the CPA launcher test does"
+          ]
+        }
+      ]
+    },
     "0.109.0": {
       "commits": [
         {
