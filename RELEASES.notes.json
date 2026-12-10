@@ -1,6 +1,42 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.110.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "an update left roots down while each was copied back",
+          "breaking": false,
+          "bullets": [
+            "The watcher stages a spare of each retained bundle between updates, so a removed root goes back by one rename and an emptied one by links",
+            "Vacant roots are restored first, those with a spare before those that need a copy, the root replaced most recently first",
+            "A scan that restored anything leaves capturing and staging to the next scan with nothing to restore",
+            "While cache events keep arriving the watcher scans at least once a second instead of waiting for them to stop",
+            "Each repair is logged as it lands, and a restored vacant root says how many ms after the scan found it gone it came back",
+            "CASE-43 in docs/hook-cases/restore-speed.md and the patch skill; test/hooks/restore-window.test.mjs fails on the earlier code"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "hooks",
+          "subject": "the case table left out CASE-42",
+          "breaking": false,
+          "bullets": [
+            "The table lists CASE-42 with its runtime, tests and routes, and its intro no longer stops the added cases at CASE-41"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "llms",
+          "subject": "carry the window guard line into the public full text",
+          "breaking": false,
+          "bullets": [
+            "llms-full.txt is generated from AGENTS.md, which gained the window guard sentence, so verify failed its byte check"
+          ]
+        }
+      ]
+    },
     "0.110.0": {
       "commits": [
         {

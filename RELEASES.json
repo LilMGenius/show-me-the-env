@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.110.1",
+      "tag": "v0.110.1",
+      "at": "2026-12-10T12:37:48+09:00",
+      "through": "35bb7a16bdb724642f6a565e9db2b36eb065084b",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "an update left roots down while each was copied back",
+          "breaking": false,
+          "sha": "35bb7a16bdb724642f6a565e9db2b36eb065084b"
+        }
+      ]
+    },
+    {
       "version": "0.110.0",
       "tag": "v0.110.0",
       "at": "2026-12-10T12:18:34+09:00",
