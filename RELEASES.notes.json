@@ -1,6 +1,30 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.110.0": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "launchers",
+          "subject": "mark the elevated update launcher's window as wanted",
+          "breaking": false,
+          "bullets": [
+            "The launcher reopens itself elevated in a window the person watches, so its Start-Process carries windowed and passes the window checks"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "hooks",
+          "subject": "refuse a typed shell command that opens a console window",
+          "breaking": false,
+          "bullets": [
+            "Repository checks never see a command an agent types, so a hand-typed WMI start left two Windows Terminal windows on the founder's screen on 2026-12-10",
+            "A PreToolUse hook on both hosts now denies a WMI Create without ShowWindow 0, a Start-Process without -WindowStyle Hidden and a node one-liner that detaches a child without windowsHide, naming the fix in one line",
+            "A line carrying windowed passes, a command that only searches or prints text passes, and an unreadable payload is allowed"
+          ]
+        }
+      ]
+    },
     "0.109.4": {
       "commits": [
         {
