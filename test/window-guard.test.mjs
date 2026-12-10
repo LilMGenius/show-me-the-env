@@ -32,6 +32,23 @@ test('window guard: a hidden launch, a process read, an ordinary one-liner and a
   assert.equal(windowedReason('git commit -m "Start-Process node now hidden"'), null);
 });
 
+test('window guard: a reading command that chains a launch is still read', () => {
+  assert.match(windowedReason('Get-Content a.txt; Start-Process node -ArgumentList s.mjs'), /-WindowStyle Hidden/);
+  assert.match(windowedReason('git status && Start-Process pwsh'), /-WindowStyle Hidden/);
+  assert.match(windowedReason('Get-Content p.json | pwsh -NoProfile -Command "Start-Process node"'), /-WindowStyle Hidden/);
+  assert.equal(windowedReason('rg -n "Start-Process" skills | Select-Object -First 5'), null);
+});
+
+test('window guard hook: input it cannot read is refused when it names a launch and let through otherwise', () => {
+  const feed = (input) => spawnSync(process.execPath, [GUARD], { input, encoding: 'utf8', windowsHide: true });
+  const risky = feed('{"tool_input":{"command":"Start-Process node -ArgumentList s.mjs"');
+  assert.equal(risky.status, 0);
+  assert.equal(JSON.parse(risky.stdout).hookSpecificOutput.permissionDecision, 'deny');
+  const plain = feed('{"tool_input":{"command":"git status"');
+  assert.equal(plain.status, 0);
+  assert.equal(plain.stdout, '');
+});
+
 test('window guard: a script handed to pwsh -File is read too', () => {
   const dir = mkdtempSync(join(tmpdir(), 'window-guard-'));
   const file = join(dir, 'start.ps1');

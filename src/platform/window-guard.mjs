@@ -6,8 +6,9 @@
 // 2026-12-10: an agent restarted two sheet servers with a hand-typed Invoke-CimMethod and two Windows Terminal windows
 // stayed on the founder's screen). Scripts in a repository are checked by LilMSkills repokit scripts/windowless.mjs and
 // scheduled tasks by scripts/verify.ps1; a command typed by hand reaches neither, so this hook reads it before it runs.
-// A line carrying "windowed: <reason>" is a window someone asked for and passes. Anything this hook cannot read is
-// allowed: a guard that breaks a session is worse than the window it prevents.
+// A line carrying "windowed: <reason>" is a window someone asked for and passes. When the hook cannot read its input or
+// fails on it, it still refuses raw text that names a launch and lets everything else through: refusing every command
+// on its own fault would stop the session, and allowing every one would reopen the window it exists to close.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -61,7 +62,7 @@ function reasonIn(text) {
 // The refusal reason for a shell command, or null when it shows no window.
 export function windowedReason(command) {
   const text = Array.isArray(command) ? command.join(' ') : String(command ?? '');
-  if (!text || READS_TEXT.test(text)) return null;
+  if (!text || (READS_TEXT.test(text) && !/[;&\n]|\|\s*(?:pwsh|powershell|cmd|node)\b/i.test(text))) return null;
   for (const part of [text, ...decoded(text), ...scripts(text)]) {
     const reason = reasonIn(part);
     if (reason) return reason;
@@ -76,12 +77,16 @@ export function decide(payload) {
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'agenv window guard: ' + reason + ". A window that is the point carries a 'windowed: <reason>' comment." } };
 }
 
+// The decision for raw stdin: the parsed payload's when it parses, otherwise one read straight from the raw text.
+export function decideRaw(raw) {
+  try { return decide(JSON.parse(raw.replace(/^\uFEFF/, ''))); } catch { /* unreadable: judge the raw text */ }
+  try { return decide({ tool_input: { command: raw } }); } catch { return null; }
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   let raw = '';
   try { raw = readFileSync(0, 'utf8'); } catch { process.exit(0); }
-  let payload;
-  try { payload = JSON.parse(raw.replace(/^\uFEFF/, '')); } catch { process.exit(0); }
-  const out = decide(payload);
+  const out = decideRaw(raw);
   if (out) process.stdout.write(JSON.stringify(out));
   process.exit(0);
 }
