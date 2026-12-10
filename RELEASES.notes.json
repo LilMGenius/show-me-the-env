@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.112.6": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "skill-links",
+          "subject": "a checkout its own installer linked read as unloaded",
+          "breaking": false,
+          "bullets": [
+            "unlisted-skill-checkouts counts a checkout an agent skill folder links into",
+            "A plugin whose install script links its clone no longer reads as reaching no agent",
+            "The new test reports a self-linked checkout without the links and passes it with them"
+          ]
+        }
+      ]
+    },
     "0.112.5": {
       "commits": [
         {

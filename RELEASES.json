@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.112.6",
+      "tag": "v0.112.6",
+      "at": "2026-12-11T04:43:47+09:00",
+      "through": "4a11d5a05fb8d6495bf52f11c93d0dd26a56db23",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "skill-links",
+          "subject": "a checkout its own installer linked read as unloaded",
+          "breaking": false,
+          "sha": "4a11d5a05fb8d6495bf52f11c93d0dd26a56db23"
+        }
+      ]
+    },
+    {
       "version": "0.112.5",
       "tag": "v0.112.5",
       "at": "2026-12-11T03:40:06+09:00",
