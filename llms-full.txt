@@ -1333,6 +1333,7 @@ Start at the entry point, then follow the implementation, packaging and checks:
 - One module owns each operation. Keep README claims tied to their checks or measurements, and edit `support.json` or its adapter sources instead of the generated support table. `node scripts/support-table.mjs --check` and `node scripts/support-doc.mjs --check` verify the published copies.
 - `scripts/openness-check.mjs` is enforced by Repo verification and CI. Counts in `scripts/openness-baseline.json` may only fall; the owner also runs it with `--needles <file>` from their own records, outside any repository. Search history with `paperthin:deid` before pushing a unit.
 - Everything the product registers on a machine (scheduled tasks, services, launchers) is named with the `agenv-` prefix.
+- A test that starts a process stops it in a `finally` around its own body, not only in an after hook: `node:test` runs after hooks in the order they were added and skips the rest once one throws, so a fixture's folder removal that races the process's writes leaves the process holding the test file open until CI times out.
 
 ## Commits and releases
 
