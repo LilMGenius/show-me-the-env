@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.111.0",
+      "tag": "v0.111.0",
+      "at": "2026-12-10T14:35:10+09:00",
+      "through": "5fa5b5bdd5e8a08ac29cac7252c6704d014a5fcd",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "ignored",
+          "subject": "a runner could not read the ledgers its leader keeps",
+          "breaking": false,
+          "sha": "5fa5b5bdd5e8a08ac29cac7252c6704d014a5fcd"
+        }
+      ]
+    },
+    {
       "version": "0.110.3",
       "tag": "v0.110.3",
       "at": "2026-12-10T14:10:19+09:00",

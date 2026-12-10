@@ -1,6 +1,23 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.111.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "ignored",
+          "subject": "a runner could not read the ledgers its leader keeps",
+          "breaking": false,
+          "bullets": [
+            "scripts/ignored-sync.mjs collects with agenv ignored, commits and pushes only ignored/ of the profile, and sends each runner a commit whose whole tree is ignored/, so no secret or config of the profile reaches it",
+            "The runner copy lands in <runner root>/ignored by push-to-checkout and every file the manifest lists is hashed there and compared",
+            "The leader is the only writer: a file a runner changed or added is copied into <runner root>/ignored-kept, checked, reported and then replaced",
+            "A commit the task could not sign without a passphrase window is left undone and named, and an agenv older than the narrowed scan collects nothing",
+            "scripts/repair-ignored-sync-task.ps1 registers the hidden agenv-ignored-sync task hourly at minute 10 after the two skill tasks reach the same runners, and verify -Mode Live fails while it is missing or differs"
+          ]
+        }
+      ]
+    },
     "0.110.3": {
       "commits": [
         {
