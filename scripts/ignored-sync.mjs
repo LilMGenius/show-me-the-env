@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Keeps the ignored files a person chose (task ledgers first) the same on every machine they work on. The leader collects them into
-// its private profile with agenv ignored (preview, then exactly that approval), commits and pushes only ignored/, and sends each runner
-// a commit whose whole tree is ignored/, never the profile: a runner holds no sign-in, key or token, so it never receives secrets/ or
-// configs/. On the runner the commit lands in <runner root>/ignored by git's push-to-checkout (receive.denyCurrentBranch updateInstead),
-// which writes each file as git keeps it and refuses while the runner changed one. The leader is the only writer: a file a runner
-// changed or added is copied into <runner root>/ignored-kept/<stamp>/, checked, reported, and only then put back to the leader's copy.
-// Every file the manifest lists is then hashed on the runner and compared with the manifest.
+// its private profile with agenv ignored (preview, then exactly that approval), then commits, pushes and sends only the files
+// ignored/manifest.json lists, with the manifest and the store's two rules: a file anything else left in ignored/ stays on disk, out of
+// every commit, and is named in the log. Each runner gets a commit whose whole tree is those files, never the profile: a runner holds
+// no sign-in, key or token, so it never receives secrets/ or configs/. On the runner the commit lands in <runner root>/ignored by git's
+// push-to-checkout (receive.denyCurrentBranch updateInstead), which writes each file as git keeps it and refuses while the runner
+// changed one. The leader is the only writer: a file a runner changed or added is copied into <runner root>/ignored-kept/<stamp>/,
+// checked, reported, and only then put back to the leader's copy. Every file the manifest lists is then hashed on the runner and
+// compared with the manifest.
 //   node scripts/ignored-sync.mjs [--data-root <profile>] [--root <folder>]... [--class <names>] [--host <ssh alias | local>]...
 //                                 [--runner-root <folder>] [--agenv <bin/agenv.mjs>] [--no-collect] [--dry-run]
 // Flags left out come from the profile's ignoredSync ({ roots, classes, runners: { root, hosts } }). --host local is a folder on this
@@ -88,51 +90,102 @@ function collect() {
 }
 
 // A hidden task that signs would wait on a passphrase window nobody sees, so the key is tried first with prompting refused.
+const signs = () => out(git(['config', '--type=bool', '--get', 'commit.gpgsign'])) === 'true';
 function signingBlock() {
-  if (out(git(['config', '--get', 'commit.gpgsign'])) !== 'true') return null;
+  if (!signs()) return null;
   const key = out(git(['config', '--get', 'user.signingkey']));
   if (!key) return 'commit.gpgsign is true but user.signingkey is unset';
   const r = run(out(git(['config', '--get', 'gpg.program'])) || 'gpg', ['--batch', '--pinentry-mode', 'error', '--local-user', key, '--detach-sign', '--armor', '--output', '-'], { input: 'agenv ignored-sync signing check' });
   return r.status === 0 ? null : 'the signing key would ask for its passphrase (' + why(r) + ')';
 }
 
-// Only ignored/ is committed, by path, so another session's staged or unstaged work in the profile stays where it is. The profile is
-// brought up to its remote first when that is a fast-forward git can make around the other work, so the push lands.
-function commitProfile() {
+// What a sync keeps of ignored/, as paths of the profile: its manifest, the store's two rules and every file the manifest lists. Adding
+// the whole folder once committed a backup another tool had left there and sent it to every runner, so a file nothing lists stays on
+// disk, out of every commit and away from every runner, and is named here. A listed file missing from the folder stops the commit and
+// the send, so a deletion never travels and each runner keeps its last good copy.
+function keptPaths() {
+  const dir = path.join(dataRoot, 'ignored');
+  let listed;
+  try { listed = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).files.map((e) => e.path); } catch (e) { return fail('kept: ignored/manifest.json lists no files this script reads (' + e.message + ')'); }
+  const outside = listed.filter((p) => typeof p !== 'string' || /[\\:\0]/.test(p) || p.split('/').some((s) => !s || s === '.' || s === '..'));
+  if (outside.length) return fail('kept: ignored/manifest.json names ' + outside.length + ' path(s) outside ignored/, so nothing was committed or sent: ' + outside.slice(0, 3).join(', '));
+  const onDisk = new Set(fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((d) => d.isFile()).map((d) => path.relative(dir, path.join(d.parentPath, d.name)).split(path.sep).join('/')));
+  const missing = listed.filter((p) => !onDisk.has(p));
+  if (missing.length) return fail('kept: ' + missing.length + ' file(s) ignored/manifest.json lists are missing, so nothing was committed or sent: ' + missing.slice(0, 3).join(', '));
+  const wanted = new Set(['manifest.json', '.gitignore', '.gitattributes', ...listed]);
+  const strays = [...onDisk].filter((p) => !wanted.has(p));
+  if (strays.length) say('kept: ' + strays.length + ' file(s) in ignored/ that its manifest does not list stay out: ' + strays.slice(0, 3).join(', ') + (strays.length > 3 ? ', ...' : ''));
+  return [...wanted].filter((p) => onDisk.has(p)).map((p) => 'ignored/' + p);
+}
+
+// Pathspecs reach git literally, so no file name is read as a pattern, and every tree is built in a temporary index, so the profile's
+// own index is never touched while it is made.
+const LITERAL = { ...process.env, GIT_LITERAL_PATHSPECS: '1' };
+const tempIndex = (name) => path.join(os.tmpdir(), 'agenv-ignored-sync-' + process.pid + '.' + name + '.index');
+function indexSteps(name, steps) {
+  const index = tempIndex(name);
+  try {
+    let last = '';
+    for (const [args, input] of steps) {
+      const r = git(args, { env: { ...LITERAL, GIT_INDEX_FILE: index }, input });
+      if (r.status !== 0) return fail(name + ': git ' + args[0] + ' failed:', why(r));
+      last = out(r);
+    }
+    return last || fail(name + ': git wrote no tree');
+  } finally { fs.rmSync(index, { force: true }); }
+}
+// The tree of the kept paths alone, rooted at ignored/: what the profile commits there and what every runner receives.
+function keptTree() {
+  const kept = keptPaths();
+  return kept && indexSteps('kept', [[['add', '--pathspec-from-file=-', '--pathspec-file-nul'], kept.join('\0')], [['write-tree', '--prefix=ignored/']]]);
+}
+
+// The profile's own index takes HEAD's ignored/ whenever they differ, after a commit here or one an earlier run could not finish, and
+// none of its other entries change.
+function alignIndex() {
+  if (git(['diff', '--cached', '--quiet', '--', 'ignored'], { env: LITERAL }).status === 0) return;
+  const r = git(['reset', '-q', '--', 'ignored'], { env: LITERAL });
+  if (r.status !== 0) fail('profile: its index still differs from HEAD under ignored/:', why(r));
+}
+
+// The profile's commit is its HEAD with ignored/ replaced by the kept tree, and it moves HEAD only while HEAD is still the commit it
+// was built on, so a commit that landed meanwhile is never undone and another session's staged or unstaged work stays where it is. The
+// profile is brought up to its remote first when that is a fast-forward git can make around the other work, so the push lands.
+function commitProfile(kept) {
   if (git(['fetch', '-q', 'origin']).status === 0) git(['merge', '--ff-only', '-q', '@{upstream}']);
-  const added = git(['add', '--', 'ignored']);
-  if (added.status !== 0) return fail('profile: git add ignored failed:', why(added));
-  if (git(['diff', '--cached', '--quiet', '--', 'ignored']).status === 0) return say('profile: ignored/ is committed as it is');
-  const count = out(git(['diff', '--cached', '--name-only', '--', 'ignored'])).split('\n').filter(Boolean).length;
+  const head = out(git(['rev-parse', '--verify', '-q', 'HEAD']));
+  if (!head) return fail('profile: no commit to add ignored/ to');
+  if (out(git(['rev-parse', '--verify', '-q', head + ':ignored'])) === kept) { alignIndex(); return say('profile: ignored/ is committed as it is'); }
+  const tree = indexSteps('profile', [[['read-tree', head]], [['rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'ignored']], [['read-tree', '--prefix=ignored/', kept]], [['write-tree']]]);
+  if (!tree) return null;
+  const count = out(git(['diff-tree', '-r', '--name-only', head, tree])).split('\n').filter(Boolean).length;
   const block = signingBlock();
   if (block) return fail('profile: ignored/ was left uncommitted, ' + block + '; the runners still receive it');
-  const commit = git(['commit', '--only', '-q', '-m', 'chore(ignored): keep the ignored files this machine holds', '-m', '- ' + count + ' path(s) under ignored/ as agenv ignored wrote them', '--', 'ignored']);
-  if (commit.status !== 0) return fail('profile: commit failed:', why(commit));
+  // commit-tree signs only when asked, whatever commit.gpgsign says.
+  const subject = 'chore(ignored): keep the ignored files this machine holds';
+  const made = git(['commit-tree', tree, '-p', head, ...(signs() ? ['-S'] : []), '-m', subject, '-m', '- ' + count + ' path(s) under ignored/, the files its manifest lists']);
+  const commit = out(made);
+  if (made.status !== 0 || !commit) return fail('profile: commit failed:', why(made));
+  const moved = git(['update-ref', '-m', 'commit: ' + subject, 'HEAD', commit, head]);
+  if (moved.status !== 0) return fail('profile: HEAD moved while ' + commit.slice(0, 7) + ' was made, so it was left out:', why(moved));
+  alignIndex();
   const push = git(['push', '-q', 'origin', 'HEAD:main']);
-  if (push.status !== 0) return fail('profile: committed ' + out(git(['rev-parse', '--short', 'HEAD'])) + ' but the push failed:', why(push));
-  return say('profile: committed and pushed ' + count + ' path(s) as ' + out(git(['rev-parse', '--short', 'HEAD'])));
+  if (push.status !== 0) return fail('profile: committed ' + commit.slice(0, 7) + ' but the push failed:', why(push));
+  return say('profile: committed and pushed ' + count + ' path(s) as ' + commit.slice(0, 7));
 }
 
 const MIRROR = 'refs/agenv/ignored-mirror';
 const IDENT = { GIT_AUTHOR_NAME: 'agenv-ignored-sync', GIT_AUTHOR_EMAIL: 'agenv-ignored-sync@machine.invalid', GIT_COMMITTER_NAME: 'agenv-ignored-sync', GIT_COMMITTER_EMAIL: 'agenv-ignored-sync@machine.invalid' };
-// The commit runners receive: ignored/ of the profile folder as the whole tree, built in a temporary index so the profile's own index
-// is never touched, and made only when that tree changed. It carries no signature, since it only ever goes to a runner.
-function mirrorCommit() {
-  if (!fs.existsSync(path.join(dataRoot, 'ignored', 'manifest.json'))) return fail('mirror: the profile holds no ignored/manifest.json yet');
-  const index = path.join(os.tmpdir(), 'agenv-ignored-sync-' + process.pid + '.index');
-  try {
-    const env = { ...process.env, GIT_INDEX_FILE: index };
-    const added = git(['add', '--', 'ignored'], { env });
-    if (added.status !== 0) return fail('mirror: git add failed:', why(added));
-    const tree = out(git(['write-tree', '--prefix=ignored/'], { env }));
-    const prev = out(git(['rev-parse', '--verify', '--quiet', MIRROR]));
-    if (prev && out(git(['rev-parse', prev + '^{tree}'])) === tree) { say('mirror: unchanged at ' + prev.slice(0, 12)); return prev; }
-    const made = git(['commit-tree', tree, ...(prev ? ['-p', prev] : []), '--no-gpg-sign', '-m', 'ignored files of the profile, ' + stamp()], { env: { ...process.env, ...IDENT } });
-    const commit = out(made);
-    if (made.status !== 0 || git(['update-ref', MIRROR, commit, ...(prev ? [prev] : [])]).status !== 0) return fail('mirror: commit failed:', why(made));
-    say('mirror: ' + commit.slice(0, 12) + ' holds ' + out(git(['ls-tree', '-r', '--name-only', commit])).split('\n').length + ' path(s)');
-    return commit;
-  } finally { fs.rmSync(index, { force: true }); }
+// The commit runners receive: the kept tree as its whole tree, made only when that tree changed. It carries no signature, since it only
+// ever goes to a runner.
+function mirrorCommit(tree) {
+  const prev = out(git(['rev-parse', '--verify', '--quiet', MIRROR]));
+  if (prev && out(git(['rev-parse', prev + '^{tree}'])) === tree) { say('mirror: unchanged at ' + prev.slice(0, 12)); return prev; }
+  const made = git(['commit-tree', tree, ...(prev ? ['-p', prev] : []), '--no-gpg-sign', '-m', 'ignored files of the profile, ' + stamp()], { env: { ...process.env, ...IDENT } });
+  const commit = out(made);
+  if (made.status !== 0 || git(['update-ref', MIRROR, commit, ...(prev ? [prev] : [])]).status !== 0) return fail('mirror: commit failed:', why(made));
+  say('mirror: ' + commit.slice(0, 12) + ' holds ' + out(git(['ls-tree', '-r', '--name-only', commit])).split('\n').length + ' path(s)');
+  return commit;
 }
 
 const sshExe = (() => { const g = path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git', 'usr', 'bin', 'ssh.exe'); return fs.existsSync(g) ? g : 'ssh'; })();
@@ -171,8 +224,11 @@ function sendTo(host, commit) {
 }
 
 if (!values['no-collect']) collect();
-if (values['dry-run']) { say('dry run: would commit ignored/ in ' + dataRoot + ' and send it to ' + (hosts.join(', ') || 'no runner')); process.exit(failed ? 1 : 0); }
-if (fs.existsSync(path.join(dataRoot, 'ignored'))) commitProfile();
-const commit = hosts.length ? mirrorCommit() : null;
+if (values['dry-run']) { say('dry run: would commit the files ignored/manifest.json lists in ' + dataRoot + ' and send them to ' + (hosts.join(', ') || 'no runner')); process.exit(failed ? 1 : 0); }
+const hasManifest = fs.existsSync(path.join(dataRoot, 'ignored', 'manifest.json'));
+const kept = hasManifest ? keptTree() : null;
+if (kept) commitProfile(kept);
+if (hosts.length && !hasManifest) fail('mirror: the profile holds no ignored/manifest.json yet');
+const commit = hosts.length && kept ? mirrorCommit(kept) : null;
 if (commit) for (const host of hosts) sendTo(host, commit);
 process.exit(failed ? 1 : 0);
