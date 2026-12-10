@@ -47,9 +47,10 @@ const why = (r) => (plain(r.stderr || '').trim() || plain(r.stdout || '').trim()
 const stamp = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(/[-: ]/g, '').slice(0, 12);
 
 // The agenv this machine runs: --agenv, else the package beside an agenv command on PATH (npm puts its global shims there).
-// An agenv before NARROW_SCAN read a ledger at any depth and walked worktrees and scratch clones, so an approval this script makes on
-// its own would copy evidence folders whole into the profile; such a version is refused.
-const NARROW_SCAN = [0, 110, 3];
+// An agenv before 0.110.3 read a ledger at any depth and walked worktrees and scratch clones, and one before NARROW_SCAN read every
+// file under an ignored folder with no cap per repository, so an approval this script makes on its own could copy evidence folders
+// whole into the profile; such a version is refused.
+const NARROW_SCAN = [0, 112, 0];
 function agenvEntry() {
   if (values.agenv) return path.resolve(values.agenv);
   for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
@@ -68,6 +69,7 @@ function atLeast(version, floor) {
 
 const leftOut = (p) => Object.entries(p.preview?.left ?? {}).filter(([, n]) => n).map(([k, n]) => n + ' ' + k).join(', ');
 const answer = (r) => { try { return JSON.parse(r.stdout); } catch { return { status: 'failed', error: 'agenv printed no JSON: ' + why(r) }; } };
+const drops = (actions) => actions.filter((a) => a.action === 'drop').length;
 // A ledger can change between the preview and its approval, which then names another preview; the pair is tried three times.
 function collect() {
   const entry = agenvEntry();
@@ -78,12 +80,15 @@ function collect() {
   for (let attempt = 1; attempt <= 3; attempt++) {
     const p = answer(run(process.execPath, base));
     const note = leftOut(p) ? ' (left out: ' + leftOut(p) + ')' : '';
+    // What the per-repository cap left out, largest first, as agenv names it.
+    if (attempt === 1) for (const line of (p.lines ?? []).filter((l) => l.startsWith('cap '))) say('collect: ' + line);
     if (p.status === 'satisfied') return say('collect: the profile already holds every chosen file' + note);
     if (p.status !== 'needs-consent') return fail('collect:', p.error ?? (p.lines ?? []).join(' | '));
-    say('collect: ' + p.preview.actions.length + ' file(s) to copy' + note + (values['dry-run'] ? '; dry run, not approved' : ''));
+    const planned = p.preview.actions;
+    say('collect: ' + (planned.length - drops(planned)) + ' file(s) to copy and ' + drops(planned) + ' to drop' + note + (values['dry-run'] ? '; dry run, not approved' : ''));
     if (values['dry-run']) return null;
     const d = answer(run(process.execPath, [...base, '--approve', p.preview.digest]));
-    if (d.status === 'changed') return say('collect: copied ' + d.written.length + ' file(s) into ' + path.join(dataRoot, 'ignored'));
+    if (d.status === 'changed') return say('collect: copied ' + (d.written.length - drops(d.preview.actions)) + ' and dropped ' + drops(d.preview.actions) + ' file(s) in ' + path.join(dataRoot, 'ignored'));
     if (d.status !== 'needs-consent') return fail('collect:', d.error ?? (d.lines ?? []).join(' | '));
   }
   return fail('collect: the files kept changing under three previews');
@@ -198,7 +203,9 @@ function ps(host, script) {
 }
 const ENSURE = "if (-not (Test-Path -LiteralPath \"$r/.git\")) { git init -q -b main $r; 'created' }; foreach ($kv in @(@('receive.denyCurrentBranch', 'updateInstead'), @('core.autocrlf', 'false'))) { if ((git -C $r config --get $kv[0]) -ne $kv[1]) { git -C $r config $kv[0] $kv[1] } }; 'ready'";
 const keepAside = (to) => "$k='" + to + "'; foreach ($line in @(git -C $r -c core.quotepath=false status --porcelain=v1 --untracked-files=all)) { $p = $line.Substring(3); $from = Join-Path $r $p; if (Test-Path -LiteralPath $from -PathType Leaf) { $dest = Join-Path $k $p; New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null; Copy-Item -LiteralPath $from -Destination $dest -Force; if ((Get-FileHash -LiteralPath $from).Hash -ne (Get-FileHash -LiteralPath $dest).Hash) { throw ('the copy of ' + $p + ' did not match') }; 'kept ' + $p } }; git -C $r reset -q --hard; git -C $r clean -q -fd";
-const VERIFY = "$m = Get-Content -Raw -Encoding UTF8 -LiteralPath \"$r/manifest.json\" | ConvertFrom-Json; $ok = 0; foreach ($e in $m.files) { $f = Join-Path $r $e.path; if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { 'missing ' + $e.path } elseif ((Get-FileHash -Algorithm SHA256 -LiteralPath $f).Hash.ToLower() -ne $e.sha256) { 'differs ' + $e.path } else { $ok++ } }; 'head ' + (git -C $r rev-parse HEAD); 'ok ' + $ok";
+// Hashed through .NET: Get-FileHash took 6.1 ms a file on a runner and SHA256 itself 0.66 ms (201 ledgers, 2026-12-11), and a
+// manifest holds thousands of files once the work folders are kept.
+const VERIFY = "$m = Get-Content -Raw -Encoding UTF8 -LiteralPath \"$r/manifest.json\" | ConvertFrom-Json; $h = [Security.Cryptography.SHA256]::Create(); $ok = 0; foreach ($e in $m.files) { $f = Join-Path $r $e.path; if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { 'missing ' + $e.path; continue }; $s = [IO.File]::OpenRead($f); try { $hex = [BitConverter]::ToString($h.ComputeHash($s)).Replace('-', '').ToLower() } finally { $s.Dispose() }; if ($hex -ne $e.sha256) { 'differs ' + $e.path } else { $ok++ } }; 'head ' + (git -C $r rev-parse HEAD); 'ok ' + $ok";
 
 function sendTo(host, commit) {
   const ready = ps(host, ENSURE);

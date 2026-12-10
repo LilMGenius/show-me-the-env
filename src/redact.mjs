@@ -30,6 +30,14 @@ export function secretNamed(relativePath) {
   return SECRET_FILE_NAME.test(relativePath.replaceAll('\\', '/'));
 }
 
+// A path that says where secrets are kept: a folder or file named for secrets or credentials, or an environment file under any name
+// (.envrc, .env-prod, prod.env). A copy leaves such a path out even when its text shows no key, since that is where a key would be.
+const SECRET_PLACE = /(^|\/)[^/]*(secret|credential)[^/]*(\/|$)|(^|\/)(\.env[^/]*|[^/]+\.env)$/i;
+
+export function secretPlaced(relativePath) {
+  return SECRET_PLACE.test(relativePath.replaceAll('\\', '/'));
+}
+
 // String.search ignores the lastIndex a global pattern keeps, so one shape list serves both redaction and detection.
 export function looksSecret(text) {
   return SECRET_SHAPES.some(([, shape]) => text.search(shape) !== -1);

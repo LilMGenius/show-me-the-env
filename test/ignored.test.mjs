@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -11,7 +11,8 @@ import { ignoredCommand } from '../src/commands/ignored.mjs';
 import { DEFAULT_CLASSES, globToRegExp, classOf, validateClasses } from '../src/ignored/classes.mjs';
 import { scanRoots } from '../src/ignored/scan.mjs';
 
-// agenv ignored copies the ignored files a person chose by class (ledgers, evidence, notes) into their private profile and back.
+// agenv ignored copies the ignored files a person chose by class (ledgers, .omo and .re0 work, evidence, notes) into their private
+// profile and back.
 // Every repository, file and value here is invented; the "network" is the absence of any: the module imports none.
 const [GIT] = await whichAll('git');
 const sha = (text) => createHash('sha256').update(text).digest('hex');
@@ -76,6 +77,8 @@ test('a leading slash anchors a bare name at the repository root, as in .gitigno
   assert.equal(classOf('TODO.mine.local.md', DEFAULT_CLASSES), 'ledger');
   assert.equal(classOf('runs/evidence/TODO.copy.md', DEFAULT_CLASSES), 'evidence');
   assert.equal(classOf('docs/TODO.deep.md', DEFAULT_CLASSES), null);
+  assert.equal(classOf('.re0/evidence/run/log.md', DEFAULT_CLASSES), 'work', 'text in a work folder is work, evidence or not');
+  assert.equal(classOf('docs/.omo/plan.md', DEFAULT_CLASSES), null, 'a work folder is the one at the checkout root');
 });
 
 test('the search keeps main checkouts and worktrees on a branch, and never enters a scratch folder, a detached worktree or a checkout', async (t) => {
@@ -124,9 +127,86 @@ test('the scan lists only ignored files of a chosen class, and says why it left 
   const w = await world(t);
   const found = await scanRoots({ roots: [w.root], classes: DEFAULT_CLASSES });
   assert.deepEqual(found.files.map((f) => f.repo + ':' + f.file + ':' + f.class), ['alpha:TODO.mine.md:ledger', 'alpha:evidence/run1/log.txt:evidence', 'alpha:notes/ideas.md:notes', 'group/beta:TODO.b.md:ledger'].sort((a, b) => a.localeCompare(b)));
-  assert.deepEqual(found.left, { dependencyOrBuild: 2, secretShaped: 2, notText: 1, tooLarge: 1, notOnBranch: 0 });
+  assert.deepEqual(found.left, { dependencyOrBuild: 2, secretShaped: 2, notText: 1, tooLarge: 1, pathTooLong: 0, overCap: 0, notOnBranch: 0 });
   assert.deepEqual(found.repos, ['alpha', 'group/beta']);
   assert.equal((await scanRoots({ roots: [w.root], classes: { ledger: DEFAULT_CLASSES.ledger } })).files.length, 2);
+});
+
+test('the work class keeps the text under .omo and .re0 at a checkout root, and never media, archives, dependencies, secrets or dumps', async (t) => {
+  const base = mkdtempSync(path.join(os.tmpdir(), 'agenv-ignored-work-'));
+  t.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const root = path.join(base, 'work');
+  const alpha = path.join(root, 'alpha');
+  mkdirSync(alpha, { recursive: true });
+  await git(alpha, 'init', '--quiet');
+  put(alpha, '.gitignore', '.omo/\n.re0/\nTODO*.md\n');
+  put(alpha, 'TODO.local.md', 'ledger\n');
+  const kept = ['.omo/plans/plan.md', '.omo/runs/today/result.json', '.omo/runs/today/events.jsonl', '.omo/runs/today/report.html', '.omo/runs/today/out.txt', '.omo/runs/today/table.csv', '.re0/memo.md'];
+  for (const rel of kept) put(alpha, rel, 'kept ' + rel + '\n');
+  for (const name of ['shot.png', 'clip.mp4', 'sound.wav', 'bundle.zip', 'backup.tar']) put(alpha, '.omo/runs/today/' + name, 'not a text kind\n');
+  put(alpha, '.omo/runs/today/node_modules/pkg/README.md', 'dependency\n');
+  put(alpha, '.re0/clone/.git/HEAD', 'ref: refs/heads/main\n');
+  put(alpha, '.re0/clone/notes.md', 'a note of a repository of its own\n');
+  put(alpha, '.omo/secrets/keys.md', 'no key in this text\n');
+  put(alpha, '.re0/credential-check/notes.md', 'no key in this text either\n');
+  put(alpha, '.omo/runs/today/.env.local.txt', 'A=1\n');
+  put(alpha, '.omo/runs/today/leak.txt', 'AKIA' + 'ABCDEFGHIJKLMNOP' + '\n');
+  put(alpha, '.omo/runs/today/dump.txt', 'x'.repeat(2 * 1024 * 1024 + 1));
+  put(alpha, '.omo/runs/today/blob.txt', 'a\0b');
+  const found = await scanRoots({ roots: [root], classes: { ledger: DEFAULT_CLASSES.ledger, work: DEFAULT_CLASSES.work } });
+  assert.deepEqual(found.files.map((f) => f.file + ':' + f.class).sort(), ['TODO.local.md:ledger', ...kept.map((rel) => rel + ':work')].sort());
+  assert.deepEqual(found.left, { dependencyOrBuild: 0, secretShaped: 4, notText: 1, tooLarge: 1, pathTooLong: 0, overCap: 0, notOnBranch: 0 });
+  assert.deepEqual(found.capped, []);
+});
+
+test('below the root the cap keeps the shallowest and newest files, drops the largest past its size, names them and reads no deeper', async (t) => {
+  const base = mkdtempSync(path.join(os.tmpdir(), 'agenv-ignored-cap-'));
+  t.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const root = path.join(base, 'work');
+  const alpha = path.join(root, 'alpha');
+  mkdirSync(alpha, { recursive: true });
+  await git(alpha, 'init', '--quiet');
+  put(alpha, '.gitignore', '.omo/\n.re0/\nTODO*.md\n');
+  put(alpha, 'TODO.local.md', 'a root ledger, larger than the whole cap and never cut\n');
+  const aged = (rel, bytes, minutesAgo) => {
+    put(alpha, rel, 'x'.repeat(bytes));
+    const when = new Date(Date.now() - minutesAgo * 60_000);
+    utimesSync(path.join(alpha, rel), when, when);
+  };
+  aged('.omo/new.md', 12, 10);
+  aged('.re0/mid.md', 8, 20);
+  aged('.omo/old.md', 10, 30);
+  aged('.re0/oldest.md', 20, 40);
+  aged('.omo/deep/deeper.md', 1, 1);
+  aged('.omo/deep/more/deepest.md', 1, 1);
+  const found = await scanRoots({ roots: [root], classes: { ledger: DEFAULT_CLASSES.ledger, work: DEFAULT_CLASSES.work }, cap: { files: 3, bytes: 25 } });
+  assert.deepEqual(found.files.map((f) => f.file).sort(), ['.omo/old.md', '.re0/mid.md', 'TODO.local.md'].sort());
+  assert.equal(found.left.overCap, 2);
+  assert.deepEqual(found.capped, [{ repo: 'alpha', kept: 2, keptBytes: 18, left: 2, leftBytes: 32, largest: [{ file: '.re0/oldest.md', bytes: 20 }, { file: '.omo/new.md', bytes: 12 }], unread: 1, depth: 2 }]);
+});
+
+test('the cap names what it left out, and a copy the scan no longer keeps leaves the profile and its manifest', async (t) => {
+  const w = await world(t);
+  put(w.alpha, '.gitignore', 'TODO*.md\nevidence/\nnotes/\nnode_modules/\ndist/\n.env\n.omo/\n');
+  const mib = 1024 * 1024;
+  for (let i = 1; i <= 8; i++) put(w.alpha, '.omo/run' + i + '.txt', String(i).repeat(Math.floor(1.9 * mib)));
+  const first = await w.go({ class: 'ledger,work' });
+  assert.equal(first.preview.actions.filter((a) => a.class === 'work').length, 8);
+  assert.equal((await w.go({ class: 'ledger,work', approve: first.preview.digest })).exitCode, 0);
+  put(w.alpha, '.omo/run8.txt', '8'.repeat(Math.floor(1.99 * mib)));
+  put(w.alpha, '.omo/run9.txt', '9'.repeat(Math.floor(1.5 * mib)));
+  const second = await w.go({ class: 'ledger,work' });
+  assert.deepEqual(second.preview.actions.map((a) => a.action + ' ' + a.path).sort(), ['add alpha/.omo/run9.txt', 'drop alpha/.omo/run8.txt']);
+  assert.match(second.lines.join('\n'), /cap alpha: kept 8 file\(s\) \(14\.8 MiB\) below its root; left out 1 \(2\.0 MiB\), the largest first: \.omo\/run8\.txt \(2\.0 MiB\)/);
+  const done = await w.go({ class: 'ledger,work', approve: second.preview.digest });
+  assert.equal(done.exitCode, 0, done.lines.join('\n'));
+  assert.match(done.lines.join('\n'), /dropped alpha\/\.omo\/run8\.txt/);
+  assert.equal(existsSync(path.join(w.profile, 'ignored', 'alpha', '.omo', 'run8.txt')), false);
+  const listed = JSON.parse(readFileSync(path.join(w.profile, 'ignored', 'manifest.json'), 'utf8')).files.map((f) => f.path);
+  assert.equal(listed.includes('alpha/.omo/run8.txt'), false);
+  assert.equal(listed.includes('alpha/.omo/run9.txt'), true);
+  const ledgersOnly = await w.go({ class: 'ledger' });
+  assert.equal(ledgersOnly.exitCode, 0, 'a run of other classes leaves the work copies alone: ' + ledgersOnly.lines.join('\n'));
 });
 
 test('a preview changes nothing, the digest copies exactly that, and a second run has nothing to do', async (t) => {

@@ -1,10 +1,11 @@
-// agenv ignored: keeps the ignored files a person chose (ledgers, evidence, notes) in their private profile, and puts them back on
-// another machine. Without --approve it lists what it would do and a digest and changes nothing; with that digest it does exactly that.
-// Nothing leaves this machine on its own: the copy goes into the profile folder, which the person publishes or not.
+// agenv ignored: keeps the ignored files a person chose (ledgers, the .omo and .re0 work folders, evidence, notes) in their private
+// profile, and puts them back on another machine. Without --approve it lists what it would do and a digest and changes nothing; with
+// that digest it does exactly that. Nothing leaves this machine on its own: the copy goes into the profile folder, which the person
+// publishes or not.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_CLASSES, validateClasses } from '../ignored/classes.mjs';
-import { scanRoots } from '../ignored/scan.mjs';
+import { MAX_PATH, scanRoots } from '../ignored/scan.mjs';
 import { applyCollect, applyRestore, planCollect, planRestore } from '../ignored/store.mjs';
 import { EXIT } from '../schema.mjs';
 import { remoteOf } from '../snapshot.mjs';
@@ -39,6 +40,12 @@ async function profileIsPrivate(dataRoot, m) {
 
 const approveLine = (values, digest) => 'agenv ignored' + (values.restore ? ' --restore' : '') + (values.classes ? ' --classes ' + path.resolve(values.classes) : '') + (values.class ? ' --class ' + values.class : '') + ' ' + (values.root ?? []).map((r) => '--root ' + path.resolve(r)).join(' ') + (values['data-root'] ? ' --data-root ' + path.resolve(values['data-root']) : '') + ' --approve ' + digest;
 
+const size = (bytes) => (bytes < 1024 * 1024 ? Math.ceil(bytes / 1024) + ' KiB' : (bytes / 1024 / 1024).toFixed(1) + ' MiB');
+// One line per repository the cap cut, naming what it left out largest first; ignored-sync logs these lines as they are.
+const capLine = (c) => 'cap ' + c.repo + ': kept ' + c.kept + ' file(s) (' + size(c.keptBytes) + ') below its root'
+  + (c.left ? '; left out ' + c.left + ' (' + size(c.leftBytes) + '), the largest first: ' + c.largest.map((f) => f.file + ' (' + size(f.bytes) + ')').join(', ') + (c.left > c.largest.length ? ', ...' : '') : '')
+  + (c.unread ? '; ' + c.unread + ' folder(s) at depth ' + c.depth + ' and below not read' : '');
+
 export async function ignoredCommand(values, m) {
   const roots = (values.root ?? []).map((r) => path.resolve(r));
   if (!roots.length) throw new UsageError('Name the folders that hold your repositories with --root <folder>.\n' + USAGE);
@@ -46,12 +53,15 @@ export async function ignoredCommand(values, m) {
   const restore = Boolean(values.restore);
   let plan;
   let left = null;
+  let capped = [];
   try {
     if (restore) plan = planRestore({ dataRoot, roots });
     else {
-      const found = await scanRoots({ roots, classes: classes(values), env: m.env });
-      plan = planCollect({ dataRoot, files: found.files });
+      const chosenClasses = classes(values);
+      const found = await scanRoots({ roots, classes: chosenClasses, env: m.env });
+      plan = planCollect({ dataRoot, files: found.files, scope: { classes: Object.keys(chosenClasses), repos: found.repos } });
       left = found.left;
+      capped = found.capped;
     }
   } catch (e) {
     if (e instanceof UsageError) throw e;
@@ -69,11 +79,12 @@ export async function ignoredCommand(values, m) {
   for (const r of plan.rules ?? []) lines.push('store rule ' + r.path + ': lets every kept file into the profile repository and keeps its bytes');
   const notes = [];
   if (left) {
-    const parts = [['dependency or build folders', left.dependencyOrBuild], ['secret-shaped files', left.secretShaped], ['files that are not text', left.notText], ['files over the size limit', left.tooLarge], ['worktrees on no branch', left.notOnBranch]].filter(([, n]) => n);
+    const parts = [['dependency or build folders', left.dependencyOrBuild], ['secret-shaped files', left.secretShaped], ['files that are not text', left.notText], ['files over the size limit', left.tooLarge], ['paths over ' + MAX_PATH + ' characters', left.pathTooLong], ['files past the per-repository cap', left.overCap], ['worktrees on no branch', left.notOnBranch]].filter(([, n]) => n);
     if (parts.length) notes.push('left out: ' + parts.map(([w, n]) => n + ' ' + w).join(', '));
   }
+  notes.push(...capped.map(capLine));
   if (plan.elsewhere) notes.push(plan.elsewhere + ' copies belong to repositories that are not under these roots');
-  const preview = { digest: plan.digest, actions: plan.actions.map(({ action, path: p, class: c, bytes, sha256 }) => ({ action, path: p, class: c, bytes, sha256 })), rules: (plan.rules ?? []).map(({ path: p, sha256 }) => ({ path: p, sha256 })), same: plan.same, kept: plan.kept ?? [], left };
+  const preview = { digest: plan.digest, actions: plan.actions.map(({ action, path: p, class: c, bytes, sha256 }) => ({ action, path: p, class: c, bytes, sha256 })), rules: (plan.rules ?? []).map(({ path: p, sha256 }) => ({ path: p, sha256 })), same: plan.same, kept: plan.kept ?? [], left, capped };
   if (!plan.actions.length && !plan.rules?.length) return { status: 'satisfied', exitCode: EXIT.ok, preview, lines: [...lines, ...notes, restore ? 'nothing to restore; every copy is already here or kept' : 'nothing to copy; the profile already holds every chosen file as it is'] };
   if (values.approve !== plan.digest) {
     const tail = values.approve ? 'that approval is for another preview' : (restore ? 'files are written into the repositories under your roots' : 'copies go into ' + path.join(dataRoot, 'ignored') + ', which must be a private repository');
@@ -84,5 +95,6 @@ export async function ignoredCommand(values, m) {
     if (why) return { status: 'failed', exitCode: EXIT.failure, preview, lines: ['nothing was copied: ' + why + ', and ignored files are kept only in a private repository'] };
   }
   const done = restore ? applyRestore({ plan }) : applyCollect({ dataRoot, plan });
-  return { status: 'changed', exitCode: EXIT.ok, preview, written: done, lines: [...done.map((p) => (restore ? 'restored ' : 'copied ') + p), ...notes] };
+  const verb = { restore: 'restored ', add: 'copied ', update: 'copied ', drop: 'dropped ' };
+  return { status: 'changed', exitCode: EXIT.ok, preview, written: done, lines: [...plan.actions.map((a) => verb[a.action] + a.path), ...notes] };
 }

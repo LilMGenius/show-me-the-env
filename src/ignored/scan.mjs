@@ -1,14 +1,23 @@
 // Finds git repositories under the roots a person names and lists the ignored files in them that belong to a chosen class, leaving out
-// what must not be copied: dependency and build output, anything shaped like a secret by name or by text, files that are not text and
-// files larger than MAX_BYTES. Nothing is read from a place the person did not name, and nothing is written.
-import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+// what must not be copied: dependency and build output, anything shaped like a secret by name, place or text, files that are not text,
+// files larger than MAX_BYTES and paths longer than MAX_PATH. Below a repository's root it keeps at most CAP, so a folder of thousands
+// of run logs is neither read whole nor copied whole. Nothing is read from a place the person did not name, and nothing is written.
+import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { findGit, gitIn } from '../git.mjs';
-import { looksSecret, secretNamed } from '../redact.mjs';
+import { looksSecret, secretNamed, secretPlaced } from '../redact.mjs';
 import { classOf, pathspecsOf } from './classes.mjs';
 
 // Chosen, not measured: a ledger, an evidence note or a memo is text far below this size, and a text file above it is almost always a dump.
 export const MAX_BYTES = 2 * 1024 * 1024;
+// A copy lives at <profile>/ignored/<repository>/<file> and on a runner at <runner root>/ignored/<repository>/<file>, each prefix about
+// 30 characters, and a Windows tool held to the 260-character path limit (git without core.longpaths) fails past it; 200 characters of
+// <repository>/<file> leave room for either prefix and the temporary name a copy is first written under.
+export const MAX_PATH = 200;
+// What one repository keeps below its root. Chosen 2026-12-11 from the .omo and .re0 text of the 28 repositories on one machine that
+// had any: at 1,000 files and 16 MiB, 20 of them fit whole and all of them come to about 10,000 files and 127 MiB, a profile far below
+// the 1 GB GitHub recommends for a repository and a manifest a runner hashes through in seconds. A file at the root (a ledger) is never cut.
+export const CAP = Object.freeze({ files: 1000, bytes: 16 * 1024 * 1024 });
 // How deep under a root a repository is looked for (a root, a group of projects, a project, and one level more).
 const MAX_DEPTH = 4;
 const DEPENDENCY_OR_BUILD = new Set(['node_modules', 'dist', 'build', 'out', 'target', '.next', '.nuxt', '.cache', '.venv', 'venv', '__pycache__', 'coverage', '.gradle', '.git']);
@@ -40,15 +49,40 @@ function findRepos(root, depth, out, left) {
   for (const e of entries) if (e.isDirectory() && !DEPENDENCY_OR_BUILD.has(e.name) && !MACHINE_OWN.test(e.name)) findRepos(path.join(root, e.name), depth + 1, out, left);
 }
 
-// Every file under a collapsed ignored folder, so a class inside an ignored folder is still seen. A folder holding a repository of
-// its own (a clone the parent ignores) belongs to that repository, never to this one.
-function expand(repo, folder, out) {
-  const entries = readdirSync(path.join(repo, folder), { withFileTypes: true });
-  if (entries.some((e) => e.name === '.git')) return;
-  for (const e of entries) {
-    const rel = folder + '/' + e.name;
-    if (e.isDirectory()) { if (!DEPENDENCY_OR_BUILD.has(e.name)) expand(repo, rel, out); } else out.push(rel);
+const depthOf = (rel) => rel.split('/').length;
+
+// The class files under the folders git collapsed (an ignored folder is listed whole), read a level at a time from the shallowest.
+// The cap ranks shallower files first, so once the class files known down to one level reach it, no deeper file could be kept and the
+// folders at that level are left unread; counted holds the class files known per depth and grows as the walk finds more. A dependency
+// or build folder, a link and a folder holding a repository of its own (a clone the parent ignores) are never entered.
+function walk(repo, folders, classes, limit, counted) {
+  const found = [];
+  let pending = folders;
+  while (pending.length) {
+    const depth = pending.reduce((low, f) => Math.min(low, depthOf(f)), Infinity);
+    let known = 0;
+    for (const [d, n] of counted) if (d > 1 && d <= depth) known += n;
+    if (known >= limit) return { found, unread: pending.length, depth };
+    const next = [];
+    for (const folder of pending) {
+      if (depthOf(folder) !== depth) { next.push(folder); continue; }
+      let entries;
+      try {
+        if (!lstatSync(path.join(repo, folder)).isDirectory()) continue;
+        entries = readdirSync(path.join(repo, folder), { withFileTypes: true });
+      } catch { continue; /* a folder that vanished while listing has nothing to keep */ }
+      if (entries.some((e) => e.name === '.git')) continue;
+      for (const e of entries) {
+        const rel = folder + '/' + e.name;
+        if (e.isDirectory()) { if (!DEPENDENCY_OR_BUILD.has(e.name)) next.push(rel); } else if (e.isFile() && classOf(rel, classes)) {
+          found.push(rel);
+          counted.set(depth + 1, (counted.get(depth + 1) ?? 0) + 1);
+        }
+      }
+    }
+    pending = next;
   }
+  return { found, unread: 0, depth: null };
 }
 
 // The ignored files of one repository, asked of git with the classes as pathspecs so it never walks a folder no class reaches into.
@@ -57,13 +91,7 @@ function expand(repo, folder, out) {
 async function ignoredIn(git, repo, specs, env) {
   const r = await gitIn(git, repo, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z', ...(specs.length ? ['--', ...specs] : [])], { ...env, GIT_CEILING_DIRECTORIES: path.dirname(repo) });
   if (!r.ok) throw new Error('git could not list the ignored files of ' + repo + ': ' + r.err.trim());
-  const files = [];
-  for (const name of r.out.split('\0').filter(Boolean)) {
-    if (!name.endsWith('/')) { files.push(name); continue; }
-    if (name.slice(0, -1).split('/').some((s) => DEPENDENCY_OR_BUILD.has(s))) { files.push(name); continue; }
-    try { expand(repo, name.slice(0, -1), files); } catch { /* a folder that vanished while listing has nothing to keep */ }
-  }
-  return files;
+  return r.out.split('\0').filter(Boolean);
 }
 
 function firstBlockHasNul(file) {
@@ -74,13 +102,87 @@ function firstBlockHasNul(file) {
   } finally { closeSync(fd); }
 }
 
-// repo is the repository's path from its root ('_root' for the root itself); file is the path inside it.
-export async function scanRoots({ roots, classes, env = process.env }) {
+// The text of a file that may be copied, or null with the reason counted: a file that is not text is told by its first block, so a
+// folder of screenshots is not read whole, and a file whose text holds a key or token stays here.
+function readable(abs, left) {
+  try {
+    if (firstBlockHasNul(abs)) { left.notText++; return null; }
+    const bytes = readFileSync(abs);
+    if (looksSecret(bytes.toString('utf8'))) { left.secretShaped++; return null; }
+    return bytes;
+  } catch { return null; /* a file that vanished while listing has nothing to keep */ }
+}
+
+// The files one repository keeps, and what the cap left out of it. A file at the root is always kept. Below it the files are ranked
+// shallowest first and, at one depth, newest first; the first cap.files of them that are text and hold no secret are kept, and while
+// those come to more than cap.bytes the largest goes, so what is left out is named largest first.
+function keepIn(repo, id, names, classes, cap, left) {
+  const listed = [];
+  const folders = [];
+  for (const name of names) {
+    const bare = name.replace(/\/$/, '');
+    if (bare.split('/').some((s) => DEPENDENCY_OR_BUILD.has(s))) { left.dependencyOrBuild++; continue; }
+    if (name.endsWith('/')) folders.push(bare); else if (classOf(bare, classes)) listed.push(bare);
+  }
+  const counted = new Map();
+  for (const rel of listed) counted.set(depthOf(rel), (counted.get(depthOf(rel)) ?? 0) + 1);
+  const walked = walk(repo, folders, classes, cap.files, counted);
+  const ranked = [];
+  for (const file of [...listed, ...walked.found]) {
+    if (secretNamed(file) || secretPlaced(file)) { left.secretShaped++; continue; }
+    if ((id + '/' + file).length > MAX_PATH) { left.pathTooLong++; continue; }
+    let stat;
+    try { stat = statSync(path.join(repo, file)); } catch { continue; }
+    if (!stat.isFile()) continue;
+    if (stat.size > MAX_BYTES) { left.tooLarge++; continue; }
+    ranked.push({ file, class: classOf(file, classes), bytes: stat.size, mtime: stat.mtimeMs, depth: depthOf(file) });
+  }
+  ranked.sort((a, b) => a.depth - b.depth || (a.depth > 1 ? b.mtime - a.mtime : 0) || a.file.localeCompare(b.file));
+  const kept = [];
+  const over = [];
+  let below = 0;
+  for (const r of ranked) {
+    if (r.depth > 1 && below >= cap.files) { over.push(r); continue; }
+    const content = readable(path.join(repo, r.file), left);
+    if (!content) continue;
+    kept.push({ repo: id, file: r.file, class: r.class, bytes: content.length, content, depth: r.depth });
+    if (r.depth > 1) below++;
+  }
+  const largestFirst = (a, b) => b.bytes - a.bytes || a.file.localeCompare(b.file);
+  const dropped = new Set();
+  let bytes = kept.reduce((sum, k) => sum + (k.depth > 1 ? k.bytes : 0), 0);
+  for (const k of kept.filter((x) => x.depth > 1).sort(largestFirst)) {
+    if (bytes <= cap.bytes) break;
+    dropped.add(k);
+    bytes -= k.bytes;
+  }
+  over.push(...dropped);
+  left.overCap += over.length;
+  const out = kept.filter((k) => !dropped.has(k));
+  const files = out.map(({ depth, ...k }) => k);
+  if (!over.length && !walked.unread) return { kept: files, cut: null };
+  const cut = {
+    repo: id,
+    kept: out.filter((k) => k.depth > 1).length,
+    keptBytes: bytes,
+    left: over.length,
+    leftBytes: over.reduce((sum, o) => sum + o.bytes, 0),
+    largest: over.sort(largestFirst).slice(0, 10).map((o) => ({ file: o.file, bytes: o.bytes })),
+    unread: walked.unread,
+    depth: walked.depth,
+  };
+  return { kept: files, cut };
+}
+
+// repo is the repository's path from its root ('_root' for the root itself); file is the path inside it. capped names each repository
+// the cap cut: what it kept and left out below its root, and how many folders the walk left unread.
+export async function scanRoots({ roots, classes, env = process.env, cap = CAP }) {
   const git = await findGit(env);
   const specs = pathspecsOf(classes);
   const files = [];
   const repos = [];
-  const left = { dependencyOrBuild: 0, secretShaped: 0, notText: 0, tooLarge: 0, notOnBranch: 0 };
+  const capped = [];
+  const left = { dependencyOrBuild: 0, secretShaped: 0, notText: 0, tooLarge: 0, pathTooLong: 0, overCap: 0, notOnBranch: 0 };
   for (const root of roots) {
     const found = [];
     findRepos(root, 0, found, left);
@@ -88,24 +190,11 @@ export async function scanRoots({ roots, classes, env = process.env }) {
       const id = posix(path.relative(root, repo)) || '_root';
       if (repos.includes(id)) throw new Error('Roots ' + roots.join(' and ') + ' both hold ' + id + '; name roots whose repositories have distinct paths.');
       repos.push(id);
-      for (const file of await ignoredIn(git, repo, specs, env)) {
-        const bare = file.replace(/\/$/, '');
-        if (bare.split('/').some((s) => DEPENDENCY_OR_BUILD.has(s))) { left.dependencyOrBuild++; continue; }
-        const className = classOf(file, classes);
-        if (!className) continue;
-        if (secretNamed(file)) { left.secretShaped++; continue; }
-        const abs = path.join(repo, file);
-        let stat;
-        try { stat = statSync(abs); } catch { continue; }
-        if (!stat.isFile()) continue;
-        if (stat.size > MAX_BYTES) { left.tooLarge++; continue; }
-        // A file that is not text is told by its first block, so a folder of screenshots is not read whole.
-        if (firstBlockHasNul(abs)) { left.notText++; continue; }
-        const bytes = readFileSync(abs);
-        if (looksSecret(bytes.toString('utf8'))) { left.secretShaped++; continue; }
-        files.push({ repo: id, file, class: className, bytes: bytes.length, content: bytes });
-      }
+      const { kept, cut } = keepIn(repo, id, await ignoredIn(git, repo, specs, env), classes, cap, left);
+      files.push(...kept);
+      if (cut) capped.push(cut);
     }
   }
-  return { files: files.sort((a, b) => (a.repo + '/' + a.file).localeCompare(b.repo + '/' + b.file)), repos: repos.sort(), left };
+  const byPath = (a, b) => (a.repo + '/' + a.file).localeCompare(b.repo + '/' + b.file);
+  return { files: files.sort(byPath), repos: repos.sort(), left, capped: capped.sort((a, b) => a.repo.localeCompare(b.repo)) };
 }

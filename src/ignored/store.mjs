@@ -2,7 +2,7 @@
 // ignored/manifest.json, a list of { path, class, bytes, sha256 } with paths relative to a repository and never an absolute path of any
 // machine. A plan is a list of actions with a digest, so the person approves exactly what is written; every file written is read back
 // and compared with the hash it was planned with before the next one.
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { digest } from '../canonical.mjs';
@@ -24,9 +24,13 @@ export function readManifest(dataRoot) {
   return manifest;
 }
 
-// What copying the scanned files would do: add what the profile lacks, update what differs, leave what is the same.
-export function planCollect({ dataRoot, files }) {
-  const have = new Map(readManifest(dataRoot).files.map((e) => [e.path, e]));
+// What copying the scanned files would do: add what the profile lacks, update what differs, leave what is the same, and drop a copy
+// the scan no longer chooses (its file was deleted, fell past the cap or now looks like a secret) when the scan covered its class and
+// its repository (scope: { classes, repos }), so the profile holds what the leader holds; a dropped copy stays in the profile's history.
+// A copy of a class or repository the scan did not cover is left as it is.
+export function planCollect({ dataRoot, files, scope = null }) {
+  const manifest = readManifest(dataRoot);
+  const have = new Map(manifest.files.map((e) => [e.path, e]));
   const actions = [];
   let same = 0;
   for (const f of files) {
@@ -35,6 +39,9 @@ export function planCollect({ dataRoot, files }) {
     if (old?.sha256 === hash) { same++; continue; }
     actions.push({ action: old ? 'update' : 'add', path: entryPath(f), class: f.class, bytes: f.bytes, sha256: hash, content: f.content });
   }
+  const chosen = new Set(files.map(entryPath));
+  const covered = (e) => scope?.classes.includes(e.class) && scope.repos.some((r) => e.path.startsWith(r + '/'));
+  for (const e of manifest.files) if (!chosen.has(e.path) && covered(e)) actions.push({ action: 'drop', path: e.path, class: e.class, bytes: e.bytes, sha256: e.sha256 });
   const rules = Object.entries(STORE_RULES).map(([name, text]) => ({ path: name, content: Buffer.from(text) }))
     .filter((r) => !existsSync(stored(dataRoot, r.path)) || !readFileSync(stored(dataRoot, r.path)).equals(r.content))
     .map((r) => ({ ...r, sha256: sha(r.content) }));
@@ -49,15 +56,26 @@ function writeChecked(target, bytes, hash) {
   renameSync(temporary, target);
 }
 
+// A dropped copy leaves the manifest before its file goes, so a run cut short between the two leaves a file nothing lists, which a
+// sync keeps out, and never a listed file that is missing. Folders a drop empties go with it, up to ignored/.
 export function applyCollect({ dataRoot, plan }) {
   for (const r of plan.rules) writeChecked(stored(dataRoot, r.path), r.content, r.sha256);
-  for (const a of plan.actions) writeChecked(stored(dataRoot, a.path), a.content, a.sha256);
+  const copies = plan.actions.filter((a) => a.action !== 'drop');
+  const drops = plan.actions.filter((a) => a.action === 'drop');
+  for (const a of copies) writeChecked(stored(dataRoot, a.path), a.content, a.sha256);
   const manifest = readManifest(dataRoot);
   const byPath = new Map(manifest.files.map((e) => [e.path, e]));
-  for (const a of plan.actions) byPath.set(a.path, { path: a.path, class: a.class, bytes: a.bytes, sha256: a.sha256 });
+  for (const a of copies) byPath.set(a.path, { path: a.path, class: a.class, bytes: a.bytes, sha256: a.sha256 });
+  for (const a of drops) byPath.delete(a.path);
   const files = [...byPath.values()].sort((x, y) => x.path.localeCompare(y.path));
   const body = Buffer.from(JSON.stringify({ schemaVersion: 1, files }, null, 2) + '\n');
   writeChecked(manifestFile(dataRoot), body, sha(body));
+  for (const a of drops) {
+    rmSync(stored(dataRoot, a.path), { force: true });
+    for (let dir = path.dirname(stored(dataRoot, a.path)); dir.startsWith(storeDir(dataRoot) + path.sep); dir = path.dirname(dir)) {
+      try { rmdirSync(dir); } catch { break; /* a folder that still holds a copy stays */ }
+    }
+  }
   return plan.actions.map((a) => a.path);
 }
 

@@ -1,9 +1,13 @@
 // The classes of ignored file a person may choose to keep, as name patterns. A pattern without a slash matches a file name at any
 // depth; one with a slash is anchored at the repository root, a leading slash only anchoring it as in .gitignore, and ** crosses
 // folders while * does not. A ledger is kept at the repository root, so a ledger-shaped copy deep in an evidence folder is evidence.
-// The defaults name no one's convention beyond common ones; a person replaces them with a JSON file { "<class>": ["<pattern>", ...] } (--classes).
+// work is the text coding-agent plugins write into the .omo and .re0 folders at a checkout's root (plans, memos, run evidence); it
+// comes before evidence, so a file there is work under either name. The defaults name no one's convention beyond these common ones;
+// a person replaces them with a JSON file { "<class>": ["<pattern>", ...] } (--classes).
+const WORK_TEXT = ['md', 'json', 'jsonl', 'html', 'txt', 'csv'];
 export const DEFAULT_CLASSES = Object.freeze({
   ledger: ['/TODO*.md', '/PLAN*.md'],
+  work: ['.omo', '.re0'].flatMap((folder) => WORK_TEXT.map((ext) => '/' + folder + '/**/*.' + ext)),
   evidence: ['evidence/**', '**/evidence/**'],
   notes: ['NOTES*.md', 'notes/**', 'scratch/**'],
 });
@@ -24,10 +28,13 @@ export function pathspecsOf(classes) {
   return patterns.map((p) => ':(glob)' + (p.startsWith('/') ? p.slice(1) : p.includes('/') ? p : '**/' + p));
 }
 
-// The first class whose pattern matches the repository-relative path, or null.
+// The first class whose pattern matches the repository-relative path, or null. A scan asks this of every file it walks, so each
+// pattern is compiled once.
+const compiled = new Map();
+const patternOf = (p) => compiled.get(p) ?? compiled.set(p, globToRegExp(p)).get(p);
 export function classOf(relative, classes) {
   const path = relative.replaceAll('\\', '/');
-  for (const [name, patterns] of Object.entries(classes)) if (patterns.some((p) => globToRegExp(p).test(path))) return name;
+  for (const [name, patterns] of Object.entries(classes)) if (patterns.some((p) => patternOf(p).test(path))) return name;
   return null;
 }
 
