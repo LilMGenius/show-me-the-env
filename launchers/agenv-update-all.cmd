@@ -13,7 +13,7 @@ set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 net session >nul 2>&1
 if errorlevel 1 (
     echo Asking for administrator rights...
-    "%PS%" -NoProfile -Command "Start-Process -FilePath $env:AGENV_LAUNCHER -Verb RunAs" || pause
+    "%PS%" -NoProfile -Command "Start-Process -FilePath $env:AGENV_LAUNCHER -Verb RunAs" || pause & rem windowed: the person started this launcher to watch the update in its own elevated window
     exit /b
 )
 "%PS%" -NoProfile -ExecutionPolicy Bypass -Command "$s = [IO.File]::ReadAllText($env:AGENV_LAUNCHER); Invoke-Expression $s.Substring($s.LastIndexOf('#' + 'PS') + 3)"
