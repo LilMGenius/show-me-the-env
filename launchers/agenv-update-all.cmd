@@ -51,16 +51,36 @@ $handOff = Join-Path ([IO.Path]::GetTempPath()) ('agenv-hand-off-' + [guid]::New
 $status = $LASTEXITCODE
 # A package whose folder holds the PowerShell maintain.ps1 ran in is upgraded here, now that it has
 # exited, after the processes left in that folder end; the 10 s wait is the one maintain.ps1 gives them.
+# An agenv task one of those processes belongs to (the process Task Scheduler started for it, or one that
+# process started) is started again afterwards, as maintain.ps1 does, since a task whose only trigger is
+# logon otherwise stays down. This copy runs where PowerShell 7, which maintain.ps1 needs, cannot.
 if (Test-Path -LiteralPath $handOff) {
     foreach ($line in @(Get-Content -LiteralPath $handOff -Encoding UTF8 | Where-Object { $_ })) {
         $id, $source, $folder = $line -split [char]9
         Write-Host ('=== ' + $id + ', which held the PowerShell maintain.ps1 ran in ===')
         $prefix = $folder.TrimEnd('\') + '\'
         $held = { @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) }) }
-        foreach ($p in (& $held)) { Write-Host ('  ending PID ' + $p.ProcessId + ' ' + $p.ExecutablePath); Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+        $service = New-Object -ComObject Schedule.Service
+        $service.Connect()
+        $engines = @{}
+        foreach ($t in @($service.GetRunningTasks(1))) { if ($t.Name -like ($product.taskPrefix + '*')) { $engines[[int]$t.EnginePID] = [string]$t.Path } }
+        $parents = @{}
+        Get-CimInstance Win32_Process | ForEach-Object { $parents[[int]$_.ProcessId] = [int]$_.ParentProcessId }
+        $tasks = @()
+        foreach ($p in (& $held)) {
+            $seen = @{}
+            for ($at = [int]$p.ProcessId; -not $seen.ContainsKey($at); $at = $parents[$at]) { $seen[$at] = $true; if ($engines.ContainsKey($at)) { $tasks += $engines[$at]; break }; if (-not $parents.ContainsKey($at)) { break } }
+            Write-Host ('  ending PID ' + $p.ProcessId + ' ' + $p.ExecutablePath)
+            Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+        }
         for ($i = 0; $i -lt 40 -and (& $held).Count; $i++) { Start-Sleep -Milliseconds 250 }
         & winget upgrade --id $id --exact --source $source --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
         if ($LASTEXITCODE -ne 0) { Write-Host ('FAILED ' + $id + ': winget upgrade exited ' + $LASTEXITCODE); $status = 1 }
+        foreach ($task in @($tasks | Select-Object -Unique)) {
+            $name = Split-Path -Leaf $task
+            try { Start-ScheduledTask -TaskPath $task.Substring(0, $task.Length - $name.Length) -TaskName $name; Write-Host ('  started ' + $task + ' again') }
+            catch { Write-Host ('FAILED ' + $task + ': could not start it again: ' + $_.Exception.Message); $status = 1 }
+        }
     }
     Remove-Item -LiteralPath $handOff
 }

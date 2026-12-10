@@ -113,13 +113,14 @@ function maintainRun(t, { profile = {}, routes = {}, fakes = '', args }) {
 // winget, the process table and Stop-Process as functions: a listing returns the packages still pending,
 // an upgrade clears one unless it is sticky (as a package whose upgrade uses another install technology
 // stays), list answers for the packages it tracks, and install starts tracking one.
-const WINGET_FAKES = (pending, { sticky = [], tracked = [], processes = [] } = {}) => lines(
+const WINGET_FAKES = (pending, { sticky = [], crash = [], tracked = [], processes = [] } = {}) => lines(
   '$global:pending = [Collections.Generic.List[object]]::new()',
   ...pending.map((p) => "$global:pending.Add([pscustomobject]@{ Name = 'App " + p.id + "'; Id = '" + p.id + "'; Version = '1.0.0'; Available = '1.1.0' })"),
   '$global:sticky = @(' + sticky.map((s) => "'" + s + "'").join(', ') + ')',
   '$global:tracked = [Collections.Generic.List[string]]::new()',
   ...tracked.map((id) => "$global:tracked.Add('" + id + "')"),
-  '$global:procs = @(' + processes.map((p) => "[pscustomobject]@{ ProcessId = " + p.pid + "; ParentProcessId = 1; Name = 'held.exe'; ExecutablePath = '" + p.path + "' }").join(', ') + ')',
+  '$global:crash = @(' + crash.map((s) => "'" + s + "'").join(', ') + ')',
+  '$global:procs = @(' + processes.map((p) => "[pscustomobject]@{ ProcessId = " + p.pid + "; ParentProcessId = " + (p.parent ?? 1) + "; Name = 'held.exe'; ExecutablePath = '" + p.path + "' }").join(', ') + ')',
   '$global:procs += [pscustomobject]@{ ProcessId = $PID; ParentProcessId = 0; Name = "pwsh.exe"; ExecutablePath = "C:\\Program Files\\PowerShell\\7\\pwsh.exe" }',
   'function Get-CimInstance { $global:procs }',
   'function Stop-Process { $id = [int](Arg $args "-Id"); Record ("stop " + $id); $global:procs = @($global:procs | Where-Object { $_.ProcessId -ne $id }) }',
@@ -132,6 +133,7 @@ const WINGET_FAKES = (pending, { sticky = [], tracked = [], processes = [] } = {
   '    if ($args -contains "--id") {',
   '        $id = Arg $args "--id"',
   '        if ($global:sticky -contains $id) { "A newer version was found, but the install technology is different from the current version installed."; $global:LASTEXITCODE = -1978335189; return }',
+  '        if ($global:crash -contains $id) { throw "the installer crashed" }',
   '        $global:pending.RemoveAll([Predicate[object]] { param($p) $p.Id -eq $id }) | Out-Null; "Successfully installed"; return',
   '    }',
   '    "Name Id Version Available"; "----------------------------"',
@@ -176,6 +178,41 @@ test('Winget Audit lists pending packages and their holders and changes nothing'
   assert.match(r.out, /Example\.Untracked .*vendor-tool runs a copy winget does not track/);
   assert.deepEqual(r.calls.filter((c) => !c.startsWith('winget upgrade --source')), []);
 });
+
+// Task Scheduler as functions: the running tasks a Schedule.Service object answers, each with the process
+// it started, a state that is not running, and a start that records itself.
+const TASK_FAKES = (running) => lines(
+  '$global:runningTasks = @(' + running.map((t) => "[pscustomobject]@{ Name = '" + t.name + "'; Path = '\\" + t.name + "'; EnginePID = " + t.engine + " }").join(', ') + ')',
+  '$global:service = [pscustomobject]@{}',
+  '$global:service | Add-Member -MemberType ScriptMethod -Name Connect -Value { }',
+  '$global:service | Add-Member -MemberType ScriptMethod -Name GetRunningTasks -Value { param($Flags) $global:runningTasks }',
+  'function New-Object { if ($args -contains "Schedule.Service") { return $global:service }; Microsoft.PowerShell.Utility\\New-Object @args }',
+  'function Get-ScheduledTask { [pscustomobject]@{ State = "Ready" } }',
+  'function Start-ScheduledTask { Record ("start-task " + (Arg $args "-TaskPath") + (Arg $args "-TaskName")) }',
+);
+const NODE = 'C:\\Program Files\\Node';
+// A watcher task as Task Scheduler runs it: its own process (conhost) starts cmd, which starts node from
+// the package folder being replaced.
+const WATCHER = [{ pid: 601, parent: 600, path: NODE + '\\node.exe' }, { pid: 600, parent: 599, path: 'C:\\Windows\\System32\\cmd.exe' }, { pid: 599, parent: 4, path: 'C:\\Windows\\System32\\conhost.exe' }];
+const nodeRoutes = { packages: [{ package: 'Example.Node', source: 'winget', adapter: 'node', version: '1.0.0', root: NODE }] };
+
+test('Winget starts an agenv task again once the package whose holder it ended is replaced', { skip: !windows }, (t) => {
+  const fakes = WINGET_FAKES([{ id: 'Example.Node' }], { processes: WATCHER }) + TASK_FAKES([{ name: 'agenv-watch', engine: 599 }, { name: 'other-task', engine: 4 }]);
+  const r = maintainRun(t, { routes: nodeRoutes, fakes, args: '-Scope Winget -Mode Apply -StopHolders' });
+  assert.equal(r.status, 0, r.out);
+  const at = (c) => r.calls.findIndex((x) => x.startsWith(c));
+  assert.ok(at('stop 601') >= 0 && at('winget upgrade --id Example.Node') > at('stop 601') && at('start-task \\agenv-watch') > at('winget upgrade --id Example.Node'), r.calls.join(' | '));
+  assert.deepEqual(r.calls.filter((c) => c.startsWith('stop ') || c.startsWith('start-task')), ['stop 601', 'start-task \\agenv-watch'], 'only the holder ends, and only the agenv task it belongs to starts again');
+});
+
+test('a task whose holder a scope ended starts again when the run ends, even after that scope failed', { skip: !windows }, (t) => {
+  const fakes = WINGET_FAKES([{ id: 'Example.Node' }], { crash: ['Example.Node'], processes: WATCHER }) + TASK_FAKES([{ name: 'agenv-watch', engine: 599 }]);
+  const r = maintainRun(t, { routes: nodeRoutes, fakes, args: '-Scope Winget -Mode Apply -StopHolders' });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /FAILED Winget: the installer crashed/);
+  assert.deepEqual(r.calls.filter((c) => c.startsWith('stop ') || c.startsWith('start-task')), ['stop 601', 'start-task \\agenv-watch']);
+});
+
 
 test('Tools runs a manager route in place and fails naming each pinned tool no route reaches', (t) => {
   const row = (id, route, extra = {}) => ({ id, pin: '1.0.0', version: '1.0.0', path: '/opt/' + id, owner: null, route, package: null, source: null, root: null, steps: null, reason: null, ...extra });
@@ -340,6 +377,38 @@ test('the Windows launcher finds its checkout through its hardlink, previews, as
   assert.equal(calls.length, 4, calls.join('\n'));
   assert.match(applied.stdout, /Finished\./);
 });
+
+test('the Windows launcher starts an agenv task again after the hand-off ends its process', { skip: !windows }, (t) => {
+  const s = launcherRoot(t, LAUNCHER.windows);
+  const desktop = path.join(s.root, 'desktop', path.basename(LAUNCHER.windows));
+  linkSync(path.join(s.root, LAUNCHER.windows), desktop);
+  const fakeBin = path.join(s.root, 'fake-bin');
+  mkdirSync(fakeBin);
+  writeFileSync(path.join(fakeBin, 'winget.cmd'), '@echo winget %*>>"%AGENV_TEST_LOG%"\r\n@exit /b 0\r\n');
+  const command = readFileSync(path.join(app, LAUNCHER.windows), 'utf8').match(/^"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "(.+)"\r?$/m)[1];
+  // The process table, Stop-Process and Task Scheduler as functions defined before the launcher's own
+  // PowerShell runs: a shell task's conhost (700) started pwsh (701) from the folder handed off.
+  const fakes = lines(
+    'function Log([string]$Line) { Add-Content -LiteralPath $env:AGENV_TEST_LOG -Value $Line }',
+    "$global:procs = @([pscustomobject]@{ ProcessId = 701; ParentProcessId = 700; ExecutablePath = $env:AGENV_TEST_HELD + '\\pwsh.exe' }, [pscustomobject]@{ ProcessId = 700; ParentProcessId = 4; ExecutablePath = 'C:\\Windows\\System32\\conhost.exe' })",
+    'function Get-CimInstance { $global:procs }',
+    'function Stop-Process { $id = [int]$args[[array]::IndexOf($args, "-Id") + 1]; Log ("stop " + $id); $global:procs = @($global:procs | Where-Object { $_.ProcessId -ne $id }) }',
+    '$global:service = [pscustomobject]@{}',
+    '$global:service | Add-Member -MemberType ScriptMethod -Name Connect -Value { }',
+    "$global:service | Add-Member -MemberType ScriptMethod -Name GetRunningTasks -Value { param($Flags) @([pscustomobject]@{ Name = 'agenv-shim'; Path = '\\agenv-shim'; EnginePID = 700 }) }",
+    'function New-Object { if ($args -contains "Schedule.Service") { return $global:service }; Microsoft.PowerShell.Utility\\New-Object @args }',
+    'function Start-ScheduledTask { Log ("start-task " + $args[[array]::IndexOf($args, "-TaskPath") + 1] + $args[[array]::IndexOf($args, "-TaskName") + 1]) }',
+  );
+  const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const r = spawnSync(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', fakes + command], { input: 'y\r\n', encoding: 'utf8', windowsHide: true, timeout: 120_000, env: { ...s.env, AGENV_LAUNCHER: desktop, PATH: fakeBin + ';' + process.env.PATH } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const calls = s.calls().filter((c) => !c.startsWith('maintain ') && !c.startsWith('agenv '));
+  assert.equal(calls.length, 3, calls.join('\n'));
+  assert.equal(calls[0], 'stop 701');
+  assert.match(calls[1], /^winget upgrade --id Example\.Handed /);
+  assert.equal(calls[2], 'start-task \\agenv-shim');
+});
+
 
 test('the macOS and Linux launcher previews, asks, applies and previews a save from a checkout', { skip: windows }, (t) => {
   const s = launcherRoot(t, LAUNCHER.posix);

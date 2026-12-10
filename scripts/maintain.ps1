@@ -60,9 +60,52 @@ function Get-FolderHolders([string]$Folder) {
     @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, 'OrdinalIgnoreCase') })
 }
 
+# The agenv tasks a holder belongs to, kept so each is started again once the update that ended it is
+# done: a task whose only trigger is logon otherwise stays down (measured 2026-12-10: ending every process
+# under the Node folder ended agenv-hook-watch, and an hour later a plugin upgrade removed the versions
+# open Codex sessions ran, with nothing left to restore them). A holder belongs to a task when it is the
+# process Task Scheduler started for a running task named with the product's prefix, or one that process
+# started (Schedule.Service GetRunningTasks, hidden tasks included, names each task's process).
+$script:stoppedTasks = [Collections.Generic.List[string]]::new()
+function Register-HolderTasks($Holders) {
+    if (-not $IsWindows -or -not @($Holders).Count) { return }
+    $prefix = (Get-ProductManifest).taskPrefix
+    $service = New-Object -ComObject Schedule.Service
+    $service.Connect()
+    $engines = @{}
+    foreach ($t in @($service.GetRunningTasks(1))) { if ($t.Name -like ($prefix + '*')) { $engines[[int]$t.EnginePID] = [string]$t.Path } }
+    if (-not $engines.Count) { return }
+    $parents = @{}
+    Get-CimInstance Win32_Process | ForEach-Object { $parents[[int]$_.ProcessId] = [int]$_.ParentProcessId }
+    foreach ($h in @($Holders)) {
+        $seen = [Collections.Generic.HashSet[int]]::new()
+        for ($id = [int]$h.ProcessId; $seen.Add($id); $id = $parents[$id]) {
+            if ($engines.ContainsKey($id) -and -not $script:stoppedTasks.Contains($engines[$id])) { $script:stoppedTasks.Add($engines[$id]) }
+            if (-not $parents.ContainsKey($id)) { break }
+        }
+    }
+}
+
+# Starts each kept task that is not running now; returns the tasks it could not start, with the cause.
+function Restart-HolderTasks {
+    $failed = @()
+    foreach ($path in @($script:stoppedTasks)) {
+        $name = Split-Path -Leaf $path
+        $folder = $path.Substring(0, $path.Length - $name.Length)
+        $task = Get-ScheduledTask -TaskPath $folder -TaskName $name -ErrorAction SilentlyContinue
+        if (-not ($task -and $task.State -eq 'Running')) {
+            try { Start-ScheduledTask -TaskPath $folder -TaskName $name; Write-Host "  started $path again" }
+            catch { $failed += $path + ': ' + $_.Exception.Message; continue }
+        }
+        $null = $script:stoppedTasks.Remove($path)
+    }
+    return $failed
+}
+
 # Windows frees an ended process's files a moment later; the 10 s the CPA restart launcher gives an
 # ended listener covers it here too.
 function Stop-FolderHolders($Holders, [string]$Folder, [int[]]$Own) {
+    Register-HolderTasks $Holders
     foreach ($h in $Holders) {
         Write-Output "  ending PID $($h.ProcessId) $($h.ExecutablePath)"
         Stop-Process -Id $h.ProcessId -Force -ErrorAction SilentlyContinue
@@ -169,6 +212,8 @@ Invoke-Scope 'Winget' {
         })
         $attempts[$item.Id] = 'winget ' + $verb + ' exited ' + $LASTEXITCODE + $(if ($out.Count) { ': ' + $out[-1] } else { '' })
         $changed = $true
+        # A task ended for this package starts again on what it just installed.
+        foreach ($f in @(Restart-HolderTasks)) { $failed.Add('agenv task ' + $f) }
     }
     if ($changed) {
         # A new terminal reads PATH from the registry; an installer above may have changed it, and the scopes after this one start what it installed.
@@ -281,6 +326,7 @@ Invoke-Scope 'Npm' {
             if ($dependency.version -ne $target) {
                 $holders = @(Get-Holders (Join-Path $modules $name))
                 if ($holders.Count -and $sessionHosts -contains $name -and -not $StopHolders) { Write-Output "$name held by session PID $($holders.ProcessId -join ', '); close them and rerun"; $failed += $name; continue }
+                Register-HolderTasks $holders
                 $holders | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
                 & npm install -g "$name@$target" $allowScripts --fetch-retries=0 --fetch-timeout=30000
                 if ($LASTEXITCODE -ne 0) { $failed += $name; continue }
@@ -300,6 +346,7 @@ Invoke-Scope 'Npm' {
         $origin = Join-Path $folder.Parent.FullName ($folder.Name -replace '^\.(.+)-[^-]+$', '$1')
         $holders = @(Get-Holders $origin) + @(Get-Holders $folder.FullName)
         if (-not $StopHolders -and ($holders | Where-Object { $_.Name -match '^(codex|opencode)' })) { Write-Output "  kept: held by session PID $($holders.ProcessId -join ', ')"; continue }
+        Register-HolderTasks $holders
         $holders | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
         Remove-Item -LiteralPath $folder.FullName -Recurse -Force -ErrorAction SilentlyContinue
         if (Test-Path -LiteralPath $folder.FullName) { $failed += $folder.Name }
@@ -516,6 +563,12 @@ Invoke-Scope 'CliProxyApi' {
     Write-Output 'Installation reconciled. Existing processes retain their binary until a controlled restart; old releases are retained for rollback.'
 }
 
+# Whatever scope ended a task's process and stopped before it could start the task again, the task starts here.
+$taskFailures = @(Restart-HolderTasks)
+if ($taskFailures.Count) {
+    Write-Output ('FAILED agenv tasks: could not start again ' + ($taskFailures -join '; '))
+    $failedScopes.Add('agenv tasks')
+}
 if ($failedScopes.Count) {
     Write-Output ('maintain.ps1 -Mode ' + $Mode + ' failed in ' + ($failedScopes -join ', '))
     exit 1
