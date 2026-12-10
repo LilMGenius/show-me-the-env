@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.109.3",
+      "tag": "v0.109.3",
+      "at": "2026-12-10T11:20:21+09:00",
+      "through": "e7d652ad2ab09af25933092780df6138d9ae6075",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a machine that only ran load got no desktop launchers",
+          "breaking": false,
+          "sha": "e7d652ad2ab09af25933092780df6138d9ae6075"
+        }
+      ]
+    },
+    {
       "version": "0.109.2",
       "tag": "v0.109.2",
       "at": "2026-12-10T10:15:37+09:00",

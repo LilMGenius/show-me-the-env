@@ -1,6 +1,25 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.109.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a machine that only ran load got no desktop launchers",
+          "breaking": false,
+          "bullets": [
+            "Agenv load plans one action per desktopLaunchers entry of this platform whose Desktop file is missing or not the product's, applies it only with the plan digest and finds nothing to do the next time; before, only bootstrap.ps1 through copy-desktop-launchers.ps1 placed them, so an npm, native or plugin install that ran only load had none",
+            "Windows hardlinks the Desktop entry to the launcher file of the agenv that runs the load, an npm global install included, since agenv-update-all.cmd finds its product only through that link's other name beside scripts/maintain.ps1; macOS and Linux get an executable copy, which agenv-update-all.command follows through agenv on PATH",
+            "A Desktop file is replaced only when it holds the launcher's bytes, a version this machine's agenv installed (a journal receipt) or one the checkout committed, or is a shortcut or -Shortcut wrapper for the launcher; any other file is a blocked conflict naming it and is kept",
+            "The Desktop is the account's known folder for its own home and <home>/Desktop for any other home, so a test or sandbox home never reaches the account's Desktop, and a machine without a Desktop folder gets no launchers",
+            "Each change is an owned write with a rollback copy, and a Desktop entry, shortcut or launcher that changed after the plan is a conflict",
+            "docs/CONTRACT.md records the link target and why, skills/load/SKILL.md reads launcher actions in a preview, and llms-full.txt is regenerated",
+            "test/load-desktop-launchers.test.mjs places, updates, refuses, rolls back and relinks launchers in a synthetic product and runs agenv load twice in a synthetic home"
+          ]
+        }
+      ]
+    },
     "0.109.2": {
       "commits": [
         {
