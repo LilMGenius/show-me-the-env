@@ -1,6 +1,39 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.110.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "agents",
+          "subject": "a test could leave its process running until qa timed out",
+          "breaking": false,
+          "bullets": [
+            "A test that starts a process stops it in a finally around its own body, since node:test runs after hooks in the order they were added and skips the rest once one throws",
+            "llms-full.txt carries the new line"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "a failed restore window run held qa until it timed out",
+          "breaking": false,
+          "bullets": [
+            "The burst case stops its watcher in a finally block before the fixture removes the home, since after hooks run in the order they were added and the removal, racing the watcher's writes, failed and skipped the hook that would stop it",
+            "The wait for the watcher's first line gives up after 10 s, so a watcher that never starts fails the test instead of holding the file open"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "the restore window test failed every Linux qa run",
+          "breaking": false,
+          "bullets": [
+            "Its burst case runs the watcher CLI, which exits at once off Windows; skip it there, as test/hooks/watch-upgrade.test.mjs already does"
+          ]
+        }
+      ]
+    },
     "0.110.1": {
       "commits": [
         {
