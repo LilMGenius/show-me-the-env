@@ -1,6 +1,22 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.112.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "ignored",
+          "subject": "a sync failed on changing files and named none it left out",
+          "breaking": false,
+          "bullets": [
+            "Agenv ignored takes --settled-before <time> and copies only files that last changed before it, counting the others as left for a later run, and the approval line it prints carries the same time",
+            "ignored-sync gives the preview and its approval the same time, a minute before the run, so a file written between the two scans no longer makes every approval name another preview; the first run that kept the .omo and .re0 folders logged into one of them and failed all three approvals that way",
+            "The JSON preview carries the line of each repository the cap cut, which ignored-sync now logs; it read lines the JSON answer never had, so the hourly log named no file the cap left out",
+            "ignored-sync refuses an agenv before 0.112.3"
+          ]
+        }
+      ]
+    },
     "0.112.2": {
       "commits": [
         {
