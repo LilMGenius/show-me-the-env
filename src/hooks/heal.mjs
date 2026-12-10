@@ -8,7 +8,8 @@
 // --announce (CASE-32). And an environmental failure degrades to a no-op
 // rather than breaking the session it exists to protect.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOME, newestMtime, readJson, writeJson, writeText } from './env.mjs';
@@ -149,6 +150,13 @@ export function heal(hostId, { changedOnly = false } = {}) {
   }
 
   const plugins = host.listPlugins();
+  if (!plugins) {
+    // No list was read (CASE-44): the watch list and stamp stay, so the next
+    // prompt's guard tries the scan again.
+    record(host, { dur: (Date.now() - started) + 'ms', plugins: 'unread', restored });
+    return { host, scanned: 0, patched: [], settings: [], issues: [], fixes: repairs,
+      failed: [{ plugin: { id: host.label + ' plugin list' }, error: 'the host CLI gave no plugin list; the next prompt tries again' }] };
+  }
   const { patched, failed } = patchAll(host, TEMPLATE_CMD, plugins);
   const settings = [...fixSettings(host.settingsFile, { fix: true }), ...fixUserHooks(host, { fix: true })];
   // The window guard runs as a Codex user hook, since a plugin hook's approval dies with every release.
@@ -176,7 +184,7 @@ export function heal(hostId, { changedOnly = false } = {}) {
 export function inspect(hostId) {
   const host = HOSTS[hostId];
   keepState(host);
-  const plugins = host.listPlugins();
+  const plugins = host.listPlugins() ?? [];
   return {
     host,
     plugins,
@@ -195,4 +203,89 @@ function readLog(host, lines = 5) {
   } catch {
     return [];
   }
+}
+
+// The per-prompt guard returns before its heal does (CASE-44). A host kills a
+// UserPromptSubmit hook at its timeout (20 s for Codex) whatever it waits on,
+// and the heal can wait on a host CLI (`codex plugin list` hung 30 s on its
+// remote catalogue request) or copy whole plugin roots (32 s measured). So the
+// guard claims each host's lock, starts one hidden detached worker for the
+// hosts it claimed, and exits; a prompt that finds a live lock starts nothing.
+// The worker's report goes to last-heal.txt, since a host drops this hook's
+// stderr anyway (CASE-32).
+const LOCK = 'heal.lock';
+// A lock older than this is a dead worker's even if its pid was reused: ten
+// minutes is about twenty times the longest heal on record (32.4 s).
+const LOCK_STALE_MS = 10 * 60 * 1000;
+// A lock this young may still name the prompt that started the worker, which
+// has exited by design, until the worker writes its own pid: thirty seconds is
+// ten times the slowest node start measured on a loaded machine (about 3 s).
+const LOCK_HANDOFF_MS = 30 * 1000;
+
+function lockIsStale(file) {
+  let pid, age;
+  try {
+    pid = Number(readFileSync(file, 'utf8'));
+    age = Date.now() - statSync(file).mtimeMs;
+  } catch {
+    return true;
+  }
+  if (age > LOCK_STALE_MS) return true;
+  if (age < LOCK_HANDOFF_MS || !(pid > 0)) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (e) {
+    return e.code === 'ESRCH';
+  }
+}
+
+function claim(host) {
+  const file = stateFile(host, LOCK);
+  try { mkdirSync(host.stateDir, { recursive: true }); } catch { return false; }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      writeFileSync(file, String(process.pid), { flag: 'wx' });
+      return true;
+    } catch (e) {
+      if (e.code !== 'EEXIST' || !lockIsStale(file)) return false;
+      try { unlinkSync(file); } catch { /* another prompt took it over first */ }
+    }
+  }
+  return false;
+}
+
+function release(host, pid) {
+  const file = stateFile(host, LOCK);
+  try { if (Number(readFileSync(file, 'utf8')) === pid) unlinkSync(file); } catch { /* already gone */ }
+}
+
+export function healInBackground(hostIds, cli, flag) {
+  const claimed = hostIds.filter((id) => claim(HOSTS[id]));
+  if (!claimed.length) return null;
+  let child;
+  try {
+    child = spawn(process.execPath, [cli, 'heal', ...claimed, '--changed-only', flag], {
+      detached: true, stdio: 'ignore', windowsHide: true,
+    });
+    child.on('error', () => {});
+    child.unref();
+  } catch {
+    child = null;
+  }
+  if (!child?.pid) for (const id of claimed) release(HOSTS[id], process.pid);
+  return child?.pid ?? null;
+}
+
+// The worker takes over the locks the prompt claimed for it, and at the end of
+// each host leaves its report and lets the lock go.
+export function adoptBackground(hostIds) {
+  for (const id of hostIds) {
+    try { writeFileSync(stateFile(HOSTS[id], LOCK), String(process.pid)); } catch { /* the heal runs regardless */ }
+  }
+}
+
+export function finishBackground(host, lines) {
+  try { writeText(stateFile(host, 'last-heal.txt'), lines.map((l) => l + '\n').join('')); } catch { /* best effort */ }
+  release(host, process.pid);
 }

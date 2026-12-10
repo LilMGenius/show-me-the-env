@@ -784,10 +784,16 @@ function stageEngine(sb, host, version, { plugin = 'show-me-the-env/agenv' } = {
 
 // What an open session does on its next prompt: run the hook command it
 // loaded, under the root that command names, through cmd.exe.
-const replayHook = (sb, root, ...args) => spawnSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32/cmd.exe'),
-  ['/d', '/s', '/c', '"cmd /c "' + join(root, 'hook-dispatch/run-hook.cmd') + '" agenv-hooks ' + args.join(' ') + '"'],
-  { encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true,
-    env: { ...process.env, HOME: sb.home, USERPROFILE: sb.home, PATH: sb.dir + ';' + process.env.PATH } });
+// A --changed-only replay leaves its heal to a background worker (CASE-44),
+// which is waited for before the test reads the disk.
+const replayHook = (sb, root, ...args) => {
+  const r = spawnSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32/cmd.exe'),
+    ['/d', '/s', '/c', '"cmd /c "' + join(root, 'hook-dispatch/run-hook.cmd') + '" agenv-hooks ' + args.join(' ') + '"'],
+    { encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true,
+      env: { ...process.env, HOME: sb.home, USERPROFILE: sb.home, PATH: sb.dir + ';' + process.env.PATH } });
+  sb.settle();
+  return r;
+};
 
 for (const host of ['codex', 'claude']) {
   test('CASE-36: a ' + host + ' root an upgrade removed whole is restored by heal and patch', (sb) => {
@@ -1209,10 +1215,14 @@ test('CASE-42: a copy the earlier release marked is still read as a copy, and is
 
 // What a session opened before the engine moved runs: the dispatcher of an earlier layout, named
 // by the hook command it loaded, under the root it loaded it from.
-const replayEarlier = (sb, root, layout, ...args) => spawnSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32/cmd.exe'),
-  ['/d', '/s', '/c', '"cmd /c "' + join(root, layout.dir, 'run-hook.cmd') + '" ' + RETIRED_HOOK_NAME + ' ' + args.join(' ') + '"'],
-  { encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true,
-    env: { ...process.env, HOME: sb.home, USERPROFILE: sb.home, PATH: sb.dir + ';' + process.env.PATH } });
+const replayEarlier = (sb, root, layout, ...args) => {
+  const r = spawnSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32/cmd.exe'),
+    ['/d', '/s', '/c', '"cmd /c "' + join(root, layout.dir, 'run-hook.cmd') + '" ' + RETIRED_HOOK_NAME + ' ' + args.join(' ') + '"'],
+    { encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true,
+      env: { ...process.env, HOME: sb.home, USERPROFILE: sb.home, PATH: sb.dir + ';' + process.env.PATH } });
+  sb.settle();
+  return r;
+};
 
 for (const layout of RETIRED_LAYOUTS) {
   test('CASE-42: a root restored for a session opened under the earlier layout ' + layout.dir + ' still runs its hooks', (sb) => {

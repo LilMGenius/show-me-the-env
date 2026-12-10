@@ -3,7 +3,9 @@
 // UserPromptSubmit hooks land here too, via launchers/hook-dispatch/run-hook.cmd -> run.mjs.
 //
 //   heal [host]    silent repair; --changed-only skips when no plugin's hooks
-//                  changed since the last run (the near-free per-prompt guard);
+//                  changed since the last run (the near-free per-prompt guard),
+//                  and runs in one hidden background worker so a prompt never
+//                  waits on it (CASE-44);
 //                  --announce speaks the result into the session (CASE-32)
 //   status [host]  report, change nothing
 //   patch [host]   report, repair what is not healthy, prove the result
@@ -14,12 +16,15 @@
 // session-start hook, whose stdout both hosts inject into the session as it
 // stands (CASE-32).
 
+import { fileURLToPath } from 'node:url';
 import { isWindows } from './env.mjs';
 import { HOSTS } from './hosts.mjs';
-import { heal, inspect, observePluginRoots } from './heal.mjs';
+import { adoptBackground, finishBackground, heal, healInBackground, inspect, observePluginRoots } from './heal.mjs';
 import { watchRoots } from './watch.mjs';
 
 const USAGE = 'usage: agenv hooks [heal|status|patch|watch] [claude|codex] [--changed-only] [--announce]';
+// The flag the per-prompt guard starts its worker with (CASE-44).
+const BACKGROUND = '--in-background';
 
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith('--')));
@@ -39,7 +44,9 @@ if (!isWindows()) {
 }
 
 if (command === 'watch') await runWatch();
-else if (command === 'heal') runHeal(flags.has('--announce'));
+else if (command === 'heal' && flags.has('--changed-only') && !flags.has('--announce') && !flags.has(BACKGROUND)) {
+  healInBackground(hostIds, fileURLToPath(import.meta.url), BACKGROUND);
+} else if (command === 'heal') runHeal(flags.has('--announce'), flags.has(BACKGROUND));
 else {
   console.log(hostIds.map(command === 'patch' ? patchHost : statusOf).join('\n\n'));
   process.exit(0);
@@ -62,21 +69,27 @@ async function runWatch() {
   });
 }
 
-function runHeal(announce) {
+function runHeal(announce, background) {
   // A surviving SessionStart can restore the other host even when its own
   // hook command no longer exists or the host has not dispatched it yet.
   if (announce) for (const fix of observePluginRoots(hostIds)) console.log('agenv hooks: ' + fix);
+  if (background) adoptBackground(hostIds);
   for (const id of hostIds) {
+    const lines = [];
     try {
       const result = heal(id, { changedOnly: flags.has('--changed-only') });
-      if (!result) continue;
-      const lines = summarize(result);
-      if (announce) lines.unshift(announcement(result));
-      for (const line of lines) (announce ? console.log : console.error)(line);
+      if (result) {
+        lines.push(...summarize(result));
+        if (announce) lines.unshift(announcement(result));
+      }
     } catch (e) {
       // One broken host must not take the session down with it.
-      console.error('agenv hooks: ' + HOSTS[id].label + ' repair failed - ' + e.message);
+      const line = 'agenv hooks: ' + HOSTS[id].label + ' repair failed - ' + e.message;
+      if (background) lines.push(line);
+      else console.error(line);
     }
+    if (background) finishBackground(HOSTS[id], lines);
+    else for (const line of lines) (announce ? console.log : console.error)(line);
   }
 }
 

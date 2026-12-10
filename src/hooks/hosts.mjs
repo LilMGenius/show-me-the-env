@@ -99,8 +99,10 @@ function listCodexPlugins() {
   const r = spawnSync('cmd.exe', ['/d', '/s', '/c', 'codex plugin list --json'], {
     encoding: 'utf8', windowsHide: true, timeout: 30000,
   });
+  // A listing that timed out or failed is no list at all, not an empty one:
+  // read as empty it would shrink the per-prompt watch list (CASE-44).
   let data;
-  try { data = JSON.parse(r.stdout); } catch { return []; }
+  try { data = JSON.parse(r.stdout); } catch { return null; }
 
   return (data?.installed || []).flatMap((plugin) => {
     if (!plugin?.installed || !plugin?.enabled) return [];
