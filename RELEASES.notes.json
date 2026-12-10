@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.112.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "ignored",
+          "subject": "a file being written left the profile and its runners",
+          "breaking": false,
+          "bullets": [
+            "The scan keeps a file that changed after --settled-before in its place under the cap, unread, and the collect neither updates nor drops the profile copy of it, so a ledger or state file being written stays on the runners as last copied",
+            "The first sync with a settle time dropped seven such files (two alarm files, a status page, three cleanup caches and a draft) and gave their places to older files until the next run",
+            "ignored-sync refuses an agenv before 0.112.4"
+          ]
+        }
+      ]
+    },
     "0.112.3": {
       "commits": [
         {
