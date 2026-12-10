@@ -1,6 +1,32 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.112.7": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "the per-prompt guard no longer times out after 20 s",
+          "breaking": false,
+          "bullets": [
+            "Heal --changed-only now claims a per-host heal.lock, starts one hidden detached worker for the heal and returns at once, so Codex no longer kills agenv's UserPromptSubmit hook while codex plugin list hangs on its remote catalogue request or a plugin root is copied (CASE-44)",
+            "A prompt that finds a live lock starts nothing; the worker's report goes to last-heal.txt and its heartbeat to last-run.log as before; the session-start heal stays synchronous",
+            "A codex plugin list that times out or prints no JSON is read as no list: the run logs plugins=unread and keeps seen.json and the stamp instead of shrinking the watch list to the registry",
+            "CASE-44 is written in docs/hook-cases/engine-internals.md with its row in HOOK-CASES.md and the patch skill's symptom table"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "the per-prompt guard waits out a stalled codex plugin list",
+          "breaking": false,
+          "bullets": [
+            "Codex kills agenv's UserPromptSubmit hook at 20 s, and a config write sends the next prompt's guard to a full heal whose codex plugin list can hang on its remote catalogue request for its whole 30 s timeout",
+            "Two CASE-44 tests, red on the current code: with the listing stalled 8 s the guard took 8180 ms, and a failed listing shrank seen.json to the registry"
+          ]
+        }
+      ]
+    },
     "0.112.6": {
       "commits": [
         {
