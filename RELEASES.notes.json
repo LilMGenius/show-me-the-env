@@ -1,6 +1,22 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.110.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "ignored",
+          "subject": "the ledger scan swept worktrees, clones and evidence",
+          "breaking": false,
+          "bullets": [
+            "The ledger class matches TODO and PLAN files at a repository root only, with a leading slash anchoring a pattern as in .gitignore, so a ledger-shaped copy inside an evidence folder is no longer a ledger",
+            "The repository search keeps main checkouts and worktrees on a branch, stops at each repository, and never enters a folder named .local or a worktree on no branch, which the preview counts as left out",
+            "Git is asked only for paths a class can match, and a repository git cannot list stops the scan with its name instead of passing as empty",
+            "The first copy writes ignored/.gitignore and ignored/.gitattributes, so a profile that ignores scratch names keeps TODO.local.md copies and git keeps their bytes"
+          ]
+        }
+      ]
+    },
     "0.110.2": {
       "commits": [
         {

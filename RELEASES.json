@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.110.3",
+      "tag": "v0.110.3",
+      "at": "2026-12-10T14:10:19+09:00",
+      "through": "9b2e1625a5515d1de41721b3b276b11f7e438b45",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "ignored",
+          "subject": "the ledger scan swept worktrees, clones and evidence",
+          "breaking": false,
+          "sha": "9b2e1625a5515d1de41721b3b276b11f7e438b45"
+        }
+      ]
+    },
+    {
       "version": "0.110.2",
       "tag": "v0.110.2",
       "at": "2026-12-10T13:33:40+09:00",
