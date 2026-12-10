@@ -83,6 +83,10 @@
     {
       "windows": "launchers/cli-proxy-api-quota.cmd",
       "posix": "launchers/cli-proxy-api-quota.command"
+    },
+    {
+      "windows": "launchers/agenv-update-all.cmd",
+      "posix": "launchers/agenv-update-all.command"
     }
   ],
   "snapshotDefaults": {

@@ -2,18 +2,231 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Audit', 'Apply')][string]$Mode = 'Audit',
-    [ValidateSet('All', 'Npm', 'CliProxyApi', 'OmoShims')][string]$Scope = 'All',
-    [string]$DataRoot
+    [ValidateSet('All', 'Winget', 'Tools', 'Npm', 'Packages', 'Plugins', 'OmoShims', 'CliProxyApi')][string]$Scope = 'All',
+    [string]$DataRoot,
+    # The person agreed to end the processes that hold what an update replaces, agent sessions included
+    # (the desktop launcher asks before it passes this). Without it a package such a process holds is
+    # left as it is and reported.
+    [switch]$StopHolders,
+    # Where Apply writes each winget package it cannot replace because the package holds the PowerShell
+    # running this script, one "<id><tab><source><tab><folder>" line, for the caller to upgrade once
+    # this script has exited. Without it such a package is reported with the command to run.
+    [string]$HandOff
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 if ($DataRoot) { Set-DataRoot $DataRoot }
-# Shim repair reads no profile. npm and cli-proxy-api read the profile's holds and settings, and
-# never write it: this script installs, and agenv save records the versions that now run.
+# Shim repair reads no profile. Every other scope reads the profile's lists, holds and settings, and
+# never writes it: this script installs, and agenv save records the versions that now run.
 if ($Scope -ne 'OmoShims') { $manifest = Get-ProfileManifest }
+$failedScopes = [Collections.Generic.List[string]]::new()
 
-if ($Scope -in 'All', 'Npm') {
+# Each scope runs on its own, so one that fails stops only itself, and the run fails at the end naming
+# each scope that did.
+function Invoke-Scope([string]$ScopeName, [scriptblock]$ScopeBody) {
+    if ($Scope -ne 'All' -and $Scope -ne $ScopeName) { return }
+    try { & $ScopeBody }
+    catch {
+        $failedScopes.Add($ScopeName)
+        Write-Output ('FAILED ' + $ScopeName + ': ' + $_.Exception.Message)
+    }
+}
+
+# Which update route reaches each tool the profile pins, and the folder each adapter's winget package
+# installs into, read from the tool adapters by update-routes.mjs and kept for the run. The release the
+# CliProxyApi scope updates is passed as covered.
+function Get-UpdateRoutes {
+    if ($script:updateRoutes) { return $script:updateRoutes }
+    $json = & node (Join-Path $PSScriptRoot 'update-routes.mjs') --data-root (Get-DataRoot) --covered 'cli-proxy-api' | Out-String
+    if ($LASTEXITCODE -ne 0) { throw 'update-routes.mjs could not read the tool adapters' }
+    $script:updateRoutes = $json | ConvertFrom-Json
+    return $script:updateRoutes
+}
+$script:updateRoutes = $null
+
+# This script's process and every process that started it, which no holder stop may end.
+function Get-OwnProcessIds {
+    $parents = @{}
+    Get-CimInstance Win32_Process | ForEach-Object { $parents[[int]$_.ProcessId] = [int]$_.ParentProcessId }
+    $own = [Collections.Generic.List[int]]::new()
+    $id = [int]$PID
+    while ($parents.ContainsKey($id) -and -not $own.Contains($id)) { $own.Add($id); $id = $parents[$id] }
+    return , $own.ToArray()
+}
+
+function Get-FolderHolders([string]$Folder) {
+    $prefix = $Folder.TrimEnd('\') + '\'
+    @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, 'OrdinalIgnoreCase') })
+}
+
+# Windows frees an ended process's files a moment later; the 10 s the CPA restart launcher gives an
+# ended listener covers it here too.
+function Stop-FolderHolders($Holders, [string]$Folder, [int[]]$Own) {
+    foreach ($h in $Holders) {
+        Write-Output "  ending PID $($h.ProcessId) $($h.ExecutablePath)"
+        Stop-Process -Id $h.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+    for ($i = 0; $i -lt 40 -and @(Get-FolderHolders $Folder | Where-Object { $Own -notcontains [int]$_.ProcessId }).Count; $i++) { Start-Sleep -Milliseconds 250 }
+}
+
+# The packages winget would upgrade from one source, read from its table. The line of dashes opens the
+# table; ids and versions hold no spaces, so each row is read from its end (id, installed version, which
+# a < or > word may lead, available version) whatever language the header is in. What a carriage
+# return overwrote is dropped, and a line that is not a row comes back as a note.
+function Read-WingetUpgrades([string]$Source) {
+    $lines = @(& winget upgrade --source $Source --accept-source-agreements --disable-interactivity 2>&1 | ForEach-Object { ("$_" -split [char]13)[-1].Trim() })
+    if ($LASTEXITCODE -ne 0) { throw ('winget upgrade --source ' + $Source + ' exited ' + $LASTEXITCODE + ': ' + @($lines | Where-Object { $_ })[-1]) }
+    $rows = [Collections.Generic.List[object]]::new()
+    $notes = [Collections.Generic.List[string]]::new()
+    $table = $false
+    foreach ($line in $lines) {
+        if ($line -match '^-{8,}$') { $table = $true; continue }
+        if (-not $table -or -not $line) { continue }
+        $words = @($line -split '\s+')
+        $at = $words.Count - 2
+        if ($at -ge 2 -and $words[$at - 1] -match '^[<>]$') { $at-- }
+        $id = if ($at -ge 1) { $words[$at - 1] } else { '' }
+        if ($words.Count -ge 3 -and $words[-1] -match '\d' -and $id -match '^[A-Za-z0-9][\w.+-]*\.[\w.+-]+$') {
+            $rows.Add([pscustomobject]@{ Id = $id; Version = ($words[$at..($words.Count - 2)] -join ' '); Available = $words[-1]; Source = $Source; Tool = $null })
+        } else { $notes.Add($line) }
+    }
+    return [pscustomobject]@{ Rows = $rows.ToArray(); Notes = $notes.ToArray() }
+}
+
+# Whether winget lists the package as installed, as agenv load asks before it counts a winget entry
+# present (src/lists.mjs).
+function Test-WingetTracks([string]$Id, [string]$Source) {
+    $text = & winget list --id $Id --exact --source $Source --accept-source-agreements --disable-interactivity 2>&1 | Out-String
+    return $LASTEXITCODE -eq 0 -and $text -match ('(?m)(^|\s)' + [regex]::Escape($Id) + '(\s|$)')
+}
+
+# Every package winget tracks, upgraded one at a time like winget upgrade --all, so the processes holding
+# a package's install folder are ended right before its own installer runs: an installer that finds its
+# files held aborts (measured 2026-12-10, Git.Git 2.56.1.2: "Please terminate those processes and
+# retry", after the holders ended at the start of the run had come back). The folder of a package comes
+# from the adapter whose route names it, so a package no adapter names is upgraded without that check.
+# A version winget cannot read is not compared, since updating it would reinstall it on every run; its
+# count is in winget's own note. A pinned tool whose route is a winget package winget does not track (a
+# vendor installer run by hand, which winget upgrade --all never sees) gets that package installed over
+# it. What winget still lists afterwards is what this run did not upgrade, whatever an installer's exit
+# code said, so each such package fails the scope by name.
+Invoke-Scope 'Winget' {
+    if (-not $IsWindows) { return }
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'winget is not on PATH; it comes with App Installer from the Microsoft Store' }
+    # A source winget uses only when it is named (winget source export marks it Explicit) is left, as winget upgrade --all leaves it.
+    $sources = @(& winget source export 2>$null | ForEach-Object { "$_".Trim() } | Where-Object { $_.StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { -not $_.Explicit } | ForEach-Object { $_.Name })
+    if (-not $sources.Count) { throw 'winget source export named no source' }
+    $routes = Get-UpdateRoutes
+    $folders = @{}
+    foreach ($p in @($routes.packages)) { if ($p.root) { $folders[$p.package.ToLowerInvariant()] = $p.root } }
+    $pending = [Collections.Generic.List[object]]::new()
+    foreach ($source in $sources) {
+        $listing = Read-WingetUpgrades $source
+        $pending.AddRange([object[]]$listing.Rows)
+        foreach ($note in $listing.Notes) { Write-Output "winget ($source): $note" }
+    }
+    foreach ($t in @($routes.tools | Where-Object { $_.route -eq 'winget' })) {
+        if (@($pending | Where-Object { $_.Id -eq $t.package }).Count -or (Test-WingetTracks $t.package $t.source)) { continue }
+        $pending.Add([pscustomobject]@{ Id = $t.package; Version = $t.version; Available = 'newest'; Source = $t.source; Tool = $t.id })
+        if ($t.root) { $folders[$t.package.ToLowerInvariant()] = $t.root }
+    }
+    if (-not $pending.Count) { Write-Output 'winget: nothing to upgrade'; return }
+    $own = Get-OwnProcessIds
+    $failed = [Collections.Generic.List[string]]::new()
+    $handedOff = [Collections.Generic.List[string]]::new()
+    $attempts = @{}
+    $changed = $false
+    foreach ($item in $pending) {
+        $verb = if ($item.Tool) { 'install' } else { 'upgrade' }
+        Write-Output ("$($item.Id) installed=$($item.Version) available=$($item.Available) source=$($item.Source)" + $(if ($item.Tool) { " ($($item.Tool) runs a copy winget does not track; Apply installs the package over it)" } else { '' }))
+        $folder = $folders[$item.Id.ToLowerInvariant()]
+        $holders = if ($folder) { @(Get-FolderHolders $folder) } else { @() }
+        $mine = @($holders | Where-Object { $own -contains [int]$_.ProcessId })
+        $others = @($holders | Where-Object { $own -notcontains [int]$_.ProcessId })
+        foreach ($h in $others) { Write-Output "  held by PID $($h.ProcessId) $($h.ExecutablePath)" }
+        if ($mine.Count) { Write-Output "  its folder $folder holds the PowerShell running this script" }
+        if ($Mode -ne 'Apply') { continue }
+        if ($mine.Count) {
+            if ($HandOff) {
+                Add-Content -LiteralPath $HandOff -Value ($item.Id + [char]9 + $item.Source + [char]9 + $folder) -Encoding utf8
+                Write-Output '  handed to the caller, which upgrades it once this PowerShell has exited'
+                $handedOff.Add($item.Id)
+            } else {
+                $failed.Add("$($item.Id): its folder holds the PowerShell running maintain.ps1; once no PowerShell 7 runs, run winget $verb --id $($item.Id) --exact --source $($item.Source) from Windows PowerShell or cmd")
+            }
+            continue
+        }
+        if ($others.Count) {
+            if ($folder -match '\\WindowsApps\\') { Write-Output '  an MSIX package: its processes are left running, since the terminal this run prints to can be one of them' }
+            elseif ($StopHolders) { Stop-FolderHolders $others $folder $own }
+            else { $failed.Add("$($item.Id): held by PID $(($others | ForEach-Object { $_.ProcessId }) -join ', '); close them, or rerun with -StopHolders"); continue }
+        }
+        # Shown as it arrives and kept, so a failure can name winget's last line.
+        $out = @(& winget $verb --id $item.Id --exact --source $item.Source --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1 | ForEach-Object {
+            $line = ("$_" -split [char]13)[-1].Trim()
+            if ($line) { Write-Host "  $line"; $line }
+        })
+        $attempts[$item.Id] = 'winget ' + $verb + ' exited ' + $LASTEXITCODE + $(if ($out.Count) { ': ' + $out[-1] } else { '' })
+        $changed = $true
+    }
+    if ($changed) {
+        # A new terminal reads PATH from the registry; an installer above may have changed it, and the scopes after this one start what it installed.
+        $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+        $script:updateRoutes = $null
+        $still = @(foreach ($source in $sources) { (Read-WingetUpgrades $source).Rows })
+        foreach ($item in $pending) {
+            if ($handedOff.Contains($item.Id) -or @($failed | Where-Object { $_.StartsWith($item.Id + ':') }).Count) { continue }
+            $attempt = if ($attempts.ContainsKey($item.Id)) { ' (' + $attempts[$item.Id] + ')' } else { '' }
+            if ($item.Tool) {
+                if (-not (Test-WingetTracks $item.Id $item.Source)) { $failed.Add("$($item.Id): installed over $($item.Tool), but winget still does not list it" + $attempt) }
+            } elseif (@($still | Where-Object { $_.Id -eq $item.Id }).Count) {
+                $failed.Add("$($item.Id): winget still lists $($item.Version) with $($item.Available) available" + $attempt)
+            }
+        }
+    }
+    if ($failed.Count) { throw ($failed -join '; ') }
+}
+
+# Every tool the profile pins and the route that updates it (update-routes.mjs). A route whose manager
+# updates in place to what it offers (Homebrew, apt, snap) runs here; winget, npm and plugin routes run in
+# their scopes. A tool no route here reaches fails the scope by name with the reason, since agenv cannot
+# update it on this machine.
+Invoke-Scope 'Tools' {
+    $routes = Get-UpdateRoutes
+    $failed = [Collections.Generic.List[string]]::new()
+    foreach ($f in @($routes.failures)) { if (-not @($routes.tools | Where-Object { $_.id -eq $f.id }).Count) { Write-Output ($f.id + ': ' + $f.message) } }
+    foreach ($t in @($routes.tools)) {
+        $line = $t.id + ' ' + $(if ($t.version) { $t.version } else { '-' }) + ' pin=' + $t.pin + ' route=' + $t.route
+        switch ($t.route) {
+            'winget' { Write-Output ($line + ' (' + $t.package + ', Winget scope)') }
+            'npm' { Write-Output ($line + ' (Npm scope)') }
+            'plugin' { Write-Output ($line + ' (Plugins scope)') }
+            'covered' { Write-Output ($line + ' (its own scope)') }
+            { $_ -in 'self', 'absent' } { Write-Output ($line + ': ' + $t.reason) }
+            'command' {
+                Write-Output ($line + ': ' + (@($t.steps | ForEach-Object { $_.run -join ' ' }) -join '; '))
+                if ($Mode -ne 'Apply') { break }
+                foreach ($s in @($t.steps)) {
+                    $saved = @{}
+                    if ($s.env) { foreach ($p in $s.env.PSObject.Properties) { $saved[$p.Name] = [Environment]::GetEnvironmentVariable($p.Name); [Environment]::SetEnvironmentVariable($p.Name, [string]$p.Value) } }
+                    $rest = @($s.run | Select-Object -Skip 1)
+                    & $s.run[0] @rest
+                    $code = $LASTEXITCODE
+                    foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
+                    if ($code -ne 0) { $failed.Add($t.id + ': ' + ($s.run -join ' ') + ' exited ' + $code); break }
+                }
+            }
+            default {
+                Write-Output ($line + ': ' + $t.reason)
+                $failed.Add($t.id)
+            }
+        }
+    }
+    if ($failed.Count) { throw ('no route here updates ' + ($failed -join ', ') + '; each reason is above') }
+}
+
+Invoke-Scope 'Npm' {
     # npm owns discovery and installation: https://docs.npmjs.com/cli/commands/npm-view
     $installedJson = & npm ls -g --depth=0 --json 2>$null | Out-String
     if ($LASTEXITCODE -ne 0) { throw 'npm inventory failed' }
@@ -63,10 +276,11 @@ if ($Scope -in 'All', 'Npm') {
             else { $latest }
         $linked = $dependency.PSObject.Properties['resolved'] -and $dependency.resolved -like 'file:*'
         Write-Output "$name installed=$($dependency.version) latest=$latest target=$target sourceLinked=$([bool]$linked) listed=$([bool]$spec)"
+        if (-not $linked -and $dependency.version -ne $target) { Get-Holders (Join-Path $modules $name) | ForEach-Object { Write-Output "  held by PID $($_.ProcessId) $($_.ExecutablePath)" } }
         if ($Mode -eq 'Apply' -and -not $linked) {
             if ($dependency.version -ne $target) {
                 $holders = @(Get-Holders (Join-Path $modules $name))
-                if ($holders.Count -and $sessionHosts -contains $name) { Write-Output "$name held by session PID $($holders.ProcessId -join ', '); close them and rerun"; $failed += $name; continue }
+                if ($holders.Count -and $sessionHosts -contains $name -and -not $StopHolders) { Write-Output "$name held by session PID $($holders.ProcessId -join ', '); close them and rerun"; $failed += $name; continue }
                 $holders | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
                 & npm install -g "$name@$target" $allowScripts --fetch-retries=0 --fetch-timeout=30000
                 if ($LASTEXITCODE -ne 0) { $failed += $name; continue }
@@ -85,7 +299,7 @@ if ($Scope -in 'All', 'Npm') {
         if ($Mode -ne 'Apply') { continue }
         $origin = Join-Path $folder.Parent.FullName ($folder.Name -replace '^\.(.+)-[^-]+$', '$1')
         $holders = @(Get-Holders $origin) + @(Get-Holders $folder.FullName)
-        if ($holders | Where-Object { $_.Name -match '^(codex|opencode)' }) { Write-Output "  kept: held by session PID $($holders.ProcessId -join ', ')"; continue }
+        if (-not $StopHolders -and ($holders | Where-Object { $_.Name -match '^(codex|opencode)' })) { Write-Output "  kept: held by session PID $($holders.ProcessId -join ', ')"; continue }
         $holders | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
         Remove-Item -LiteralPath $folder.FullName -Recurse -Force -ErrorAction SilentlyContinue
         if (Test-Path -LiteralPath $folder.FullName) { $failed += $folder.Name }
@@ -114,12 +328,121 @@ if ($Scope -in 'All', 'Npm') {
     if ($failed) { throw "npm update failed: $($failed -join ', ')" }
 }
 
-if ($Scope -in 'All', 'OmoShims') {
+# Each package list the profile keeps, through its manager's own command for every package that manager
+# holds, as the Npm scope keeps every global npm package current. bun's global tree belongs to the Npm
+# scope and winget's list to the Winget scope. A list whose manager is missing, or which no command here
+# updates, fails the scope by name.
+Invoke-Scope 'Packages' {
+    $updates = @{
+        uvTools = @{ Command = 'uv'; Apply = @('tool', 'upgrade', '--all'); Audit = @('tool', 'list', '--outdated') }
+        rustupToolchains = @{ Command = 'rustup'; Apply = @('update'); Audit = @('check') }
+        chocoPackages = @{ Command = 'choco'; Apply = @('upgrade', 'all', '-y'); Audit = @('outdated') }
+        dotnetTools = @{ Command = 'dotnet'; Apply = @('tool', 'update', '--global', '--all'); Audit = @() }
+        pnpmGlobals = @{ Command = 'pnpm'; Apply = @('update', '--global', '--latest'); Audit = @('outdated', '--global') }
+        bunGlobals = @{ Scope = 'Npm' }
+        wingetPackages = @{ Scope = 'Winget' }
+        condaEnvs = @{ None = 'a conda environment is recreated from its exported file, and agenv has no command that updates one in place' }
+    }
+    $lists = $manifest.PSObject.Properties['packageLists']
+    if (-not $lists) { return }
+    $failed = [Collections.Generic.List[string]]::new()
+    foreach ($list in $lists.Value.PSObject.Properties) {
+        $count = @($list.Value).Count
+        if (-not $count) { continue }
+        $label = 'packageLists.' + $list.Name + ' (' + $count + ' listed)'
+        $u = $updates[$list.Name]
+        if (-not $u) { $failed.Add($label + ': maintain.ps1 knows no command that updates it'); continue }
+        if ($u.ContainsKey('Scope')) { Write-Output ($label + ': the ' + $u.Scope + ' scope updates it'); continue }
+        if ($u.ContainsKey('None')) { $failed.Add($label + ': ' + $u.None); continue }
+        if (-not (Get-Command $u.Command -ErrorAction SilentlyContinue)) { $failed.Add($label + ': ' + $u.Command + ' is not on PATH'); continue }
+        Write-Output ($label + ': ' + $u.Command + ' ' + ($u.Apply -join ' '))
+        $words = @(if ($Mode -eq 'Apply') { $u.Apply } else { $u.Audit })
+        if (-not $words.Count) { continue }
+        & $u.Command @words
+        if ($LASTEXITCODE -ne 0 -and $Mode -eq 'Apply') { $failed.Add($label + ': ' + $u.Command + ' ' + ($u.Apply -join ' ') + ' exited ' + $LASTEXITCODE) }
+    }
+    if ($failed.Count) { throw ($failed -join '; ') }
+}
+
+# The plugins and skill packages the profile names, through each host's own commands. Claude Code
+# refreshes the profile's marketplaces and updates each enabled plugin installed from one. Codex refreshes
+# each Git marketplace the profile follows (codexPlugins.followBranch) and adds its enabled plugins again,
+# the refresh docs/MAINTENANCE.md describes; any other Git marketplace stays where its pin keeps it. Skill
+# packages update through the profile's own skillInstall.update command.
+Invoke-Scope 'Plugins' {
+    $failed = [Collections.Generic.List[string]]::new()
+    $claude = $manifest.PSObject.Properties['claudePlugins']
+    if ($claude -and $claude.Value.PSObject.Properties['marketplaces']) {
+        $markets = @($claude.Value.marketplaces.PSObject.Properties | ForEach-Object { $_.Name })
+        $listed = if ($claude.Value.PSObject.Properties['enabled']) { @($claude.Value.enabled) } else { @() }
+        $enabled = @($listed | Where-Object { $markets -contains ($_ -split '@')[-1] })
+        if ($markets.Count -and -not (Get-Command claude -ErrorAction SilentlyContinue)) { $failed.Add('claudePlugins: claude is not on PATH') }
+        elseif ($markets.Count) {
+            $installed = @(& claude plugin list --json | Out-String | ConvertFrom-Json)
+            if ($LASTEXITCODE -ne 0) { throw 'claude plugin list --json failed' }
+            foreach ($m in $markets) {
+                Write-Output ('claude marketplace ' + $m + ': claude plugin marketplace update ' + $m)
+                if ($Mode -ne 'Apply') { continue }
+                & claude plugin marketplace update $m
+                if ($LASTEXITCODE -ne 0) { $failed.Add('claude marketplace ' + $m + ': claude plugin marketplace update exited ' + $LASTEXITCODE) }
+            }
+            foreach ($id in $enabled) {
+                $have = @($installed | Where-Object { $_.id -eq $id })
+                if (-not $have.Count) { Write-Output ('claude plugin ' + $id + ': not installed; agenv load installs it'); continue }
+                Write-Output ('claude plugin ' + $id + ' ' + $have[0].version + ': claude plugin update ' + $id)
+                if ($Mode -ne 'Apply') { continue }
+                & claude plugin update $id
+                if ($LASTEXITCODE -ne 0) { $failed.Add('claude plugin ' + $id + ': claude plugin update exited ' + $LASTEXITCODE) }
+            }
+        }
+    }
+    $codex = $manifest.PSObject.Properties['codexPlugins']
+    if ($codex -and $codex.Value.PSObject.Properties['marketplaces']) {
+        $follow = if ($codex.Value.PSObject.Properties['followBranch']) { @($codex.Value.followBranch.PSObject.Properties | ForEach-Object { $_.Name }) } else { @() }
+        $listed = if ($codex.Value.PSObject.Properties['enabled']) { @($codex.Value.enabled) } else { @() }
+        # A Git marketplace is one the profile names by a repository address; a bundled or built-in one comes with Codex.
+        $git = @($codex.Value.marketplaces.PSObject.Properties | Where-Object { [string]$_.Value -match '^(https?|ssh|git)://|^git@|\.git$' })
+        if ($git.Count -and -not (Get-Command codex -ErrorAction SilentlyContinue)) { $failed.Add('codexPlugins: codex is not on PATH') }
+        else {
+            foreach ($m in $git) {
+                if ($follow -notcontains $m.Name) { Write-Output ('codex marketplace ' + $m.Name + ': not in codexPlugins.followBranch, so its pin decides its version'); continue }
+                $plugins = @($listed | Where-Object { $_.EndsWith('@' + $m.Name) })
+                Write-Output ('codex marketplace ' + $m.Name + ': codex plugin marketplace upgrade ' + $m.Name + $(if ($plugins.Count) { ', then codex plugin add ' + ($plugins -join ', ') } else { '' }))
+                if ($Mode -ne 'Apply') { continue }
+                & codex plugin marketplace upgrade $m.Name
+                if ($LASTEXITCODE -ne 0) { $failed.Add('codex marketplace ' + $m.Name + ': codex plugin marketplace upgrade exited ' + $LASTEXITCODE); continue }
+                foreach ($p in $plugins) {
+                    & codex plugin add $p
+                    if ($LASTEXITCODE -ne 0) { $failed.Add('codex plugin ' + $p + ': codex plugin add exited ' + $LASTEXITCODE) }
+                }
+            }
+        }
+    }
+    $skills = $manifest.PSObject.Properties['skillPackages']
+    if ($skills -and @($skills.Value).Count) {
+        $label = 'skillPackages (' + @($skills.Value).Count + ' listed)'
+        $install = $manifest.PSObject.Properties['skillInstall']
+        $command = if ($install -and $install.Value.PSObject.Properties['update']) { [string]$install.Value.update } else { '' }
+        if (-not $command) { $failed.Add($label + ': the profile names no skillInstall.update command') }
+        else {
+            Write-Output ($label + ': ' + $command)
+            if ($Mode -eq 'Apply') {
+                $words = @($command -split '\s+' | Where-Object { $_ })
+                $rest = @($words | Select-Object -Skip 1)
+                & $words[0] @rest
+                if ($LASTEXITCODE -ne 0) { $failed.Add($label + ': ' + $command + ' exited ' + $LASTEXITCODE) }
+            }
+        }
+    }
+    if ($failed.Count) { throw ($failed -join '; ') }
+}
+
+Invoke-Scope 'OmoShims' {
     . (Join-Path $PSScriptRoot 'omo-shims.ps1')
     Repair-OmoShims -Mode $Mode
 }
 
-if ($Scope -in 'All', 'CliProxyApi') {
+Invoke-Scope 'CliProxyApi' {
     # GitHub Releases API owns platform assets and SHA256 digest; never accept a missing digest.
     # https://docs.github.com/rest/releases/assets
     $repo = ([uri]$manifest.cliProxyApi.repo).AbsolutePath.Trim('/')
@@ -192,3 +515,9 @@ if ($Scope -in 'All', 'CliProxyApi') {
     }
     Write-Output 'Installation reconciled. Existing processes retain their binary until a controlled restart; old releases are retained for rollback.'
 }
+
+if ($failedScopes.Count) {
+    Write-Output ('maintain.ps1 -Mode ' + $Mode + ' failed in ' + ($failedScopes -join ', '))
+    exit 1
+}
+exit 0

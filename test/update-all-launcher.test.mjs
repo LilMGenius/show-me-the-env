@@ -1,0 +1,353 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRegistry } from '../src/adapters.mjs';
+import { lifecycleAdapter, notApplicable, route, unsupported, userAction } from '../src/lifecycle.mjs';
+import { brew, winget } from '../src/managers.mjs';
+import { installRoot, updateRoutes } from '../scripts/update-routes.mjs';
+
+const app = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const windows = process.platform === 'win32';
+const read = (p) => JSON.parse(readFileSync(path.join(app, p), 'utf8'));
+const lines = (...l) => l.join('\n') + '\n';
+
+// --- which route updates a pinned tool (scripts/update-routes.mjs) --------------------------------
+
+const SRC = 'https://example.net/docs';
+const na = notApplicable('fixture', SRC);
+function tool(id, { update, install = unsupported('fixture', SRC), observation }) {
+  return lifecycleAdapter({ id, commands: [id], sources: [SRC], detect: async () => observation, operations: { install, update, configure: na, repair: na, auth: na, service: na, uninstall: na } });
+}
+const copy = (manager, realPath, version = '1.0.0') => ({ installed: true, route: { manager, realPath, version } });
+const absent = { installed: false, route: null };
+const win = { platform: 'win32', arch: 'x64', home: 'C:\\Profiles\\example', env: { ProgramFiles: 'C:\\Program Files', 'ProgramFiles(x86)': 'C:\\Program Files (x86)', LOCALAPPDATA: 'C:\\Profiles\\example\\AppData\\Local', SystemRoot: 'C:\\Windows' } };
+const wingetRoute = (verb, id) => route({ os: ['windows'], manager: 'winget', owner: 'vendor-installer', pin: 'exact', source: SRC, plan: (ctx, { version }) => winget(verb, id, version) });
+const npmRoute = route({ os: ['windows', 'macos', 'linux'], manager: 'npm', owner: 'npm', pin: 'exact', source: SRC, plan: (ctx, { version }) => [{ run: ['npm', 'install', '-g', 'example-tool@' + version] }] });
+const tableRoute = route({ os: ['windows', 'macos', 'linux'], name: 'fixture archive', manager: 'tar', owner: 'agenv', pin: 'table', source: SRC, plan: () => [] });
+const ROW_KEYS = ['id', 'pin', 'version', 'path', 'owner', 'route', 'package', 'source', 'root', 'steps', 'reason'];
+
+test('a pinned tool is updated by the route whose owner installed its copy, or named with the reason none does', async () => {
+  const registry = createRegistry([
+    tool('vendor-tool', { update: [wingetRoute('upgrade', 'Example.Tool')], observation: copy('vendor-installer', 'C:\\Program Files\\Example\\bin\\tool.exe', '2.0.0') }),
+    tool('foreign-tool', { update: [npmRoute], observation: copy('standalone', 'C:\\Profiles\\example\\.tool\\bin\\tool.exe') }),
+    tool('npm-tool', { update: [npmRoute], observation: copy('npm', 'C:\\Profiles\\example\\AppData\\Roaming\\npm\\node_modules\\example-tool\\tool.js') }),
+    tool('archive-tool', { update: [tableRoute], observation: copy('agenv', 'C:\\Profiles\\example\\.local\\share\\agenv\\tools\\archive-tool\\v1\\tool.exe') }),
+    tool('self-updating', { update: notApplicable('the app updates itself', SRC), observation: copy('vendor-installer', 'C:\\Program Files\\App\\app.exe') }),
+    tool('person-step', { update: [userAction({ os: ['windows'], instruction: 'run example --update yourself', source: SRC })], observation: copy('msix', 'C:\\Windows\\System32\\example.exe') }),
+    tool('absent-tool', { update: [wingetRoute('upgrade', 'Example.Absent')], observation: absent }),
+    tool('plugin-tool', { update: [route({ os: ['windows'], manager: 'codex', pin: 'exact', source: SRC, plan: () => [] })], observation: copy('codex-plugin', 'C:\\Profiles\\example\\.codex\\plugins\\cache\\market\\plugin\\1.0.0') }),
+    tool('own-scope', { update: [tableRoute], observation: copy(null, 'C:\\Profiles\\example\\Release_1\\release.exe') }),
+  ]);
+  const ids = ['vendor-tool', 'foreign-tool', 'npm-tool', 'archive-tool', 'self-updating', 'person-step', 'absent-tool', 'plugin-tool', 'own-scope', 'unknown-tool'];
+  const out = await updateRoutes({ registry, profile: { tools: ids.map((id) => ({ id, version: '1.0.0' })) }, ctx: win, covered: ['own-scope'] });
+  const by = Object.fromEntries(out.tools.map((t) => [t.id, t]));
+  assert.deepEqual(ids.map((id) => [id, by[id].route]), [['vendor-tool', 'winget'], ['foreign-tool', 'none'], ['npm-tool', 'npm'], ['archive-tool', 'none'], ['self-updating', 'self'], ['person-step', 'none'], ['absent-tool', 'absent'], ['plugin-tool', 'plugin'], ['own-scope', 'covered'], ['unknown-tool', 'none']]);
+  assert.deepEqual([by['vendor-tool'].package, by['vendor-tool'].source, by['vendor-tool'].root], ['Example.Tool', 'winget', 'C:\\Program Files\\Example']);
+  assert.match(by['foreign-tool'].reason, /^standalone owns this copy, and the foreign-tool update route on windows changes only a copy npm installed$/);
+  assert.match(by['archive-tool'].reason, /fixture archive route installs a version agenv names \(table pin\)/);
+  assert.equal(by['self-updating'].reason, 'the app updates itself');
+  assert.equal(by['person-step'].reason, 'only a person updates it: run example --update yourself');
+  assert.match(by['unknown-tool'].reason, /no adapter/);
+  // maintain.ps1 reads these rows under Set-StrictMode, where a missing key is an error.
+  for (const t of out.tools) for (const k of ROW_KEYS) assert.ok(Object.hasOwn(t, k), t.id + ' lacks ' + k);
+});
+
+test('every winget package an adapter names carries the folder its detected copy lives in', async () => {
+  const registry = createRegistry([
+    tool('install-only', { update: unsupported('fixture', SRC), install: [wingetRoute('install', 'Example.Other')], observation: copy('vendor-installer', 'C:\\Program Files\\Other\\cmd\\other.exe') }),
+    tool('not-here', { update: [wingetRoute('upgrade', 'Example.Gone')], observation: absent }),
+  ]);
+  const out = await updateRoutes({ registry, profile: { tools: [] }, ctx: win });
+  assert.deepEqual(out.packages, [{ package: 'Example.Other', source: 'winget', adapter: 'install-only', version: '1.0.0', root: 'C:\\Program Files\\Other' }]);
+});
+
+test('a manager that updates in place gets the steps its route plans', async () => {
+  const mac = { platform: 'darwin', arch: 'arm64', home: '/var/example', env: {} };
+  const brewRoute = route({ os: ['macos'], manager: 'brew', owner: 'homebrew', pin: 'prefix', available: async () => '1.0.0', source: SRC, plan: () => brew('upgrade', 'example-tool') });
+  const registry = createRegistry([tool('brewed', { update: [brewRoute], observation: copy('homebrew', '/opt/homebrew/Cellar/example-tool/1.0.0/bin/example-tool') })]);
+  const out = await updateRoutes({ registry, profile: { tools: [{ id: 'brewed', version: '1.0.0' }] }, ctx: mac });
+  assert.equal(out.tools[0].route, 'command');
+  assert.deepEqual(out.tools[0].steps, [{ run: ['brew', 'upgrade', 'example-tool'], env: null }]);
+});
+
+test('an install folder is the first folder below a Windows install base, one MSIX package, and none under the Windows folder', () => {
+  assert.equal(installRoot('C:\\Program Files\\Git\\usr\\bin\\gpg-agent.exe', win), 'C:\\Program Files\\Git');
+  assert.equal(installRoot('C:\\Program Files\\WindowsApps\\Vendor.App_1.2_x64__abc\\app.exe', win), 'C:\\Program Files\\WindowsApps\\Vendor.App_1.2_x64__abc');
+  assert.equal(installRoot('C:\\Profiles\\example\\AppData\\Local\\Programs\\Tool\\bin\\tool.exe', win), 'C:\\Profiles\\example\\AppData\\Local\\Programs\\Tool');
+  assert.equal(installRoot('C:\\Windows\\System32\\example.exe', win), null);
+  assert.equal(installRoot('C:\\Profiles\\example\\.local\\bin\\tool.exe', win), 'C:\\Profiles\\example\\.local\\bin');
+  assert.equal(installRoot('/usr/local/bin/tool', { platform: 'linux', env: {} }), '/usr/local/bin');
+});
+
+// --- maintain.ps1 scopes, in a synthetic application ----------------------------------------------
+
+// The product manifest, maintain.ps1 and common.ps1, an update-routes.mjs that prints the routes a test
+// gives (so no tool on this machine is read), a profile, and a wrapper that defines the fake commands
+// before it runs maintain.ps1 with the given arguments.
+function maintainRun(t, { profile = {}, routes = {}, fakes = '', args }) {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv maintain '));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const dir of ['scripts', 'profile']) mkdirSync(path.join(root, dir));
+  for (const file of ['manifest.json', 'scripts/maintain.ps1', 'scripts/common.ps1']) copyFileSync(path.join(app, file), path.join(root, file));
+  writeFileSync(path.join(root, 'scripts', 'routes.json'), JSON.stringify({ platform: process.platform, tools: [], packages: [], failures: [], ...routes }));
+  writeFileSync(path.join(root, 'scripts', 'update-routes.mjs'), "import { readFileSync } from 'node:fs';\nprocess.stdout.write(readFileSync(new URL('./routes.json', import.meta.url), 'utf8'));\n");
+  writeFileSync(path.join(root, 'profile', 'manifest.json'), JSON.stringify(profile));
+  writeFileSync(path.join(root, 'run.ps1'), lines(
+    "$ErrorActionPreference = 'Stop'",
+    "$calls = Join-Path $PSScriptRoot 'calls.log'",
+    "function Record([string]$Line) { Add-Content -LiteralPath $calls -Value $Line }",
+    "function Arg($List, [string]$Flag) { $List[[array]::IndexOf($List, $Flag) + 1] }",
+    fakes,
+    "& (Join-Path $PSScriptRoot 'scripts/maintain.ps1') " + args + " -DataRoot (Join-Path $PSScriptRoot 'profile')",
+    'exit $LASTEXITCODE',
+  ));
+  const r = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(root, 'run.ps1')], { encoding: 'utf8', windowsHide: true, timeout: 120_000 });
+  const callsFile = path.join(root, 'calls.log');
+  return { status: r.status, out: r.stdout + r.stderr, calls: existsSync(callsFile) ? readFileSync(callsFile, 'utf8').split(/\r?\n/).filter(Boolean) : [], root };
+}
+
+// winget, the process table and Stop-Process as functions: a listing returns the packages still pending,
+// an upgrade clears one unless it is sticky (as a package whose upgrade uses another install technology
+// stays), list answers for the packages it tracks, and install starts tracking one.
+const WINGET_FAKES = (pending, { sticky = [], tracked = [], processes = [] } = {}) => lines(
+  '$global:pending = [Collections.Generic.List[object]]::new()',
+  ...pending.map((p) => "$global:pending.Add([pscustomobject]@{ Name = 'App " + p.id + "'; Id = '" + p.id + "'; Version = '1.0.0'; Available = '1.1.0' })"),
+  '$global:sticky = @(' + sticky.map((s) => "'" + s + "'").join(', ') + ')',
+  '$global:tracked = [Collections.Generic.List[string]]::new()',
+  ...tracked.map((id) => "$global:tracked.Add('" + id + "')"),
+  '$global:procs = @(' + processes.map((p) => "[pscustomobject]@{ ProcessId = " + p.pid + "; ParentProcessId = 1; Name = 'held.exe'; ExecutablePath = '" + p.path + "' }").join(', ') + ')',
+  '$global:procs += [pscustomobject]@{ ProcessId = $PID; ParentProcessId = 0; Name = "pwsh.exe"; ExecutablePath = "C:\\Program Files\\PowerShell\\7\\pwsh.exe" }',
+  'function Get-CimInstance { $global:procs }',
+  'function Stop-Process { $id = [int](Arg $args "-Id"); Record ("stop " + $id); $global:procs = @($global:procs | Where-Object { $_.ProcessId -ne $id }) }',
+  'function winget {',
+  '    $global:LASTEXITCODE = 0',
+  '    if ($args[0] -eq "source") { "{""Name"":""winget"",""Explicit"":false}"; "{""Name"":""winget-font"",""Explicit"":true}"; return }',
+  '    if ($args[0] -eq "list") { $id = Arg $args "--id"; if ($global:tracked.Contains($id)) { "Name Id Version Source"; "----------"; "App $id 1.0.0 winget" } else { "No installed package found matching input criteria."; $global:LASTEXITCODE = -1978335212 }; return }',
+  '    Record ("winget " + ($args -join " "))',
+  '    if ($args[0] -eq "install") { $global:tracked.Add((Arg $args "--id")); "Successfully installed"; return }',
+  '    if ($args -contains "--id") {',
+  '        $id = Arg $args "--id"',
+  '        if ($global:sticky -contains $id) { "A newer version was found, but the install technology is different from the current version installed."; $global:LASTEXITCODE = -1978335189; return }',
+  '        $global:pending.RemoveAll([Predicate[object]] { param($p) $p.Id -eq $id }) | Out-Null; "Successfully installed"; return',
+  '    }',
+  '    "Name Id Version Available"; "----------------------------"',
+  '    foreach ($p in $global:pending) { $p.Name + "  " + $p.Id + "  " + $p.Version + "  " + $p.Available }',
+  '    "" + $global:pending.Count + " upgrades available."',
+  '}',
+);
+
+const HELD = 'C:\\Program Files\\Held';
+const routesWith = (extra = {}) => ({ packages: [{ package: 'Example.Held', source: 'winget', adapter: 'held', version: '1.0.0', root: HELD }, { package: 'Example.Shell', source: 'winget', adapter: 'shell', version: '7.0.0', root: 'C:\\Program Files\\PowerShell' }], ...extra });
+const untracked = { id: 'vendor-tool', pin: '1.0.0', version: '1.0.0', path: 'C:\\Program Files\\Untracked\\tool.exe', owner: 'vendor-installer', route: 'winget', package: 'Example.Untracked', source: 'winget', root: 'C:\\Program Files\\Untracked', steps: null, reason: null };
+
+test('Winget leaves a held package and names every package winget still lists after the run', { skip: !windows }, (t) => {
+  const fakes = WINGET_FAKES([{ id: 'Example.Held' }, { id: 'Example.Free' }, { id: 'Example.Sticky' }], { sticky: ['Example.Sticky'], processes: [{ pid: 501, path: HELD + '\\bin\\agent.exe' }] });
+  const r = maintainRun(t, { routes: routesWith({ tools: [untracked] }), fakes, args: '-Scope Winget -Mode Apply' });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /FAILED Winget: .*Example\.Held: held by PID 501; close them, or rerun with -StopHolders/);
+  assert.match(r.out, /Example\.Sticky: winget still lists 1\.0\.0 with 1\.1\.0 available \(winget upgrade exited -1978335189: A newer version was found, but the install technology is different/);
+  assert.doesNotMatch(r.out, /Example\.(Free|Untracked):/);
+  assert.ok(r.calls.some((c) => c.startsWith('winget upgrade --id Example.Free --exact --source winget --silent')), r.calls.join('\n'));
+  assert.ok(r.calls.some((c) => c.startsWith('winget install --id Example.Untracked --exact --source winget')), 'a pinned tool winget does not track gets its package installed over it');
+  assert.ok(!r.calls.some((c) => /Example\.Held/.test(c) || c.startsWith('stop ')), 'nothing touches a held package without -StopHolders');
+});
+
+test('Winget with -StopHolders ends a package\'s holders right before its installer and hands off the PowerShell running it', { skip: !windows }, (t) => {
+  const fakes = WINGET_FAKES([{ id: 'Example.Held' }, { id: 'Example.Shell' }], { processes: [{ pid: 501, path: HELD + '\\bin\\agent.exe' }] });
+  const handOff = 'hand-off.txt';
+  const r = maintainRun(t, { routes: routesWith(), fakes, args: '-Scope Winget -Mode Apply -StopHolders -HandOff (Join-Path $PSScriptRoot "' + handOff + '")' });
+  assert.equal(r.status, 0, r.out);
+  const stop = r.calls.indexOf('stop 501');
+  const upgrade = r.calls.findIndex((c) => c.startsWith('winget upgrade --id Example.Held'));
+  assert.ok(stop >= 0 && upgrade > stop, 'the holder ends before the installer runs: ' + r.calls.join(' | '));
+  assert.ok(!r.calls.some((c) => /Example\.Shell/.test(c)), 'the package holding this PowerShell is not upgraded from inside it');
+  assert.equal(readFileSync(path.join(r.root, handOff), 'utf8').trim(), 'Example.Shell\twinget\tC:\\Program Files\\PowerShell');
+});
+
+test('Winget Audit lists pending packages and their holders and changes nothing', { skip: !windows }, (t) => {
+  const fakes = WINGET_FAKES([{ id: 'Example.Held' }], { processes: [{ pid: 501, path: HELD + '\\bin\\agent.exe' }] });
+  const r = maintainRun(t, { routes: routesWith({ tools: [untracked] }), fakes, args: '-Scope Winget -Mode Audit' });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /Example\.Held installed=1\.0\.0 available=1\.1\.0 source=winget\s+held by PID 501 C:\\Program Files\\Held\\bin\\agent\.exe/);
+  assert.match(r.out, /Example\.Untracked .*vendor-tool runs a copy winget does not track/);
+  assert.deepEqual(r.calls.filter((c) => !c.startsWith('winget upgrade --source')), []);
+});
+
+test('Tools runs a manager route in place and fails naming each pinned tool no route reaches', (t) => {
+  const row = (id, route, extra = {}) => ({ id, pin: '1.0.0', version: '1.0.0', path: '/opt/' + id, owner: null, route, package: null, source: null, root: null, steps: null, reason: null, ...extra });
+  const routes = { tools: [row('winget-tool', 'winget', { package: 'Example.W', source: 'winget' }), row('npm-tool', 'npm'), row('brew-tool', 'command', { steps: [{ run: ['fakebrew', 'upgrade', 'brew-tool'], env: { AGENV_FAKE_STEP: 'set' } }] }), row('kept-tool', 'none', { reason: 'standalone owns this copy' }), row('app-tool', 'self', { reason: 'the app updates itself' })] };
+  const fakes = 'function fakebrew { Record ("fakebrew " + ($args -join " ") + " env=" + $env:AGENV_FAKE_STEP); $global:LASTEXITCODE = 0 }';
+  const audit = maintainRun(t, { routes, fakes, args: '-Scope Tools -Mode Audit' });
+  assert.equal(audit.status, 1, audit.out);
+  assert.deepEqual(audit.calls, []);
+  const apply = maintainRun(t, { routes, fakes, args: '-Scope Tools -Mode Apply' });
+  assert.equal(apply.status, 1, apply.out);
+  assert.deepEqual(apply.calls, ['fakebrew upgrade brew-tool env=set']);
+  assert.match(apply.out, /kept-tool 1\.0\.0 pin=1\.0\.0 route=none: standalone owns this copy/);
+  assert.match(apply.out, /FAILED Tools: no route here updates kept-tool; each reason is above/);
+  assert.match(apply.out, /app-tool 1\.0\.0 pin=1\.0\.0 route=self: the app updates itself/);
+});
+
+test('Packages runs each list manager over everything it holds and names a list nothing here updates', (t) => {
+  const profile = { packageLists: { uvTools: ['tool-a python=3.12'], dotnetTools: ['tool-b'], bunGlobals: ['c'], wingetPackages: ['Example.D'], condaEnvs: ['env-e'], madeUpList: ['f'], chocoPackages: [] } };
+  const fakes = lines('function uv { Record ("uv " + ($args -join " ")); $global:LASTEXITCODE = 0 }', 'function dotnet { Record ("dotnet " + ($args -join " ")); $global:LASTEXITCODE = 3 }');
+  const r = maintainRun(t, { profile, fakes, args: '-Scope Packages -Mode Apply' });
+  assert.equal(r.status, 1, r.out);
+  assert.deepEqual(r.calls, ['uv tool upgrade --all', 'dotnet tool update --global --all']);
+  assert.match(r.out, /packageLists\.bunGlobals \(1 listed\): the Npm scope updates it/);
+  assert.match(r.out, /packageLists\.wingetPackages \(1 listed\): the Winget scope updates it/);
+  assert.match(r.out, /packageLists\.condaEnvs \(1 listed\): a conda environment is recreated from its exported file/);
+  assert.match(r.out, /packageLists\.madeUpList \(1 listed\): maintain\.ps1 knows no command that updates it/);
+  assert.match(r.out, /packageLists\.dotnetTools \(1 listed\): dotnet tool update --global --all exited 3/);
+});
+
+test('every package list a profile can hold is one maintain.ps1 knows how to update', async (t) => {
+  const { LISTS } = await import('../src/lists.mjs');
+  const keys = LISTS.map((l) => l.key).filter((k) => k.startsWith('packageLists.')).map((k) => k.slice('packageLists.'.length));
+  assert.ok(keys.length >= 8, 'src/lists.mjs names its package lists: ' + keys.join(', '));
+  const fakes = ['uv', 'rustup', 'choco', 'dotnet', 'pnpm', 'conda', 'bun', 'winget', 'npm'].map((c) => 'function ' + c + ' { Record "' + c + '"; $global:LASTEXITCODE = 0 }').join('\n');
+  const r = maintainRun(t, { profile: { packageLists: Object.fromEntries(keys.map((k) => [k, ['x']])) }, fakes, args: '-Scope Packages -Mode Audit' });
+  for (const k of keys) {
+    assert.match(r.out, new RegExp('packageLists\\.' + k + ' \\(1 listed\\): '), k + ' is not reported');
+    assert.doesNotMatch(r.out, new RegExp('packageLists\\.' + k + ' \\(1 listed\\): maintain\\.ps1 knows no command'), k);
+  }
+});
+
+test('Plugins refreshes marketplaces and updates what the profile enables, leaving pinned and built-in ones', (t) => {
+  const profile = {
+    claudePlugins: { marketplaces: { 'market-one': 'github:example/market-one' }, enabled: ['alpha@market-one', 'beta@market-one', 'gamma@builtin'] },
+    codexPlugins: { marketplaces: { 'follow-me': 'https://example.net/follow-me.git', pinned: 'https://example.net/pinned.git', 'bundled-one': 'bundled' }, followBranch: { 'follow-me': 'fixture' }, enabled: ['delta@follow-me', 'epsilon@pinned', 'zeta@bundled-one'] },
+    skillPackages: [{ source: 'https://example.net/skills' }],
+    skillInstall: { update: 'fakeskills update --global --yes' },
+  };
+  const fakes = lines(
+    'function claude { $global:LASTEXITCODE = 0; if (($args -join " ") -eq "plugin list --json") { "[{""id"":""alpha@market-one"",""version"":""1.0.0""}]"; return }; Record ("claude " + ($args -join " ")) }',
+    'function codex { Record ("codex " + ($args -join " ")); $global:LASTEXITCODE = 0 }',
+    'function fakeskills { Record ("fakeskills " + ($args -join " ")); $global:LASTEXITCODE = 0 }',
+  );
+  const audit = maintainRun(t, { profile, fakes, args: '-Scope Plugins -Mode Audit' });
+  assert.equal(audit.status, 0, audit.out);
+  assert.deepEqual(audit.calls, []);
+  const r = maintainRun(t, { profile, fakes, args: '-Scope Plugins -Mode Apply' });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.calls, ['claude plugin marketplace update market-one', 'claude plugin update alpha@market-one', 'codex plugin marketplace upgrade follow-me', 'codex plugin add delta@follow-me', 'fakeskills update --global --yes']);
+  assert.match(r.out, /claude plugin beta@market-one: not installed; agenv load installs it/);
+  assert.match(r.out, /codex marketplace pinned: not in codexPlugins\.followBranch, so its pin decides its version/);
+});
+
+// --- the desktop launcher pair ---------------------------------------------------------------------
+
+const LAUNCHER = { windows: 'launchers/agenv-update-all.cmd', posix: 'launchers/agenv-update-all.command' };
+
+test('the update launcher pair is a desktop launcher the package ships, named with the product prefix', () => {
+  const pair = read('manifest.json').desktopLaunchers.find((p) => p.windows === LAUNCHER.windows);
+  assert.deepEqual(pair, LAUNCHER);
+  const shipped = read('packaging/allowlist.json').include;
+  for (const file of Object.values(LAUNCHER)) {
+    assert.ok(existsSync(path.join(app, file)), file + ' is missing');
+    assert.ok(shipped.some((p) => (p.endsWith('/') ? file.startsWith(p) : file === p)), file + ' is outside packaging/allowlist.json');
+    assert.ok(path.basename(file).startsWith(read('manifest.json').taskPrefix), file + ' lacks the product prefix');
+  }
+});
+
+// What to update comes from the profile and the adapters through maintain.ps1, so neither launcher may
+// name a package an adapter installs, and neither carries a path of one person's machine.
+test('the update launchers name no package to update and no home path', async () => {
+  const { builtinRegistry } = await import('../src/inventory.mjs');
+  const registry = await builtinRegistry();
+  const names = new Set();
+  for (const id of registry.ids()) {
+    for (const decls of Object.values(registry.get(id).operations ?? {})) {
+      for (const d of decls) {
+        if (!d.supported || d.kind !== 'route') continue;
+        for (const platform of ['win32', 'darwin', 'linux']) {
+          let steps = [];
+          try { steps = d.plan({ platform, arch: 'x64', home: '/var/example', env: {}, installRoot: '/var/example/tools' }, { version: '1.0.0' }); } catch { continue; }
+          for (const argv of steps.map((s) => s.run ?? [])) {
+            if (argv[0] === 'winget') names.add(argv[argv.indexOf('--id') + 1]);
+            if (argv[0] === 'npm' && argv[1] === 'install') for (const spec of argv.slice(3)) names.add(spec.replace(/@[^@/]*$/, ''));
+          }
+        }
+      }
+    }
+  }
+  assert.ok(names.size > 5, 'the adapters name winget and npm packages: ' + [...names].join(', '));
+  for (const file of Object.values(LAUNCHER)) {
+    const text = readFileSync(path.join(app, file), 'utf8');
+    for (const name of names) assert.ok(!text.includes(name), file + ' names ' + name);
+    assert.doesNotMatch(text, /[A-Za-z]:\\Users\\|\/Users\/[^/\s]|\/home\/[^/\s]/, file + ' carries a home path');
+    assert.doesNotMatch(text, /--approve/, file + ' approves a save');
+  }
+});
+
+// A synthetic checkout whose maintain.ps1 and agenv.mjs only record how they were called, a profile,
+// and a log every fake writes to.
+function launcherRoot(t, file) {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv launcher '));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const dir of ['launchers', 'scripts', 'bin', 'profile', 'desktop', 'held']) mkdirSync(path.join(root, dir));
+  copyFileSync(path.join(app, 'manifest.json'), path.join(root, 'manifest.json'));
+  copyFileSync(path.join(app, file), path.join(root, file));
+  writeFileSync(path.join(root, 'profile', 'manifest.json'), '{}');
+  writeFileSync(path.join(root, 'scripts', 'maintain.ps1'), lines(
+    'param([string]$Mode, [string]$DataRoot, [switch]$StopHolders, [string]$HandOff)',
+    'Add-Content -LiteralPath $env:AGENV_TEST_LOG -Value ("maintain " + $Mode + " stop=" + $StopHolders + " handoff=" + [bool]$HandOff + " data=" + $DataRoot)',
+    'if ($HandOff) { Set-Content -LiteralPath $HandOff -Value ("Example.Handed" + [char]9 + "winget" + [char]9 + $env:AGENV_TEST_HELD) }',
+    'exit 0',
+  ));
+  writeFileSync(path.join(root, 'bin', 'agenv.mjs'), "import { appendFileSync } from 'node:fs';\nappendFileSync(process.env.AGENV_TEST_LOG, 'agenv ' + process.argv.slice(2).join(' ') + '\\n');\nprocess.exitCode = 3;\n");
+  const log = path.join(root, 'calls.log');
+  const env = { ...process.env, AGENV_DATA_ROOT: path.join(root, 'profile'), AGENV_TEST_LOG: log, AGENV_TEST_HELD: path.join(root, 'held') };
+  return { root, log, env, calls: () => (existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean) : []) };
+}
+
+// The batch half only asks for administrator rights and starts the PowerShell after the marker, so the
+// test starts that PowerShell with the batch half's own command, from a Desktop hardlink of the file.
+test('the Windows launcher finds its checkout through its hardlink, previews, asks, applies, upgrades the hand-off and previews a save', { skip: !windows }, (t) => {
+  const s = launcherRoot(t, LAUNCHER.windows);
+  const desktop = path.join(s.root, 'desktop', path.basename(LAUNCHER.windows));
+  linkSync(path.join(s.root, LAUNCHER.windows), desktop);
+  const fakeBin = path.join(s.root, 'fake-bin');
+  mkdirSync(fakeBin);
+  writeFileSync(path.join(fakeBin, 'winget.cmd'), '@echo winget %*>>"%AGENV_TEST_LOG%"\r\n@exit /b 0\r\n');
+  const batch = readFileSync(path.join(app, LAUNCHER.windows), 'utf8');
+  const command = batch.match(/^"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "(.+)"\r?$/m)?.[1];
+  assert.ok(command, 'the batch half starts the PowerShell half with -Command');
+  assert.match(batch, /^set "PS=%SystemRoot%\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe"\r?$/m, 'the PowerShell half runs in Windows PowerShell, which no upgrade replaces');
+  const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const run = (input) => spawnSync(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], { input, encoding: 'utf8', windowsHide: true, timeout: 120_000, env: { ...s.env, AGENV_LAUNCHER: desktop, PATH: fakeBin + ';' + process.env.PATH } });
+
+  const refused = run('n\r\n');
+  assert.equal(refused.status, 0, refused.stdout + refused.stderr);
+  assert.match(refused.stdout, /Stopped without changes/);
+  const data = path.join(s.root, 'profile');
+  assert.deepEqual(s.calls(), ['maintain Audit stop=False handoff=False data=' + data]);
+
+  rmSync(s.log);
+  const applied = run('y\r\n');
+  assert.equal(applied.status, 0, applied.stdout + applied.stderr);
+  const calls = s.calls();
+  assert.equal(calls[0], 'maintain Audit stop=False handoff=False data=' + data);
+  assert.equal(calls[1], 'maintain Apply stop=True handoff=True data=' + data);
+  assert.match(calls[2], /^winget upgrade --id Example\.Handed --exact --source winget --silent /);
+  assert.equal(calls[3], 'agenv save --data-root ' + data);
+  assert.equal(calls.length, 4, calls.join('\n'));
+  assert.match(applied.stdout, /Finished\./);
+});
+
+test('the macOS and Linux launcher previews, asks, applies and previews a save from a checkout', { skip: windows }, (t) => {
+  const s = launcherRoot(t, LAUNCHER.posix);
+  const run = (input) => spawnSync('bash', [path.join(s.root, LAUNCHER.posix)], { input, encoding: 'utf8', timeout: 120_000, env: s.env });
+  const refused = run('n\n\n');
+  assert.equal(refused.status, 0, refused.stdout + refused.stderr);
+  const data = path.join(s.root, 'profile');
+  assert.deepEqual(s.calls(), ['maintain Audit stop=False handoff=False data=' + data]);
+  rmSync(s.log);
+  const applied = run('y\n\n');
+  assert.equal(applied.status, 0, applied.stdout + applied.stderr);
+  assert.deepEqual(s.calls(), ['maintain Audit stop=False handoff=False data=' + data, 'maintain Apply stop=False handoff=False data=' + data, 'agenv save --data-root ' + data]);
+});
