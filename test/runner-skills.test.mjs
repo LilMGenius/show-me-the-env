@@ -46,6 +46,20 @@ test('a checkout with no origin/main, a missing host or root and a malformed plu
   assert.equal(run(['--host', 'runner-a', '--root', 'C:/runner', '--source', a, '--plugin', 'no-slash', '--dry-run']).status, 2);
 });
 
+test('a source that is one skill folder of a nested plugin is planned under its own checkout', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-runner-skills-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, 'nested');
+  for (const s of ['entry', 'run-only']) { mkdirSync(path.join(repo, 'plugins', 'nested', 'skills', s), { recursive: true }); writeFileSync(path.join(repo, 'plugins', 'nested', 'skills', s, 'SKILL.md'), '---\nname: ' + s + '\n---\n'); }
+  git(repo, 'init', '-q'); git(repo, 'add', '.');
+  git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'skills');
+  git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const r = run(['--host', 'runner-a', '--root', 'C:/runner', '--source', path.join(repo, 'plugins', 'nested', 'skills', 'entry'), '--dry-run']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /sources nested@[0-9a-f]{9} 1 \| plugins none/, 'the checkout is the repository, and only the named skill folder is planned');
+  assert.match(r.stdout, /dry run: would sync 1 skills to runner-a/);
+});
+
 test('a plugin skill missing from this machine\'s plugin cache fails the dry run', (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-runner-skills-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

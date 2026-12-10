@@ -33,10 +33,17 @@ function profileSources() {
 }
 const git = (args, timeout = 1800000) => spawnSync('git', args, { encoding: 'utf8', windowsHide: true, timeout });
 const excluded = new Set(values.exclude ?? []);
-const sources = (values['no-sources'] ? [] : values.source ?? profileSources()).map((s) => path.resolve(s)).filter((s) => fs.existsSync(s) && !excluded.has(path.basename(path.dirname(s))));
+// A source's checkout is its git top level, and its path inside that checkout is what a runner checks out and links, so a source
+// deeper than <checkout>/skills (one skill folder of a nested plugin) is planned under its own repository, not its parent folder.
+const checkoutOf = (dir) => {
+  const real = fs.realpathSync.native(dir), top = git(['-C', real, 'rev-parse', '--show-toplevel']).stdout.trim();
+  const repo = top ? path.resolve(top) : path.dirname(real), sub = path.relative(repo, real).replaceAll('\\', '/');
+  return sub && !sub.startsWith('..') && !path.isAbsolute(sub) ? { repo, sub } : { repo: path.dirname(real), sub: path.basename(real) };
+};
+const sources = (values['no-sources'] ? [] : values.source ?? profileSources()).map((s) => path.resolve(s)).filter((s) => fs.existsSync(s)).map(checkoutOf).filter((s) => !excluded.has(path.basename(s.repo)));
 // Each source's checkout, the commit its origin/main names, and the skill names that commit holds.
-const plan = sources.map((dir) => {
-  const repo = path.dirname(dir), name = path.basename(repo), sub = path.basename(dir);
+const plan = sources.map(({ repo, sub }) => {
+  const name = path.basename(repo);
   const sha = git(['-C', repo, 'rev-parse', '--verify', '--quiet', 'origin/main^{commit}']).stdout.trim();
   const skills = sha ? git(['-C', repo, 'ls-tree', '-r', '--name-only', sha, '--', sub]).stdout.split('\n').filter((f) => f.endsWith('/SKILL.md')).map((f) => f.split('/').at(-2)) : [];
   return { repo, name, sub, sha, skills };
