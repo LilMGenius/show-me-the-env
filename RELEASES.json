@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.109.2",
+      "tag": "v0.109.2",
+      "at": "2026-12-10T10:15:37+09:00",
+      "through": "c1065a661b11614bb8d3d5fc1248d0cf7fc3b603",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "runtime",
+          "subject": "an unreadable /proc entry was read as an exited process",
+          "breaking": false,
+          "sha": "c1065a661b11614bb8d3d5fc1248d0cf7fc3b603"
+        }
+      ]
+    },
+    {
       "version": "0.109.1",
       "tag": "v0.109.1",
       "at": "2026-12-10T09:24:52+09:00",

@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.109.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "runtime",
+          "subject": "an unreadable /proc entry was read as an exited process",
+          "breaking": false,
+          "bullets": [
+            "procStat and the thread-stop check treated every read error as gone; only ENOENT and ESRCH are, the rest throw with the path and cause",
+            "A deadline whose tree cannot be read still sends SIGKILL by group and id and reports treeError instead of leaving the run unresolved",
+            "Cover the expected and unexpected reads through procStat"
+          ]
+        }
+      ]
+    },
     "0.109.1": {
       "commits": [
         {
