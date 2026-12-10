@@ -5,51 +5,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { classify, workKinds } from './work-kinds.mjs';
+import { hotMark, scopeCooling } from './model-throttle.mjs';
+
+export { THROTTLE_MS } from './model-throttle.mjs';
 
 const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
-export const THROTTLE_MS = 30 * 60 * 1000;
-// Two anonymous ends less than 10 minutes apart corroborate a model-wide issue over several watch passes,
-// without turning one account's transient 429 into a fleet-wide hold.
-const CORROBORATION_MS = 10 * 60 * 1000;
-const hardStop = /billing[ _-]?exhausted|hard[ _-]?lock|account is blocked/i;
-const rateStop = /(?<![\w-])429(?![\w-])|rate[ _-]?limit|overloaded|the model route failed/i;
-const scopeKey = (scope, id) => typeof id === 'string' && /^[\w.@-]{1,128}$/.test(id) ? scope + ':' + id : null;
+const relayOverflow = 'claude-sonnet-5-5';
 
-// Reconciliation records each ended session once. Observations and holds both live in queue state.
-export function recordThrottle(state, { model, endStatus, last, endRecord = {} }, now) {
-  const finalLine = String(endRecord.statusLine ?? last ?? '').replace(/^[\s>*_\x60#-]+/, '');
-  if (/^DONE\b/.test(finalLine) || endRecord.continueStop === 'STATUS.md ends with DONE' || /\(done: STATUS\.md ends with DONE\)/.test(endStatus)) return null;
-  const status = endStatus.slice(endStatus.indexOf(' | ') < 0 ? 0 : endStatus.indexOf(' | ') + 3);
-  const text = [status, finalLine, endRecord.continueStop, endRecord.error].join('\n');
-  const hard = hardStop.test(text);
-  if (!hard && !rateStop.test(text)) return null;
-  const account = scopeKey('account', endRecord.account ?? /\baccount=([\w.@-]+)(?=\s|[,;)]|$)/i.exec(text)?.[1]);
-  const route = scopeKey('route', endRecord.routeKey ?? /\brouteKey=([\w.@-]+)(?=\s|[,;)]|$)/i.exec(text)?.[1]);
-  const endedAt = Date.parse(endRecord.endedAt);
-  const at = Number.isFinite(endedAt) ? Math.min(endedAt, now) : now;
-  const reason = hard ? 'a billing or account hard stop' : 'a 429 or route failure';
-  const scope = account ?? route;
-  if (scope) {
-    const marks = (state.throttledScopes ??= {});
-    if (now - at >= THROTTLE_MS) return null;
-    marks[scope] = Math.max(marks[scope] ?? 0, at);
-    return (account ? 'account' : 'route') + ': ' + reason;
-  }
-  if (!model || now - at >= THROTTLE_MS + CORROBORATION_MS) return null;
-  let markAt = at;
-  if (!hard) {
-    const ends = (state.throttleEnds ??= {});
-    const recent = (Object.hasOwn(ends, model) ? ends[model] : []).filter(t => now - t < THROTTLE_MS + CORROBORATION_MS);
-    ends[model] = [...recent, at];
-    const pair = recent.filter(t => Math.abs(at - t) < CORROBORATION_MS);
-    if (!pair.length) return null;
-    markAt = Math.max(at, ...pair);
-  }
-  if (now - markAt >= THROTTLE_MS) return null;
-  const marks = (state.throttled ??= {});
-  marks[model] = Math.max(marks[model] ?? 0, markAt);
-  return 'model ' + model + ': ' + (hard ? reason : 'two unattributed 429 or route failures');
-}
 export function modelSettings(models = {}, home = os.homedir()) {
   const expand = f => f.replace(/^~(?=[\\/]|$)/, home);
   const skills = expand(models.skills ?? '~/.agents/skills');
@@ -82,7 +44,7 @@ const read = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\s*\/\/.
 const bare = id => String(id).split('/').at(-1);
 export const isClaude = route => ['opus', 'sonnet', 'fable'].includes(route);
 export const isGpt = route => /^gpt-/.test(route);
-const isRelay = route => isGpt(route) || /^xai\/grok-/.test(route);
+export const isRelay = model => /^(?:gpt-|(?:xai\/)?grok-)/i.test(String(model ?? ''));
 export const family = id => {
   const m = bare(id);
   if (/^claude-(opus|sonnet|fable)-/.test(m)) return m.split('-')[1];
@@ -169,10 +131,6 @@ function measuredRoutes(settings, row) {
   return { routes: row.routes, basis: 'work table (no current paired result)' };
 }
 
-// A mark is the time a cooldown began and holds for THROTTLE_MS after it, so a mark in the future (a person's hold) holds until
-// THROTTLE_MS after that time. Account and route marks cool every unit that names the account or route.
-const hotMark = (at, now) => Number.isFinite(at) && now - at < THROTTLE_MS;
-const scopeCooling = (u, throttledScopes = {}, now = Date.now()) => [scopeKey('account', u.account), scopeKey('route', u.routeKey)].some(key => key && hotMark(throttledScopes[key], now));
 // Whether a model is cooling down for a unit, read the way pick reads it. The queue file's marks are keyed by the model id a session
 // ran, a route name or the bare id, so a Claude route also matches a mark on any version of it.
 export function coolingDown(model, u = {}, { throttled = {}, throttledScopes = {}, now = Date.now() } = {}) {
@@ -183,7 +141,7 @@ export function coolingDown(model, u = {}, { throttled = {}, throttledScopes = {
 
 // Quote at the same observation time as cooldowns. The dispatcher checks again before starting, reserving only when pacing.
 // listModels returns the models opencodex serves, or null when it cannot say; a caller that passes none keeps the discovery rows alone.
-export function pick(u, settings, { admission, depleted = false, effortPin = null, throttled = {}, throttledScopes = {}, now = Date.now(), hasGptRoute = true, listModels } = {}) {
+export function pick(u, settings, { admission, depleted = false, effortPin = null, throttled = {}, throttledScopes = {}, now = Date.now(), hasGptRoute = true, listModels, failedTransport } = {}) {
   const { kind, source } = classify(u), row = workKinds.find(r => r.kind === kind);
   let basis = `kind ${kind} (${source})`, model = null, effort = effortPin ?? row?.effort;
   const hold = why => ({ kind, model, effort, basis, held: true, why });
@@ -197,12 +155,20 @@ export function pick(u, settings, { admission, depleted = false, effortPin = nul
   const pin = named && (u.modelPinned === true || !['opus', 'sonnet'].includes(named)) ? named : null;
   const legacyPin = pin && source !== 'explicit' && (row.routes.includes(pin) || ['opus', 'sonnet'].includes(pin));
   if (pin && !row.routes.includes(pin) && !legacyPin) return hold('row model ' + u.model + ' conflicts with kind ' + kind);
-  if (depleted && !row.easy && !isRelay(pin)) return hold('weekly Claude pool empty: only easy work or an explicit eligible non-Claude assignment continues');
-  const { routes, basis: decision } = pin ? { routes: [pin], basis: 'model named on the queue row' } : measuredRoutes(settings, row);
-  basis += '; ' + decision;
-  let found = null;
-  try { found = discovered(settings.routes); } catch {}
+  if (failedTransport === 'unknown') return hold('model route cut has no recorded launch model; inspect the session before using --retry');
+  if (!failedTransport && depleted && !row.easy && !isRelay(pin)) return hold('weekly Claude pool empty: only easy work or an explicit eligible non-Claude assignment continues');
+  const overflow = failedTransport === 'relay';
+  const { routes, basis: decision } = overflow ? { routes: [relayOverflow], basis: 'Sonnet overflow after a relay cut' }
+    : failedTransport === 'claude' ? measuredRoutes(settings, row)
+      : pin ? { routes: [pin], basis: 'model named on the queue row' } : measuredRoutes(settings, row);
+  basis += '; ' + (failedTransport === 'claude' ? 'relay only after a Claude route cut; ' : '') + decision;
+  const candidates = [...new Set(failedTransport === 'claude' ? routes.filter(isRelay) : routes)];
+  if (failedTransport === 'claude' && !candidates.length) return hold('no permitted relay model after a Claude route cut');
   const live = listModels ? listModels() : undefined;
+  if (failedTransport && !live) return hold('alternate model route list unreadable after a route cut');
+  let found = null;
+  try { found = discovered(settings.routes); }
+  catch (e) { if (!(e instanceof SyntaxError || (e instanceof Error && typeof e.code === 'string'))) throw e; }
   if (!found && !live) {
     if (live === undefined) return hold('cannot read model discovery at ' + settings.routes);
     found = { ids: new Set(), disabled: new Set() };
@@ -218,15 +184,18 @@ export function pick(u, settings, { admission, depleted = false, effortPin = nul
   // since a missing list is no evidence the model is gone and holding every unit on it starved the queue.
   const unread = live === null;
   let alert = '';
-  const hot = at => hotMark(at, now);
-  const scopedHold = scopeCooling(u, throttledScopes, now);
-  const candidates = [...new Set(routes)];
+  // Scope selectors named by the row describe its original route, not the alternate transport.
+  const scopedHold = !failedTransport && scopeCooling(u, throttledScopes, now);
   const tried = [];
   for (let i = 0; i < candidates.length; i++) {
     const route = candidates[i];
-    if (isGpt(route) && live && !live.some(id => bare(id) === route)) {
+    if ((failedTransport || isGpt(route)) && live && !live.some(id => bare(id) === bare(route))) {
       model = null;
-      tried.push(route + ' unavailable in the live opencodex list');
+      tried.push(route + (failedTransport ? ' unavailable in the alternate route model list' : ' unavailable in the live opencodex list'));
+      continue;
+    }
+    if (overflow && found && [...found.disabled].some(id => bare(id) === route || bare(id) === family(route))) {
+      tried.push(route + ' disabled in model discovery');
       continue;
     }
     model = resolve(route, ids);
@@ -235,31 +204,35 @@ export function pick(u, settings, { admission, depleted = false, effortPin = nul
       alert = 'opencodex model list unreadable; ' + route + ' runs as named';
     }
     if (!model) { tried.push(route + ' unavailable'); continue; }
-    if (scopedHold || [model, route, bare(route)].some(id => hot(throttled[id]))) {
+    const modelHeld = failedTransport ? coolingDown(model, {}, { throttled, now }) : [model, route, bare(route)].some(id => hotMark(throttled[id], now));
+    if (scopedHold || modelHeld) {
       tried.push(model + (scopedHold ? ' account or route' : '') + ' cooling down after a 429 or hard stop');
       const fallback = family(settings.whenThrottled[model] ?? settings.whenThrottled[route] ?? settings.whenThrottled[bare(route)] ?? '');
       const next = candidates.indexOf(fallback, i + 1);
       if (next > i + 1) candidates.splice(i + 1, 0, ...candidates.splice(next, 1));
       continue;
     }
-    if (isClaude(route)) {
+    if (isClaude(family(route))) {
       const budget = admission?.(model, now);
       if (!budget?.ok) return hold(budget?.why ?? 'no Claude daily allowance reading');
       basis += '; ' + budget.why;
     } else if (!hasGptRoute) return hold('no opencodex session route (routes.gpt)');
     // modelchk's effort dial is independent of the kind. Honor a configured ceiling for this model; never let a low pin buy Fable.
-    const agents = Object.values(read(settings.omo)['[codex]'].agents);
-    const ceilings = agents.filter(a => family(a.model) === route).map(a => efforts.indexOf(a.reasoning)).filter(n => n >= 0);
-    const intent = { glance: 'low', measured: 'medium', thorough: 'high', exhaustive: 'max' }[u.modelchkEffort];
-    const requested = intent ?? row.effort;
-    effort = effortPin ?? (ceilings.length ? efforts[Math.min(efforts.indexOf(requested), Math.max(...ceilings))] : requested);
-    if (!efforts.includes(effort)) return hold('invalid effort ' + effort);
-    if (route === 'fable' && efforts.indexOf(effort) < efforts.indexOf('high')) effort = 'high';
-    // grok-4.7 never runs below high, and runs at xhigh unless the route's ceiling or an explicit pin is only high (founder 2026-12-05 07:42).
-    if (route === 'xai/grok-4.7' || bare(route) === 'grok-4.7') {
-      const cap = ceilings.length ? Math.max(...ceilings) : efforts.indexOf('xhigh');
-      const want = effortPin ? efforts.indexOf(effortPin) : efforts.indexOf('xhigh');
-      effort = efforts[Math.max(efforts.indexOf('high'), Math.min(want, cap))];
+    if (overflow) effort = 'high';
+    else {
+      const agents = Object.values(read(settings.omo)['[codex]'].agents);
+      const ceilings = agents.filter(a => family(a.model) === route).map(a => efforts.indexOf(a.reasoning)).filter(n => n >= 0);
+      const intent = { glance: 'low', measured: 'medium', thorough: 'high', exhaustive: 'max' }[u.modelchkEffort];
+      const requested = intent ?? row.effort;
+      effort = effortPin ?? (ceilings.length ? efforts[Math.min(efforts.indexOf(requested), Math.max(...ceilings))] : requested);
+      if (!efforts.includes(effort)) return hold('invalid effort ' + effort);
+      if (route === 'fable' && efforts.indexOf(effort) < efforts.indexOf('high')) effort = 'high';
+      // grok-4.7 never runs below high, and runs at xhigh unless the route's ceiling or an explicit pin is only high (founder 2026-12-05 07:42).
+      if (route === 'xai/grok-4.7' || bare(route) === 'grok-4.7') {
+        const cap = ceilings.length ? Math.max(...ceilings) : efforts.indexOf('xhigh');
+        const want = effortPin ? efforts.indexOf(effortPin) : efforts.indexOf('xhigh');
+        effort = efforts[Math.max(efforts.indexOf('high'), Math.min(want, cap))];
+      }
     }
     if (tried.length) basis += '; skipped ' + tried.join('; ');
     if (alert) basis += '; ' + alert;
