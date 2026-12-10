@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.112.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "the window guard reads chained and unreadable commands",
+          "breaking": false,
+          "bullets": [
+            "A command starting with a reading tool (Get-Content, git, rg) skipped the guard whole, so a launch chained after it with ; && or a pipe into a shell passed",
+            "Input the guard cannot parse is now judged from its raw text: a named launch is refused and everything else passes, so the guard's own fault neither stops the session nor reopens the window"
+          ]
+        }
+      ]
+    },
     "0.112.0": {
       "commits": [
         {

@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.112.1",
+      "tag": "v0.112.1",
+      "at": "2026-12-11T02:28:37+09:00",
+      "through": "f1de0f0e9f3e150d594ec6b2e62fb498954b80ac",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "the window guard reads chained and unreadable commands",
+          "breaking": false,
+          "sha": "f1de0f0e9f3e150d594ec6b2e62fb498954b80ac"
+        }
+      ]
+    },
+    {
       "version": "0.112.0",
       "tag": "v0.112.0",
       "at": "2026-12-11T02:22:09+09:00",
