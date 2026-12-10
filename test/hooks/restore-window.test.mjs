@@ -113,27 +113,35 @@ test('a long run of cache changes does not hold back the restore of a removed ro
     env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true,
   });
   const closed = once(child, 'close');
-  t.after(async () => { child.kill(); await closed; });
-  const [line] = await Promise.race([once(createInterface({ input: child.stdout }), 'line'), closed.then(([code]) => ['exited ' + code])]);
-  assert.match(line, /watching Codex plugin roots/);
+  // The watcher stops here, before the fixture removes its home: after hooks run in the order they were added, and a
+  // removal that races the watcher's writes fails and skips every later hook, which left the watcher and this file running.
+  try {
+    // The first scan may wait up to 5 s on the process table (src/hooks/processes.mjs), so 10 s bounds the first line.
+    const first = once(createInterface({ input: child.stdout }), 'line', { signal: AbortSignal.timeout(10_000) });
+    const [line] = await Promise.race([first, closed.then(([code]) => ['exited ' + code])]);
+    assert.match(line, /watching Codex plugin roots/);
 
-  // Another version is installed and the cache keeps changing for six seconds, as it does while
-  // Codex removes several old versions; 1.0.0 is removed early in that run.
-  write('1.1.0');
-  const noise = join(home, '.codex/plugins/cache/test/other/1.0.0');
-  fs.mkdirSync(noise, { recursive: true });
-  const started = Date.now();
-  let removedAt, restoredAt;
-  while (Date.now() - started < 6_000) {
-    fs.writeFileSync(join(noise, 'noise.txt'), String(Date.now()));
-    if (!removedAt && Date.now() - started >= 200) {
-      fs.rmSync(join(base, '1.0.0'), { recursive: true });
-      removedAt = Date.now();
+    // Another version is installed and the cache keeps changing for six seconds, as it does while
+    // Codex removes several old versions; 1.0.0 is removed early in that run.
+    write('1.1.0');
+    const noise = join(home, '.codex/plugins/cache/test/other/1.0.0');
+    fs.mkdirSync(noise, { recursive: true });
+    const started = Date.now();
+    let removedAt, restoredAt;
+    while (Date.now() - started < 6_000) {
+      fs.writeFileSync(join(noise, 'noise.txt'), String(Date.now()));
+      if (!removedAt && Date.now() - started >= 200) {
+        fs.rmSync(join(base, '1.0.0'), { recursive: true });
+        removedAt = Date.now();
+      }
+      if (removedAt && !restoredAt && fs.existsSync(join(base, '1.0.0', 'hooks.json'))) restoredAt = Date.now();
+      await delay(10);
     }
-    if (removedAt && !restoredAt && fs.existsSync(join(base, '1.0.0', 'hooks.json'))) restoredAt = Date.now();
-    await delay(10);
+    assert.ok(restoredAt, 'the removed root must be restored while the cache is still changing');
+    t.diagnostic('restored ' + (restoredAt - removedAt) + ' ms after its removal');
+    assert.ok(restoredAt - removedAt < 3_000, 'restored ' + (restoredAt - removedAt) + ' ms after its removal; the cache must not have to go quiet first');
+  } finally {
+    child.kill();
+    await closed;
   }
-  assert.ok(restoredAt, 'the removed root must be restored while the cache is still changing');
-  t.diagnostic('restored ' + (restoredAt - removedAt) + ' ms after its removal');
-  assert.ok(restoredAt - removedAt < 3_000, 'restored ' + (restoredAt - removedAt) + ' ms after its removal; the cache must not have to go quiet first');
 });
