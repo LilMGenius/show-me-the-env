@@ -1,6 +1,22 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.111.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "ignored",
+          "subject": "a sync sent files the manifest does not list",
+          "breaking": false,
+          "bullets": [
+            "The hourly sync added the whole ignored/ folder, so a backup another tool left there was committed to the profile and pushed to every runner",
+            "It now commits and sends only the files ignored/manifest.json lists, with the manifest and the store's two rules; any other file stays on disk, out of every commit, and is named in the log",
+            "A listed file missing from the folder stops the commit and the send, so a deletion never reaches a runner and each keeps its last good copy",
+            "The profile commit is built in a temporary index and moves HEAD only while HEAD is still its parent, so a commit that landed meanwhile is never undone"
+          ]
+        }
+      ]
+    },
     "0.111.0": {
       "commits": [
         {

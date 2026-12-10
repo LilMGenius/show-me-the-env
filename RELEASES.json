@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.111.1",
+      "tag": "v0.111.1",
+      "at": "2026-12-10T15:46:05+09:00",
+      "through": "75240cdc50c1e2a171629950863ff1930340a986",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "ignored",
+          "subject": "a sync sent files the manifest does not list",
+          "breaking": false,
+          "sha": "75240cdc50c1e2a171629950863ff1930340a986"
+        }
+      ]
+    },
+    {
       "version": "0.111.0",
       "tag": "v0.111.0",
       "at": "2026-12-10T14:35:10+09:00",
