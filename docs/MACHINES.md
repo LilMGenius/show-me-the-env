@@ -51,6 +51,7 @@ One module owns each operation, so a second place that needs it asks the owner.
 ## Rules
 
 - A runner holds no sign-in, signing key, token or secret. Its code comes from a push, its packages from public registries, and it is never restored from the profile.
+- A runner may hold the ignored files its person keeps (ledgers first), sent as the profile's `ignored/` tree alone by `scripts/ignored-sync.mjs` ([IGNORED.md](./IGNORED.md#keeping-runners-the-same)); nothing else of the profile reaches it.
 - This repository names no address, user name, machine name, key path or network name of anyone's home or office. Those come from arguments, from discovery on the network, or from the register.
 - The register is a private file on the person's own machine. This repository holds its shape, never a row.
 - A run that would send a file shaped like a secret sends nothing and exits 2.

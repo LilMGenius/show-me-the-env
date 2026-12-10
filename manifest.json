@@ -56,6 +56,14 @@
       "minute": 5,
       "note": "Hourly at minute 5, five minutes after agenv-skill-links refreshes this machine's links at minute 0, so each runner follows the same commits within the hour."
     },
+    "ignoredSync": {
+      "taskName": "agenv-ignored-sync",
+      "taskPath": "\\",
+      "runner": "{HOME}/.local/share/show-me-the-env/ignored-sync.mjs",
+      "log": "{HOME}/.local/share/show-me-the-env/ignored-sync.log",
+      "minute": 10,
+      "note": "Hourly at minute 10: agenv-skill-links (minute 0) and agenv-runner-skills (minute 5) reach the same runners over ssh first, so the three never hold sessions to one runner at once, and a ledger written in the hour reaches the runners within the next one."
+    },
     "retiredQuotaGuard": {
       "taskName": "agenv-quota-guard",
       "taskPath": "\\",

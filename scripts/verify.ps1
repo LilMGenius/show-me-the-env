@@ -318,6 +318,9 @@ if ($Mode -eq 'Live') {
         $runnerOk = $true
         try { & (Join-Path $PSScriptRoot 'repair-runner-skills-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $runnerOk = $false; Write-Info $_.Exception.Message }
         Test-Check $runnerOk 'the hidden runner skill task links the same sources on every runner the profile names, hourly at minute 5; repair: scripts/repair-runner-skills-task.ps1'
+        $ignoredOk = $true
+        try { & (Join-Path $PSScriptRoot 'repair-ignored-sync-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $ignoredOk = $false; Write-Info $_.Exception.Message }
+        Test-Check $ignoredOk 'the hidden ignored file sync task collects the profile ignoredSync files and sends them to its runners, hourly at minute 10; repair: scripts/repair-ignored-sync-task.ps1'
         $quotaOk = $true
         try { & (Join-Path $PSScriptRoot 'retire-quota-guard-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $quotaOk = $false; Write-Info $_.Exception.Message }
         Test-Check $quotaOk 'the retired agenv-quota-guard task is gone and machinekit-quota-guard reads the proxy accounts; repair: scripts/retire-quota-guard-task.ps1'
