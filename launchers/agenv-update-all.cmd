@@ -28,7 +28,7 @@ $self = $env:AGENV_LAUNCHER
 $drive = [IO.Path]::GetPathRoot($self).TrimEnd('\')
 $names = @($self) + @(& fsutil hardlink list $self 2>$null | Where-Object { $_ } | ForEach-Object { $drive + $_.Trim() })
 $root = $names | ForEach-Object { Split-Path -Parent (Split-Path -Parent $_) } | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ 'scripts\maintain.ps1')) } | Select-Object -First 1
-if (-not $root) { Write-Host 'This file is no longer a link to a show-me-the-env checkout: a checkout that rewrites it severs the Desktop hardlink. Relink it from the checkout with pwsh -File scripts/copy-desktop-launchers.ps1.'; exit 1 }
+if (-not $root) { Write-Host 'This file is no longer a link to an agenv install: an update or checkout that rewrites it severs the Desktop hardlink. Relink it with agenv load, or from a checkout with pwsh -File scripts/copy-desktop-launchers.ps1.'; exit 1 }
 $product = Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 # The profile: the folder the product's data-root variable names, else the snapshot repository agenv save makes by default.
 $dataRoot = [Environment]::GetEnvironmentVariable($product.dataRootVariable)
