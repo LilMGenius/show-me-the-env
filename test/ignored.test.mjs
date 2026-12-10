@@ -127,7 +127,7 @@ test('the scan lists only ignored files of a chosen class, and says why it left 
   const w = await world(t);
   const found = await scanRoots({ roots: [w.root], classes: DEFAULT_CLASSES });
   assert.deepEqual(found.files.map((f) => f.repo + ':' + f.file + ':' + f.class), ['alpha:TODO.mine.md:ledger', 'alpha:evidence/run1/log.txt:evidence', 'alpha:notes/ideas.md:notes', 'group/beta:TODO.b.md:ledger'].sort((a, b) => a.localeCompare(b)));
-  assert.deepEqual(found.left, { dependencyOrBuild: 2, secretShaped: 2, notText: 1, tooLarge: 1, pathTooLong: 0, overCap: 0, notOnBranch: 0 });
+  assert.deepEqual(found.left, { dependencyOrBuild: 2, secretShaped: 2, notText: 1, tooLarge: 1, pathTooLong: 0, unsettled: 0, overCap: 0, notOnBranch: 0 });
   assert.deepEqual(found.repos, ['alpha', 'group/beta']);
   assert.equal((await scanRoots({ roots: [w.root], classes: { ledger: DEFAULT_CLASSES.ledger } })).files.length, 2);
 });
@@ -155,7 +155,7 @@ test('the work class keeps the text under .omo and .re0 at a checkout root, and 
   put(alpha, '.omo/runs/today/blob.txt', 'a\0b');
   const found = await scanRoots({ roots: [root], classes: { ledger: DEFAULT_CLASSES.ledger, work: DEFAULT_CLASSES.work } });
   assert.deepEqual(found.files.map((f) => f.file + ':' + f.class).sort(), ['TODO.local.md:ledger', ...kept.map((rel) => rel + ':work')].sort());
-  assert.deepEqual(found.left, { dependencyOrBuild: 0, secretShaped: 4, notText: 1, tooLarge: 1, pathTooLong: 0, overCap: 0, notOnBranch: 0 });
+  assert.deepEqual(found.left, { dependencyOrBuild: 0, secretShaped: 4, notText: 1, tooLarge: 1, pathTooLong: 0, unsettled: 0, overCap: 0, notOnBranch: 0 });
   assert.deepEqual(found.capped, []);
 });
 
@@ -198,6 +198,7 @@ test('the cap names what it left out, and a copy the scan no longer keeps leaves
   const second = await w.go({ class: 'ledger,work' });
   assert.deepEqual(second.preview.actions.map((a) => a.action + ' ' + a.path).sort(), ['add alpha/.omo/run9.txt', 'drop alpha/.omo/run8.txt']);
   assert.match(second.lines.join('\n'), /cap alpha: kept 8 file\(s\) \(14\.8 MiB\) below its root; left out 1 \(2\.0 MiB\), the largest first: \.omo\/run8\.txt \(2\.0 MiB\)/);
+  assert.equal(second.preview.capped[0].line, second.lines.find((l) => l.startsWith('cap alpha: ')), 'the JSON preview carries the line ignored-sync logs');
   const done = await w.go({ class: 'ledger,work', approve: second.preview.digest });
   assert.equal(done.exitCode, 0, done.lines.join('\n'));
   assert.match(done.lines.join('\n'), /dropped alpha\/\.omo\/run8\.txt/);
@@ -207,6 +208,23 @@ test('the cap names what it left out, and a copy the scan no longer keeps leaves
   assert.equal(listed.includes('alpha/.omo/run9.txt'), true);
   const ledgersOnly = await w.go({ class: 'ledger' });
   assert.equal(ledgersOnly.exitCode, 0, 'a run of other classes leaves the work copies alone: ' + ledgersOnly.lines.join('\n'));
+});
+
+test('a file changed after --settled-before waits for a later run, so a preview and its approval agree while files keep being written', async (t) => {
+  const w = await world(t);
+  const cutoff = Date.now() - 60_000;
+  const before = new Date(cutoff - 60_000);
+  for (const file of [path.join(w.alpha, 'TODO.mine.md'), path.join(w.beta, 'TODO.b.md')]) utimesSync(file, before, before);
+  put(w.alpha, 'TODO.fresh.md', 'still being written\n');
+  const first = await w.go({ class: 'ledger', 'settled-before': String(cutoff) });
+  assert.deepEqual(first.preview.actions.map((a) => a.path).sort(), ['alpha/TODO.mine.md', 'group/beta/TODO.b.md']);
+  assert.equal(first.preview.left.unsettled, 1);
+  assert.match(first.next, /--settled-before \d+ /);
+  put(w.alpha, 'TODO.newer.md', 'written between the preview and its approval\n');
+  const done = await w.go({ class: 'ledger', 'settled-before': String(cutoff), approve: first.preview.digest });
+  assert.equal(done.exitCode, 0, done.lines.join('\n'));
+  assert.equal(existsSync(path.join(w.profile, 'ignored', 'alpha', 'TODO.fresh.md')), false);
+  await assert.rejects(w.go({ class: 'ledger', 'settled-before': 'soon' }), /--settled-before takes a time/);
 });
 
 test('a preview changes nothing, the digest copies exactly that, and a second run has nothing to do', async (t) => {

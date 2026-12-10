@@ -48,9 +48,9 @@ const stamp = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' 
 
 // The agenv this machine runs: --agenv, else the package beside an agenv command on PATH (npm puts its global shims there).
 // An agenv before 0.110.3 read a ledger at any depth and walked worktrees and scratch clones, and one before NARROW_SCAN read every
-// file under an ignored folder with no cap per repository, so an approval this script makes on its own could copy evidence folders
-// whole into the profile; such a version is refused.
-const NARROW_SCAN = [0, 112, 0];
+// file under an ignored folder with no cap per repository and took no --settled-before, so an approval this script makes on its own
+// could copy evidence folders whole into the profile or never match its preview; such a version is refused.
+const NARROW_SCAN = [0, 112, 3];
 function agenvEntry() {
   if (values.agenv) return path.resolve(values.agenv);
   for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
@@ -70,18 +70,23 @@ function atLeast(version, floor) {
 const leftOut = (p) => Object.entries(p.preview?.left ?? {}).filter(([, n]) => n).map(([k, n]) => n + ' ' + k).join(', ');
 const answer = (r) => { try { return JSON.parse(r.stdout); } catch { return { status: 'failed', error: 'agenv printed no JSON: ' + why(r) }; } };
 const drops = (actions) => actions.filter((a) => a.action === 'drop').length;
+// A file that changed in the last minute waits for the next run: it may still be being written, and the preview and its approval each
+// scan the roots, about ten seconds apart on the leader (10-11 s, 2026-12-11), so both are given the same time and agree on the files
+// that stood still. The first run that kept the .omo and .re0 work folders logged into one of them, and that file changed between
+// each preview and its approval, so all three approvals named another preview (2026-12-11).
+const SETTLE_MS = 60_000;
 // A ledger can change between the preview and its approval, which then names another preview; the pair is tried three times.
 function collect() {
   const entry = agenvEntry();
   if (!entry) return fail('collect: no agenv found; install show-me-the-env or pass --agenv');
   const version = versionOf(entry);
   if (!version || !atLeast(version, NARROW_SCAN)) return fail('collect: agenv ' + (version ?? 'of unknown version') + ' at ' + entry + ' predates the narrowed scan of ' + NARROW_SCAN.join('.') + '; update it, nothing was collected');
-  const base = [entry, 'ignored', ...roots.flatMap((r) => ['--root', r]), '--class', classes, '--data-root', dataRoot, '--json'];
+  const base = [entry, 'ignored', ...roots.flatMap((r) => ['--root', r]), '--class', classes, '--settled-before', String(Date.now() - SETTLE_MS), '--data-root', dataRoot, '--json'];
   for (let attempt = 1; attempt <= 3; attempt++) {
     const p = answer(run(process.execPath, base));
     const note = leftOut(p) ? ' (left out: ' + leftOut(p) + ')' : '';
     // What the per-repository cap left out, largest first, as agenv names it.
-    if (attempt === 1) for (const line of (p.lines ?? []).filter((l) => l.startsWith('cap '))) say('collect: ' + line);
+    if (attempt === 1) for (const c of p.preview?.capped ?? []) say('collect: ' + c.line);
     if (p.status === 'satisfied') return say('collect: the profile already holds every chosen file' + note);
     if (p.status !== 'needs-consent') return fail('collect:', p.error ?? (p.lines ?? []).join(' | '));
     const planned = p.preview.actions;

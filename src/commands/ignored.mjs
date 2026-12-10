@@ -11,7 +11,7 @@ import { EXIT } from '../schema.mjs';
 import { remoteOf } from '../snapshot.mjs';
 import { dataRootOf, UsageError } from './context.mjs';
 
-const USAGE = 'usage: agenv ignored --root <folder holding repositories>... [--class <names>] [--classes <file>] [--data-root <profile>] [--approve <digest>]\n       agenv ignored --restore --root <folder>... [--data-root <profile>] [--approve <digest>]';
+const USAGE = 'usage: agenv ignored --root <folder holding repositories>... [--class <names>] [--classes <file>] [--settled-before <time>] [--data-root <profile>] [--approve <digest>]\n       agenv ignored --restore --root <folder>... [--data-root <profile>] [--approve <digest>]';
 
 // The classes in play: the defaults or a person's classes file, narrowed to the names --class lists.
 function classes(values) {
@@ -30,6 +30,16 @@ function chosen(values) {
   try { return validateClasses(parsed); } catch (e) { throw new UsageError(e.message); }
 }
 
+// --settled-before: only files that last changed before this time are copied, as milliseconds since 1970 or an ISO date. A preview and
+// its approval given the same time agree while other files are being written; without it every file counts.
+function settledBefore(values) {
+  const value = values['settled-before'];
+  if (value === undefined) return Infinity;
+  const at = /^\d+$/.test(value) ? Number(value) : Date.parse(value);
+  if (!Number.isFinite(at)) throw new UsageError('--settled-before takes a time, as milliseconds since 1970 or an ISO date, not ' + value + '.');
+  return at;
+}
+
 // The profile may hold private notes, so it must be a private repository, as for secrets: a public, unknown or missing remote is refused.
 async function profileIsPrivate(dataRoot, m) {
   let remote;
@@ -38,10 +48,11 @@ async function profileIsPrivate(dataRoot, m) {
   return !remote.repository ? 'the profile folder has no GitHub origin remote' : remote.repository + ' is ' + (remote.visibility ?? 'of unknown visibility');
 }
 
-const approveLine = (values, digest) => 'agenv ignored' + (values.restore ? ' --restore' : '') + (values.classes ? ' --classes ' + path.resolve(values.classes) : '') + (values.class ? ' --class ' + values.class : '') + ' ' + (values.root ?? []).map((r) => '--root ' + path.resolve(r)).join(' ') + (values['data-root'] ? ' --data-root ' + path.resolve(values['data-root']) : '') + ' --approve ' + digest;
+const approveLine = (values, digest) => 'agenv ignored' + (values.restore ? ' --restore' : '') + (values.classes ? ' --classes ' + path.resolve(values.classes) : '') + (values.class ? ' --class ' + values.class : '') + (values['settled-before'] ? ' --settled-before ' + values['settled-before'] : '') + ' ' + (values.root ?? []).map((r) => '--root ' + path.resolve(r)).join(' ') + (values['data-root'] ? ' --data-root ' + path.resolve(values['data-root']) : '') + ' --approve ' + digest;
 
 const size = (bytes) => (bytes < 1024 * 1024 ? Math.ceil(bytes / 1024) + ' KiB' : (bytes / 1024 / 1024).toFixed(1) + ' MiB');
-// One line per repository the cap cut, naming what it left out largest first; ignored-sync logs these lines as they are.
+// One line per repository the cap cut, naming what it left out largest first; the preview carries it as capped[].line, which
+// ignored-sync logs as it is.
 const capLine = (c) => 'cap ' + c.repo + ': kept ' + c.kept + ' file(s) (' + size(c.keptBytes) + ') below its root'
   + (c.left ? '; left out ' + c.left + ' (' + size(c.leftBytes) + '), the largest first: ' + c.largest.map((f) => f.file + ' (' + size(f.bytes) + ')').join(', ') + (c.left > c.largest.length ? ', ...' : '') : '')
   + (c.unread ? '; ' + c.unread + ' folder(s) at depth ' + c.depth + ' and below not read' : '');
@@ -58,10 +69,10 @@ export async function ignoredCommand(values, m) {
     if (restore) plan = planRestore({ dataRoot, roots });
     else {
       const chosenClasses = classes(values);
-      const found = await scanRoots({ roots, classes: chosenClasses, env: m.env });
+      const found = await scanRoots({ roots, classes: chosenClasses, env: m.env, settledBefore: settledBefore(values) });
       plan = planCollect({ dataRoot, files: found.files, scope: { classes: Object.keys(chosenClasses), repos: found.repos } });
       left = found.left;
-      capped = found.capped;
+      capped = found.capped.map((c) => ({ ...c, line: capLine(c) }));
     }
   } catch (e) {
     if (e instanceof UsageError) throw e;
@@ -79,10 +90,10 @@ export async function ignoredCommand(values, m) {
   for (const r of plan.rules ?? []) lines.push('store rule ' + r.path + ': lets every kept file into the profile repository and keeps its bytes');
   const notes = [];
   if (left) {
-    const parts = [['dependency or build folders', left.dependencyOrBuild], ['secret-shaped files', left.secretShaped], ['files that are not text', left.notText], ['files over the size limit', left.tooLarge], ['paths over ' + MAX_PATH + ' characters', left.pathTooLong], ['files past the per-repository cap', left.overCap], ['worktrees on no branch', left.notOnBranch]].filter(([, n]) => n);
+    const parts = [['dependency or build folders', left.dependencyOrBuild], ['secret-shaped files', left.secretShaped], ['files that are not text', left.notText], ['files over the size limit', left.tooLarge], ['paths over ' + MAX_PATH + ' characters', left.pathTooLong], ['files changed after --settled-before, left for a later run', left.unsettled], ['files past the per-repository cap', left.overCap], ['worktrees on no branch', left.notOnBranch]].filter(([, n]) => n);
     if (parts.length) notes.push('left out: ' + parts.map(([w, n]) => n + ' ' + w).join(', '));
   }
-  notes.push(...capped.map(capLine));
+  notes.push(...capped.map((c) => c.line));
   if (plan.elsewhere) notes.push(plan.elsewhere + ' copies belong to repositories that are not under these roots');
   const preview = { digest: plan.digest, actions: plan.actions.map(({ action, path: p, class: c, bytes, sha256 }) => ({ action, path: p, class: c, bytes, sha256 })), rules: (plan.rules ?? []).map(({ path: p, sha256 }) => ({ path: p, sha256 })), same: plan.same, kept: plan.kept ?? [], left, capped };
   if (!plan.actions.length && !plan.rules?.length) return { status: 'satisfied', exitCode: EXIT.ok, preview, lines: [...lines, ...notes, restore ? 'nothing to restore; every copy is already here or kept' : 'nothing to copy; the profile already holds every chosen file as it is'] };

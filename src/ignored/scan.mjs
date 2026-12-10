@@ -116,7 +116,7 @@ function readable(abs, left) {
 // The files one repository keeps, and what the cap left out of it. A file at the root is always kept. Below it the files are ranked
 // shallowest first and, at one depth, newest first; the first cap.files of them that are text and hold no secret are kept, and while
 // those come to more than cap.bytes the largest goes, so what is left out is named largest first.
-function keepIn(repo, id, names, classes, cap, left) {
+function keepIn(repo, id, names, classes, cap, settledBefore, left) {
   const listed = [];
   const folders = [];
   for (const name of names) {
@@ -134,6 +134,7 @@ function keepIn(repo, id, names, classes, cap, left) {
     let stat;
     try { stat = statSync(path.join(repo, file)); } catch { continue; }
     if (!stat.isFile()) continue;
+    if (stat.mtimeMs > settledBefore) { left.unsettled++; continue; }
     if (stat.size > MAX_BYTES) { left.tooLarge++; continue; }
     ranked.push({ file, class: classOf(file, classes), bytes: stat.size, mtime: stat.mtimeMs, depth: depthOf(file) });
   }
@@ -175,14 +176,16 @@ function keepIn(repo, id, names, classes, cap, left) {
 }
 
 // repo is the repository's path from its root ('_root' for the root itself); file is the path inside it. capped names each repository
-// the cap cut: what it kept and left out below its root, and how many folders the walk left unread.
-export async function scanRoots({ roots, classes, env = process.env, cap = CAP }) {
+// the cap cut: what it kept and left out below its root, and how many folders the walk left unread. A file that last changed after
+// settledBefore (milliseconds since 1970) is left for a later scan: it may still be being written, and a preview and its approval
+// each scan, so they agree only on files that stood still between them.
+export async function scanRoots({ roots, classes, env = process.env, cap = CAP, settledBefore = Infinity }) {
   const git = await findGit(env);
   const specs = pathspecsOf(classes);
   const files = [];
   const repos = [];
   const capped = [];
-  const left = { dependencyOrBuild: 0, secretShaped: 0, notText: 0, tooLarge: 0, pathTooLong: 0, overCap: 0, notOnBranch: 0 };
+  const left = { dependencyOrBuild: 0, secretShaped: 0, notText: 0, tooLarge: 0, pathTooLong: 0, unsettled: 0, overCap: 0, notOnBranch: 0 };
   for (const root of roots) {
     const found = [];
     findRepos(root, 0, found, left);
@@ -190,7 +193,7 @@ export async function scanRoots({ roots, classes, env = process.env, cap = CAP }
       const id = posix(path.relative(root, repo)) || '_root';
       if (repos.includes(id)) throw new Error('Roots ' + roots.join(' and ') + ' both hold ' + id + '; name roots whose repositories have distinct paths.');
       repos.push(id);
-      const { kept, cut } = keepIn(repo, id, await ignoredIn(git, repo, specs, env), classes, cap, left);
+      const { kept, cut } = keepIn(repo, id, await ignoredIn(git, repo, specs, env), classes, cap, settledBefore, left);
       files.push(...kept);
       if (cut) capped.push(cut);
     }
