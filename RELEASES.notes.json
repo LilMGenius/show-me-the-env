@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.112.5": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "runner-skills",
+          "subject": "a nested skill source synced as a repo named skills",
+          "breaking": false,
+          "bullets": [
+            "A source is planned under its git top level, at its path inside it",
+            "A skill folder of a plugin nested in its repository now links on runners",
+            "The dry-run test plans such a source under its repository; red on the old plan"
+          ]
+        }
+      ]
+    },
     "0.112.4": {
       "commits": [
         {

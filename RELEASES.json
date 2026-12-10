@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.112.5",
+      "tag": "v0.112.5",
+      "at": "2026-12-11T03:40:06+09:00",
+      "through": "a6fa5d7022112d784faabe140bf333b013c2edc7",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "runner-skills",
+          "subject": "a nested skill source synced as a repo named skills",
+          "breaking": false,
+          "sha": "a6fa5d7022112d784faabe140bf333b013c2edc7"
+        }
+      ]
+    },
+    {
       "version": "0.112.4",
       "tag": "v0.112.4",
       "at": "2026-12-11T03:21:35+09:00",
