@@ -10,6 +10,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { sha256 } from './canonical.mjs';
+import { desktopLaunchersAdapter, launcherKey } from './desktop-launchers.mjs';
 import { execute } from './executor.mjs';
 import { compilePlan } from './planner.mjs';
 import { fromPortable, TEXT_EXTENSIONS } from './portable.mjs';
@@ -66,7 +67,9 @@ function wanted({ dataRoot, profile, home, platform, includeSecrets }) {
 // lists is what planLists (src/lists.mjs) found missing from the profile's manifest lists; each
 // entry runs after every tool action of this load, since a tool it installs may bring the program
 // that owns the list (npm with node, claude with claude-code).
-export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, includeSecrets = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [] }) {
+// launchers is what planDesktopLaunchers (src/desktop-launchers.mjs) found the Desktop lacks of the
+// product's desktop launchers, each judged against the Desktop entry and the product file as found.
+export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, includeSecrets = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [], launchers = [] }) {
   const os = { win32: 'windows', darwin: 'macos', linux: 'linux' }[platform];
   const expand = (live) => expandTokens(live, { home, cliProxyApiHome, windows: platform === 'win32' });
   const files = new Map();
@@ -157,8 +160,14 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     observed[key] = { digest: 'present' };
     desired.push({ id: key, adapterId: 'retired-plugins', operation: 'uninstall', inputs: { host: r.host, plugin: r.id }, writes: [key], permissions: ['write-home'] });
   }
+  const launcherEntries = new Map();
+  for (const l of launchers) {
+    const key = launcherKey(l.name);
+    if (!l.block) { launcherEntries.set(key, l); observed[key] = { digest: l.state }; }
+    desired.push({ id: key, adapterId: 'desktop-launchers', operation: 'configure', inputs: { launcher: l.launcher, desktop: l.destination, link: l.mode, ...(l.block ? {} : { change: l.install ?? 'keep', sha256: l.sha256, ...(l.shortcut ? { shortcut: l.shortcut } : {}) }) }, writes: [key], reads: path.isAbsolute(l.destination) ? ['file:' + l.destination] : [], permissions: ['write-home'], ...(l.block ? { block: l.block } : {}) });
+  }
   const compiled = compilePlan({ profileRevision, platform: { os, arch: arch === 'arm64' ? 'arm64' : 'x64' }, desired, observed, support, approvedPermissions: ['write-home'], overrides, home });
-  return { ...compiled, files, unchecked, derived };
+  return { ...compiled, files, unchecked, derived, launchers: launcherEntries };
 }
 
 // onProgress receives every executor event (start, running, end) as it happens, for a person
@@ -176,7 +185,8 @@ export async function applyLoad({ planned, approval, stateRoot, journal, jobs = 
     },
   };
   const log = runLog(stateRoot, id);
-  const run = await execute({ plan: planned.plan, adapters: { ...adapters, files: filesAdapter }, jobs, lockRoot: path.join(stateRoot, 'locks'), signal, consented: true, ...(actionTimeoutMs ? { actionTimeoutMs } : {}), ...(heartbeatMs ? { heartbeatMs } : {}), onEvent: (e) => { log(e); onProgress(e); } });
+  const launchers = desktopLaunchersAdapter({ entries: planned.launchers ?? new Map(), journal, stateRoot, runId: id });
+  const run = await execute({ plan: planned.plan, adapters: { ...adapters, files: filesAdapter, 'desktop-launchers': launchers }, jobs, lockRoot: path.join(stateRoot, 'locks'), signal, consented: true, ...(actionTimeoutMs ? { actionTimeoutMs } : {}), ...(heartbeatMs ? { heartbeatMs } : {}), onEvent: (e) => { log(e); onProgress(e); } });
   return { ...run, runId: id };
 }
 

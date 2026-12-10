@@ -1,5 +1,8 @@
 // agenv load: bring this machine to the profile. Without --approve it prints the plan and its
 // digest and changes nothing; with that digest it applies only the planned differences.
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { describeLauncher, planDesktopLaunchers } from '../desktop-launchers.mjs';
 import { applyLoad, LoadError, planLoad } from '../load.mjs';
 import { builtinRegistry, inspect, loadSupport } from '../inventory.mjs';
 import { executorAdapter, planTools } from '../lifecycle.mjs';
@@ -24,9 +27,15 @@ export async function load(values, m) {
   // program reports is compared with the profile, and only a missing entry is planned.
   const listCtx = { ...ctx, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, ownedPackages: toolOwnedPackages(profile, registry, ctx) };
   const installing = new Set(toolPlan.filter((t) => t.operation && t.operation !== 'configure').map((t) => t.id));
-  const lists = await planLists({ profile, ctx: listCtx, installing });
-  const planned = planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, includeSecrets, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired: findRetiredPlugins(ctx) });
-  const actions = planned.plan.actions.map((a) => ({ actionId: a.action.actionId, adapterId: a.action.adapterId, operation: a.action.operation, target: a.action.inputs.repo ?? a.action.inputs.plugin ?? (a.action.inputs.list ? a.action.inputs.list + (a.action.inputs.item ? ' ' + a.action.inputs.item : '') : a.action.adapterId + (a.action.inputs.version ? ' ' + a.action.inputs.version : '')), requires: a.requires, ...(a.blocked ? { blocked: a.blocked } : {}) }));
+  // The product's desktop launchers this machine lacks; what its agenv installed before is read from the
+  // journal, which a preview opens only when it already exists, since opening it makes the state root.
+  const operations = path.join(m.stateRoot, 'journal', 'operations.jsonl');
+  const [lists, launchers] = await Promise.all([
+    planLists({ profile, ctx: listCtx, installing }),
+    planDesktopLaunchers({ applicationRoot: APPLICATION_ROOT, home: m.home, platform: m.platform, env: m.env, receipts: () => (existsSync(operations) ? m.journal().operations() : []) }),
+  ]);
+  const planned = planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, includeSecrets, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired: findRetiredPlugins(ctx), launchers });
+  const actions = planned.plan.actions.map((a) => ({ actionId: a.action.actionId, adapterId: a.action.adapterId, operation: a.action.operation, target: a.action.adapterId === 'desktop-launchers' ? describeLauncher(a.action.inputs, { home: m.home, applicationRoot: APPLICATION_ROOT }) : a.action.inputs.repo ?? a.action.inputs.plugin ?? (a.action.inputs.list ? a.action.inputs.list + (a.action.inputs.item ? ' ' + a.action.inputs.item : '') : a.action.adapterId + (a.action.inputs.version ? ' ' + a.action.inputs.version : '')), requires: a.requires, ...(a.blocked ? { blocked: a.blocked } : {}) }));
   const report = { plan: { digest: planned.digest, actions }, lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}) };
   const derivedLines = planned.derived.map((d) => 'not copied: ' + d.repo + ', which ' + d.owner + ' makes again on this machine');
   const listLines = [...derivedLines, ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];

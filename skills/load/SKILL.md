@@ -36,14 +36,16 @@ How to read each action:
 - `requires: consent`: the action asks for more than writing in the home, typically network access, plus PATH changes, elevation or a service depending on the install route. Approving the digest grants these.
 - `requires: blocked`: the action carries `blocked.status`, `code` and `reason`, for example a missing manager, a copy another installer owns, or a version that isn't pinned or isn't offered.
 - `requires: unsupported`: the platform doesn't support the action.
+- `adapterId: desktop-launchers`: one of agenv's own launchers goes on this machine's Desktop. Its `target` is the Desktop path and says whether the launcher is new, replaces an earlier version (a hardlink on Windows, a copy elsewhere) or replaces a shortcut. A blocked one names a Desktop file that differs from every version agenv knows; load keeps it, and the person moves it away to get the launcher.
 - Nothing runs for a blocked or unsupported action. They still count as failures in the final exit code.
-- The plan doesn't show where a file lands, or whether it creates a file or replaces one. Look up the action's `repo` in the profile's `manifest.json` to find its `live` path (`{HOME}` is the home folder). Then check whether that file exists.
+- A profile file's action doesn't show where it lands, or whether it creates a file or replaces one. Look up the action's `repo` in the profile's `manifest.json` to find its `live` path (`{HOME}` is the home folder). Then check whether that file exists.
 - For a file that will be replaced, tell the person what they would lose: local sections, keys or servers that the profile copy lacks. Compare structure or hashes. Never print credential values, and don't `cat` files that may hold tokens.
 - `secrets/` entries are left out unless `--include-secrets` is given, and that flag changes the plan and its digest. Use it only if the person explicitly asks. Tokens written inside ordinary config files are not covered by this exclusion.
 
 Show the person the whole plan in plain words:
 
 - every file write, marked new or replacing, with its live path
+- every desktop launcher, marked new or replacing, with its Desktop path
 - every tool install or update with its pinned version, and each prerequisite
 - which actions need consent, and for what
 - every blocked or unsupported item with its reason
