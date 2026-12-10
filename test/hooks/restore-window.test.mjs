@@ -98,7 +98,8 @@ test('when a copy cannot be avoided, the root replaced last is restored first', 
   assert.deepEqual(order, ['1.0.1', '1.0.0'], 'the version most sessions opened last comes back first');
 });
 
-test('a long run of cache changes does not hold back the restore of a removed root', async (t) => {
+// This one runs the watcher CLI, which exits at once off Windows, as test/hooks/watch-upgrade.test.mjs notes.
+test('a long run of cache changes does not hold back the restore of a removed root', { skip: process.platform !== 'win32' && 'the hook watcher runs on Windows only' }, async (t) => {
   const { home } = fixture(t);
   const base = join(home, '.codex/plugins/cache/test/example');
   const write = (version) => {
