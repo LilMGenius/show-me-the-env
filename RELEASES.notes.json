@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.109.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "launchers",
+          "subject": "a severed update launcher named only the checkout relink",
+          "breaking": false,
+          "bullets": [
+            "agenv-update-all tells a person whose Desktop link was severed to run agenv load, which now relinks launchers, or copy-desktop-launchers.ps1 from a checkout",
+            "docs/MAINTENANCE.md names agenv load as the first way Desktop entrypoints are installed"
+          ]
+        }
+      ]
+    },
     "0.109.3": {
       "commits": [
         {

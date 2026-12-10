@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.109.4",
+      "tag": "v0.109.4",
+      "at": "2026-12-10T11:41:35+09:00",
+      "through": "69906a452bdd3fa6e3d547b9df980104ff119869",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "launchers",
+          "subject": "a severed update launcher named only the checkout relink",
+          "breaking": false,
+          "sha": "69906a452bdd3fa6e3d547b9df980104ff119869"
+        }
+      ]
+    },
+    {
       "version": "0.109.3",
       "tag": "v0.109.3",
       "at": "2026-12-10T11:20:21+09:00",
