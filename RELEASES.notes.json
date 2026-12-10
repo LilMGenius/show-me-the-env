@@ -1,6 +1,25 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.112.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "ignored",
+          "subject": "a runner could not read the .omo and .re0 work files",
+          "breaking": false,
+          "bullets": [
+            "A new default class, work, keeps the md, json, jsonl, html, txt and csv files under .omo/ and .re0/ at a checkout root, ahead of evidence, so media, archives and dependency folders stay out",
+            "Below its root a repository keeps at most 1,000 files and 16 MiB, shallowest first and newest first at one depth, and the largest goes while they pass the size; the 28 repositories measured on one machine keep 20 whole and about 10,000 files and 127 MiB in all",
+            "The walk reads ignored folders a level at a time and stops below the level where the class files reach the cap, so a folder of a hundred thousand run logs is listed one level deep",
+            "The preview and the sync log name each repository the cap cut, what it kept and what it left out, largest first",
+            "A copy the scan no longer chooses leaves the profile and its manifest when the run covered its class and repository, so the profile holds what the leader holds",
+            "A path named for secrets or credentials, any environment file and a path over 200 characters are left out with the other secret-shaped files",
+            "Runners hash every listed file through .NET SHA256, 0.66 ms a file against 6.1 ms for Get-FileHash, and the sync refuses an agenv before 0.112.0"
+          ]
+        }
+      ]
+    },
     "0.111.1": {
       "commits": [
         {

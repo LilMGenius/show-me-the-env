@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.112.0",
+      "tag": "v0.112.0",
+      "at": "2026-12-11T02:22:09+09:00",
+      "through": "132b9c387fc0d9b24473af602ae6e54489a77238",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "ignored",
+          "subject": "a runner could not read the .omo and .re0 work files",
+          "breaking": false,
+          "sha": "132b9c387fc0d9b24473af602ae6e54489a77238"
+        }
+      ]
+    },
+    {
       "version": "0.111.1",
       "tag": "v0.111.1",
       "at": "2026-12-10T15:46:05+09:00",
