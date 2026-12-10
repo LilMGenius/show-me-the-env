@@ -50,7 +50,7 @@ const stamp = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' 
 // An agenv before 0.110.3 read a ledger at any depth and walked worktrees and scratch clones, and one before NARROW_SCAN read every
 // file under an ignored folder with no cap per repository and took no --settled-before, so an approval this script makes on its own
 // could copy evidence folders whole into the profile or never match its preview; such a version is refused.
-const NARROW_SCAN = [0, 112, 3];
+const NARROW_SCAN = [0, 112, 4];
 function agenvEntry() {
   if (values.agenv) return path.resolve(values.agenv);
   for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {

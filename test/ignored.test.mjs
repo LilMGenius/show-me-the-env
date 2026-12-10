@@ -210,7 +210,7 @@ test('the cap names what it left out, and a copy the scan no longer keeps leaves
   assert.equal(ledgersOnly.exitCode, 0, 'a run of other classes leaves the work copies alone: ' + ledgersOnly.lines.join('\n'));
 });
 
-test('a file changed after --settled-before waits for a later run, so a preview and its approval agree while files keep being written', async (t) => {
+test('a file changed after --settled-before waits for a later run and keeps its copy, so a preview and its approval agree while files are written', async (t) => {
   const w = await world(t);
   const cutoff = Date.now() - 60_000;
   const before = new Date(cutoff - 60_000);
@@ -224,6 +224,11 @@ test('a file changed after --settled-before waits for a later run, so a preview 
   const done = await w.go({ class: 'ledger', 'settled-before': String(cutoff), approve: first.preview.digest });
   assert.equal(done.exitCode, 0, done.lines.join('\n'));
   assert.equal(existsSync(path.join(w.profile, 'ignored', 'alpha', 'TODO.fresh.md')), false);
+  put(w.alpha, 'TODO.mine.md', 'ledger one, being edited\n');
+  const editing = await w.go({ class: 'ledger', 'settled-before': String(cutoff) });
+  assert.deepEqual(editing.preview.actions, [], 'a copied ledger still being edited is neither updated nor dropped');
+  assert.equal(editing.preview.left.unsettled, 3);
+  assert.equal(readFileSync(path.join(w.profile, 'ignored', 'alpha', 'TODO.mine.md'), 'utf8'), 'ledger one\n');
   await assert.rejects(w.go({ class: 'ledger', 'settled-before': 'soon' }), /--settled-before takes a time/);
 });
 

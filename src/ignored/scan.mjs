@@ -115,7 +115,9 @@ function readable(abs, left) {
 
 // The files one repository keeps, and what the cap left out of it. A file at the root is always kept. Below it the files are ranked
 // shallowest first and, at one depth, newest first; the first cap.files of them that are text and hold no secret are kept, and while
-// those come to more than cap.bytes the largest goes, so what is left out is named largest first.
+// those come to more than cap.bytes the largest goes, so what is left out is named largest first. A file that changed after
+// settledBefore keeps its place unread and comes back as held: the profile keeps whatever copy of it it has until a later scan, so a
+// file being written is neither copied half-written nor dropped, and its place is not given to another file for one run.
 function keepIn(repo, id, names, classes, cap, settledBefore, left) {
   const listed = [];
   const folders = [];
@@ -134,9 +136,8 @@ function keepIn(repo, id, names, classes, cap, settledBefore, left) {
     let stat;
     try { stat = statSync(path.join(repo, file)); } catch { continue; }
     if (!stat.isFile()) continue;
-    if (stat.mtimeMs > settledBefore) { left.unsettled++; continue; }
     if (stat.size > MAX_BYTES) { left.tooLarge++; continue; }
-    ranked.push({ file, class: classOf(file, classes), bytes: stat.size, mtime: stat.mtimeMs, depth: depthOf(file) });
+    ranked.push({ file, class: classOf(file, classes), bytes: stat.size, mtime: stat.mtimeMs, depth: depthOf(file), unsettled: stat.mtimeMs > settledBefore });
   }
   ranked.sort((a, b) => a.depth - b.depth || (a.depth > 1 ? b.mtime - a.mtime : 0) || a.file.localeCompare(b.file));
   const kept = [];
@@ -144,9 +145,12 @@ function keepIn(repo, id, names, classes, cap, settledBefore, left) {
   let below = 0;
   for (const r of ranked) {
     if (r.depth > 1 && below >= cap.files) { over.push(r); continue; }
-    const content = readable(path.join(repo, r.file), left);
-    if (!content) continue;
-    kept.push({ repo: id, file: r.file, class: r.class, bytes: content.length, content, depth: r.depth });
+    if (r.unsettled) kept.push({ repo: id, file: r.file, class: r.class, bytes: r.bytes, depth: r.depth, held: true });
+    else {
+      const content = readable(path.join(repo, r.file), left);
+      if (!content) continue;
+      kept.push({ repo: id, file: r.file, class: r.class, bytes: content.length, content, depth: r.depth });
+    }
     if (r.depth > 1) below++;
   }
   const largestFirst = (a, b) => b.bytes - a.bytes || a.file.localeCompare(b.file);
@@ -160,8 +164,10 @@ function keepIn(repo, id, names, classes, cap, settledBefore, left) {
   over.push(...dropped);
   left.overCap += over.length;
   const out = kept.filter((k) => !dropped.has(k));
-  const files = out.map(({ depth, ...k }) => k);
-  if (!over.length && !walked.unread) return { kept: files, cut: null };
+  const held = out.filter((k) => k.held).map((k) => id + '/' + k.file);
+  left.unsettled += held.length;
+  const files = out.filter((k) => !k.held).map(({ depth, ...k }) => k);
+  if (!over.length && !walked.unread) return { kept: files, held, cut: null };
   const cut = {
     repo: id,
     kept: out.filter((k) => k.depth > 1).length,
@@ -172,19 +178,20 @@ function keepIn(repo, id, names, classes, cap, settledBefore, left) {
     unread: walked.unread,
     depth: walked.depth,
   };
-  return { kept: files, cut };
+  return { kept: files, held, cut };
 }
 
 // repo is the repository's path from its root ('_root' for the root itself); file is the path inside it. capped names each repository
-// the cap cut: what it kept and left out below its root, and how many folders the walk left unread. A file that last changed after
-// settledBefore (milliseconds since 1970) is left for a later scan: it may still be being written, and a preview and its approval
-// each scan, so they agree only on files that stood still between them.
+// the cap cut: what it kept and left out below its root, and how many folders the walk left unread. held lists, as profile paths, the
+// files that last changed after settledBefore (milliseconds since 1970): one may still be being written, and a preview and its
+// approval each scan, so they agree only on files that stood still between them.
 export async function scanRoots({ roots, classes, env = process.env, cap = CAP, settledBefore = Infinity }) {
   const git = await findGit(env);
   const specs = pathspecsOf(classes);
   const files = [];
   const repos = [];
   const capped = [];
+  const held = [];
   const left = { dependencyOrBuild: 0, secretShaped: 0, notText: 0, tooLarge: 0, pathTooLong: 0, unsettled: 0, overCap: 0, notOnBranch: 0 };
   for (const root of roots) {
     const found = [];
@@ -193,11 +200,12 @@ export async function scanRoots({ roots, classes, env = process.env, cap = CAP, 
       const id = posix(path.relative(root, repo)) || '_root';
       if (repos.includes(id)) throw new Error('Roots ' + roots.join(' and ') + ' both hold ' + id + '; name roots whose repositories have distinct paths.');
       repos.push(id);
-      const { kept, cut } = keepIn(repo, id, await ignoredIn(git, repo, specs, env), classes, cap, settledBefore, left);
+      const { kept, held: waiting, cut } = keepIn(repo, id, await ignoredIn(git, repo, specs, env), classes, cap, settledBefore, left);
       files.push(...kept);
+      held.push(...waiting);
       if (cut) capped.push(cut);
     }
   }
   const byPath = (a, b) => (a.repo + '/' + a.file).localeCompare(b.repo + '/' + b.file);
-  return { files: files.sort(byPath), repos: repos.sort(), left, capped: capped.sort((a, b) => a.repo.localeCompare(b.repo)) };
+  return { files: files.sort(byPath), repos: repos.sort(), left, capped: capped.sort((a, b) => a.repo.localeCompare(b.repo)), held: held.sort() };
 }

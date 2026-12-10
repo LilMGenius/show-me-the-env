@@ -27,8 +27,8 @@ export function readManifest(dataRoot) {
 // What copying the scanned files would do: add what the profile lacks, update what differs, leave what is the same, and drop a copy
 // the scan no longer chooses (its file was deleted, fell past the cap or now looks like a secret) when the scan covered its class and
 // its repository (scope: { classes, repos }), so the profile holds what the leader holds; a dropped copy stays in the profile's history.
-// A copy of a class or repository the scan did not cover is left as it is.
-export function planCollect({ dataRoot, files, scope = null }) {
+// A copy of a class or repository the scan did not cover, or of a file the scan held because it was still changing, is left as it is.
+export function planCollect({ dataRoot, files, scope = null, hold = new Set() }) {
   const manifest = readManifest(dataRoot);
   const have = new Map(manifest.files.map((e) => [e.path, e]));
   const actions = [];
@@ -41,7 +41,7 @@ export function planCollect({ dataRoot, files, scope = null }) {
   }
   const chosen = new Set(files.map(entryPath));
   const covered = (e) => scope?.classes.includes(e.class) && scope.repos.some((r) => e.path.startsWith(r + '/'));
-  for (const e of manifest.files) if (!chosen.has(e.path) && covered(e)) actions.push({ action: 'drop', path: e.path, class: e.class, bytes: e.bytes, sha256: e.sha256 });
+  for (const e of manifest.files) if (!chosen.has(e.path) && !hold.has(e.path) && covered(e)) actions.push({ action: 'drop', path: e.path, class: e.class, bytes: e.bytes, sha256: e.sha256 });
   const rules = Object.entries(STORE_RULES).map(([name, text]) => ({ path: name, content: Buffer.from(text) }))
     .filter((r) => !existsSync(stored(dataRoot, r.path)) || !readFileSync(stored(dataRoot, r.path)).equals(r.content))
     .map((r) => ({ ...r, sha256: sha(r.content) }));

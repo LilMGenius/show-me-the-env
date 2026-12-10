@@ -70,7 +70,7 @@ export async function ignoredCommand(values, m) {
     else {
       const chosenClasses = classes(values);
       const found = await scanRoots({ roots, classes: chosenClasses, env: m.env, settledBefore: settledBefore(values) });
-      plan = planCollect({ dataRoot, files: found.files, scope: { classes: Object.keys(chosenClasses), repos: found.repos } });
+      plan = planCollect({ dataRoot, files: found.files, scope: { classes: Object.keys(chosenClasses), repos: found.repos }, hold: new Set(found.held) });
       left = found.left;
       capped = found.capped.map((c) => ({ ...c, line: capLine(c) }));
     }
@@ -90,7 +90,7 @@ export async function ignoredCommand(values, m) {
   for (const r of plan.rules ?? []) lines.push('store rule ' + r.path + ': lets every kept file into the profile repository and keeps its bytes');
   const notes = [];
   if (left) {
-    const parts = [['dependency or build folders', left.dependencyOrBuild], ['secret-shaped files', left.secretShaped], ['files that are not text', left.notText], ['files over the size limit', left.tooLarge], ['paths over ' + MAX_PATH + ' characters', left.pathTooLong], ['files changed after --settled-before, left for a later run', left.unsettled], ['files past the per-repository cap', left.overCap], ['worktrees on no branch', left.notOnBranch]].filter(([, n]) => n);
+    const parts = [['dependency or build folders', left.dependencyOrBuild], ['secret-shaped files', left.secretShaped], ['files that are not text', left.notText], ['files over the size limit', left.tooLarge], ['paths over ' + MAX_PATH + ' characters', left.pathTooLong], ['files changed after --settled-before, kept as the profile holds them until a later run', left.unsettled], ['files past the per-repository cap', left.overCap], ['worktrees on no branch', left.notOnBranch]].filter(([, n]) => n);
     if (parts.length) notes.push('left out: ' + parts.map(([w, n]) => n + ' ' + w).join(', '));
   }
   notes.push(...capped.map((c) => c.line));
