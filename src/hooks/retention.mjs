@@ -1,10 +1,18 @@
 // Codex checks the approved bundle's bytes before it starts a hook. Preserve
 // a real install outside its cache, and keep our receipts out of those bytes.
+//
+// Each retained bundle also keeps one spare: a whole copy staged beside it and
+// checked byte for byte, off any restore path. An update removes every old
+// version one after another, and a session running from one fails each hook
+// until it is back, so a removed root goes back with one rename of its spare
+// rather than a copy of every file, which put the roots back one copy at a time
+// while their sessions failed (CASE-43).
 import { constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative } from 'node:path';
 
 const retained = (host, root) => join(host.stateDir, 'retained', relative(host.cacheDir, root));
+const shelf = (host, root) => join(retained(host, root), 'spare');
 const identity = (info) => `${info.dev}-${info.ino}-${info.birthtimeNs}`;
 
 export function captureBundles(host, roots, { reap, changed }) {
@@ -43,6 +51,35 @@ export function retainedBundle(host, root) {
     const bundle = join(archive, id);
     return lstatSync(bundle).isDirectory() ? bundle : null;
   } catch { return null; }
+}
+
+// The spare staged for this exact bundle, or null.
+export function readySpare(host, root, bundle) {
+  if (!bundle) return null;
+  const spare = join(shelf(host, root), basename(bundle));
+  try { return lstatSync(spare).isDirectory() ? spare : null; } catch { return null; }
+}
+
+// Stage a spare of a root's retained bundle unless one is ready. Only the
+// watcher stages, between restores; a spare of an earlier revision, or one a
+// stopped watcher left half staged, is cleared first, and a spare another
+// repair has claimed is left to it.
+export function stageSpare(host, root) {
+  const bundle = retainedBundle(host, root);
+  if (!bundle || readySpare(host, root, bundle)) return false;
+  const dir = shelf(host, root);
+  mkdirSync(dir, { recursive: true });
+  for (const name of readdirSync(dir).filter((name) => !name.startsWith('.taking-'))) rmSync(join(dir, name), { recursive: true, force: true });
+  const temp = mkdtempSync(join(dir, '.staging-'));
+  try {
+    const staged = join(temp, 'bundle');
+    copyTree(bundle, staged);
+    verifyBundle(bundle, staged);
+    renameSync(staged, join(dir, basename(bundle)));
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+  return true;
 }
 
 // These paths are omitted by Codex's plugin_content_hash. The remaining tree
@@ -161,6 +198,19 @@ export function verifyBundle(source, target) {
   throw new Error('restored entry does not match its source: ' + target);
 }
 
+// The same names, kinds and sizes at every depth. A spare is read byte for
+// byte when it is staged; this cheaper walk confirms nothing went from it
+// since, before and after a host may read it.
+function sameShape(source, target) {
+  try {
+    const [a, b] = [lstatSync(source), lstatSync(target)];
+    if (a.isFile() && b.isFile()) return a.size === b.size;
+    if (!a.isDirectory() || !b.isDirectory()) return false;
+    const [names, others] = [readdirSync(source).sort(), readdirSync(target).sort()];
+    return names.length === others.length && names.every((name, i) => name === others[i] && sameShape(join(source, name), join(target, name)));
+  } catch { return false; }
+}
+
 function present(path) {
   try { return lstatSync(path); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
@@ -200,35 +250,86 @@ function publishInPlace(staged, root, rootId) {
   }
 }
 
-export function fillEmptyRoot(root, populate) {
+// undefined when the root holds anything, null when it is absent, otherwise
+// the identity of the empty directory left in its place.
+function vacancy(root) {
   const existing = fileId(root);
-  if (existing !== null && (!present(root)?.isDirectory() || readdirSync(root).length)) return false;
+  if (existing !== null && (!present(root)?.isDirectory() || readdirSync(root).length)) return undefined;
+  return existing;
+}
+
+// A whole staged tree goes in by one rename where the root is absent, so a
+// host never reads half of one, and by links into an empty directory a process
+// may hold open.
+function publishTree(staged, root, existing) {
+  if (existing === null) {
+    if (present(root)) return false;
+    renameSync(staged, root);
+  } else {
+    if (fileId(root) !== existing || readdirSync(root).length) return false;
+    publishInPlace(staged, root, existing);
+  }
+  return true;
+}
+
+export function fillEmptyRoot(root, populate) {
+  const existing = vacancy(root);
+  if (existing === undefined) return false;
   mkdirSync(dirname(root), { recursive: true });
   const temp = mkdtempSync(join(dirname(root), '.agenv-hooks-'));
   try {
     const staged = join(temp, 'bundle');
     mkdirSync(staged);
     populate(staged);
-    if (existing === null) {
-      if (present(root)) return false;
-      renameSync(staged, root);
-    } else {
-      if (fileId(root) !== existing || readdirSync(root).length) return false;
-      publishInPlace(staged, root, existing);
-    }
-    return true;
+    return publishTree(staged, root, existing);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
 }
 
+// Put a ready spare in place of a vacant root: true once it is in, false when
+// the root is no longer vacant, null when the bundle has to be copied instead.
+// A spare that lost anything since it was staged is dropped, and one is
+// claimed by a rename before it is used, so no two repairs publish one tree.
+function publishSpare(spare, root, bundle) {
+  const existing = vacancy(root);
+  if (existing === undefined) return false;
+  if (!sameShape(bundle, spare)) {
+    rmSync(spare, { recursive: true, force: true });
+    return null;
+  }
+  mkdirSync(dirname(root), { recursive: true });
+  const taken = existing === null ? root : join(dirname(spare), '.taking-' + process.pid + '-' + basename(spare));
+  try {
+    if (present(taken)) return existing === null ? false : null;
+    renameSync(spare, taken);
+  } catch (error) {
+    if (existing === null && present(root)) return false;
+    if (['EPERM', 'EACCES', 'EBUSY', 'EXDEV', 'ENOENT'].includes(error.code)) return null;
+    throw error;
+  }
+  if (existing === null) return true;
+  try {
+    return publishTree(taken, root, existing);
+  } catch (error) {
+    if (error.code === 'EXDEV') return null;
+    throw error;
+  } finally {
+    rmSync(taken, { recursive: true, force: true });
+  }
+}
+
 export function restoreBundle(host, root, bundle) {
-  if (!fillEmptyRoot(root, (target) => {
+  const spare = readySpare(host, root, bundle);
+  const placed = spare ? publishSpare(spare, root, bundle) : null;
+  if (placed === false) return false;
+  if (placed === null && !fillEmptyRoot(root, (target) => {
     for (const name of readdirSync(bundle)) copyTree(join(bundle, name), join(target, name));
     verifyBundle(bundle, target);
   })) return false;
   const id = fileId(root);
-  verifyBundle(bundle, root);
+  if (!placed) verifyBundle(bundle, root);
+  else if (!sameShape(bundle, root)) throw new Error('restored entry does not match its source: ' + root);
   if (id !== fileId(root)) throw new BundleChanged('restore directory was replaced: ' + root);
   const receipts = join(retained(host, root), 'restored');
   mkdirSync(receipts, { recursive: true });

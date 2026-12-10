@@ -31,7 +31,7 @@ It also repairs what no error message shows: CRLF line endings, a `hooks.json` n
 
 ### Keep loaded plugin paths available across updates
 
-Run `agenv hooks install-watch` in the Windows account that runs the agents. The hidden `agenv-hook-watch` task starts at once and at sign-in, outside the plugin cache, and checks for emptied or missing roots on cache changes and every five seconds. It prefers the retained original bundle when that is safe and otherwise copies the newest installed sibling; an interrupted restore rolls back what it published, and a concurrent install is left alone. Codex may ask for approval if the restored bytes differ. Verified restores go to `~/.codex/agenv-hooks/root-watch.log`. The task follows agenv upgrades in the package directory that registered it and in global npm installs on its PATH, and keeps its registered copy as the fallback; it does not follow temporary npx downloads.
+Run `agenv hooks install-watch` in the Windows account that runs the agents. The hidden `agenv-hook-watch` task starts at once and at sign-in, outside the plugin cache, and checks for emptied or missing roots on cache changes, at least once a second while they keep coming, and every five seconds. It prefers the retained original bundle when that is safe and otherwise copies the newest installed sibling; an interrupted restore rolls back what it published, and a concurrent install is left alone. Between updates it stages a spare copy of each retained bundle, so a removed root goes back by one rename while its sessions wait, the version replaced last first (CASE-43). Codex may ask for approval if the restored bytes differ. Each verified restore goes to `~/.codex/agenv-hooks/root-watch.log` as it lands, and one of a removed or emptied root says how long after the scan found it gone it came back. The task follows agenv upgrades in the package directory that registered it and in global npm installs on its PATH, and keeps its registered copy as the fallback; it does not follow temporary npx downloads.
 
 Everything runs on your machine and sends nothing anywhere. Outside the plugin cache it may back up and repair your hook settings and writes a short local run log.
 
@@ -62,7 +62,7 @@ src/hooks/settings.mjs user-level hook-command rewrites: ~/.claude/settings.json
 src/hooks/rules.mjs    what is incompatible, hook names, descriptor shapes
 src/hooks/hosts.mjs    Claude and Codex descriptors and plugin enumeration
 src/hooks/stale.mjs    restores a plugin version an open session still runs from (CASE-35, 36, 38, 39)
-src/hooks/retention.mjs, watch.mjs, watch-install.mjs   the resident watcher (CASE-40, 41)
+src/hooks/retention.mjs, watch.mjs, watch-install.mjs   the resident watcher (CASE-40, 41, 43)
 src/hooks/skills.mjs   links a skill folder an open session listed and lost (CASE-37)
 src/hooks/env.mjs      functional interpreter probes, encoding-safe file IO
 src/hooks/retired.mjs  the one module that names what earlier releases called things (CASE-42)
@@ -78,7 +78,7 @@ hook-dispatch/         run-hook.cmd (cmd and bash polyglot, BOM-free, CASE-01), 
 
 ### State folder
 
-`~/.claude/agenv-hooks/` (`~/.codex/agenv-hooks/` for Codex) holds `root` (the newest real agenv install, or the engine that ran the heal: CASE-11), `stamp` and `seen.json` (the `--changed-only` baseline: CASE-26), `last-run.log` (the heartbeat), `roots.json` and `retired-roots.json` (version roots seen and first observed removals, forgotten a week later and only when no host process could still load them: CASE-36), `skills.json` (skill folders the host listed, kept 7 days: CASE-37) and `retained/` (original bundles: CASE-40).
+`~/.claude/agenv-hooks/` (`~/.codex/agenv-hooks/` for Codex) holds `root` (the newest real agenv install, or the engine that ran the heal: CASE-11), `stamp` and `seen.json` (the `--changed-only` baseline: CASE-26), `last-run.log` (the heartbeat), `roots.json` and `retired-roots.json` (version roots seen and first observed removals, forgotten a week later and only when no host process could still load them: CASE-36), `skills.json` (skill folders the host listed, kept 7 days: CASE-37) and `retained/` (original bundles: CASE-40, each with a spare copy: CASE-43).
 
 ### Conventions
 

@@ -878,6 +878,13 @@ test('CASE-41: the running watcher loads newer code after agenv upgrades', () =>
   assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
 });
 
+test('CASE-43: removed roots come back before the watcher copies anything, the one replaced last first, while the cache keeps changing', () => {
+  const result = spawnSync(process.execPath, ['--test', join(REPO, 'test/hooks/restore-window.test.mjs')], {
+    encoding: 'utf8', windowsHide: true, timeout: 60_000,
+  });
+  assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
+});
+
 test('CASE-36: another plugin\'s version directory removed whole is restored', (sb) => {
   sb.install('shScript', 'case36b', 'codex');
   const old = stageCodexCache(sb, '1.0.0');

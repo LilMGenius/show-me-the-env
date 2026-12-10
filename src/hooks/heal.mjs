@@ -83,11 +83,14 @@ function record(host, fields, name = 'last-run.log') {
   } catch { /* never fail a session over telemetry */ }
 }
 
-export function watchPass(host, { starting, reap, changed }) {
-  const result = maintainPluginRoots(host, { capture: true, reap, changed });
+// Each repair is logged as it lands, so the log shows when every root came
+// back; `watching` follows the first scan, which install-watch reads as proof
+// that the watcher scanned once.
+export function watchPass(host, { starting, reap, changed, capture = true }) {
   const file = 'root-watch.log';
+  const result = maintainPluginRoots(host, { capture, reap, changed,
+    onLine: (line) => record(host, { pid: process.pid, event: line }, file) });
   if (starting) record(host, { pid: process.pid, state: 'watching' }, file);
-  for (const line of result.lines) record(host, { pid: process.pid, event: line }, file);
   return result;
 }
 
