@@ -66,14 +66,15 @@ export async function ignoredCommand(values, m) {
     lines.push('... and ' + (plan.actions.length - SHOWN) + ' more; in all ' + plan.actions.length + ' (' + Object.entries(perClass).map(([c, n]) => n + ' ' + c).join(', ') + '). Narrow it with --class <names> or your own --classes file.');
   }
   for (const k of plan.kept ?? []) lines.push('keep ' + k.path + ': ' + k.why);
+  for (const r of plan.rules ?? []) lines.push('store rule ' + r.path + ': lets every kept file into the profile repository and keeps its bytes');
   const notes = [];
   if (left) {
-    const parts = [['dependency or build folders', left.dependencyOrBuild], ['secret-shaped files', left.secretShaped], ['files that are not text', left.notText], ['files over the size limit', left.tooLarge]].filter(([, n]) => n);
+    const parts = [['dependency or build folders', left.dependencyOrBuild], ['secret-shaped files', left.secretShaped], ['files that are not text', left.notText], ['files over the size limit', left.tooLarge], ['worktrees on no branch', left.notOnBranch]].filter(([, n]) => n);
     if (parts.length) notes.push('left out: ' + parts.map(([w, n]) => n + ' ' + w).join(', '));
   }
   if (plan.elsewhere) notes.push(plan.elsewhere + ' copies belong to repositories that are not under these roots');
-  const preview = { digest: plan.digest, actions: plan.actions.map(({ action, path: p, class: c, bytes, sha256 }) => ({ action, path: p, class: c, bytes, sha256 })), same: plan.same, kept: plan.kept ?? [], left };
-  if (!plan.actions.length) return { status: 'satisfied', exitCode: EXIT.ok, preview, lines: [...lines, ...notes, restore ? 'nothing to restore; every copy is already here or kept' : 'nothing to copy; the profile already holds every chosen file as it is'] };
+  const preview = { digest: plan.digest, actions: plan.actions.map(({ action, path: p, class: c, bytes, sha256 }) => ({ action, path: p, class: c, bytes, sha256 })), rules: (plan.rules ?? []).map(({ path: p, sha256 }) => ({ path: p, sha256 })), same: plan.same, kept: plan.kept ?? [], left };
+  if (!plan.actions.length && !plan.rules?.length) return { status: 'satisfied', exitCode: EXIT.ok, preview, lines: [...lines, ...notes, restore ? 'nothing to restore; every copy is already here or kept' : 'nothing to copy; the profile already holds every chosen file as it is'] };
   if (values.approve !== plan.digest) {
     const tail = values.approve ? 'that approval is for another preview' : (restore ? 'files are written into the repositories under your roots' : 'copies go into ' + path.join(dataRoot, 'ignored') + ', which must be a private repository');
     return { status: 'needs-consent', exitCode: EXIT.userAction, preview, next: approveLine(values, plan.digest), lines: [...lines, ...notes, tail + '; to do exactly this run: ' + approveLine(values, plan.digest)] };

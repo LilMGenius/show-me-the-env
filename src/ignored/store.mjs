@@ -12,6 +12,10 @@ export const storeDir = (dataRoot) => path.join(dataRoot, 'ignored');
 const manifestFile = (dataRoot) => path.join(storeDir(dataRoot), 'manifest.json');
 const stored = (dataRoot, p) => path.join(storeDir(dataRoot), ...p.split('/'));
 const entryPath = (f) => f.repo + '/' + f.file;
+// The store's own git rules. A kept file is often named like scratch (TODO.local.md) and a profile's ignore rules keep such names
+// out, so the store lets every file in; and git keeps each file's bytes as written, line endings included, since a restore on
+// another machine compares them with the manifest's hash and a checkout with core.autocrlf would change them.
+const STORE_RULES = Object.freeze({ '.gitignore': '!*\n', '.gitattributes': '* -text\n' });
 
 export function readManifest(dataRoot) {
   if (!existsSync(manifestFile(dataRoot))) return { schemaVersion: 1, files: [] };
@@ -31,7 +35,10 @@ export function planCollect({ dataRoot, files }) {
     if (old?.sha256 === hash) { same++; continue; }
     actions.push({ action: old ? 'update' : 'add', path: entryPath(f), class: f.class, bytes: f.bytes, sha256: hash, content: f.content });
   }
-  return { actions, same, digest: digest({ op: 'collect', actions: actions.map(({ action, path: p, sha256 }) => ({ action, p, sha256 })) }) };
+  const rules = Object.entries(STORE_RULES).map(([name, text]) => ({ path: name, content: Buffer.from(text) }))
+    .filter((r) => !existsSync(stored(dataRoot, r.path)) || !readFileSync(stored(dataRoot, r.path)).equals(r.content))
+    .map((r) => ({ ...r, sha256: sha(r.content) }));
+  return { actions, rules, same, digest: digest({ op: 'collect', actions: actions.map(({ action, path: p, sha256 }) => ({ action, p, sha256 })), rules: rules.map(({ path: p, sha256 }) => ({ p, sha256 })) }) };
 }
 
 function writeChecked(target, bytes, hash) {
@@ -43,6 +50,7 @@ function writeChecked(target, bytes, hash) {
 }
 
 export function applyCollect({ dataRoot, plan }) {
+  for (const r of plan.rules) writeChecked(stored(dataRoot, r.path), r.content, r.sha256);
   for (const a of plan.actions) writeChecked(stored(dataRoot, a.path), a.content, a.sha256);
   const manifest = readManifest(dataRoot);
   const byPath = new Map(manifest.files.map((e) => [e.path, e]));

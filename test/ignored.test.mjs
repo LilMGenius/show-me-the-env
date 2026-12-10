@@ -8,7 +8,7 @@ import { whichAll } from '../src/adapters.mjs';
 import { run } from '../src/runtime.mjs';
 import { machine } from '../src/commands/context.mjs';
 import { ignoredCommand } from '../src/commands/ignored.mjs';
-import { DEFAULT_CLASSES, globToRegExp, classOf } from '../src/ignored/classes.mjs';
+import { DEFAULT_CLASSES, globToRegExp, classOf, validateClasses } from '../src/ignored/classes.mjs';
 import { scanRoots } from '../src/ignored/scan.mjs';
 
 // agenv ignored copies the ignored files a person chose by class (ledgers, evidence, notes) into their private profile and back.
@@ -68,11 +68,63 @@ test('a pattern with no slash matches a name at any depth, ** crosses folders an
   assert.equal(classOf('src/main.js', DEFAULT_CLASSES), null);
 });
 
+test('a leading slash anchors a bare name at the repository root, as in .gitignore, and the ledger class holds only root ledgers', () => {
+  assert.equal(globToRegExp('/TODO*.md').test('TODO.mine.local.md'), true);
+  assert.equal(globToRegExp('/TODO*.md').test('docs/TODO.mine.local.md'), false);
+  assert.deepEqual(validateClasses({ mine: ['/TODO*.md'] }), { mine: ['/TODO*.md'] });
+  assert.throws(() => validateClasses({ mine: ['//server/share/*.md'] }), /relative/);
+  assert.equal(classOf('TODO.mine.local.md', DEFAULT_CLASSES), 'ledger');
+  assert.equal(classOf('runs/evidence/TODO.copy.md', DEFAULT_CLASSES), 'evidence');
+  assert.equal(classOf('docs/TODO.deep.md', DEFAULT_CLASSES), null);
+});
+
+test('the search keeps main checkouts and worktrees on a branch, and never enters a scratch folder, a detached worktree or a checkout', async (t) => {
+  const base = mkdtempSync(path.join(os.tmpdir(), 'agenv-ignored-scope-'));
+  t.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const root = path.join(base, 'work');
+  const alpha = path.join(root, 'alpha');
+  mkdirSync(alpha, { recursive: true });
+  await git(alpha, 'init', '--quiet');
+  put(alpha, '.gitignore', 'TODO*.md\ninner/\ndeep/\n');
+  await git(alpha, 'add', '.gitignore');
+  await git(alpha, '-c', 'user.name=Tester', '-c', 'user.email=tester@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '-m', 'ignore rules');
+  put(alpha, 'TODO.main.md', 'main ledger\n');
+  put(alpha, 'deep/TODO.deep.md', 'a ledger-shaped file below the root\n');
+  const inner = path.join(alpha, 'inner');
+  mkdirSync(inner);
+  await git(inner, 'init', '--quiet');
+  put(inner, '.gitignore', 'TODO*.md\n');
+  put(inner, 'TODO.inner.md', 'a ledger of a repository inside a checkout\n');
+  put(inner, 'NOTES.inner.md', 'a note of a repository inside a checkout\n');
+  await git(alpha, 'worktree', 'add', '--quiet', '-b', 'side', path.join(root, 'alpha-side'));
+  put(path.join(root, 'alpha-side'), 'TODO.side.md', 'ledger of a worktree on a branch\n');
+  await git(alpha, 'worktree', 'add', '--quiet', '--detach', path.join(root, 'alpha-landing'));
+  put(path.join(root, 'alpha-landing'), 'TODO.landing.md', 'ledger of a detached landing worktree\n');
+  const scratch = path.join(root, 'alpha-copy.local');
+  mkdirSync(scratch);
+  await git(scratch, 'init', '--quiet');
+  put(scratch, '.gitignore', 'TODO*.md\n');
+  put(scratch, 'TODO.copy.md', 'ledger of a scratch clone\n');
+  const ledgers = await scanRoots({ roots: [root], classes: { ledger: DEFAULT_CLASSES.ledger } });
+  assert.deepEqual(ledgers.repos, ['alpha', 'alpha-side']);
+  assert.deepEqual(ledgers.files.map((f) => f.repo + ':' + f.file).sort(), ['alpha-side:TODO.side.md', 'alpha:TODO.main.md'].sort());
+  assert.equal(ledgers.left.notOnBranch, 1, 'the detached worktree is counted as left out');
+  const notes = await scanRoots({ roots: [root], classes: { notes: ['NOTES*.md'] } });
+  assert.deepEqual(notes.files, [], 'an ignored folder that is a repository of its own is never read as part of its parent');
+});
+
+test('a repository git cannot read fails the scan with its name instead of passing as empty', async (t) => {
+  const base = mkdtempSync(path.join(os.tmpdir(), 'agenv-ignored-broken-'));
+  t.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  mkdirSync(path.join(base, 'work', 'broken', '.git'), { recursive: true });
+  await assert.rejects(scanRoots({ roots: [path.join(base, 'work')], classes: DEFAULT_CLASSES }), /broken/);
+});
+
 test('the scan lists only ignored files of a chosen class, and says why it left the others out', async (t) => {
   const w = await world(t);
   const found = await scanRoots({ roots: [w.root], classes: DEFAULT_CLASSES });
   assert.deepEqual(found.files.map((f) => f.repo + ':' + f.file + ':' + f.class), ['alpha:TODO.mine.md:ledger', 'alpha:evidence/run1/log.txt:evidence', 'alpha:notes/ideas.md:notes', 'group/beta:TODO.b.md:ledger'].sort((a, b) => a.localeCompare(b)));
-  assert.deepEqual(found.left, { dependencyOrBuild: 2, secretShaped: 2, notText: 1, tooLarge: 1 });
+  assert.deepEqual(found.left, { dependencyOrBuild: 2, secretShaped: 2, notText: 1, tooLarge: 1, notOnBranch: 0 });
   assert.deepEqual(found.repos, ['alpha', 'group/beta']);
   assert.equal((await scanRoots({ roots: [w.root], classes: { ledger: DEFAULT_CLASSES.ledger } })).files.length, 2);
 });
@@ -113,6 +165,23 @@ test('a profile whose remote is not private, or has none, receives nothing', asy
     assert.match(refused.lines.join('\n'), /private/);
     assert.equal(existsSync(path.join(w.profile, 'ignored')), false);
   }
+});
+
+test('the store lets a copy named like scratch into a profile that ignores such names, and keeps its bytes', async (t) => {
+  const w = await world(t);
+  put(w.alpha, 'TODO.mine.local.md', 'a ledger\r\nwith CRLF line ends\r\n');
+  await git(w.profile, 'init', '--quiet');
+  put(w.profile, '.gitignore', '*.local*\n');
+  const first = await w.go({ class: 'ledger' });
+  assert.match(first.lines.join('\n'), /store rule \.gitignore/);
+  const done = await w.go({ class: 'ledger', approve: first.preview.digest });
+  assert.equal(done.exitCode, 0, done.lines.join('\n'));
+  const ask = (...args) => run({ executable: GIT, args, cwd: w.profile, timeoutMs: 60_000 });
+  assert.equal((await ask('check-ignore', '-q', 'ignored/alpha/TODO.mine.local.md')).exit, 1, 'the profile repository does not ignore the copy');
+  assert.match((await ask('check-attr', 'text', '--', 'ignored/alpha/TODO.mine.local.md')).stdout.text, /text: unset/);
+  assert.equal(readFileSync(path.join(w.profile, 'ignored', 'alpha', 'TODO.mine.local.md'), 'utf8'), 'a ledger\r\nwith CRLF line ends\r\n');
+  const again = await w.go({ class: 'ledger' });
+  assert.equal(again.exitCode, 0, 'the rules are written once');
 });
 
 test('restore puts back what is missing, leaves a differing file alone and reports it', async (t) => {
