@@ -5,9 +5,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { windowedReason } from '../src/platform/window-guard.mjs';
+import { windowedReason } from '../src/hooks/window-guard.mjs';
 
-const GUARD = fileURLToPath(new URL('../src/platform/window-guard.mjs', import.meta.url));
+const GUARD = fileURLToPath(new URL('../src/hooks/window-guard.mjs', import.meta.url));
 const run = (payload) => spawnSync(process.execPath, [GUARD], { input: JSON.stringify(payload), encoding: 'utf8', windowsHide: true });
 const enc = (s) => Buffer.from(s, 'utf16le').toString('base64');
 

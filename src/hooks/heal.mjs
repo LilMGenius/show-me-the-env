@@ -11,7 +11,8 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { newestMtime, readJson, writeJson, writeText } from './env.mjs';
+import { HOME, newestMtime, readJson, writeJson, writeText } from './env.mjs';
+import { ensureWindowGuard } from './window-guard-install.mjs';
 import { HOSTS } from './hosts.mjs';
 import { findIncompatible, patchAll } from './patch.mjs';
 import { migrateStateDir } from './retired.mjs';
@@ -150,6 +151,10 @@ export function heal(hostId, { changedOnly = false } = {}) {
   const plugins = host.listPlugins();
   const { patched, failed } = patchAll(host, TEMPLATE_CMD, plugins);
   const settings = [...fixSettings(host.settingsFile, { fix: true }), ...fixUserHooks(host, { fix: true })];
+  // The window guard runs as a Codex user hook, since a plugin hook's approval dies with every release.
+  if (host.userHooksFile) {
+    try { settings.push(...ensureWindowGuard({ home: HOME, source: join(ROOT, 'src/hooks/window-guard.mjs') }).map((c) => ({ ...c, to: c.path }))); } catch { /* best effort, like the rest of heal */ }
+  }
   const { issues, fixes } = verify(host, { fix: true, templateCmd: TEMPLATE_CMD, plugins });
   fixes.push(...repairs);
 

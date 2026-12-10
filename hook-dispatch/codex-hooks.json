@@ -1,20 +1,6 @@
 {
-  "description": "agenv hooks: repairs Codex plugin hooks for Windows and refuses shell commands that would open a console window",
+  "description": "agenv hooks: repairs Codex plugin hooks for Windows",
   "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "^(Bash|PowerShell|shell|exec_command|local_shell)$",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${PLUGIN_ROOT}/hook-dispatch/run-hook.cmd\" agenv-window-guard",
-            "commandWindows": "cmd /c \"${PLUGIN_ROOT}\\hook-dispatch\\run-hook.cmd\" agenv-window-guard",
-            "timeout": 10,
-            "statusMessage": "agenv: checking the command opens no window"
-          }
-        ]
-      }
-    ],
     "SessionStart": [
       {
         "hooks": [
