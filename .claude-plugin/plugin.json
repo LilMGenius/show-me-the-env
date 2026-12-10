@@ -1,6 +1,6 @@
 {
   "name": "agenv",
-  "version": "0.108.1",
+  "version": "0.109.0",
   "description": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan.",
   "keywords": [
     "claude-code",

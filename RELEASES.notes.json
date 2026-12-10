@@ -1,6 +1,24 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.109.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "launchers",
+          "subject": "updating the whole machine needed a hand-written script",
+          "breaking": false,
+          "bullets": [
+            "launchers/agenv-update-all.cmd and .command, listed in desktopLaunchers, preview with maintain.ps1 -Mode Audit, ask, run -Mode Apply and end with an agenv save preview that approves nothing; on Windows they ask once for administrator rights and upgrade what Apply hands off once its PowerShell has exited",
+            "maintain.ps1 gains Winget, Tools, Packages and Plugins scopes and runs each scope on its own, failing at the end with the names of the scopes that failed",
+            "Winget upgrades each package winget tracks one at a time, ends the processes in a package folder right before its installer only with -StopHolders, installs the winget package over a pinned tool winget does not track, and fails naming each package winget still lists",
+            "Tools reports the route that updates each pinned tool, read from the adapters by the new scripts/update-routes.mjs, and fails naming each tool no route reaches",
+            "Packages runs each package list manager over everything it holds, and Plugins refreshes the Claude marketplaces and the followed Codex ones, updates their enabled plugins and runs the profile skillInstall.update",
+            "docs/UPDATES.md describes the scopes and the launcher, and test/update-all-launcher.test.mjs drives each scope and both launchers with fakes"
+          ]
+        }
+      ]
+    },
     "0.108.1": {
       "commits": [
         {
