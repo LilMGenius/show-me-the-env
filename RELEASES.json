@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.112.2",
+      "tag": "v0.112.2",
+      "at": "2026-12-11T02:50:58+09:00",
+      "through": "7105aabd71ae67b7abe71dd60f6c0666eff22b5c",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "the Codex window guard runs as a user hook releases keep",
+          "breaking": false,
+          "sha": "7105aabd71ae67b7abe71dd60f6c0666eff22b5c"
+        }
+      ]
+    },
+    {
       "version": "0.112.1",
       "tag": "v0.112.1",
       "at": "2026-12-11T02:28:37+09:00",

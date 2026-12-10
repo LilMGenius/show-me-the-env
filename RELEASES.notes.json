@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.112.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "the Codex window guard runs as a user hook releases keep",
+          "breaking": false,
+          "bullets": [
+            "Codex pins a plugin hook's approval to the whole plugin bundle's bytes, so every agenv release left the PreToolUse guard unapproved and a session without the bypass flag skipped it (measured 2026-12-11: PreToolUse Failed, the launch ran)",
+            "Heal now copies the guard to ~/.local/share/show-me-the-env/window-guard/ and writes one PreToolUse group in ~/.codex/hooks.json running that copy; a new guard rewrites only the copy, so the approval of the unchanged declaration holds (measured in a scratch CODEX_HOME: Blocked before and after the script changed, skipped once the declaration changed)",
+            "The plugin's Codex PreToolUse entry is removed; Claude keeps it as its plugin hook. The guard and its installer live in src/hooks, which the scheduled watcher copy ships"
+          ]
+        }
+      ]
+    },
     "0.112.1": {
       "commits": [
         {
