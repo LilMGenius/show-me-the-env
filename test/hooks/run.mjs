@@ -422,6 +422,39 @@ test('CASE-26: the hot path still heals a newly installed plugin', (sb) => {
   assert(hookMap(plugin)['my-hook'], 'a plugin installed after the stamp should still be healed');
 });
 
+// A Codex config write (a /hooks trust, a marketplace refresh) sends the next
+// prompt's guard to a full heal, whose `codex plugin list` can hang on its
+// remote catalogue request; the host kills a hook at 20 s whatever it waits on.
+const codexStateFile = (sb, name) => join(sb.home, '.codex/agenv-hooks', name);
+const touchCodexConfig = (sb) => {
+  mkdirSync(join(sb.home, '.codex'), { recursive: true });
+  writeFileSync(join(sb.home, '.codex/config.toml'), '# changed ' + Date.now() + '\n');
+};
+
+test('CASE-44: the per-prompt guard returns within its budget while codex plugin list stalls, and the heal still ends', (sb) => {
+  sb.install('shScript', 'case44', 'codex');
+  sb.run('heal', 'codex');
+  touchCodexConfig(sb);
+  sb.stallCodex(8000);
+  const r = sb.prompt('heal', 'codex', '--changed-only');
+  assert(r.status === 0, 'the guard should exit 0, got ' + r.status + ': ' + r.stderr);
+  assert(r.ms < 4000, 'the guard should return long before the stalled listing ends, took ' + r.ms + ' ms');
+  sb.settle();
+  const last = read(codexStateFile(sb, 'last-run.log')).trim().split('\n').pop();
+  assert(/plugins=1\b/.test(last), 'the heal left running should finish its scan and log it, got: ' + last);
+});
+
+test('CASE-44: a failed codex plugin list leaves the watch list as it was', (sb) => {
+  sb.install('shScript', 'case44list', 'codex');
+  sb.run('heal', 'codex');
+  const seen = read(codexStateFile(sb, 'seen.json'));
+  assert(seen.includes('case44list'), 'the full heal should watch the plugin hooks file, got: ' + seen);
+  sb.breakCodex();
+  touchCodexConfig(sb);
+  sb.run('heal', 'codex', '--changed-only');
+  assert(read(codexStateFile(sb, 'seen.json')) === seen, 'an unread plugin list must not shrink the watch list to the registry');
+});
+
 // -- Dispatch ----------------------------------------------------------
 
 test('CASE-29: a PATH bash that cannot read Windows paths is refused', (sb) => {

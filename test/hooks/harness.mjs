@@ -5,7 +5,7 @@
 // covers, docs/hook-cases/ carries the CASEs that exist, and `summarize` compares the
 // two. Adding a CASE section without a test fails the suite.
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -163,6 +163,9 @@ const CODEX_STUB = [
   "import { appendFileSync, readFileSync } from 'node:fs';",
   "const here = new URL('.', import.meta.url);","",
   "appendFileSync(new URL('codex-calls.log', here), 'call\\n');",
+  "// A stalled remote catalogue request (CASE-44): codex-stall.txt holds the milliseconds to wait.",
+  "try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(readFileSync(new URL('codex-stall.txt', here), 'utf8'))); } catch {}",
+  "try { process.stdout.write(readFileSync(new URL('codex-broken.txt', here), 'utf8')); process.exit(1); } catch {}",
   "process.stdout.write(readFileSync(new URL('codex-plugins.json', here), 'utf8'));",
 ].join('\n') + '\n';
 
@@ -174,26 +177,42 @@ function makeSandbox() {
   writeFileSync(installed, JSON.stringify({ version: 2, plugins: {} }));
 
   const codexPlugins = [];
-  const cli = (args, path, script = CLI) => {
+  // The per-prompt guard hands its heal to a background worker (CASE-44); a
+  // test reads what the heal did once every worker it started has ended.
+  const stateDirs = [join(home, '.claude/agenv-hooks'), join(home, '.codex/agenv-hooks')];
+  const settle = () => {
+    const deadline = Date.now() + 60000;
+    while (stateDirs.some((d) => existsSync(join(d, 'heal.lock')))) {
+      assert(Date.now() < deadline, 'a background heal did not finish within 60 s');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+    return stateDirs.map((d) => { try { return read(join(d, 'last-heal.txt')); } catch { return ''; } }).join('');
+  };
+  const cli = (args, path, script = CLI, { wait = true } = {}) => {
+    const started = Date.now();
     const r = spawnSync(process.execPath, [script, ...args], {
       encoding: 'utf8',
       windowsHide: true,
       env: { ...process.env, HOME: home, USERPROFILE: home, PATH: path },
     });
+    const ms = Date.now() - started;
+    const report = wait && args.includes('--changed-only') && !args.includes('--announce') ? settle() : '';
     // Kept apart as well as merged: which stream a line came out of is itself
     // behaviour, since a host injects a hook's stdout into the model's context
     // and drops its stderr (CASE-32).
     return {
       status: r.status,
+      ms,
       stdout: r.stdout || '',
-      stderr: r.stderr || '',
-      out: (r.stdout || '') + (r.stderr || ''),
+      stderr: (r.stderr || '') + report,
+      out: (r.stdout || '') + (r.stderr || '') + report,
     };
   };
 
   return {
     dir,
     home,
+    settle,
     settingsFile: join(home, '.claude/settings.json'),
 
     // A file in the Claude state directory: root, stamp, seen.json, last-run.log.
@@ -242,6 +261,11 @@ function makeSandbox() {
       }
     },
 
+    // Make `codex plugin list` wait before it answers, as it does while its
+    // remote catalogue request hangs (CASE-44), or answer with an error.
+    stallCodex: (ms) => writeFileSync(join(dir, 'codex-stall.txt'), String(ms)),
+    breakCodex: () => writeFileSync(join(dir, 'codex-broken.txt'), 'Error: failed to load plugins\n'),
+
     // Dispatch a hook over a synthetic plugin layout with PATH under the
     // test's control. The hardcoded Git for Windows paths are redirected to a
     // drive that cannot exist, so what is left is exactly the PATH resolution
@@ -267,6 +291,9 @@ function makeSandbox() {
 
     // Run the real CLI against this sandbox.
     run: (...args) => cli(args, dir + ';' + process.env.PATH),
+
+    // The same, returning as the host sees it, before any background heal ends.
+    prompt: (...args) => cli(args, dir + ';' + process.env.PATH, CLI, { wait: false }),
 
     // The same, from a copy of the engine installed elsewhere: a host's plugin
     // cache, where the root it runs from is itself under test (CASE-36).
