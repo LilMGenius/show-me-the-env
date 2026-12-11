@@ -1,11 +1,39 @@
-// Time as the profile and this machine keep it: the profile repository's save tags (agenv tags list)
-// and the runs the journal recorded here, newest first.
-import { CliLine, Fold, Reading, stamp, Unread, useRead } from "./ui.jsx"
+// Time as the profile and this machine keep it: the profile repository's save tags (agenv tags list,
+// with create at HEAD and prune through their preview and digest) and the runs the journal recorded
+// here, newest first.
+import { useState } from "preact/hooks"
+import { ApiError, apply, read } from "./api.js"
+import { CliLine, Confirm, Fold, Outcome, Reading, stamp, Unread, useRead } from "./ui.jsx"
 import { plural } from "./vocab.js"
 
 const where = (t) => (t.remote === null ? "here" : t.local && t.remote ? "here and on origin" : t.local ? "here only" : "on origin only")
 
-function Tags({ data }) {
+// One tag change as agenv tags create or prune previews it: its lines, then one approval of its digest.
+// A preview that changed since it was shown comes back in its place, and nothing changes.
+function TagChange({ kind, label, onDone }) {
+  const [plan, setPlan] = useState(null)
+  const [result, setResult] = useState(null)
+  const preview = () => { setResult(null); read("/api/tags/" + kind + "/plan").then(setPlan, setResult) }
+  const run = () => apply("/api/tags/" + kind + "/apply", { digest: plan.preview.digest }).then(
+    (r) => { setPlan(null); setResult(r); onDone() },
+    (e) => { if (e instanceof ApiError && e.kind === "stale" && e.body) setPlan(e.body); setResult(e) },
+  )
+  const digest = plan?.preview?.digest
+  return (
+    <div class="sub-block">
+      <button type="button" onClick={preview}>{label}</button>
+      {plan && (
+        <>
+          <pre class="lines">{(plan.lines ?? []).join("\n")}</pre>
+          {plan.status === "needs-consent" && digest && <Confirm action={(kind === "create" ? "Approve the tag " : "Approve pruning ") + digest.slice(0, 8)} question={(kind === "create" ? "Create this tag" : "Delete these tags") + ", digest " + digest.slice(0, 8) + "?"} confirm={kind === "create" ? "Create the tag" : "Delete the tags"} run={run} />}
+        </>
+      )}
+      <Outcome result={result} />
+    </div>
+  )
+}
+
+function Tags({ data, onChanged }) {
   if (data.status !== "satisfied") return <Unread what="The profile tags" body={data} />
   const mark = (name) => (data.retention.prune.includes(name) ? "deleted by prune and the next save" : data.retention.nextSave.includes(name) ? "deleted by the next save" : null)
   const tags = [...data.tags].reverse()
@@ -22,9 +50,10 @@ function Tags({ data }) {
         ))}</ol>
       )}
       {data.others.length > 0 && <p class="dim">{plural(data.others.length, "other tag is", "other tags are")} never touched: {data.others.join(", ")}.</p>}
-      <p class="dim">Tagging a chosen commit and pruning old tags each print a preview and its digest in a terminal:</p>
-      <CliLine line={"agenv tags create --data-root " + data.dataRoot + " --commit <commit>"} name="agenv tags create" />
-      <CliLine line={"agenv tags prune --data-root " + data.dataRoot} name="agenv tags prune" />
+      <TagChange kind="create" label="Preview a tag for the profile's HEAD" onDone={onChanged} />
+      <TagChange kind="prune" label="Preview pruning old tags" onDone={onChanged} />
+      <p class="dim">To tag another commit, run it in a terminal; it prints the same preview and digest:</p>
+      <CliLine line={"agenv tags create --data-root " + data.dataRoot + " --commit <commit>"} name="agenv tags create --commit" />
     </>
   )
 }
@@ -49,7 +78,7 @@ export function History() {
   return (
     <Fold id="history" title="Profile tags and runs" summary="agenv tags, and the journal of this machine" onOpen={() => { tags.reload(); runs.reload() }}>
       <h3>Profile tags</h3>
-      <Reading what="the profile tags" state={tags}>{(d) => <Tags data={d} />}</Reading>
+      <Reading what="the profile tags" state={tags}>{(d) => <Tags data={d} onChanged={tags.reload} />}</Reading>
       <h3>Runs on this machine</h3>
       <Reading what="the journal" state={runs}>{(d) => <Runs data={d} />}</Reading>
     </Fold>

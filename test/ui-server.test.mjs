@@ -39,6 +39,10 @@ function fakeEngine() {
     loadApply: rec("loadApply", ({ digest: d }) => (d === digest ? { status: "changed", results: [] } : { status: "needs-consent", stale: true, plan: { digest } })),
     journal: rec("journal", { runs: [] }),
     tags: rec("tags", { status: "satisfied", tags: [], retention: { prune: [], nextSave: [] }, others: [] }),
+    tagsCreatePlan: rec("tagsCreatePlan", { status: "needs-consent", preview: { digest, name: "20261211-101500" } }),
+    tagsCreateApply: rec("tagsCreateApply", ({ digest: d }) => (d === digest ? { status: "changed", tag: { name: "20261211-101500" } } : { status: "needs-consent", preview: { digest } })),
+    tagsPrunePlan: rec("tagsPrunePlan", { status: "needs-consent", preview: { digest, delete: [] } }),
+    tagsPruneApply: rec("tagsPruneApply", ({ digest: d }) => (d === digest ? { status: "changed", deleted: [] } : { status: "needs-consent", preview: { digest } })),
     catalog: rec("catalog", { status: "satisfied", entries: [] }),
     adoptPlan: rec("adoptPlan", { status: "needs-consent", plan: { digest, actions: [] } }),
     adoptApply: rec("adoptApply", ({ digest: d }) => (d === digest ? { status: "changed" } : { status: "needs-consent", plan: { digest } })),
@@ -219,7 +223,7 @@ describe("no CORS and side-effect-free reads", () => {
 
   test("every read route calls only read operations", async () => {
     const before = mutations().length
-    for (const p of ["/api/status", "/api/recommendations", "/api/save/preview", "/api/load/plan", "/api/journal", "/api/tags", "/api/catalog", "/api/adopt/plan?profile=sample-setup"]) {
+    for (const p of ["/api/status", "/api/recommendations", "/api/save/preview", "/api/load/plan", "/api/journal", "/api/tags", "/api/tags/create/plan", "/api/tags/prune/plan", "/api/catalog", "/api/adopt/plan?profile=sample-setup"]) {
       const r = await send(server.port, { path: p, headers: auth() })
       assert.equal(r.status, 200, p)
     }
@@ -233,6 +237,20 @@ describe("no CORS and side-effect-free reads", () => {
     const before = engine.calls.length
     assert.equal((await send(server.port, { path: "/api/tags", headers: auth() })).status, 200)
     assert.deepEqual(engine.calls.slice(before).map((c) => c.name), ["tags"])
+  })
+
+  test("tag create and prune apply only the digest they were shown, and a stale one is a conflict", async () => {
+    for (const kind of ["create", "prune"]) {
+      const name = "tags" + kind[0].toUpperCase() + kind.slice(1) + "Apply"
+      assert.equal((await post("/api/tags/" + kind + "/apply", { digest: engine.digest })).status, 200)
+      assert.deepEqual(engine.calls.at(-1), { name, arg: { digest: engine.digest } })
+      assert.equal((await post("/api/tags/" + kind + "/apply", { digest: "b".repeat(64) })).status, 409)
+      const before = mutations().length
+      for (const body of [{}, { digest: "short" }, { digest: engine.digest, commit: "HEAD" }]) assert.equal((await post("/api/tags/" + kind + "/apply", body)).status, 400, JSON.stringify(body))
+      assert.equal((await post("/api/tags/" + kind + "/apply", { digest: engine.digest }, { Origin: "http://evil.example" })).status, 403)
+      assert.equal((await send(server.port, { method: "GET", path: "/api/tags/" + kind + "/apply", headers: auth() })).status, 405)
+      assert.equal(mutations().length, before)
+    }
   })
 
   test("POST on a read route is refused", async () => {

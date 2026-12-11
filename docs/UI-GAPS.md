@@ -2,7 +2,7 @@
 
 Every agenv feature is meant to be operable from the browser screen (`agenv ui`, and the same screen in `agenv desktop`) as well as from the CLI. This list is the gap: each command and flag `agenv --help` prints (`bin/agenv.mjs`), with the subcommands each command's own usage names, against the screen in [`ui/src/`](../ui/src/) and the routes in [`src/ui/server.mjs`](../src/ui/server.mjs). Yes means the screen does what the CLI does; partly means it does part of it, or the value is fixed when `agenv ui` starts and cannot be changed on the screen; no means only the CLI does it, even where the screen shows the command line that does. The [roadmap](./ROADMAP.md#work) carries the work that closes it.
 
-The screen is one page. Its first view is the ledger of what differs between this machine and the profile, in the direction chosen (Save to profile or Load from profile), with the plan sheet that holds its one approval. Five sections open from it with one click: This machine, Profile tags and runs, Following profiles, Upkeep and Machines. Of 103 rows, 16 are yes, 7 partly and 80 no (31 commands and subcommands, 72 flags).
+The screen is one page. Its first view is the ledger of what differs between this machine and the profile, in the direction chosen (Save to profile or Load from profile), with the plan sheet that holds its one approval. Five sections open from it with one click: This machine, Profile tags and runs, Following profiles, Upkeep and Machines. Of 103 rows, 17 are yes, 8 partly and 78 no (31 commands and subcommands, 72 flags).
 
 When a command or flag is added to the help or a screen or route is added, its row changes in the same commit.
 
@@ -15,8 +15,8 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `load` | Previews what this machine lacks from the profile; `--approve` applies it | yes | The ledger, Load from profile, and the plan sheet's approval (`GET /api/load/plan`, `POST /api/load/apply`) |
 | `load --scope <name>` | Restores only what a named scope in the profile lists | no | none |
 | `tags` (`tags list`) | Lists the profile repository's `YYYYMMDD-HHMMSS` tags with commit, date and place, the kept number and zone, and what retention deletes next | yes | Profile tags and runs (`GET /api/tags`) |
-| `tags create` | Tags a chosen profile commit with the second it was made, after a preview and its digest | no | none; Profile tags and runs shows its command line |
-| `tags prune` | Deletes the profile tags beyond `snapshotTags.keep`, here and on `origin`, after a preview and its digest | no | none; Profile tags and runs shows its command line |
+| `tags create` | Tags a chosen profile commit with the second it was made, after a preview and its digest | partly | Profile tags and runs previews and approves a tag for the profile's HEAD (`GET /api/tags/create/plan`, `POST /api/tags/create/apply`); another commit needs `--commit` in a terminal |
+| `tags prune` | Deletes the profile tags beyond `snapshotTags.keep`, here and on `origin`, after a preview and its digest | yes | Profile tags and runs (`GET /api/tags/prune/plan`, `POST /api/tags/prune/apply`) |
 | `doctor` | Reports tools, orphaned installers, commit signing and pending saves; changes nothing | yes | This machine (`GET /api/status`), and the line under the ledger's title |
 | `catalog` | Lists the creator profiles agenv ships, with what each installs and asks for | yes | Following profiles (`GET /api/catalog`) |
 | `adopt` | Previews adopting a catalog profile; `--approve` applies it | yes | Following profiles, Review adopting (`GET /api/adopt/plan`, `POST /api/adopt/apply`) |
@@ -48,7 +48,7 @@ When a command or flag is added to the help or a screen or route is added, its r
 | --- | --- | --- | --- |
 | `--data-root <dir>` | The profile checkout | partly | chosen when `agenv ui` starts and shown in the header, with whether it is the snapshot repository; the screen cannot pick another |
 | `--state-root <dir>` | Where agenv keeps this machine's journal and rollback copies | partly | chosen when `agenv ui` starts and shown in the header; Profile tags and runs reads its journal (`GET /api/journal`) |
-| `--approve <digest>` | Applies the exact preview or plan the previous run printed | yes | the plan sheet's approval and every confirm under Following profiles and Upkeep send the digest they showed (`POST /api/save/apply`, `/api/load/apply`, `/api/adopt/apply`, `/api/follow/apply`, `/api/contribute/send`) |
+| `--approve <digest>` | Applies the exact preview or plan the previous run printed | yes | the plan sheet's approval and every confirm under Profile tags and runs, Following profiles and Upkeep send the digest they showed (`POST /api/save/apply`, `/api/load/apply`, `/api/tags/create/apply`, `/api/tags/prune/apply`, `/api/adopt/apply`, `/api/follow/apply`, `/api/contribute/send`) |
 | `--jobs <1-16>` | How many independent changes load runs at once | partly | chosen when `agenv ui` starts; a load approved on the screen uses it |
 | `--select <ids>` | Tools init and save record in the profile | no | none |
 | `--role <roles>` (init) | Suggests a tool per role for this platform | no | none; Upkeep asks init with no role |

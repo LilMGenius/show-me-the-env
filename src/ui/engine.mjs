@@ -66,7 +66,13 @@ export function createEngine(values, m) {
     loadPlan: () => guarded(() => load(base, m)),
     loadApply: ({ digest }) => guarded(() => load({ ...base, approve: digest }, m)),
     // agenv tags list: the profile repository's save tags, where each lives and what retention deletes.
+    // create (at the profile's HEAD, as agenv tags create without --commit) and prune each preview with
+    // a digest and act only on that digest, as save does.
     tags: () => guarded(() => tags({ "data-root": base["data-root"] }, { ...m, args: ["list"] })),
+    tagsCreatePlan: () => guarded(() => tags({ "data-root": base["data-root"] }, { ...m, args: ["create"] })),
+    tagsCreateApply: ({ digest }) => guarded(() => tags({ "data-root": base["data-root"], approve: digest }, { ...m, args: ["create"] })),
+    tagsPrunePlan: () => guarded(() => tags({ "data-root": base["data-root"] }, { ...m, args: ["prune"] })),
+    tagsPruneApply: ({ digest }) => guarded(() => tags({ "data-root": base["data-root"], approve: digest }, { ...m, args: ["prune"] })),
     catalog: () => guarded(async () => {
       try {
         const root = m.catalogRoot ?? CATALOG_ROOT

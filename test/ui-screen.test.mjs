@@ -32,6 +32,8 @@ function fakeEngine() {
     saveApply: { status: "changed", written: ["configs/sample.json"] },
     journal: { runs: [] },
     tags: { status: "unavailable", exitCode: 2, error: "/profiles/sample is not the top of a git repository" },
+    tagsCreatePlan: { status: "satisfied", lines: ["already tagged"] },
+    tagsCreateApply: { status: "changed", lines: [] },
     catalog: { status: "satisfied", entries: [] },
     recommendations: { recommendations: [] },
     contributions: { drafts: [] },
@@ -181,6 +183,26 @@ test("the first screen in each of its states", { skip }, async (t) => {
       assert.ok(await b.waitFor("document.querySelector('#history').innerText.includes('is not the top of a git repository')"))
       assert.ok(calls.includes("tags") && calls.includes("journal"))
       assert.ok(!calls.includes("catalog"))
+    })
+
+    await t.test("a tag for the profile's HEAD is created only through its preview and digest", async () => {
+      const TAGD = "5a5a5a5a" + "9".repeat(56)
+      let sent = null
+      answers.tags = { status: "satisfied", dataRoot: "/profiles/sample", origin: null, keep: 30, timeZone: "UTC", tags: [{ name: "20261210-090000", commit: "a".repeat(40), local: true, remote: null }], retention: { prune: [], nextSave: [] }, others: [] }
+      answers.tagsCreatePlan = { status: "needs-consent", preview: { name: "20261211-101500", commit: "b".repeat(40), digest: TAGD }, lines: ["tag bbbbbbbbbbbb 20261211-101500 here", "to create it run: agenv tags create --approve " + TAGD] }
+      answers.tagsCreateApply = (arg) => { sent = arg; return { status: "changed", lines: ["tagged bbbbbbbbbbbb 20261211-101500 here"] } }
+      await open()
+      await settled(b)
+      await b.evaluate("document.querySelector('#history > summary').click(), true")
+      assert.ok(await b.waitFor("document.querySelector('#history').innerText.includes('20261210-090000')"))
+      await click(b, "Preview a tag for the profile's HEAD")
+      assert.ok(await b.waitFor("[...document.querySelectorAll('#history button')].some((x) => x.textContent === 'Approve the tag 5a5a5a5a')"), await b.evaluate("document.querySelector('#history').innerText"))
+      assert.equal(sent, null, "nothing is sent before the approval")
+      await click(b, "Approve the tag 5a5a5a5a")
+      assert.ok(await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000))
+      await click(b, "Create the tag")
+      assert.ok(await b.waitFor("document.querySelector('#history').innerText.includes('tagged bbbbbbbbbbbb 20261211-101500 here')"))
+      assert.deepEqual(sent, { digest: TAGD })
     })
   })
 })
