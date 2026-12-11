@@ -62,8 +62,9 @@ export function Workspace({ session, status, stopped }) {
 
   const choose = (d) => { setDir(d); setOutcome(null) }
   // A load plan counts only for the scope it was read for: while another scope's plan is read, nothing
-  // of the earlier one is drawn, counted or offered for approval.
-  const shown = (d) => (d === "load" && reads.load.scope !== (scope ?? null) ? { phase: "reading" } : reads[d])
+  // of the earlier one is drawn, counted or offered for approval. Its rows also wait for the first read
+  // of the scope list above them, so they are not pushed down when the list arrives.
+  const shown = (d) => (d === "load" && (reads.load.scope !== (scope ?? null) || (scopes.phase === "reading" && !scopes.data)) ? { phase: "reading" } : reads[d])
   const current = shown(dir)
   const unknown = unknownOf(status, DIRECTIONS[dir].what, current)
   const plan = unknown ? null : model(dir, current.report, doctor)
