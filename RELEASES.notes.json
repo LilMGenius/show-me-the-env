@@ -1,6 +1,22 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.123.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "verify",
+          "subject": "a route opencodex stopped claiming passed every check",
+          "breaking": false,
+          "bullets": [
+            "verify.ps1 -Mode Live fails when a root openai_base_url to the opencodex port lacks opencodex's ownership marker, which makes ocx read its own route as a foreign gateway, report the machine at risk after a restart and never re-adopt the line",
+            "maintain.ps1 -Scope OpenCodex -Mode Apply restores that marker byte for byte as opencodex writes it, keeping a backup beside the config",
+            "On Windows, when the desktop app owns the runtime, Live verify reads the desktop app's Run entry, its target and its StartupApproved flag, the restart path opencodex never verifies there",
+            "docs/CONTRACT.md states both checks; test/opencodex-startup.test.mjs covers the firing and must-not-fire cases"
+          ]
+        }
+      ]
+    },
     "0.122.0": {
       "commits": [
         {

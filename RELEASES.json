@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.123.0",
+      "tag": "v0.123.0",
+      "at": "2026-12-12T04:28:37+09:00",
+      "through": "576a552093c77dc597b53be56127f20c69d069fb",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "verify",
+          "subject": "a route opencodex stopped claiming passed every check",
+          "breaking": false,
+          "sha": "576a552093c77dc597b53be56127f20c69d069fb"
+        }
+      ]
+    },
+    {
       "version": "0.122.0",
       "tag": "v0.122.0",
       "at": "2026-12-11T23:51:24+09:00",

@@ -1,6 +1,6 @@
 {
   "name": "agenv",
-  "version": "0.122.0",
+  "version": "0.123.0",
   "description": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan.",
   "author": {
     "name": "LilMGenius",
