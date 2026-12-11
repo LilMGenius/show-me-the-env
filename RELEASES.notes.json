@@ -1,6 +1,34 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.116.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a save approval covered pin changes the screen never showed",
+          "breaking": false,
+          "bullets": [
+            "The Save screen draws every tool pin a save moves (pinned now, pinned after saving) and every list entry it adds or removes, with the reason a list was left alone",
+            "Its button counts the files, pins and list entries the approved digest covers, so a pin-only save reads Save 1 change instead of Save 0 changes",
+            "A preview holding a kind of change the screen does not draw offers no approval button, only the plan and approving command as agenv save prints them",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "a save approval covered pin changes the screen never showed",
+          "breaking": false,
+          "bullets": [
+            "Opens the Save screen in a real headless browser against the committed ui/dist, with a fake engine answering the preview",
+            "A save that only moves a tool pin must show the pin and read Save 1 change; the screen drew no pin and asked to save 0 changes",
+            "A list change must show every entry it adds or removes and why a list was left alone; the screen showed only counts",
+            "A preview holding a kind of change the screen cannot draw must offer no approval button, only the plan and command the CLI prints"
+          ]
+        }
+      ]
+    },
     "0.116.2": {
       "commits": [
         {

@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.116.3",
+      "tag": "v0.116.3",
+      "at": "2026-12-11T13:23:38+09:00",
+      "through": "762b574353a9ce66ab5c0a503815722fbc3b4754",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a save approval covered pin changes the screen never showed",
+          "breaking": false,
+          "sha": "762b574353a9ce66ab5c0a503815722fbc3b4754"
+        }
+      ]
+    },
+    {
       "version": "0.116.2",
       "tag": "v0.116.2",
       "at": "2026-12-11T12:42:52+09:00",
