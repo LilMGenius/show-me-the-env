@@ -979,6 +979,45 @@ test('CASE-36: a long-idle session keeps its root across another install and new
   assert(existsSync(installed), 'retiring the copy must leave the real install whole');
 });
 
+// A host that swaps in a new version renames the old one to <version>.backup-<ms>
+// first and deletes it once the new one is in (CASE-45).
+test('CASE-45: a host\'s temporary backup of a version is never recorded, restored or used as the install', (sb) => {
+  const host = sandboxCodex(sb);
+  const day = 86400000;
+  const now = Date.now();
+  const hostRunning = { processStart: () => now - day };
+  const latest = stageCodexCache(sb, 'latest');
+  restoreStaleRoots(host, { now, ...hostRunning });
+  const backup = latest + '.backup-1796837804176';
+  renameSync(latest, backup);
+  restoreStaleRoots(host, { now, ...hostRunning });
+  assert(!existsSync(latest), 'the version the host is swapping out must not be refilled from its own backup');
+  stageCodexCache(sb, 'latest');
+  restoreStaleRoots(host, { now, ...hostRunning });
+  rmSync(backup, { recursive: true, force: true });
+  restoreStaleRoots(host, { now, ...hostRunning });
+  assert(!existsSync(backup), 'a backup the host deleted must stay deleted');
+  const records = ['roots.json', 'retired-roots.json'].map((f) => join(host.stateDir, f)).filter((f) => existsSync(f)).map((f) => read(f)).join('');
+  assert(!records.includes('.backup-'), 'no record may name a host backup: ' + records);
+
+  // A record an earlier release wrote for one is dropped, not restored.
+  writeFileSync(join(host.stateDir, 'retired-roots.json'), JSON.stringify({ [backup.replace(/\\/g, '/')]:
+    { seenAt: new Date(now - day).toISOString(), retiredAt: new Date(now - day).toISOString(), shadowed: true } }));
+  restoreStaleRoots(host, { now, ...hostRunning });
+  assert(!existsSync(backup), 'an earlier record of a host backup must not bring it back');
+  assert(!read(join(host.stateDir, 'retired-roots.json')).includes('.backup-'), 'the earlier record is forgotten');
+
+  // A copy an earlier release restored there is taken away; a backup the host still holds is left to the host.
+  cpSync(latest, backup, { recursive: true });
+  writeFileSync(join(backup, '.agenv-restored'), 'latest\n');
+  const held = latest + '.backup-1796837809999';
+  cpSync(latest, held, { recursive: true });
+  restoreStaleRoots(host, { now, ...hostRunning });
+  assert(!existsSync(backup), 'a copy agenv restored at a host backup must be removed');
+  assert(existsSync(join(held, '.codex-plugin/plugin.json')), 'a backup the host made itself is the host\'s to delete');
+  assert(existsSync(join(latest, '.codex-plugin/plugin.json')), 'the install stays whole');
+});
+
 // A skill folder a live session listed at its start, removed or emptied by
 // an installer swapping it, while the same skill is still installed in another
 // skills root the host does not read (CASE-37).

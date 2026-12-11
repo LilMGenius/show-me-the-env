@@ -76,9 +76,17 @@ const isRealDir = (path) => {
 
 const copiedVersion = (root) => readCopyMark(root, COPY_MARK);
 
+// A host swapping in a new version may first rename the old one to
+// <version>.backup-<ms> and delete it once the new one is in. No session loads
+// from that name while it is there by design, so it is never an install, a
+// root to record or a root to restore; a copy agenv once put there is taken
+// away, since Codex would load it above the install (CASE-45).
+const HOST_BACKUP = /\.backup-\d+$/;
+const isHostBackup = (root) => HOST_BACKUP.test(basename(root));
+
 // An installed version: a real directory whose manifest directory is real, and
 // which is not a copy we restored.
-const isInstalled = (root, host) => isRealDir(root) && isRealDir(join(root, host.manifestDir))
+const isInstalled = (root, host) => !isHostBackup(root) && isRealDir(root) && isRealDir(join(root, host.manifestDir))
   && existsSync(join(root, host.manifestDir, 'plugin.json')) && copiedVersion(root) === null && !isRetainedRoot(host, root);
 
 // Empty, or holding nothing but links: what an upgrade, or an earlier release
@@ -240,7 +248,8 @@ function installedRoots(host) {
 // known from a record, or a junction the host refuses as a root), `emptied`
 // (left on disk empty or holding only links, which the host refuses),
 // `restored`, `outdated` (a copy of a version no longer installed), `lapsed` (a
-// copy whose record expired) or `shadowing` (empty or links only, ranked above
+// copy whose record expired), `backup` (a copy or an empty root at a host's
+// temporary backup name, CASE-45) or `shadowing` (empty or links only, ranked above
 // the installed version, and named by no record, so the host loads it in place
 // of the install). Reads only: `status` reports from this.
 const rootKey = (path) => toPosix(resolve(path)).toLowerCase();
@@ -253,6 +262,14 @@ function rootPlan(host, { now = Date.now(), refresh = false, processStart = olde
   const records = readRecords(host);
   const found = new Map();
   let changed = false;
+  // A record an earlier release wrote for a host backup is dropped with its retained bundle.
+  const expiredBundles = [];
+  for (const [key, record] of records) {
+    if (!isHostBackup(record.path)) continue;
+    records.delete(key);
+    expiredBundles.push(record.path);
+    changed = true;
+  }
   const remember = (root, current) => {
     const path = toPosix(resolve(root));
     records.set(rootKey(path), { path, seen: now, retired: current ? now : NaN,
@@ -301,6 +318,12 @@ function rootPlan(host, { now = Date.now(), refresh = false, processStart = olde
       for (const name of childNames(base).filter((n) => !n.startsWith('.'))) {
         const root = join(base, name);
         const current = currentFor(placeOf(host, root));
+        if (isHostBackup(root)) {
+          if (isEmptied(root, host) || isRetainedRoot(host, root) || (copiedVersion(root) !== null && isRealDir(root))) {
+            add(root, current ?? { dir: null, version: null, same: false }, 'backup');
+          }
+          continue;
+        }
         if (!current) continue;
         const key = rootKey(root);
         const isRecorded = records.has(key) && !expired.has(key);
@@ -321,7 +344,6 @@ function rootPlan(host, { now = Date.now(), refresh = false, processStart = olde
 
   // Only a version of a plugin still installed, or renamed to one, is
   // restored: an uninstall leaves nothing newer to run.
-  const expiredBundles = [];
   for (const [key, { path: root }] of records) {
     if (lstatOf(root)) continue;
     if (expired.has(key)) {
@@ -393,7 +415,7 @@ function copyInto({ root, current, currentVersion }, host) {
 
 // The root replaced most recently first: the sessions opened last run from it.
 const recency = (s) => (Number.isFinite(s.retired) ? s.retired : -Infinity);
-const isRemoval = (s) => s.state === 'shadowing' || s.state === 'lapsed';
+const isRemoval = (s) => s.state === 'shadowing' || s.state === 'lapsed' || s.state === 'backup';
 
 // Restore every root staleRoots finds broken, and take away every one that
 // shadows the installed version or outlived its record; returns one line per
@@ -424,7 +446,7 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
         const placeholder = isEmptied(s.root, host) || (isRealDir(s.root) && copiedVersion(s.root) !== null) || isRetainedRoot(host, s.root);
         if (!placeholder) continue;
         clear(s.root);
-        if (s.state === 'lapsed') forgetBundle(host, s.root);
+        if (s.state !== 'shadowing') forgetBundle(host, s.root);
       } catch (e) {
         say('could not remove ' + s.plugin + '/' + s.version + ' - ' + e.message);
         continue;
@@ -432,7 +454,9 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
       plan.records.delete(rootKey(s.root));
       say('removed ' + s.plugin + '/' + s.version + (s.state === 'lapsed'
         ? ', a retired root past its grace period with no potential session holders ('
-        : ', which ranked above the installed ' + s.currentVersion + ' so the host loaded it instead (') + s.marketplace + ')');
+        : s.state === 'backup'
+          ? ', a copy at the name of a temporary backup the host makes while it swaps versions ('
+          : ', which ranked above the installed ' + s.currentVersion + ' so the host loaded it instead (') + s.marketplace + ')');
       continue;
     }
     try {
