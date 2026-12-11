@@ -1,6 +1,36 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.118.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "skills a marketplace plugin shipped reached no agent",
+          "breaking": false,
+          "bullets": [
+            "Discovery reads the plugins a checkout's marketplace files export (Codex .agents/plugins/marketplace.json, Claude Code .claude-plugin/marketplace.json) and ships each plugin's skills folder beside the checkout's skills/ folder",
+            "A tree no marketplace exports, such as an imported upstream copy, ships nothing, so its skills neither link nor collide",
+            "One entry per repository carries every skill folder it ships from, and the pass, agenv load's skillLinks list, verify, a scope's skill set and the runner task read them all",
+            "On a runner, a source skill a --plugin copy supplies is left to that copy, since runner sessions name it by its plugin and one folder name holds one link",
+            "The runner checkout sets its sparse folders on every run, so a new skill folder reaches a runner whose checkout already exists",
+            "A marketplace or plugin manifest that is there and cannot be read is an alert"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "skills",
+          "subject": "skills a marketplace plugin shipped reached no agent",
+          "breaking": false,
+          "bullets": [
+            "A repository whose skills sit only in the plugin its marketplace file exports was skipped as having no skills, so no pass linked them",
+            "A scope could not name such a repository as a skill set",
+            "A skill name a runner's --plugin copy supplies had no rule on the runners, where its link and the source's would share one folder",
+            "Three tests replay these with invented repositories and fail until discovery reads the plugins a marketplace exports"
+          ]
+        }
+      ]
+    },
     "0.118.1": {
       "commits": [
         {
