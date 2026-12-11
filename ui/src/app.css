@@ -2,7 +2,7 @@
 :root {
   --paper: #f4f4f4; --paper-2: #e8e8e8; --sheet: #ffffff; --rule: #dedede; --rule-2: #c2c2c2;
   --ink: #161616; --ink-2: #3f3f3f; --ink-3: #626262; --seal: #b4301c;
-  --sans: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --sans: "Segoe UI", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
   --t1: 12px; --t2: 14px; --t3: 17.5px; --t4: 22px;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
