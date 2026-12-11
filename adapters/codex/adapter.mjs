@@ -145,7 +145,7 @@ const npm = route({
   os: ['windows', 'macos', 'linux'], manager: 'npm', managerFrom: 'node', requires: ['node'], owner: 'npm', pin: 'exact', permissions: ['network', 'path'],
   installRoot: "npm's global prefix (%APPDATA%\\npm on Windows), for this user",
   integrity: 'npm checks the package tarball against the registry integrity hash',
-  source: SOURCES.npm, plan: () => [], apply: npmApply, verify: launched,
+  source: SOURCES.npm, plan: () => [], apply: npmApply, verify: launched, npmPackage: '@openai/codex',
 });
 
 export const adapters = [

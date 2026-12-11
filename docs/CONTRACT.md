@@ -52,7 +52,7 @@ The link target is the product copy that runs the load, an npm global install in
 
 ## Scoped load
 
-`agenv load --scope <name>` restores only what the profile's `scopes/<name>.json` names; [SCOPES.md](SCOPES.md) owns its rules.
+`agenv load --scope <name>` restores only what the profile's `scopes/<name>.json` names; [SCOPES.md](SCOPES.md) owns its rules. On Linux and macOS a scoped node, and each scoped tool its npm installs, is agenv's own copy at the profile's pin under `<home>/.local/share/agenv/tools/node/v<pin>`, present only when that copy reports the pin; every other copy on PATH is reported and left as found, and a scope naming an npm tool without node exits 2 ([own copies](SCOPES.md#own-copies-on-linux-and-macos)).
 
 ## Scheduled operation verification
 

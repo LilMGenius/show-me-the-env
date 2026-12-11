@@ -111,7 +111,7 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 ## Safe defaults
 
 - `save`, `load` and `adopt` preview proposed changes before applying them with `--approve`. Any installs that `load` would run are part of its plan. Keep `follow` on its default review policy unless you want compatible updates applied automatically (`node scripts/qa.mjs --case journey-denied-consent`).
-- `load --scope <name>` restores only the tools, skills, files and list items the profile's `scopes/<name>.json` names, copies those skills instead of linking them, and never restores secrets, signing keys, launchers or tasks; see [scoped load](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SCOPES.md) (`node --test test/load-scope.test.mjs`).
+- `load --scope <name>` restores only the tools, skills, files and list items the profile's `scopes/<name>.json` names, copies those skills instead of linking them, and never restores secrets, signing keys, launchers or tasks. On Linux and macOS its node and npm tools are agenv's own copies at their pins, installed beside any copy the machine already has, which stays as it was. See [scoped load](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SCOPES.md) (`node --test test/load-scope.test.mjs test/load-scope-own.test.mjs`).
 - `secrets/` entries are left out unless you opt in with `--include-secrets`; a save stops rather than writing detected secret material into ordinary settings (`node scripts/qa.mjs --case save` and `node scripts/qa.mjs --case leak-canary`).
 - `load --tool-archive <tool>=<file>` installs a tool's planned download from a file you bring, for a machine that cannot reach the download host, only when the file's sha256 equals the digest agenv already carries for that download; the plan and its approval digest stay the same (`node --test test/tool-archive.test.mjs`).
 - A contribution draft stays local until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
@@ -280,7 +280,7 @@ The link target is the product copy that runs the load, an npm global install in
 
 ## Scoped load
 
-`agenv load --scope <name>` restores only what the profile's `scopes/<name>.json` names; [SCOPES.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SCOPES.md) owns its rules.
+`agenv load --scope <name>` restores only what the profile's `scopes/<name>.json` names; [SCOPES.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SCOPES.md) owns its rules. On Linux and macOS a scoped node, and each scoped tool its npm installs, is agenv's own copy at the profile's pin under `<home>/.local/share/agenv/tools/node/v<pin>`, present only when that copy reports the pin; every other copy on PATH is reported and left as found, and a scope naming an npm tool without node exits 2 ([own copies](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SCOPES.md#own-copies-on-linux-and-macos)).
 
 ## Scheduled operation verification
 
@@ -822,7 +822,7 @@ Load makes this machine match a profile folder. The person sees this machine's w
 
 Run `agenv load --data-root <dir> --json`. It changes nothing. Exit 3 means there is a plan to approve. Exit 0 with status `satisfied` and no actions means the machine already matches: say that nothing needed to change and that nothing changed, and stop. Exit 2 means invalid input, for example `no profile manifest.json in data root`.
 
-When the person names a scope (a machine image, "only what this machine needs"), add `--scope <name>`: the plan then holds only what the profile's `scopes/<name>.json` names, its skills copied into `~/.agents/skills`, and `scope.skills` in the JSON is each skill's receipt (set, commit, files, bytes, sha256). Never pick a scope for them or write one. `--scope` with `--include-secrets` exits 2, and so does a scope naming secrets, signing keys or tasks; [scoped load](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/SCOPES.md) has the rules.
+When the person names a scope (a machine image, "only what this machine needs"), add `--scope <name>`: the plan then holds only what the profile's `scopes/<name>.json` names, its skills copied into `~/.agents/skills`, and `scope.skills` in the JSON is each skill's receipt (set, commit, files, bytes, sha256). On Linux and macOS its node and npm tools (codex, opencodex) are agenv's own copies under `~/.local/share/agenv/tools/node/v<pin>`, and `scope.tools` gives each one's path, the version it reports and the other copies found, which stay as they were; tell the person about any `warning:` line, which names a copy a new login shell starts instead of agenv's. Never pick a scope for them or write one. `--scope` with `--include-secrets` exits 2, and so does a scope naming secrets, signing keys or tasks, or an npm tool without node on Linux and macOS; [scoped load](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/SCOPES.md) has the rules.
 
 How to read each action:
 

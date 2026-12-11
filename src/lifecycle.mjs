@@ -61,14 +61,16 @@ export class LifecycleError extends Error {
 //   name                  how the plan names the route when it reports what it tried
 //   orderAfter            adapter ids this route runs after when the same load installs or updates
 //                         them; unlike requires, it never adds them to a load
-export function route({ os: oses, plan, permissions = [], requires = [], source, idempotent = false, manager = null, managerHint = null, managerFrom = null, satisfied = null, offers = null, name = null, owner = null, pin = 'exact', available = null, installRoot = null, integrity = null, apply = null, verify = null, absentReason = null, orderAfter = [] }) {
+//   npmPackage            the package an npm route installs, which a scoped load on Linux and macOS
+//                         installs with agenv's own node instead (src/own-copy.mjs)
+export function route({ os: oses, plan, permissions = [], requires = [], source, idempotent = false, manager = null, managerHint = null, managerFrom = null, satisfied = null, offers = null, name = null, owner = null, pin = 'exact', available = null, installRoot = null, integrity = null, apply = null, verify = null, absentReason = null, orderAfter = [], npmPackage = null }) {
   if (!Array.isArray(oses) || !oses.length) throw new Error('a route names the OSes it applies to');
   if (typeof plan !== 'function') throw new Error('a route needs plan()');
   if (!source) throw new Error('a route cites its official source');
   if (!PIN_MODES.includes(pin)) throw new Error('pin is one of ' + PIN_MODES.join(', '));
   if (pin === 'prefix' && typeof available !== 'function') throw new Error('a prefix-pinned route reports the version its manager offers through available()');
   if (managerFrom && !requires.includes(managerFrom)) throw new Error('managerFrom must name an adapter the route requires');
-  return Object.freeze({ supported: true, kind: 'route', os: [...oses], plan, permissions: [...permissions], requires: [...requires], source, idempotent, manager, managerHint, managerFrom, satisfied, offers, name, owner, pin, available, installRoot, integrity, apply, verify, absentReason, orderAfter: [...orderAfter] });
+  return Object.freeze({ supported: true, kind: 'route', os: [...oses], plan, permissions: [...permissions], requires: [...requires], source, idempotent, manager, managerHint, managerFrom, satisfied, offers, name, owner, pin, available, installRoot, integrity, apply, verify, absentReason, orderAfter: [...orderAfter], npmPackage });
 }
 
 // os narrows the entry to the OSes it explains, so one operation can give each platform its own
@@ -296,6 +298,8 @@ async function addToPath(dir, ctx) {
   return p.actions.length ? applyPlan(p) : { changed: false };
 }
 
+// ctx.run stands in for src/runtime.mjs run, as ctx.fetchImpl and ctx.freshLaunch stand in for theirs, so
+// a test can play the programs of another platform's machine.
 export async function runSteps(steps, ctx, { timeoutMs = 900_000 } = {}) {
   const records = [];
   const vars = {};
@@ -332,7 +336,7 @@ export async function runSteps(steps, ctx, { timeoutMs = 900_000 } = {}) {
       [exe, args] = SHELLS[s.script.shell](named);
       args = [...args, ...(s.script.args ?? [])];
     } else throw new LifecycleError('bad-step', 'unknown step ' + JSON.stringify(s));
-      const r = await run({ executable: exe, args, env: childEnv(ctx, resolved, s.env ?? {}), timeoutMs: s.timeoutMs ?? timeoutMs, cwd: ctx.cwd });
+      const r = await (ctx.run ?? run)({ executable: exe, args, env: childEnv(ctx, resolved, s.env ?? {}), timeoutMs: s.timeoutMs ?? timeoutMs, cwd: ctx.cwd });
     records.push({ executable: exe, args, exit: r.exit, status: r.status, error: r.error, stdout: r.stdout.sha256, stderr: r.stderr.sha256 });
     if (r.status !== 'satisfied' && !s.allowFailure) {
       const tail = (r.stderr.text || r.stdout.text).slice(-400);
@@ -349,7 +353,7 @@ export async function runArgv(argv, ctx, { timeoutMs = 600_000, env = {} } = {})
   const resolved = await resolveCommand(argv[0], ctx);
   const launch = await launchCommand(resolved.file, argv.slice(1), ctx);
   if (launch.ambiguity) throw new LifecycleError('batch-shim', launch.ambiguity.detail);
-  return run({ executable: launch.executable, args: launch.args, env: childEnv(ctx, resolved, env), timeoutMs, cwd: ctx.cwd });
+  return (ctx.run ?? run)({ executable: launch.executable, args: launch.args, env: childEnv(ctx, resolved, env), timeoutMs, cwd: ctx.cwd });
 }
 
 // What a new terminal or shortcut would start for command: Windows reads PATH from the registry
@@ -376,7 +380,8 @@ export async function freshLaunch(ctx, command, versionArgs = ['--version']) {
   return { status: 'satisfied', selected: found, versionText: rest.join('\n') };
 }
 
-function versionOf(adapter, text) {
+// The version a command's version output names, by the adapter's own parser or its pattern.
+export function versionOf(adapter, text) {
   if (adapter.parseVersion) return adapter.parseVersion(text);
   const m = String(text ?? '').match(adapter.versionPattern ?? /(\d+\.\d+(?:\.\d+)?)/);
   return m ? m[1] : null;

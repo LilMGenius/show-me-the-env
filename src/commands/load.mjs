@@ -1,6 +1,7 @@
 // agenv load: bring this machine to the profile. Without --approve it prints the plan and its
 // digest and changes nothing; with that digest it applies only the planned differences.
 // --scope <name> limits both to what the profile's scopes/<name>.json names (src/scope.mjs).
+// On Linux and macOS a scoped node and its npm tools are agenv's own copies (src/own-copy.mjs).
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { describeLauncher, planDesktopLaunchers } from '../desktop-launchers.mjs';
@@ -9,6 +10,7 @@ import { builtinRegistry, inspect, loadSupport } from '../inventory.mjs';
 import { executorAdapter, planTools } from '../lifecycle.mjs';
 import { listAdapter, planLists, toolOwnedPackages } from '../lists.mjs';
 import { EXIT } from '../schema.mjs';
+import { launchesOf, ownCopies, readCopies } from '../own-copy.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
 import { checkScope, describeSkill, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
 import { heldKeys, signingAdapter } from '../signing.mjs';
@@ -19,28 +21,36 @@ export async function load(values, m) {
   const parallel = jobs(values);
   const archives = parseToolArchives(values);
   const { dataRoot, profile: whole } = profileRoot(values, m.env);
-  // A test hands in its own adapters (m.registry) and stand-ins for the network and the download cache (m.toolCtx).
+  // m.registry and m.ctx stand in for the shipped adapters and for the programs, downloads, fresh launches
+  // and PATH writes a load starts (ctx.run, fetchImpl, cacheDir, freshLaunch, addToPath), in tests, and
+  // m.toolCtx for the network and the download cache a --tool-archive test plays.
   const registry = m.registry ?? (await builtinRegistry());
-  const ctx = { env: m.env, platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot, ...m.toolCtx };
+  const ctx = { ...m.ctx, env: m.env, platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot, ...m.toolCtx };
   const includeSecrets = Boolean(values['include-secrets']);
   const cpaHome = cliProxyApiHome(whole, m.home, m.platform);
   // The manifest lists (npm globals, plugins, extensions, PATH and the rest): what each owner
   // program reports is compared with the profile, and only a missing entry is planned.
   const listCtx = { ...ctx, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, ownedPackages: toolOwnedPackages(whole, registry, ctx) };
   // A scope is read and checked whole before anything is planned; under it the tool and file planners
-  // see only the tools and files it names, and no secrets, held records or signing keys.
+  // see only the tools and files it names, and no secrets, held records or signing keys. On Linux and
+  // macOS its node and npm tools are planned through their own copies' adapters.
   let scope = null;
   let scopedLists = null;
+  let own = null;
   if (values.scope !== undefined) {
     if (includeSecrets) throw new UsageError('--scope and --include-secrets cannot be used together: a scoped load never restores secrets');
     scope = readScope({ dataRoot, name: values.scope, profile: whole });
     knownTools(scope.tools, registry, '--scope ' + scope.name);
     scopedLists = checkScope(scope, whole, listCtx);
+    own = ownCopies({ scope, profile: whole, registry, ctx });
   }
+  const tools = own?.registry ?? registry;
   const profile = scope ? scopedProfile(whole, scope) : whole;
-  const select = (profile.tools ?? []).map((t) => t.id).filter((id) => registry.get(id));
-  const inventory = select.length ? await inspect({ registry, select, ctx }) : null;
-  const toolPlan = (profile.tools ?? []).length ? await planTools({ registry, profile, inventory, ctx, ...(scope ? { scope: new Set(scope.tools) } : {}) }) : [];
+  const select = (profile.tools ?? []).map((t) => t.id).filter((id) => tools.get(id));
+  const inventory = select.length ? await inspect({ registry: tools, select, ctx }) : null;
+  const toolPlan = (profile.tools ?? []).length ? await planTools({ registry: tools, profile, inventory, ctx, ...(scope ? { scope: new Set(scope.tools) } : {}) }) : [];
+  // An own copy's install or update holds that copy's path, so the digest binds where it goes.
+  for (const t of toolPlan) if (own?.tools.has(t.id) && t.operation !== 'configure') t.inputs = { ...t.inputs, own: own.tools.get(t.id).path };
   // Each --tool-archive file is checked against the digest its planned download carries before anything is written.
   const checked = await checkToolArchives(archives, toolPlan, select);
   const signing = profile.signingKeys && includeSecrets ? await heldKeys({ keys: profile.signingKeys.keys, env: m.env, platform: m.platform }) : null;
@@ -60,12 +70,18 @@ export async function load(values, m) {
   // Each skill of the scope with its receipt: set, name, source commit, files, bytes and folder sha256.
   const skillAction = new Map(planned.plan.actions.filter((a) => a.action.adapterId === 'skill-copies').map((a) => [a.action.inputs.set + '/' + a.action.inputs.skill, a]));
   const receipts = (status) => skills.map((s) => skillReceipt(s, status(s, skillAction.get(s.set + '/' + s.name))));
-  const scopeReport = (status) => (scope ? { scope: { name: scope.name, file: scope.file, sha256: scope.sha256, skills: receipts(status) } } : {});
+  // Each own copy of the scope: its pin, path and the version it reports, the other copies found with
+  // theirs, and its action's status (satisfied when it has none).
+  const ownAction = new Map(planned.plan.actions.filter((a) => own?.tools.has(a.action.adapterId) && a.action.operation !== 'configure').map((a) => [a.action.adapterId, a]));
+  const copies = own ? await readCopies(own, ctx, new Map((inventory?.tools ?? []).map((t) => [t.id, t]))) : [];
+  const copyStatus = (status) => (c) => ({ ...c, status: ownAction.has(c.id) ? status(ownAction.get(c.id)) : 'satisfied' });
+  const scopeReport = (status, owned = copies.map(copyStatus((a) => (a.blocked ? 'blocked' : 'planned')))) => (scope ? { scope: { name: scope.name, file: scope.file, sha256: scope.sha256, ...(own ? { tools: owned } : {}), skills: receipts(status) } } : {});
   const planStatus = (s, a) => (s.satisfied ? 'satisfied' : a?.blocked ? 'blocked' : 'planned');
   const report = { plan: { digest: planned.digest, actions }, lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}), ...scopeReport(planStatus) };
   const derivedLines = planned.derived.map((d) => 'not copied: ' + d.repo + ', which ' + d.owner + ' makes again on this machine');
   const scopeLines = scope ? ['scope ' + scope.name + ' (' + scope.file + '): ' + scope.tools.length + ' tools, ' + scope.files.length + ' files, ' + [...scopedLists.values()].reduce((n, s) => n + s.size, 0) + ' list items, ' + skills.length + ' skills (' + skills.filter((s) => s.satisfied).length + ' already copied here)'] : [];
-  const listLines = [...scopeLines, ...derivedLines, ...unusedLines(checked), ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];
+  const copyLines = copies.map((c) => c.id + ' ' + c.pin + ": agenv's own copy " + c.path + (c.version ? ' reports ' + c.version : ' is not here') + (c.others.length ? '; left as found: ' + c.others.map((o) => o.path + ' ' + (o.version ?? '(no version)')).join(', ') : ''));
+  const listLines = [...scopeLines, ...copyLines, ...derivedLines, ...unusedLines(checked), ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];
   if (!actions.length) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, 'nothing to load; this machine already matches the ' + (scope ? 'scope ' + scope.name : 'profile')] };
   const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.archive ? ' with its archive from ' + a.archive.file : '') + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : ''))];
   const next = approveCommand('load', { ...values, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'include-secrets', 'jobs', 'tool-archive'], planned.digest);
@@ -75,14 +91,20 @@ export async function load(values, m) {
   if (values.approve !== planned.digest) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: ['approval does not name this plan; to apply the current plan run: ' + next.line] };
   await placeToolArchives(checked, ctx);
   try {
-    const adapters = Object.fromEntries(registry.ids().filter((id) => registry.get(id).lifecycle).map((id) => [id, executorAdapter(registry.get(id), ctx)]));
+    const adapters = Object.fromEntries(tools.ids().filter((id) => tools.get(id).lifecycle).map((id) => [id, executorAdapter(tools.get(id), ctx)]));
     if (signing) adapters['signing-keys'] = signingAdapter({ dataRoot, gpg: signing.gpg, configuredGpg: m.platform === 'win32' ? profile.git?.gpgProgram?.windows : null, env: m.env, platform: m.platform });
     adapters.lists = listAdapter({ profile, ctx: listCtx });
     adapters['retired-plugins'] = retiredPluginsAdapter(ctx);
     const run = await applyLoad({ planned, approval: values.approve, stateRoot: m.stateRoot, journal: m.journal(), jobs: parallel, adapters, signal: m.signal, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });
     const results = run.results.map((r) => ({ actionId: r.actionId, operation: r.operation, status: r.status, summary: r.evidence[0]?.summary, ...(r.evidence.length > 1 ? { steps: r.evidence.slice(1).map((e) => e.summary) } : {}) }));
     const outcome = new Map(results.map((r) => [r.actionId, r.status]));
-    return { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned')), runId: run.runId, results, lines: results.map((r) => r.status + ' ' + r.summary) };
+    // Each own copy is read again, and for each one this run installed, which copy a fresh login shell
+    // starts; another copy winning there is a warning, never a failure.
+    const after = own ? (await readCopies(own, ctx)).map(copyStatus((a) => outcome.get(a.action.actionId) ?? 'planned')) : [];
+    const launched = own ? new Map((await launchesOf(own, after.filter((c) => c.status === 'changed'), ctx)).map((c) => [c.id, c])) : new Map();
+    const owned = after.map((c) => launched.get(c.id) ?? c);
+    const warnings = owned.filter((c) => c.warning).map((c) => 'warning: ' + c.warning);
+    return { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, results, lines: [...results.map((r) => r.status + ' ' + r.summary), ...warnings] };
   } catch (e) {
     if (e instanceof LoadError) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [e.message + '; to apply the current plan run: ' + next.line] };
     throw e;
@@ -90,12 +112,13 @@ export async function load(values, m) {
 }
 
 // How an action reads in a preview: a launcher by its Desktop path, a skill by its set, commit and size,
-// a file by its profile path, a list entry by its list and item, a tool by its pinned version.
+// a file by its profile path, a list entry by its list and item, a tool by its pinned version, and an own
+// copy by its pinned version and its path, which the plan holds with the home as {HOME}.
 function targetOf(action, m) {
   const i = action.inputs;
   if (action.adapterId === 'desktop-launchers') return describeLauncher(i, { home: m.home, applicationRoot: APPLICATION_ROOT });
   if (action.adapterId === 'skill-copies') return describeSkill(i);
-  return i.repo ?? i.plugin ?? (i.list ? i.list + (i.item ? ' ' + i.item : '') : action.adapterId + (i.version ? ' ' + i.version : ''));
+  return i.repo ?? i.plugin ?? (i.list ? i.list + (i.item ? ' ' + i.item : '') : action.adapterId + (i.version ? ' ' + i.version : '') + (i.own ? ' at ' + i.own.replaceAll('{HOME}', m.home) : ''));
 }
 
 // One line per action start and end, and one per minute it keeps running, numbered against the plan.
