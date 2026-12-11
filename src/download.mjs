@@ -33,7 +33,7 @@ function fileSink(file) {
   } });
 }
 
-async function hashFile(file) {
+export async function hashFile(file) {
   const h = createHash('sha256');
   await pipeline(createReadStream(file), new Transform({ transform(chunk, _, done) { h.update(chunk); done(); } }));
   return h.digest('hex');

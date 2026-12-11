@@ -64,6 +64,8 @@ const HELP = [
   "  --create              save: make the snapshot repository snapshotDefaults names when it is missing",
   "  --commit <rev>        tags create: the profile commit to tag (default: the profile's HEAD)",
   "  --include-secrets     save and load: include secrets/ entries (off by default)",
+  "  --tool-archive <tool>=<file>",
+  "                        load: take that tool's planned download from the file when its sha256 is the one agenv carries (repeatable)",
   "  --json                Print one JSON object instead of text",
   "  -h, --help            Show this help",
   "  --version             Print the agenv version",
@@ -97,6 +99,7 @@ const TAKES_ARGUMENTS = new Set(['run', 'machine', 'queue', 'tags']);
 const RUN_OPTIONS = { host: { type: 'string' }, 'runner-root': { type: 'string' }, lanes: { type: 'string' }, repo: { type: 'string' }, commit: { type: 'string' }, holder: { type: 'string' }, install: { type: 'string', multiple: true }, 'no-install': { type: 'boolean' }, timeout: { type: 'string' }, wait: { type: 'string' }, 'system-temp': { type: 'boolean' }, show: { type: 'boolean' }, queue: { type: 'string' }, fleet: { type: 'string' }, watch: { type: 'boolean' }, shadow: { type: 'boolean' }, skip: { type: 'string' }, hold: { type: 'string' }, release: { type: 'string' }, retry: { type: 'string' }, only: { type: 'string' }, cap: { type: 'string' }, effort: { type: 'string' }, session: { type: 'string' }, runner: { type: 'string' }, prompt: { type: 'string' }, write: { type: 'boolean' }, model: { type: 'string' }, inputs: { type: 'string' }, sessions: { type: 'boolean' }, fetch: { type: 'string' }, also: { type: 'string', multiple: true }, routes: { type: 'boolean' } };
 const MACHINE_OPTIONS = { 'key-file': { type: 'string' }, 'also-allow': { type: 'string', multiple: true }, 'rule-name': { type: 'string' }, minutes: { type: 'string' }, once: { type: 'boolean' }, bind: { type: 'string' }, subnet: { type: 'string' }, port: { type: 'string' }, id: { type: 'string' }, place: { type: 'string' }, reach: { type: 'string' }, state: { type: 'string' }, register: { type: 'string' }, 'open-firewall': { type: 'boolean' }, print: { type: 'boolean' }, from: { type: 'string' }, branch: { type: 'string' }, sha: { type: 'string' }, root: { type: 'string', multiple: true }, classes: { type: 'string' }, class: { type: 'string' }, restore: { type: 'boolean' }, 'settled-before': { type: 'string' }, counts: { type: 'string' }, out: { type: 'string' } };
 const OPTIONS = { 'data-root': { type: 'string' }, 'state-root': { type: 'string' }, approve: { type: 'string' }, jobs: { type: 'string' }, scope: { type: 'string' }, select: { type: 'string' }, role: { type: 'string' }, gaps: { type: 'boolean' }, readiness: { type: 'boolean' }, profile: { type: 'string' }, policy: { type: 'string' }, keep: { type: 'string' }, stop: { type: 'boolean' }, create: { type: 'boolean' }, adapter: { type: 'string' }, os: { type: 'string' }, operation: { type: 'string' }, kind: { type: 'string' }, receipt: { type: 'string', multiple: true }, summary: { type: 'string' }, revision: { type: 'string' }, send: { type: 'string' }, withdraw: { type: 'string' }, head: { type: 'string' }, 'no-open': { type: 'boolean' }, 'include-secrets': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' } };
+const LOAD_OPTIONS = { 'tool-archive': { type: 'string', multiple: true } };
 
 // Commands that wait for Ctrl+C themselves to stop a server (ui, desktop) keep their own handling.
 const STOPS_ITSELF = new Set(['ui', 'desktop']);
@@ -134,7 +137,7 @@ export async function main(argv, env = process.env, { interrupts = false } = {})
   // hooks reads its own words and flags, so they reach its CLI unparsed.
   if (argv[0] === 'hooks') return hooks(argv.slice(1), env);
   let parsed;
-  try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS }, allowPositionals: true, strict: true }); }
+  try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...LOAD_OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS }, allowPositionals: true, strict: true }); }
   catch (e) { return { exitCode: EXIT.invalidInput, text: e.message + '\n\n' + HELP }; }
   const { values, positionals } = parsed;
   // The version is the published package's, read only when asked so no other command depends on the file.

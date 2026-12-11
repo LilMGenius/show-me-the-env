@@ -24,6 +24,8 @@ show-me-the-env keeps two roots apart. The application root is this repository: 
 
 Use `-SkipInstall` to omit package and plugin installation, `-SkipSecrets` to omit authentication and signing-key restoration, and `-DryRun` to print the complete plan without changing the machine.
 
+`agenv load --tool-archive <tool>=<file>` installs from a file whose sha256 is the one agenv carries, widening no trust ([exit 2 cases](./TOOL-ARCHIVE.md)).
+
 ## Runtime chain
 
 - Claude Code connects directly to Anthropic.

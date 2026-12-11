@@ -13,6 +13,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | The `keepRunning` list: the tasks load registers, what save adds, the live check | [`docs/KEEP-RUNNING.md`](./docs/KEEP-RUNNING.md) |
 | Profile tags: when a save tags its commit, retention, the `snapshotTags` keys and `agenv tags` | [`docs/TAGS.md`](./docs/TAGS.md) |
 | What a scope names for `agenv load --scope`, what it never restores, its skill copies and receipt | [`docs/SCOPES.md`](./docs/SCOPES.md) |
+| `agenv load --tool-archive`: the digest a brought file is checked against and its exit 2 cases | [`docs/TOOL-ARCHIVE.md`](./docs/TOOL-ARCHIVE.md) |
 | Repository kit, desktop launcher links, omo shims and Codex hook timing | [`docs/MAINTENANCE.md`](./docs/MAINTENANCE.md) |
 | Global package and CPA updates, npm lifecycle payload replay, skill links on this machine and on the runners | [`docs/UPDATES.md`](./docs/UPDATES.md) |
 | Language-server configuration, recovery and live diagnostics | [`docs/LANGUAGE-SERVERS.md`](./docs/LANGUAGE-SERVERS.md) |

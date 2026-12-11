@@ -12,13 +12,16 @@ import { EXIT } from '../schema.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
 import { checkScope, describeSkill, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
 import { heldKeys, signingAdapter } from '../signing.mjs';
+import { archiveFor, archiveValues, checkToolArchives, parseToolArchives, placeToolArchives } from '../tool-archive.mjs';
 import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, jobs, knownTools, profileRoot, UsageError } from './context.mjs';
 
 export async function load(values, m) {
   const parallel = jobs(values);
+  const archives = parseToolArchives(values);
   const { dataRoot, profile: whole } = profileRoot(values, m.env);
-  const registry = await builtinRegistry();
-  const ctx = { env: m.env, platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot };
+  // A test hands in its own adapters (m.registry) and stand-ins for the network and the download cache (m.toolCtx).
+  const registry = m.registry ?? (await builtinRegistry());
+  const ctx = { env: m.env, platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot, ...m.toolCtx };
   const includeSecrets = Boolean(values['include-secrets']);
   const cpaHome = cliProxyApiHome(whole, m.home, m.platform);
   // The manifest lists (npm globals, plugins, extensions, PATH and the rest): what each owner
@@ -38,6 +41,8 @@ export async function load(values, m) {
   const select = (profile.tools ?? []).map((t) => t.id).filter((id) => registry.get(id));
   const inventory = select.length ? await inspect({ registry, select, ctx }) : null;
   const toolPlan = (profile.tools ?? []).length ? await planTools({ registry, profile, inventory, ctx, ...(scope ? { scope: new Set(scope.tools) } : {}) }) : [];
+  // Each --tool-archive file is checked against the digest its planned download carries before anything is written.
+  const checked = await checkToolArchives(archives, toolPlan);
   const signing = profile.signingKeys && includeSecrets ? await heldKeys({ keys: profile.signingKeys.keys, env: m.env, platform: m.platform }) : null;
   const installing = new Set(toolPlan.filter((t) => t.operation && t.operation !== 'configure').map((t) => t.id));
   // The product's desktop launchers this machine lacks; what its agenv installed before is read from the
@@ -51,6 +56,7 @@ export async function load(values, m) {
   ]);
   const planned = planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, includeSecrets, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired: scope ? [] : findRetiredPlugins(ctx), launchers, skills, scope });
   const actions = planned.plan.actions.map((a) => ({ actionId: a.action.actionId, adapterId: a.action.adapterId, operation: a.action.operation, target: targetOf(a.action, m), requires: a.requires, ...(a.blocked ? { blocked: a.blocked } : {}) }));
+  for (const a of actions) { const archive = archiveFor(checked, a); if (archive) a.archive = archive; }
   // Each skill of the scope with its receipt: set, name, source commit, files, bytes and folder sha256.
   const skillAction = new Map(planned.plan.actions.filter((a) => a.action.adapterId === 'skill-copies').map((a) => [a.action.inputs.set + '/' + a.action.inputs.skill, a]));
   const receipts = (status) => skills.map((s) => skillReceipt(s, status(s, skillAction.get(s.set + '/' + s.name))));
@@ -61,12 +67,13 @@ export async function load(values, m) {
   const scopeLines = scope ? ['scope ' + scope.name + ' (' + scope.file + '): ' + scope.tools.length + ' tools, ' + scope.files.length + ' files, ' + [...scopedLists.values()].reduce((n, s) => n + s.size, 0) + ' list items, ' + skills.length + ' skills (' + skills.filter((s) => s.satisfied).length + ' already copied here)'] : [];
   const listLines = [...scopeLines, ...derivedLines, ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];
   if (!actions.length) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, 'nothing to load; this machine already matches the ' + (scope ? 'scope ' + scope.name : 'profile')] };
-  const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : ''))];
-  const next = approveCommand('load', values, ['data-root', 'state-root', 'scope', 'include-secrets', 'jobs'], planned.digest);
+  const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.archive ? ' with its archive from ' + a.archive.file : '') + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : ''))];
+  const next = approveCommand('load', { ...values, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'include-secrets', 'jobs', 'tool-archive'], planned.digest);
   if (!values.approve) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [...lines, 'to apply this plan run: ' + next.line] };
   // A refused approval is answered before the journal opens, since opening it creates the state
   // root, and a stale or forged request must leave the machine as it was.
   if (values.approve !== planned.digest) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: ['approval does not name this plan; to apply the current plan run: ' + next.line] };
+  await placeToolArchives(checked, ctx);
   try {
     const adapters = Object.fromEntries(registry.ids().filter((id) => registry.get(id).lifecycle).map((id) => [id, executorAdapter(registry.get(id), ctx)]));
     if (signing) adapters['signing-keys'] = signingAdapter({ dataRoot, gpg: signing.gpg, configuredGpg: m.platform === 'win32' ? profile.git?.gpgProgram?.windows : null, env: m.env, platform: m.platform });

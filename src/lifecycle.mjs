@@ -273,6 +273,9 @@ const SHELLS = {
 
 const fill = (args, vars) => args.map((a) => a.replace(/\{([a-z]+)\}/g, (m, k) => (k in vars ? vars[k] : m)));
 
+// Where a fetch or script step keeps what it downloads, under its sha256 (src/download.mjs).
+export const downloadCache = (ctx) => ctx.cacheDir ?? path.join(os.tmpdir(), 'agenv-downloads');
+
 async function addToPath(dir, ctx) {
   if (ctx.addToPath) return ctx.addToPath(dir);
   // A folder under the temp directory never belongs on a person's PATH; reaching here with one
@@ -298,7 +301,7 @@ export async function runSteps(steps, ctx, { timeoutMs = 900_000 } = {}) {
   const vars = {};
   for (const s of steps) {
     if (s.fetch) {
-      const got = await download({ url: s.fetch.url, sha256: s.fetch.sha256, cacheDir: ctx.cacheDir ?? path.join(os.tmpdir(), 'agenv-downloads'), fetchImpl: ctx.fetchImpl });
+      const got = await download({ url: s.fetch.url, sha256: s.fetch.sha256, cacheDir: downloadCache(ctx), fetchImpl: ctx.fetchImpl });
       if (s.fetch.to) { mkdirSync(path.dirname(s.fetch.to), { recursive: true }); copyFileSync(got.path, s.fetch.to); }
       vars[s.fetch.as ?? 'file'] = s.fetch.to ?? got.path;
       records.push({ fetched: s.fetch.url, sha256: got.sha256, ...(s.fetch.to ? { to: s.fetch.to } : {}) });
@@ -322,7 +325,7 @@ export async function runSteps(steps, ctx, { timeoutMs = 900_000 } = {}) {
       if (launch.ambiguity) throw new LifecycleError('batch-shim', launch.ambiguity.detail);
       ({ executable: exe, args } = launch);
     } else if (s.script) {
-      const got = await download({ url: s.script.url, sha256: s.script.sha256, cacheDir: ctx.cacheDir ?? path.join(os.tmpdir(), 'agenv-downloads'), fetchImpl: ctx.fetchImpl });
+      const got = await download({ url: s.script.url, sha256: s.script.sha256, cacheDir: downloadCache(ctx), fetchImpl: ctx.fetchImpl });
       // PowerShell refuses -File on a name without .ps1, so the verified bytes get the shell's extension.
       const named = got.path + (s.script.shell === 'powershell' ? '.ps1' : '.sh');
       if (!existsSync(named)) copyFileSync(got.path, named);

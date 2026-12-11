@@ -113,6 +113,7 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 - `save`, `load` and `adopt` preview proposed changes before applying them with `--approve`. Any installs that `load` would run are part of its plan. Keep `follow` on its default review policy unless you want compatible updates applied automatically (`node scripts/qa.mjs --case journey-denied-consent`).
 - `load --scope <name>` restores only the tools, skills, files and list items the profile's `scopes/<name>.json` names, copies those skills instead of linking them, and never restores secrets, signing keys, launchers or tasks; see [scoped load](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SCOPES.md) (`node --test test/load-scope.test.mjs`).
 - `secrets/` entries are left out unless you opt in with `--include-secrets`; a save stops rather than writing detected secret material into ordinary settings (`node scripts/qa.mjs --case save` and `node scripts/qa.mjs --case leak-canary`).
+- `load --tool-archive <tool>=<file>` installs a tool's planned download from a file you bring, for a machine that cannot reach the download host, only when the file's sha256 equals the digest agenv already carries for that download; the plan and its approval digest stay the same (`node --test test/tool-archive.test.mjs`).
 - A contribution draft stays local until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
 - The UI listens only on 127.0.0.1 and requires a per-launch secret; requests from other origins are refused (`node scripts/qa.mjs --case desktop-ui`).
 - Without a root flag or `AGENV_DATA_ROOT`, `save` uses the [default snapshot repository](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md#snapshot-boundary) (`~/.agenv` by default). An approved save there can commit and push; `save --create` can create the private repository even before a save preview exists.
@@ -250,6 +251,8 @@ show-me-the-env keeps two roots apart. The application root is this repository: 
 9. Recreate derived runtime files and detect the declared desktop clients. OpenCodex Desktop owns the OCX runtime; bootstrap does not install or start the legacy OCX service.
 
 Use `-SkipInstall` to omit package and plugin installation, `-SkipSecrets` to omit authentication and signing-key restoration, and `-DryRun` to print the complete plan without changing the machine.
+
+`agenv load --tool-archive <tool>=<file>` installs from a file whose sha256 is the one agenv carries, widening no trust ([exit 2 cases](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TOOL-ARCHIVE.md)).
 
 ## Runtime chain
 
@@ -833,6 +836,7 @@ How to read each action:
 - A profile file's action doesn't show where it lands, or whether it creates a file or replaces one. Look up the action's `repo` in the profile's `manifest.json` to find its `live` path (`{HOME}` is the home folder). Then check whether that file exists.
 - For a file that will be replaced, tell the person what they would lose: local sections, keys or servers that the profile copy lacks. Compare structure or hashes. Never print credential values, and don't `cat` files that may hold tokens.
 - `secrets/` entries are left out unless `--include-secrets` is given, and that flag changes the plan and its digest. Use it only if the person explicitly asks. Tokens written inside ordinary config files are not covered by this exclusion.
+- `--tool-archive <tool>=<file>`, repeatable, installs a tool's planned download from a file the person brought, for a machine that cannot reach that download's host. Use it only with a file they name. agenv checks the file against the sha256 it already carries for that download, never a digest from the profile or from you; that action's line then ends `with its archive from <file>`, and the digest stays the same. Exit 2, with nothing changed, means the value is not `<tool>=<file>`, the file is missing or unreadable, its sha256 differs (both digests are named), the tool has no planned install or update or that action is blocked, or its route downloads nothing agenv carries a digest for (the route is named). Report that message as it stands; never fetch another copy or a digest yourself.
 
 Show the person the whole plan in plain words:
 
@@ -847,7 +851,7 @@ If they only wanted a preview, or they decline, stop there and tell them nothing
 
 ## 4. Apply
 
-- Apply only after they accept that plan. Run `agenv load --data-root <dir> --approve <digest> --json` with the same `--data-root`, and the same `--scope`, `--include-secrets` and `--state-root` if the preview used them. The line the engine prints ("to apply this plan run: agenv load --data-root ... --approve <digest>") and the `next` array in `--json` repeat the preview's `--data-root`, `--state-root`, `--scope`, `--include-secrets` and `--jobs`.
+- Apply only after they accept that plan. Run `agenv load --data-root <dir> --approve <digest> --json` with the same `--data-root`, and the same `--scope`, `--include-secrets`, `--state-root` and `--tool-archive` if the preview used them. The line the engine prints ("to apply this plan run: agenv load --data-root ... --approve <digest>") and the `next` array in `--json` repeat the preview's `--data-root`, `--state-root`, `--scope`, `--include-secrets`, `--jobs` and every `--tool-archive`.
 - Approval covers the whole plan. Load has no per-item choice: `--select` belongs to init and save, and `--scope` only names a scope the profile already holds. If they want an item left out, the options are declining, or changing the profile or its scope themselves (a save or edit, which is a separate act).
 - If the apply answers exit 3 with "approval does not name this plan; to apply the current plan run: ... --approve <new digest>", the machine or the profile changed and nothing was written. Preview again, show the new plan, and get a new yes. Never pass the new digest on your own.
 - Apply right after approval. A settings file whose owning tool is installed or updated in the same load is written without the changed-since-plan check, so local edits made after the preview would be replaced. If the person mentions editing files since the preview, preview again first.
@@ -1294,6 +1298,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | The `keepRunning` list: the tasks load registers, what save adds, the live check | [`docs/KEEP-RUNNING.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/KEEP-RUNNING.md) |
 | Profile tags: when a save tags its commit, retention, the `snapshotTags` keys and `agenv tags` | [`docs/TAGS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TAGS.md) |
 | What a scope names for `agenv load --scope`, what it never restores, its skill copies and receipt | [`docs/SCOPES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SCOPES.md) |
+| `agenv load --tool-archive`: the digest a brought file is checked against and its exit 2 cases | [`docs/TOOL-ARCHIVE.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TOOL-ARCHIVE.md) |
 | Repository kit, desktop launcher links, omo shims and Codex hook timing | [`docs/MAINTENANCE.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MAINTENANCE.md) |
 | Global package and CPA updates, npm lifecycle payload replay, skill links on this machine and on the runners | [`docs/UPDATES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UPDATES.md) |
 | Language-server configuration, recovery and live diagnostics | [`docs/LANGUAGE-SERVERS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/LANGUAGE-SERVERS.md) |

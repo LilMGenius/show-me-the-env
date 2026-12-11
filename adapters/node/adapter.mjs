@@ -11,13 +11,20 @@ import { WINGET_HINT, archiveRoot, userToolRoot, winget, wingetOffers, windowsTa
 
 const SOURCES = ['https://nodejs.org/en/download', 'https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/OpenJS/NodeJS/LTS'];
 
-// From https://nodejs.org/dist/v24.22.1/SHASUMS256.txt, read 2026-11-03.
 const TARBALLS = Object.freeze({
+  // From https://nodejs.org/dist/v24.22.1/SHASUMS256.txt, read 2026-11-03.
   '24.22.1': {
     'darwin-arm64': '654ba79de6155647e22321932b45f2a1ccb705976cc337c9b8e278beb085a628',
     'darwin-x64': '65e450f90a6eaacd5000f611861c4ce65fadc87f813795dc4ed0c0e5f2fca2d4',
     'linux-arm64': 'dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e',
     'linux-x64': '6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6',
+  },
+  // From https://nodejs.org/dist/v26.15.0/SHASUMS256.txt, read 2026-12-11.
+  '26.15.0': {
+    'darwin-arm64': '301ba5407ac685098145d542eebcba79937595064d4b65a57a94321821c2cf1f',
+    'darwin-x64': '6ea62e191315c53c3151e0e28ea4bf7c170b72872774d34f9d7176b5f411aa22',
+    'linux-arm64': '9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af',
+    'linux-x64': '8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6',
   },
 });
 
