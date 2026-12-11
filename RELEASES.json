@@ -2,6 +2,42 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.121.0",
+      "tag": "v0.121.0",
+      "at": "2026-12-11T22:13:36+09:00",
+      "through": "442d0deb6b3915d3f31bda70a7644930174072e4",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "cli",
+          "subject": "load help named only the tool form of --tool-archive",
+          "breaking": false,
+          "sha": "afe6ef4c685ed36bd7d354db3876c26b925add5a"
+        },
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a skill package could only be cloned from its source host",
+          "breaking": false,
+          "sha": "5567866386192ce59493221a652fe90cf3541833"
+        },
+        {
+          "type": "feat",
+          "scope": "lists",
+          "subject": "a uv tool from git loaded the PyPI package of its name",
+          "breaking": false,
+          "sha": "245bbcd87b507f52134bbaf85d242adda61c1dfb"
+        },
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a scope could not name the skills an npm package ships",
+          "breaking": false,
+          "sha": "d51c41d32c40a684545e5b3bd7d10a0becbafdb4"
+        }
+      ]
+    },
+    {
       "version": "0.120.1",
       "tag": "v0.120.1",
       "at": "2026-12-11T22:01:25+09:00",

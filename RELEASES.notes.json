@@ -1,6 +1,83 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.121.0": {
+      "commits": [
+        {
+          "type": "test",
+          "scope": "load",
+          "subject": "a scoped list case broke on Linux once npm globals took node",
+          "breaking": false,
+          "bullets": [
+            "On Linux and macOS a scope naming an npmGlobals item without node now exits 2, so test/load-scope.test.mjs asserts that refusal there and keeps its plan on Windows",
+            "test/scope-npm-skills.test.mjs also asserts that an npm global the scope does not name is not planned"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "load",
+          "subject": "npm skill sets, uv sources and list archives had no contract",
+          "breaking": false,
+          "bullets": [
+            "docs/SCOPES.md gives npm:<package> skill sets, their exit 2 cases, their receipt version, and the scoped npmGlobals rule beside the own copies, with test/scope-npm-skills.test.mjs as its check",
+            "docs/TOOL-ARCHIVE.md gives the uv:<name>=<wheel> and skills:<source>=<archive> forms, what the plan line, --json and digest carry for them, and their exit 2 cases",
+            "docs/CONTRACT.md points to both from its restore sequence and scoped load, and states how agenv save keeps a uv tool's git or URL source",
+            "The load skill, README, docs/UI-GAPS.md and llms-full.txt say the same"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "cli",
+          "subject": "load help named only the tool form of --tool-archive",
+          "breaking": false,
+          "bullets": [
+            "Agenv --help gives the uv:<name>=<wheel> and skills:<source>=<archive> forms under --tool-archive, and that the plan binds their file"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a skill package could only be cloned from its source host",
+          "breaking": false,
+          "bullets": [
+            "--tool-archive skills:<source>=<file> takes a skillPackages item's archive: the folders the skills CLI would write for that source, as a .tar.gz or .zip whose top level holds them, each with SKILL.md",
+            "Load installs them into <home>/.agents/skills with no npx and no request, staged and checked against each folder's sha256 as a scoped skill copy is, replaces what was there as the skills CLI does, and records the source in the skills lock that list reads",
+            "Each folder's name, files, bytes and sha256, computed as a scoped skill folder's, join the action's inputs, its plan line and its --json archive entry, so the preview and --approve must be given the same folders",
+            "An archive for a source the load does not plan, a file that is neither a .tar.gz nor a .zip, a path leaving the archive, a link, a file outside a folder or a folder without SKILL.md exits 2 before anything is applied",
+            "src/unpack.mjs reads .tar.gz (ustar, GNU long names, pax paths) and .zip (stored and deflated) in this process, since a minimal image may have no unzip; folderDigest's line digest is digestOf, shared with the archive check",
+            "A skill package given no archive runs the skills CLI as before and plans as before, to the digest; skill-links discovery is unchanged, and a single-skill repository is one folder in the archive"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "lists",
+          "subject": "a uv tool from git loaded the PyPI package of its name",
+          "breaking": false,
+          "bullets": [
+            "Save reads each uv tool's receipt (<uv tool dir>/<name>/uv-receipt.toml, its requirements entry) and keeps a git or URL source as '<name> from=<source> python=X.Y', a git source in the git+<address>@<ref> spelling uv tool install --from takes",
+            "A tool from PyPI saves as before, so an unchanged machine saves an unchanged profile; a receipt save cannot read, a tool folder uv cannot name and a source that is a path on this machine keep that spelling, and save prints a list packageLists.uvTools note saying why",
+            "Load installs an item with from= as uv tool install --from <source> <name> --python X.Y",
+            "--tool-archive uv:<name>=<wheel> installs that item from the wheel instead; a wheel whose file name names another distribution exits 2, and the wheel's sha256 joins the action's inputs, its plan line and its --json archive entry, so the preview and --approve must be given the same file",
+            "The wheel is copied into the download cache under its sha256 with its own name and hashed again before uv reads it; a file changed after the check exits 4",
+            "Save takes m.ctx for the programs its lists are read from, as load does; items without from= and loads without the flag plan as before, to the digest"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a scope could not name the skills an npm package ships",
+          "breaking": false,
+          "bullets": [
+            "A scope skills set may be named npm:<package> and lists skill folders under that package's skills/ folder; checkScope takes it only when the same scope's lists.npmGlobals names the package at the exact version the profile pins, and exits 2 naming the set and the missing item otherwise",
+            "After that npmGlobals step load copies <prefix>/lib/node_modules/<package>/skills/<name> into <home>/.agents/skills, staged, checked and swapped as a checkout skill is, and a skill the installed package lacks fails its own step with its path",
+            "Each such skill's receipt gives set, name, version, files, bytes and sha256, the package version where a checkout skill gives its commit, and its plan line reads skill npm:<package>/<name> at <version>",
+            "Under --scope on Linux and macOS npmGlobals items install with the npm of agenv's own node into its global prefix, as scoped npm tools do, the action holds that folder as own, and a scope naming one without node exits 2",
+            "A scoped load applied its list items against the scoped profile, which holds no lists, so every scoped list action failed as no list entry; the list adapter now reads the whole profile",
+            "The scope schema takes npm:<package> set names; loads naming no npm: set and no scoped npmGlobals item on Linux or macOS plan as before, to the digest"
+          ]
+        }
+      ]
+    },
     "0.120.1": {
       "commits": [
         {
