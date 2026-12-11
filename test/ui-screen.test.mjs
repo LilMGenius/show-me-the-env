@@ -51,7 +51,15 @@ async function withScreen(t, body) {
     server = await startUiServer({ engine: fake.engine, distDir: path.join(ROOT, "ui", "dist"), logDir: path.join(tmp, "logs") })
     b = await launchBrowser({ tmp: (name) => mkdtempSync(path.join(tmp, name + "-")) }, exe)
     let n = 0
-    const open = async () => { await b.goto(server.url.replace("/#", "/?n=" + ++n + "#")) }
+    // A fresh page load (a new query, since a changed hash alone reloads nothing), then the direction
+    // named, if any, chosen as a person chooses it; the screen opens on Load.
+    const open = async (direction) => {
+      await b.goto(server.url.replace("/#", "/?n=" + ++n + "#"))
+      if (!direction) return
+      await b.waitFor("document.querySelector('#ledger .seg button')")
+      await b.evaluate("[...document.querySelectorAll('#ledger .seg button')].find((x) => x.textContent.startsWith(" + JSON.stringify(direction) + ")).click(), true")
+      assert.ok(await b.waitFor("document.querySelector('#ledger [aria-pressed=true]')?.textContent.startsWith(" + JSON.stringify(direction) + ")"), direction + " was not chosen")
+    }
     await body({ ...fake, b, open, server })
   } finally {
     b?.close()
@@ -74,7 +82,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
     await t.test("reading shows what it reads and no approval until the plan arrives", async () => {
       const held = gate()
       answers.savePreview = () => held.p.then(() => differs)
-      await open()
+      await open("Save to profile")
       assert.ok(await b.waitFor("document.querySelector('#ledger')?.innerText.includes('Reading the save preview')"), await ledger(b))
       assert.equal(await b.evaluate("[...document.querySelectorAll('button')].some((x) => x.textContent.startsWith('Approve'))"), false)
       held.open()
@@ -84,7 +92,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
 
     await t.test("matches says so in one line with the time it was read", async () => {
       answers.savePreview = matching
-      await open()
+      await open("Save to profile")
       await settled(b)
       assert.match(await ledger(b), /Nothing to save: the profile matches this machine\. Read \d\d:\d\d:\d\d\./)
       assert.match(await sheet(b), /Nothing to approve\./)
@@ -92,7 +100,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
     })
 
     await t.test("differs draws the line, counts it and names the digest on the approval", async () => {
-      await open()
+      await open("Save to profile")
       await settled(b)
       assert.match(await ledger(b), /Files\s*1[\s\S]*configs\/sample\.json\s+update/)
       assert.match(await sheet(b), /This digest covers 1 change\./)
@@ -110,7 +118,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
 
     await t.test("stale: a changed plan replaces the ledger and writes nothing", async () => {
       answers.saveApply = () => preview(NEWER, { changes: [{ path: "configs/other.json", before: null, after: "d".repeat(64) }] })
-      await open()
+      await open("Save to profile")
       await settled(b)
       await approve(b)
       assert.ok(await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000), "the confirm step did not take focus")
@@ -126,7 +134,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
     await t.test("applying keeps both keys in place, disabled, until the engine answers", async () => {
       const held = gate()
       answers.saveApply = () => held.p.then(() => ({ status: "changed", written: ["configs/sample.json"] }))
-      await open()
+      await open("Save to profile")
       await settled(b)
       await approve(b)
       await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
@@ -140,7 +148,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
 
     await t.test("failed: a 422 shows the engine's lines, never a success", async () => {
       answers.saveApply = { status: "failed", lines: ["sample failure: the disk is full"] }
-      await open()
+      await open("Save to profile")
       await settled(b)
       const reads = calls.filter((c) => c === "savePreview").length
       await approve(b)
@@ -159,7 +167,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
 
     await t.test("a confirm step belongs to its own plan: switching direction drops it", async () => {
       answers.loadPlan = { status: "needs-consent", plan: { digest: "7c1e2a90" + "2".repeat(56), actions: [{ actionId: "l1", adapterId: "files", operation: "configure", target: "configs/sample.json", requires: "none" }] }, lines: [] }
-      await open()
+      await open("Save to profile")
       await settled(b)
       await approve(b)
       await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
@@ -172,7 +180,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
 
     await t.test("receipt: the written files, commit, tag and push the engine returned, then the new plan", async () => {
       answers.saveApply = () => { answers.savePreview = matching; return { status: "changed", written: ["configs/sample.json"], pushed: { commit: "e".repeat(40), tag: "20261211-140215", pruned: [] } } }
-      await open()
+      await open("Save to profile")
       await settled(b)
       await approve(b)
       await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
@@ -185,7 +193,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
     })
 
     await t.test("cancel returns focus to the approval and sends nothing", async () => {
-      await open()
+      await open("Save to profile")
       await settled(b)
       const before = calls.filter((c) => c === "saveApply").length
       await approve(b)
@@ -252,7 +260,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
 
 test("stopped: with the server gone the page says so once and keeps the last read, dimmed", { skip }, async (t) => {
   await withScreen(t, async ({ b, open, server }) => {
-    await open()
+    await open("Save to profile")
     await settled(b)
     await server.close()
     await click(b, "Read again")

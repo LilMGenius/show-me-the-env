@@ -51,10 +51,12 @@ after(async () => {
 })
 
 // Opens the first screen on a fresh page load (a new query, since a changed hash alone reloads
-// nothing), where the save direction is the one chosen, and returns the ledger and the plan sheet.
+// nothing), chooses Save to profile, and returns the ledger, the plan sheet and the page's buttons.
 async function saveScreen(parts, lines) {
   answer = report(parts, lines)
   await b.goto(server.url.replace("/#", "/?load=" + ++loads + "#"))
+  await b.waitFor("document.querySelector('#ledger .seg button')")
+  await b.evaluate("[...document.querySelectorAll('#ledger .seg button')].find((x) => x.textContent.startsWith('Save to profile')).click(), true")
   assert.ok(await b.waitFor("document.querySelector('.plan h2')?.textContent === 'Save plan' && document.querySelector('#ledger')?.getAttribute('aria-busy') !== 'true' && document.querySelector('#ledger table, #ledger .note')"), "the save plan did not appear")
   return b.evaluate("({ ledger: document.querySelector('#ledger').innerText, sheet: document.querySelector('.plan').innerText, details: document.querySelector('.plan details').textContent, buttons: [...document.querySelectorAll('main button')].map((x) => x.textContent.trim()) })")
 }

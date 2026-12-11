@@ -1,6 +1,6 @@
 // The first screen: the difference ledger for the chosen direction, its one approval after the last
-// line, and the plan sheet beside it. Both plans are read at once, so each direction shows its count
-// before it is chosen.
+// line, and the plan sheet beside it. It opens on Load, what the profile would bring onto this
+// machine. Both plans are read at once, so each direction shows its count before it is chosen.
 // An approval sends the digest the sheet shows; a plan that changed since (409) replaces the ledger
 // and writes nothing, and a failure (422) shows the engine's own lines. A load may name a scope of
 // the profile, as agenv load --scope does; its plan and its approval both carry it.
@@ -31,7 +31,7 @@ function unknownOf(status, what, read) {
 
 export function Workspace({ session, status, stopped }) {
   const doctor = status.data
-  const [dir, setDir] = useState("save")
+  const [dir, setDir] = useState("load")
   const [scope, setScope] = useState(null)
   const [reads, setReads] = useState({ save: { phase: "reading" }, load: { phase: "reading" } })
   const [outcome, setOutcome] = useState(null)
