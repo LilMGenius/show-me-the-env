@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const script = fileURLToPath(new URL('../scripts/opencodex-startup.ps1', import.meta.url));
+const marker = '# Auto-injected by opencodex (undo: ocx restore)';
+
+// Runs Repair-OpenCodexStartup against a synthetic CODEX_HOME; the desktop login check is off, so
+// only the route marker is exercised and no registry is read.
+function repair(t, config, mode) {
+  const home = mkdtempSync(path.join(os.tmpdir(), 'agenv ocx marker '));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const file = path.join(home, 'config.toml');
+  writeFileSync(file, config);
+  let failed = null;
+  try {
+    execFileSync('pwsh', ['-NoProfile', '-Command', `. '${script.replace(/'/g, "''")}'; Repair-OpenCodexStartup -Mode ${mode} -Port 10100 -DesktopExecutable x.exe`], {
+      env: { ...process.env, CODEX_HOME: home }, encoding: 'utf8', stdio: 'pipe', windowsHide: true,
+    });
+  } catch (e) { failed = String(e.stderr) + String(e.stdout); }
+  return { after: readFileSync(file, 'utf8'), failed };
+}
+
+const unmarked = 'model = "m"\r\nopenai_base_url = "http://127.0.0.1:10100/v1"\r\n\r\n[mcp_servers.x]\r\nurl = "u"\r\n';
+
+test('audit fails a route to the opencodex port that lost its marker and leaves the file', (t) => {
+  const { after, failed } = repair(t, unmarked, 'Audit');
+  assert.match(failed ?? '', /lacks the OpenCodex marker/);
+  assert.equal(after, unmarked);
+});
+
+test('apply restores the marker directly above the route and keeps every other byte', (t) => {
+  const { after, failed } = repair(t, unmarked, 'Apply');
+  assert.equal(failed, null);
+  assert.equal(after, unmarked.replace('openai_base_url', marker + '\r\nopenai_base_url'));
+});
+
+for (const [name, config] of [
+  ['an already marked route', 'model = "m"\n' + marker + '\nopenai_base_url = "http://127.0.0.1:10100/v1"\n'],
+  ['a route to another gateway', 'openai_base_url = "http://127.0.0.1:9999/v1"\n'],
+  ['the same URL inside a table', '[profiles.p]\nopenai_base_url = "http://127.0.0.1:10100/v1"\n'],
+]) {
+  test(`apply leaves ${name} untouched`, (t) => {
+    const { after, failed } = repair(t, config, 'Apply');
+    assert.equal(failed, null);
+    assert.equal(after, config);
+  });
+}

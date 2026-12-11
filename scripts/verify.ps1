@@ -477,6 +477,21 @@ if ($Mode -eq 'Live') {
         $want = $pkg.Substring($pkg.LastIndexOf('@') + 1)
         Test-Check ($installed.ContainsKey($name) -and $installed[$name] -eq $want) ('npm -g version: ' + $name + '@' + $want)
     }
+    # OpenCodex reads an unmarked route as a foreign gateway and never verifies Windows Start at Login,
+    # so the reboot path it reports as at risk is checked here (scripts/opencodex-startup.ps1).
+    if ($manifest.opencodex) {
+        Write-Step 'Live opencodex reboot path'
+        . (Join-Path $PSScriptRoot 'opencodex-startup.ps1')
+        $ocxConfig = Get-OpenCodexConfigPath
+        if (Test-Path -LiteralPath $ocxConfig) {
+            $ocxText = [IO.File]::ReadAllText($ocxConfig)
+            Test-Check ((Restore-OpenCodexRouteMarker -Text $ocxText -Port $manifest.opencodex.port) -ceq $ocxText) 'Codex route to opencodex carries its marker, so ocx credits its reboot protection; repair: maintain.ps1 -Scope OpenCodex -Mode Apply'
+        }
+        if ($IsWindows -and $manifest.opencodex.desktopOwnsRuntime) {
+            $ocxLogin = Get-OpenCodexDesktopLogin -Executable $manifest.opencodex.desktopExecutable
+            Test-Check ($ocxLogin.Registered -and $ocxLogin.TargetExists -and $ocxLogin.Enabled) 'OpenCodex Desktop starts at login and runs the proxy after a reboot; repair: Start at Login in the OpenCodex menu'
+        }
+    }
     # A second install of one tool drifts unseen: the command resolves to one copy while updates land in the other.
     if ($installed.Count) {
         $desktopOcx = if ($IsWindows) { Join-Path $env:ProgramFiles 'OpenCodex\ocx.exe' }

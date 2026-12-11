@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Audit', 'Apply')][string]$Mode = 'Audit',
-    [ValidateSet('All', 'Winget', 'Tools', 'Npm', 'Packages', 'Plugins', 'OmoShims', 'CliProxyApi')][string]$Scope = 'All',
+    [ValidateSet('All', 'Winget', 'Tools', 'Npm', 'Packages', 'Plugins', 'OmoShims', 'CliProxyApi', 'OpenCodex')][string]$Scope = 'All',
     [string]$DataRoot,
     # The person agreed to end the processes that hold what an update replaces, agent sessions included
     # (the desktop launcher asks before it passes this). Without it a package such a process holds is
@@ -487,6 +487,12 @@ Invoke-Scope 'Plugins' {
 Invoke-Scope 'OmoShims' {
     . (Join-Path $PSScriptRoot 'omo-shims.ps1')
     Repair-OmoShims -Mode $Mode
+}
+
+Invoke-Scope 'OpenCodex' {
+    if (-not $manifest.opencodex) { Write-Output 'opencodex: the profile does not select it'; return }
+    . (Join-Path $PSScriptRoot 'opencodex-startup.ps1')
+    Repair-OpenCodexStartup -Mode $Mode -Port $manifest.opencodex.port -DesktopExecutable $manifest.opencodex.desktopExecutable -DesktopOwnsRuntime:([bool]$manifest.opencodex.desktopOwnsRuntime)
 }
 
 Invoke-Scope 'CliProxyApi' {
