@@ -105,9 +105,28 @@ const LOAD_OPTIONS = { 'tool-archive': { type: 'string', multiple: true } };
 // Commands that wait for Ctrl+C themselves to stop a server (ui, desktop) keep their own handling.
 const STOPS_ITSELF = new Set(['ui', 'desktop']);
 
+// What agenv hooks prints for no words, --help or -h. The CLI takes no verb as heal, a repair that
+// rewrites hook settings, so a person asking what the command does is answered here, before it starts.
+const HOOKS_HELP = [
+  "agenv hooks - repair the plugin hooks Claude Code and Codex run on Windows",
+  "",
+  "Usage: agenv hooks <verb> [claude|codex] [flags]",
+  "",
+  "Verbs (a verb with no host covers both)",
+  "  status         Report each host's hook files, hook settings and plugin roots, with the last runs; changes nothing",
+  "  patch          Report, repair what is not healthy at once (no digest) and report again",
+  "  heal           The silent repair the agenv plugin's own hooks run: --changed-only skips hosts whose plugins did not change, --announce prints one line for the session",
+  "  watch          Keep restoring the plugin roots open sessions run from, until stopped; the agenv-hook-watch task runs it",
+  "  install-watch  Register the hidden agenv-hook-watch task, which starts watch now and at sign-in",
+  "",
+  "macOS and Linux run plugin hooks natively, so there every verb has nothing to do.",
+].join('\n');
+
 // agenv hooks hands the CLI this package ships every word and flag after its name and answers
-// with its exit code, so a repair from a terminal needs no second package.
+// with its exit code, so a repair from a terminal needs no second package; no words, --help or -h
+// print HOOKS_HELP and start nothing.
 async function hooks(args, env) {
+  if (!args.length || args.includes('--help') || args.includes('-h')) return { exitCode: EXIT.ok, text: HOOKS_HELP };
   const node = await nodeFor(env);
   if (!node) return { exitCode: EXIT.failure, text: 'agenv hooks: no Node on PATH to start ' + HOOKS_CLI };
   if (args.length === 1 && args[0] === 'install-watch') {

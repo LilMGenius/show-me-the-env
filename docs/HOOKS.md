@@ -11,7 +11,7 @@ claude plugin marketplace add LilMGenius/show-me-the-env && claude plugin instal
 codex plugin marketplace add LilMGenius/show-me-the-env && codex plugin add agenv@show-me-the-env
 ```
 
-Without the plugin, `npx --yes --package show-me-the-env agenv hooks status` reports and `agenv hooks patch` repairs, immediately and without a digest. `/agenv:patch` does the same inside a session. At the start of a session the plugin says so in one line, so a clean run can be told from a hook that never fired.
+Without the plugin, `npx --yes --package show-me-the-env agenv hooks status` reports and `agenv hooks patch` repairs, immediately and without a digest. `agenv hooks` with no verb, `--help` or `-h` lists each verb and what it does and starts no repair ([`test/hooks-usage.test.mjs`](../test/hooks-usage.test.mjs)). `/agenv:patch` does the same inside a session. At the start of a session the plugin says so in one line, so a clean run can be told from a hook that never fired.
 
 You need Windows 10 or 11 and Node.js, which Claude Code and Codex already bring. [Git for Windows](https://git-scm.com/download/win) matters only for plugins whose hooks are shell scripts.
 
