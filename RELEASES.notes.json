@@ -1,6 +1,32 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.119.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "tags",
+          "subject": "the tag workflow could not run on a self-hosted runner",
+          "breaking": false,
+          "bullets": [
+            "runs-on reads vars.RUNNER_MODE: a private profile repository whose hosted minutes are blocked sets it to self-hosted and the job runs on a self-hosted Linux runner registered to it; without it the job stays on ubuntu-latest",
+            "A last step that always runs removes the profile checkout and the preview file, so a runner that keeps its work folder keeps no profile",
+            "docs/TAGS.md says how a repository moves the job"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "tags",
+          "subject": "the tag workflow could not run on a self-hosted runner",
+          "breaking": false,
+          "bullets": [
+            "A private profile repository whose hosted Actions minutes are blocked runs its jobs on a machine of its own, chosen by vars.RUNNER_MODE as repokit's runner.mjs sets it, and the shipped workflow hard-coded ubuntu-latest",
+            "That machine keeps its work folder between jobs, so a profile checkout, which holds secrets, would stay on its disk",
+            "The test fails until runs-on reads RUNNER_MODE and the last step removes the checkout whatever happened before it"
+          ]
+        }
+      ]
+    },
     "0.119.0": {
       "commits": [
         {

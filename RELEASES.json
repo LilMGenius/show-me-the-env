@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.119.1",
+      "tag": "v0.119.1",
+      "at": "2026-12-11T19:29:32+09:00",
+      "through": "54eb89902f3cac1879b8585b0dca6d4cf769c569",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "tags",
+          "subject": "the tag workflow could not run on a self-hosted runner",
+          "breaking": false,
+          "sha": "54eb89902f3cac1879b8585b0dca6d4cf769c569"
+        }
+      ]
+    },
+    {
       "version": "0.119.0",
       "tag": "v0.119.0",
       "at": "2026-12-11T18:31:50+09:00",
