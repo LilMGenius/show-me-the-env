@@ -41,7 +41,7 @@ curl -fsSL https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/tem
 git add .github/workflows/tag-commits.yml && git commit -m "ci(tags): tag every commit the push brings" && git push
 ```
 
-That push starts the first run: it renames the old tags and tags the newest `keep` commits no tag reaches. The workflow runs on every push to the default branch, whatever its name, and by hand (`workflow_dispatch`). Its runs wait in one queue that is never cancelled, so two runs never race for a name and a failed run is repaired by the next. It declares `contents: write`, checks out the whole history and holds no rule: it runs `npx -y show-me-the-env@latest tags sync --data-root . --json`, reads the digest from that preview and runs the same command with `--approve <digest>`.
+That push starts the first run: it renames the old tags and tags the newest `keep` commits no tag reaches. The workflow runs on every push to the default branch, whatever its name, and by hand (`workflow_dispatch`). Its runs wait in one queue that is never cancelled, so two runs never race for a name and a failed run is repaired by the next. It declares `contents: write`, checks out the whole history and holds no rule: it runs `npx -y show-me-the-env@latest tags sync --data-root . --json`, reads the digest from that preview and runs the same command with `--approve <digest>`. A private repository whose hosted Actions minutes are blocked sets the repository variable `RUNNER_MODE=self-hosted` and registers a self-hosted Linux runner to it; the job then runs there, and its last step removes the profile checkout, which holds secrets, whatever happened before it.
 
 ## Commands
 

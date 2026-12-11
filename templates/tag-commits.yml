@@ -3,6 +3,9 @@
 # v<YY>.<MMDD>.<HHMMSS> names in the manifest's snapshotTags.timeZone, keeping the newest snapshotTags.keep) belong to
 # agenv tags sync; this file only runs it. Copy it to .github/workflows/tag-commits.yml in the profile repository
 # (show-me-the-env docs/TAGS.md). The manifest must set snapshotTags.timeZone, since this runner keeps UTC.
+# A private repository whose hosted minutes are blocked sets the repository variable RUNNER_MODE=self-hosted and the job
+# runs on a self-hosted Linux runner registered to it; that machine keeps its work folder, so the last step removes the
+# profile checkout, which holds secrets, whatever happened before it.
 
 name: tag-commits
 
@@ -23,7 +26,7 @@ concurrency:
 jobs:
   tag:
     if: github.ref_name == github.event.repository.default_branch
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_MODE == 'self-hosted' && fromJSON('["self-hosted","Linux"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,3 +48,9 @@ jobs:
           if [ "$code" -ne 3 ]; then exit "$code"; fi
           digest=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).preview.digest)' "$RUNNER_TEMP/sync.json")
           npx -y show-me-the-env@latest tags sync --data-root . --approve "$digest"
+      - name: remove the profile checkout from the runner
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/sync.json"
+          rm -rf "$GITHUB_WORKSPACE"
+          mkdir -p "$GITHUB_WORKSPACE"
