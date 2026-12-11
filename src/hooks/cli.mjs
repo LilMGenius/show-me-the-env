@@ -97,7 +97,8 @@ function runHeal(announce, background) {
 // indistinguishable from a hook the host never dispatched, and the run log
 // cannot separate them either, since a manual repair writes the same line
 // (CASE-32). Said once per session, never per prompt.
-function announcement({ host, scanned, patched, issues, fixes }) {
+function announcement({ host, unread, scanned, patched, issues, fixes }) {
+  if (unread) return 'agenv hooks: ' + host.label + ' - plugin list unread, no hook file checked; the next prompt tries again';
   return 'agenv hooks: ' + host.label + ' - ' + scanned + ' hook file(s) checked, '
     + patched.length + ' repaired, ' + Math.max(issues.length - fixes.length, 0) + ' issue(s) open';
 }
@@ -160,8 +161,8 @@ function brokenRoots(roots = []) {
   return roots.filter((r) => r.state !== 'restored');
 }
 
-function healthy({ incompatible, issues, settings, roots, skills = [] }) {
-  return !incompatible.length && !issues.length && !settings.length && !brokenRoots(roots).length && !skills.length;
+function healthy({ unread, incompatible, issues, settings, roots, skills = [] }) {
+  return !unread && !incompatible.length && !issues.length && !settings.length && !brokenRoots(roots).length && !skills.length;
 }
 
 function rootName(r) {
@@ -179,7 +180,7 @@ function rootDetail(r) {
     + r.currentVersion + ' is installed';
 }
 
-function report({ host, plugins, incompatible, issues, settings, roots = [], skills = [] }, heading) {
+function report({ host, unread, plugins, incompatible, issues, settings, roots = [], skills = [] }, heading) {
   const title = '# ' + host.label + (heading ? ' ' + heading : '')
     + ' - ' + plugins.length + ' hook file(s) scanned';
   const lines = [title];
@@ -187,6 +188,8 @@ function report({ host, plugins, incompatible, issues, settings, roots = [], ski
   // The label column is measured, not guessed: a fixed width silently ran the
   // longest issue types into the plugin name beside them.
   const rows = [
+    // A host CLI that gave no plugin list left every hook file unchecked (CASE-44).
+    ...(unread ? [['unread list', host.label + ' plugin list', 'the host CLI gave no plugin list, so no hook file was checked']] : []),
     ...incompatible.map((i) => ['incompatible', i.id + '  [' + i.event + ']', i.command]),
     ...issues.map((i) => [i.type, i.plugin, i.detail]),
     ...settings.map((s) => [s.type, s.path, s.to]),

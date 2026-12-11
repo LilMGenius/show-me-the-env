@@ -154,7 +154,7 @@ export function heal(hostId, { changedOnly = false } = {}) {
     // No list was read (CASE-44): the watch list and stamp stay, so the next
     // prompt's guard tries the scan again.
     record(host, { dur: (Date.now() - started) + 'ms', plugins: 'unread', restored });
-    return { host, scanned: 0, patched: [], settings: [], issues: [], fixes: repairs,
+    return { host, unread: true, scanned: 0, patched: [], settings: [], issues: [], fixes: repairs,
       failed: [{ plugin: { id: host.label + ' plugin list' }, error: 'the host CLI gave no plugin list; the next prompt tries again' }] };
   }
   const { patched, failed } = patchAll(host, TEMPLATE_CMD, plugins);
@@ -184,9 +184,12 @@ export function heal(hostId, { changedOnly = false } = {}) {
 export function inspect(hostId) {
   const host = HOSTS[hostId];
   keepState(host);
-  const plugins = host.listPlugins() ?? [];
+  // An unread list checked no hook file, so it is reported as unread rather than healthy (CASE-44).
+  const listed = host.listPlugins();
+  const plugins = listed ?? [];
   return {
     host,
+    unread: !listed,
     plugins,
     incompatible: findIncompatible(host, plugins),
     issues: verify(host, { templateCmd: TEMPLATE_CMD, plugins }).issues,
