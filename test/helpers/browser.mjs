@@ -95,6 +95,14 @@ export async function launchBrowser(ctx, exe) {
       await Promise.race([loaded, new Promise((r) => { timer = setTimeout(r, 15_000) })])
       clearTimeout(timer)
     },
+    // The page loaded again at the address it holds now, as the browser's reload does.
+    async reload() {
+      const loaded = new Promise((resolve) => cdp.on((m) => { if (m.method === "Page.loadEventFired") resolve() }))
+      await cdp.send("Page.reload", { ignoreCache: true })
+      let timer
+      await Promise.race([loaded, new Promise((r) => { timer = setTimeout(r, 15_000) })])
+      clearTimeout(timer)
+    },
     async waitFor(expression, timeoutMs = 20_000) {
       const deadline = Date.now() + timeoutMs
       while (Date.now() < deadline) {
