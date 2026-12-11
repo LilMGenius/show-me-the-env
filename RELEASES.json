@@ -2,6 +2,28 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.116.5",
+      "tag": "v0.116.5",
+      "at": "2026-12-11T14:46:50+09:00",
+      "through": "492dbdbcc8a6f01fc29b352c85e81a957fdf43e3",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "lab",
+          "subject": "a desktop session whose restart failed dropped the cause",
+          "breaking": false,
+          "sha": "492dbdbcc8a6f01fc29b352c85e81a957fdf43e3"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a run that read no codex plugin list still said healthy",
+          "breaking": false,
+          "sha": "a8b46753d82c82a33ff0098429c2b8fecd8a4d11"
+        }
+      ]
+    },
+    {
       "version": "0.116.4",
       "tag": "v0.116.4",
       "at": "2026-12-11T14:00:51+09:00",

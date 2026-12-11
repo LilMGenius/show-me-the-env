@@ -1,6 +1,32 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.116.5": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "lab",
+          "subject": "a desktop session whose restart failed dropped the cause",
+          "breaking": false,
+          "bullets": [
+            "lab/backends/hyperv.ps1 caught every error from the guest restart and dropped it, so a guest that never came back or never signed in failed with no cause",
+            "The restart call can lose its session as the guest goes down, so its error still does not fail the step; it is now logged and carried into both failure messages that follow",
+            "test/lab-desktop-session.test.mjs runs Invoke-DesktopSession from the script's syntax tree against stand-ins for the guest; its two failure cases are red on the base commit and the drop-then-desktop case passes on both"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a run that read no codex plugin list still said healthy",
+          "breaking": false,
+          "bullets": [
+            "Status and patch printed healthy and the session-start line 0 issue(s) open when codex plugin list gave nothing, though no hook file was checked",
+            "Inspect and heal now carry the unread list: status and patch list an unread list row, and the session-start line says plugin list unread",
+            "A CASE-44 test plants a failing codex stub and was red on the old code: status printed healthy"
+          ]
+        }
+      ]
+    },
     "0.116.4": {
       "commits": [
         {
