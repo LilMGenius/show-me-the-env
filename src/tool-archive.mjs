@@ -7,10 +7,12 @@
 // and before the journal opens. A matching file goes into the download cache under its digest,
 // which src/download.mjs re-hashes before use, so the step finds it there and makes no request.
 //
-// A key form takes a list item's archive instead: uv:<name>=<wheel> for a packageLists.uvTools item. agenv
-// carries no digest for a wheel, so the file's own sha256 goes into that item's action and the plan, its
-// digest and the approval bind it: the preview and --approve must be given the same file. Those refusals
-// exit 2 the same way.
+// A key form takes a list item's archive instead: uv:<name>=<wheel> for a packageLists.uvTools item, and
+// skills:<source>=<.tar.gz or .zip> for a skillPackages item (the folders the skills CLI writes for that
+// source, src/skill-archive.mjs). agenv carries no digest for either, so the wheel's sha256, or each skill
+// folder's sha256 as a scoped skill copy computes it, goes into that item's action and the plan, its digest
+// and the approval bind it: the preview and --approve must be given the same file. Those refusals exit 2
+// the same way.
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -18,7 +20,8 @@ import { portable, sha256 as sha } from './canonical.mjs';
 import { hashFile } from './download.mjs';
 import { EXIT } from './exit-codes.mjs';
 import { downloadCache } from './lifecycle.mjs';
-import { LISTS, pep503 } from './lists.mjs';
+import { LISTS, pep503, sourceKey } from './lists.mjs';
+import { skillFolders } from './skill-archive.mjs';
 
 export class ArchiveError extends Error {
   constructor(message, exitCode = EXIT.invalidInput) { super(message); this.exitCode = exitCode; }
@@ -30,6 +33,7 @@ const OPERATIONS = ['install', 'update'];
 // The list each key form names an item of, and how an item of it is matched to the key.
 const KINDS = {
   uv: { list: 'packageLists.uvTools', what: 'uv tool', same: (item, key) => pep503(item.split(' ')[0]) === pep503(key) },
+  skills: { list: 'skillPackages', what: 'skill package', same: (item, key) => sourceKey(item) === sourceKey(key) },
 };
 
 // Each --tool-archive value as the tool or list item it names (kind tool, or a key form's kind and key)
@@ -41,7 +45,7 @@ export function parseToolArchives(values) {
     const file = at < 0 ? '' : value.slice(at + 1);
     const kind = Object.keys(KINDS).find((k) => tool.startsWith(k + ':')) ?? 'tool';
     const key = kind === 'tool' ? tool : tool.slice(kind.length + 1).trim();
-    if (!key || !file) throw new ArchiveError('--tool-archive takes <tool>=<file>, or uv:<name>=<wheel> for a uv tool, and ' + JSON.stringify(value) + ' is not that form');
+    if (!key || !file) throw new ArchiveError('--tool-archive takes <tool>=<file>, uv:<name>=<wheel> for a uv tool or skills:<source>=<archive> for a skill package, and ' + JSON.stringify(value) + ' is not that form');
     return { tool, kind, key, file: path.resolve(file), value };
   });
 }
@@ -119,10 +123,10 @@ export function wheelName(file) {
 }
 
 // Each key form's file against the list actions planLists (src/lists.mjs) made for this load: the file
-// must be what its kind takes (a wheel of the item's distribution), and its item one this load covers
-// (only: a scope's items, as checkScope returns them) and plans, not blocked. Each comes back with its
-// sha256, the action it goes with (id) and what that action's inputs bind (inputs); an item already here
-// leaves its file unused, as a tool at its pin does.
+// must be what its kind takes (a wheel of the item's distribution, or skill folders), and its item one this
+// load covers (only: a scope's items, as checkScope returns them) and plans, not blocked. Each comes back
+// with its sha256, the action it goes with (id) and what that action's inputs bind (inputs); an item
+// already here leaves its file unused, as a tool at its pin does.
 export async function checkListArchives(archives, { desired, profile, ctx, only = null }) {
   const checked = [];
   for (const a of archives) {
@@ -131,11 +135,21 @@ export async function checkListArchives(archives, { desired, profile, ctx, only 
     try { bytes = readFileSync(a.file); }
     catch (e) { throw new ArchiveError(flag(a) + ': cannot read ' + a.file + ': ' + e.message); }
     const sha256 = sha(bytes);
-    const wheel = wheelName(a.file);
-    if (!wheel) throw new ArchiveError(flag(a) + ': ' + a.file + ' is not named as a wheel is (<distribution>-<version>-<python>-<abi>-<platform>.whl), so uv would not install it');
-    if (pep503(wheel.distribution) !== pep503(a.key)) throw new ArchiveError(flag(a) + ': ' + a.file + ' is a wheel of ' + wheel.distribution + ', not of ' + a.key + '; a uv tool is installed only from a wheel of its own name');
-    const entry = { file: a.file, sha256, distribution: wheel.distribution, version: wheel.version };
-    const inputs = { sha256 };
+    let entry;
+    let inputs;
+    if (a.kind === 'uv') {
+      const wheel = wheelName(a.file);
+      if (!wheel) throw new ArchiveError(flag(a) + ': ' + a.file + ' is not named as a wheel is (<distribution>-<version>-<python>-<abi>-<platform>.whl), so uv would not install it');
+      if (pep503(wheel.distribution) !== pep503(a.key)) throw new ArchiveError(flag(a) + ': ' + a.file + ' is a wheel of ' + wheel.distribution + ', not of ' + a.key + '; a uv tool is installed only from a wheel of its own name');
+      entry = { file: a.file, sha256, distribution: wheel.distribution, version: wheel.version };
+      inputs = { sha256 };
+    } else {
+      let folders;
+      try { folders = skillFolders(bytes); } catch (e) { throw new ArchiveError(flag(a) + ': ' + a.file + ' is not the skill folders the skills CLI writes, as a .tar.gz or .zip: ' + e.message); }
+      const skills = folders.map((f) => ({ name: f.name, files: f.count, bytes: f.bytes, sha256: f.sha256 }));
+      entry = { file: a.file, sha256, skills };
+      inputs = { skills };
+    }
     const whole = desired.find((d) => d.id === 'list:' + kind.list);
     if (whole) throw new ArchiveError(flag(a) + ': ' + kind.list + ' is blocked (' + whole.block.status + ', ' + whole.block.code + ': ' + whole.block.reason + '), so nothing would take ' + a.file + ' (sha256 ' + sha256 + ')');
     const action = desired.find((d) => d.inputs?.list === kind.list && d.inputs.item && kind.same(d.inputs.item, a.key));
@@ -157,9 +171,9 @@ export function listArchiveFor(checked, inputs, home) {
   return checked.find((c) => !c.unused && c.list === inputs.list && (c.item === inputs.item || portable(c.item, home) === inputs.item))?.archive ?? null;
 }
 
-// What a preview line adds for an action's archive: the file, and the digest the plan binds when there is
-// one (a wheel's sha256).
-export const describeArchive = (archive) => ' with its archive from ' + archive.file + (archive.distribution ? ' (wheel sha256 ' + archive.sha256 + ')' : '');
+// What a preview line adds for an action's archive: the file, and the digests the plan binds when there
+// are (a wheel's sha256, each skill folder's).
+export const describeArchive = (archive) => ' with its archive from ' + archive.file + (archive.distribution ? ' (wheel sha256 ' + archive.sha256 + ')' : archive.skills ? ' (' + archive.skills.map((s) => 'skill ' + s.name + ' sha256 ' + s.sha256).join(', ') + ')' : '');
 
 // Puts each list item's file in the download cache under its sha256 with its own name (uv reads a wheel's
 // name), hashed again as a tool's file is: a file that changed since the check exits 4, a copy that cannot

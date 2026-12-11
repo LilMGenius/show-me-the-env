@@ -158,9 +158,15 @@ export function scopedProfile(profile, scope) {
 
 const byBytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 
-// The files of a folder and its digest: sha256 over the lines "<sha256 of the file>  <relative posix
-// path>", each ending in a newline, sorted in byte order. A .git entry is a checkout's own record and
-// never part of a skill; a link inside the folder is refused, as scripts/link-skills.mjs refuses it.
+// The digest of a folder's files ({ path, size, sha256 } each, path relative and posix): sha256 over the
+// lines "<sha256 of the file>  <relative posix path>", each ending in a newline, sorted in byte order.
+export function digestOf(files) {
+  const lines = files.map((f) => f.sha256 + '  ' + f.path + '\n').sort(byBytes);
+  return { files, count: files.length, bytes: files.reduce((n, f) => n + f.size, 0), sha256: sha256(lines.join('')) };
+}
+
+// The files of a folder and its digest (digestOf). A .git entry is a checkout's own record and never part
+// of a skill; a link inside the folder is refused, as scripts/link-skills.mjs refuses it.
 export function folderDigest(dir) {
   const files = [];
   const walk = (rel) => {
@@ -173,8 +179,7 @@ export function folderDigest(dir) {
     }
   };
   walk('');
-  const lines = files.map((f) => f.sha256 + '  ' + f.path + '\n').sort(byBytes);
-  return { files, count: files.length, bytes: files.reduce((n, f) => n + f.size, 0), sha256: sha256(lines.join('')) };
+  return digestOf(files);
 }
 
 // What the home holds where a skill's copy goes: nothing (null), a link (an earlier skill-link run's,

@@ -306,7 +306,7 @@ async function wingetHas(ctx, p) {
   const r = await exec(ctx, ['winget', 'list', '--id', id, '--exact', '--source', source, '--accept-source-agreements', '--disable-interactivity'], { fresh: true, timeoutMs: 120_000 });
   return r.status === 'satisfied' && norm(r.text).includes(norm(id));
 }
-const sourceKey = (s) => norm(String(s).replace(/\.git$/i, '').replace(/\/+$/, ''));
+export const sourceKey = (s) => norm(String(s).replace(/\.git$/i, '').replace(/\/+$/, ''));
 
 // A package another selected tool's adapter installs through npm (opencodex, codex, opencode) is
 // pinned under tools, so npmGlobals leaves it to that adapter and two pins never fight.
@@ -482,6 +482,16 @@ const PACKAGE_LISTS = {
 const { spec: keepRunning, checkKeepRunning } = createKeepRunningList({ exec, locate, item });
 export { checkKeepRunning };
 
+// A skill package is added by the skills CLI with skillInstall's arguments; one given its archive
+// (--tool-archive skills:<source>=<file>, entry.archive) is installed from that file instead, with no npx
+// and no request (src/skill-archive.mjs).
+const skillsCli = manager('skills', (e) => skillArgv(e.profile, e.item), { owner: 'node', resource: (id) => 'config:skills/' + sourceKey(id) });
+async function addSkillPackage(ctx, entry) {
+  if (!entry.archive) return skillsCli.apply(ctx, entry);
+  const { installSkillArchive } = await import('./skill-archive.mjs');
+  return installSkillArchive(ctx, entry);
+}
+
 export const LISTS = [
   {
     key: 'env',
@@ -640,7 +650,8 @@ export const LISTS = [
       return { ok: true, have: Object.values(readJson(lock).skills ?? {}).map((s) => sourceKey(s.sourceUrl ?? '')) };
     },
     present: (e, r) => r.have.includes(sourceKey(e.item)),
-    ...manager('skills', (e) => skillArgv(e.profile, e.item), { owner: 'node', resource: (id) => 'config:skills/' + sourceKey(id) }),
+    ...skillsCli,
+    apply: addSkillPackage,
   },
   {
     key: 'skillLinks',
