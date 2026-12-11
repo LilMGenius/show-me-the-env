@@ -36,6 +36,7 @@ function fakeEngine() {
     tagsCreateApply: { status: "changed", lines: [] },
     loadApply: { status: "changed", results: [] },
     loadScopes: { status: "satisfied", scopes: [] },
+    session: { status: "satisfied", session },
     catalog: { status: "satisfied", entries: [] },
     recommendations: { recommendations: [] },
     contributions: { drafts: [] },
@@ -311,21 +312,26 @@ test("checking another scope drops an open confirm step", { skip }, async (t) =>
   })
 })
 
-// The page below the header holds still when the session facts arrive (visual-qa G6, review of
-// 2026-12-11): at a phone width the facts take five lines, which pushed the ledger down by them.
+// The page below the header holds still while doctor reads this machine (visual-qa G6, reviews of
+// 2026-12-11): the session facts are fixed when agenv ui starts, so they are not held behind doctor,
+// and paths long enough to wrap do not push the ledger down when doctor answers.
 test("the ledger holds its place when the session facts arrive", { skip }, async (t) => {
   await withScreen(t, async ({ b, open, answers }) => {
     const held = gate()
-    const facts = answers.status
+    const deep = "/profiles/" + "a-folder-with-a-long-invented-name/".repeat(4)
+    const long = { ...session, dataRoot: deep + "sample", stateRoot: deep + "state", snapshotRoot: deep + "snapshot" }
+    answers.session = { status: "satisfied", session: long }
+    const facts = { ...answers.status, session: long }
     answers.status = () => held.p.then(() => facts)
     await b.viewport(390, 844)
     await open()
     assert.ok(await b.waitFor("document.querySelector('#ledger')?.getAttribute('aria-busy') !== 'true' && document.querySelector('#ledger .matches')"), await ledger(b))
     const before = await b.evaluate("document.querySelector('#ledger').getBoundingClientRect().top")
     held.open()
-    assert.ok(await b.waitFor("document.querySelector('.bar:not([aria-busy]) .facts')?.innerText.includes('sample-desk')"), "the session facts never arrived")
+    assert.ok(await b.waitFor("document.querySelector('#ledger .sub')?.innerText.includes('commit signing works')"), "doctor's answer never arrived")
     const after = await b.evaluate("document.querySelector('#ledger').getBoundingClientRect().top")
-    assert.ok(Math.abs(after - before) <= 2, "the ledger moved " + Math.round(after - before) + " px when the session facts arrived")
+    assert.ok(Math.abs(after - before) <= 2, "the ledger moved " + Math.round(after - before) + " px when doctor answered")
+    assert.ok((await b.evaluate("document.querySelector('.facts').innerText")).includes(long.dataRoot), "the header lost the profile path")
   })
 })
 
