@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.112.8",
+      "tag": "v0.112.8",
+      "at": "2026-12-11T10:27:25+09:00",
+      "through": "3179991a86cde51b7a907effb755918ee7518651",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "repair kept bringing back a host's temporary backup folders",
+          "breaking": false,
+          "sha": "3179991a86cde51b7a907effb755918ee7518651"
+        }
+      ]
+    },
+    {
       "version": "0.112.7",
       "tag": "v0.112.7",
       "at": "2026-12-11T05:49:40+09:00",

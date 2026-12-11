@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.112.8": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "repair kept bringing back a host's temporary backup folders",
+          "breaking": false,
+          "bullets": [
+            "A host swapping in a new version renames the old one to <version>.backup-<ms> and deletes it; every scan recorded those folders as installed roots and restored them, and the record lived as long as any Codex process (about 187 chrome/latest.backup-* folders came back after a cleanup on 2026-12-10)",
+            "stale.mjs reads a .backup-<digits> name as a host backup: never installed, recorded or restored; an earlier record of one is dropped with its retained bundle, and a copy agenv left there is removed as backup root",
+            "CASE-45 is written in docs/hook-cases/host-backups.md with its row in HOOK-CASES.md and the patch skill's symptom table; its test fails on the earlier code, which refilled latest from its own backup"
+          ]
+        }
+      ]
+    },
     "0.112.7": {
       "commits": [
         {
