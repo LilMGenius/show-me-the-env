@@ -418,6 +418,19 @@ test('only sync touches an old-shape tag: prune counts the new shape alone, and 
 });
 
 // The file a profile repository copies to .github/workflows/: the trigger of agenv tags sync, holding no rule of its own.
+test('the shipped workflow can move to a self-hosted runner and leaves no profile checkout on it', () => {
+  // A profile repository holds secrets, and a private one whose hosted minutes are blocked runs on a machine of its own
+  // (RUNNER_MODE=self-hosted, as repokit's runner.mjs sets it); that machine keeps its work folder between jobs.
+  const file = readFileSync(new URL('../templates/tag-commits.yml', import.meta.url), 'utf8');
+  assert.match(file, /^ {4}runs-on: \$\{\{ vars\.RUNNER_MODE == 'self-hosted' && fromJSON\('\["self-hosted","Linux"\]'\) \|\| 'ubuntu-latest' \}\}$/m, 'hosted unless the repository sets RUNNER_MODE=self-hosted');
+  const steps = file.split(/\n {6}- /).slice(1);
+  const last = steps.at(-1);
+  assert.match(last, /^name: [^\n]+\n {8}if: always\(\)\n/, 'the last step runs whatever the earlier steps did');
+  assert.match(last, /rm -rf "\$GITHUB_WORKSPACE"/, 'it removes the checkout');
+  assert.match(last, /sync\.json/, 'and the preview the sync step wrote');
+});
+
+
 test('the shipped workflow runs sync on every push to the default branch, one run after another, and its two commands work as written', { timeout: 120_000 }, async (t) => {
   const file = readFileSync(new URL('../templates/tag-commits.yml', import.meta.url), 'utf8');
   assert.match(file, /^on:\n {2}push:\n {4}branches: \['\*\*'\]\n {2}workflow_dispatch:\n/m, 'every push, and a run by hand');
