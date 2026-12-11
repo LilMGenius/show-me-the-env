@@ -21,6 +21,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Runtime boundary preflight, Windows-hosted provider from WSL, complete review evidence | [`docs/RUNTIME-PREFLIGHT.md`](./docs/RUNTIME-PREFLIGHT.md) |
 | Every program the product knows and its support level | [`support.json`](./support.json), rendered into [`docs/SUPPORT-MATRIX.md`](./docs/SUPPORT-MATRIX.md) |
 | Restore levels and planned work | [`docs/ROADMAP.md`](./docs/ROADMAP.md) |
+| Who the product serves first, its journeys and when each is done, the rules every action, release and speed claim keeps, profile trust signals, contribution routing, support order and how growth is read | [`docs/PRODUCT.md`](./docs/PRODUCT.md) |
 | What the browser screen lacks against the CLI, one row per command and flag | [`docs/UI-GAPS.md`](./docs/UI-GAPS.md) |
 | Keeping ignored ledgers, evidence and notes in the profile | [`docs/IGNORED.md`](./docs/IGNORED.md) |
 | Attaching another machine, what a runner may hold, `agenv run` and the model routes `agenv run --routes` keeps | [`docs/MACHINES.md`](./docs/MACHINES.md) |

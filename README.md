@@ -179,6 +179,7 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 - [references/install.md](references/install.md): every way to get `agenv`
 - [docs/CONTRACT.md](docs/CONTRACT.md): the restore, snapshot and verification procedure
 - [docs/ROADMAP.md](docs/ROADMAP.md): restore levels, coverage, milestones and how adoption is counted
+- [docs/PRODUCT.md](docs/PRODUCT.md): who the product serves first and the rules its actions, profiles and contributions keep
 - [AGENTS.md](AGENTS.md): the contributor contract and the checks behind this page
 
 ## Author and license

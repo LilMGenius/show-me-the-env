@@ -187,6 +187,7 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 - [references/install.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/install.md): every way to get `agenv`
 - [docs/CONTRACT.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md): the restore, snapshot and verification procedure
 - [docs/ROADMAP.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/ROADMAP.md): restore levels, coverage, milestones and how adoption is counted
+- [docs/PRODUCT.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/PRODUCT.md): who the product serves first and the rules its actions, profiles and contributions keep
 - [AGENTS.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/AGENTS.md): the contributor contract and the checks behind this page
 
 ## Author and license
@@ -1306,6 +1307,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Runtime boundary preflight, Windows-hosted provider from WSL, complete review evidence | [`docs/RUNTIME-PREFLIGHT.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/RUNTIME-PREFLIGHT.md) |
 | Every program the product knows and its support level | [`support.json`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/support.json), rendered into [`docs/SUPPORT-MATRIX.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md) |
 | Restore levels and planned work | [`docs/ROADMAP.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/ROADMAP.md) |
+| Who the product serves first, its journeys and when each is done, the rules every action, release and speed claim keeps, profile trust signals, contribution routing, support order and how growth is read | [`docs/PRODUCT.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/PRODUCT.md) |
 | What the browser screen lacks against the CLI, one row per command and flag | [`docs/UI-GAPS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UI-GAPS.md) |
 | Keeping ignored ledgers, evidence and notes in the profile | [`docs/IGNORED.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/IGNORED.md) |
 | Attaching another machine, what a runner may hold, `agenv run` and the model routes `agenv run --routes` keeps | [`docs/MACHINES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md) |
