@@ -79,7 +79,8 @@ main { max-width: 1360px; margin: 0 auto; padding: var(--s6) var(--s5); }
 .scope { min-width: 0; margin: 0 0 var(--s3); padding: 0; border: 0; display: grid; }
 .scope legend { padding: 0; margin-bottom: var(--s1); color: var(--ink-2); font-weight: 600; }
 .pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--s2); min-height: var(--target); cursor: pointer; }
-.pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); }
+/* The radio itself meets the 24 px pointer floor (WCAG 2.5.8); the whole row, a target high, is its label. */
+.pick input { width: 24px; height: 24px; margin: 0; accent-color: var(--ink); }
 .pick .mono { font-size: var(--t2); }
 .pick .why { grid-column: 2; padding-bottom: var(--s2); color: var(--ink-3); font-size: var(--t1); }
 .pick.refused { cursor: default; color: var(--ink-3); }

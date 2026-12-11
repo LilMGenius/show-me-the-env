@@ -106,10 +106,12 @@ export function Ledger({ session, doctor, directions, dir, what, read, plan, unk
 }
 // A load limited to one scope of the profile, as agenv load --scope <name> takes one name: each
 // scopes/*.json the engine found, checked as a load checks it, or the whole profile, one at a time.
-// A scope that fails its check shows the engine's sentence and cannot be chosen.
+// A scope that fails its check shows the engine's sentence and cannot be chosen. A profile the engine
+// cannot read offers no scope; the ledger says why, as the load plan fails for the same reason.
 function Scope({ scope, scopes, onScope, locked }) {
   const answer = scopes.data
-  const unread = scopes.phase === "failed" ? scopes.error.message : answer?.status === "unavailable" ? engineSentence(answer) : null
+  if (answer?.status === "unavailable") return null
+  const unread = scopes.phase === "failed" ? scopes.error.message : null
   const listed = answer?.scopes ?? []
   if (!unread && answer && listed.length === 0) return <p class="sub">This profile has no scopes in scopes/, so a load covers the whole profile.</p>
   return (
