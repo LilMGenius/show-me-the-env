@@ -83,7 +83,9 @@ test('node refuses a version it carries no digest for, before downloading anythi
   const pf = await preflight(node, 'install', ctx, { version: '0.0.1' }, { installed: false });
   assert.deepEqual([pf.blocked?.status, pf.blocked?.code], ['unsupported', 'no-digest']);
   const ok = declarationFor(node, 'install', 'linux').plan(ctx, { version: '24.22.1' });
-  assert.equal(ok[0].fetch.sha256, '6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6');
+  assert.equal(ok[0].fetch.url, 'https://nodejs.org/dist/v24.22.1/node-v24.22.1-linux-x64.tar.gz');
+  assert.equal(ok[0].fetch.sha256, 'eb6728e77c576a35162c122c45ccadf224d89ff00abc8dae46cc2897c6002d7c');
+  assert.deepEqual(ok[2].run.slice(0, 2), ['tar', '-xzf'], 'gzip, which every Linux tar unpacks without an xz program');
   assert.ok(ok[2].run.includes(path.join(ctx.home, '.local', 'share', 'agenv', 'tools', 'node', 'v24.22.1')));
 });
 
