@@ -1,0 +1,47 @@
+# Tags every commit a push brings to this profile repository's default branch, whoever made it: agenv save, the
+# ignored-file sync, a commit by hand or on the web, a squashed history force-pushed. The rules (which commits, the
+# v<YY>.<MMDD>.<HHMMSS> names in the manifest's snapshotTags.timeZone, keeping the newest snapshotTags.keep) belong to
+# agenv tags sync; this file only runs it. Copy it to .github/workflows/tag-commits.yml in the profile repository
+# (show-me-the-env docs/TAGS.md). The manifest must set snapshotTags.timeZone, since this runner keeps UTC.
+
+name: tag-commits
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Runs wait for each other and none is cancelled, so syncs never race for a name, and a run that failed is repaired
+# by the next, which plans from the tags as they are.
+concurrency:
+  group: tag-commits
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # The preview exits 0 when nothing is left to do and 3 with the digest of what it would do; the same command
+      # then applies exactly that digest.
+      - name: tag the commits no tag reaches yet
+        run: |
+          set +e
+          npx -y show-me-the-env@latest tags sync --data-root . --json > "$RUNNER_TEMP/sync.json"
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/sync.json"
+          if [ "$code" -eq 0 ]; then exit 0; fi
+          if [ "$code" -ne 3 ]; then exit "$code"; fi
+          digest=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).preview.digest)' "$RUNNER_TEMP/sync.json")
+          npx -y show-me-the-env@latest tags sync --data-root . --approve "$digest"
