@@ -25,22 +25,25 @@ export function NoSession({ ended = false, line = "agenv ui" }) {
   )
 }
 
+// While the facts are read, the same rows stand with the word reading, so the page below them does not
+// move when they arrive; the header is busy until then.
 function Header({ status }) {
   const s = status.data?.session
-  if (!s) return (
+  if (!s && status.phase === "failed") return (
     <header class="bar">
       <span class="wordmark">agenv</span>
-      <span>{status.phase === "failed" ? "The session facts could not be read: " + status.error.message : "Reading the session facts."}</span>
+      <span>The session facts could not be read: {status.error.message}</span>
     </header>
   )
+  const fact = (value) => (s ? value() : <span class="dim">reading</span>)
   return (
-    <header class="bar">
-      <span class="wordmark">agenv <span class="dim">{s.version}</span></span>
+    <header class="bar" aria-busy={s ? undefined : "true"}>
+      <span class="wordmark">agenv {s && <span class="dim">{s.version}</span>}</span>
       <dl class="facts" aria-label="Session">
-        <div><dt>Machine</dt><dd><span class="shape" aria-hidden="true" />{s.machine} <span class="dim">(this one)</span></dd></div>
-        <div><dt>Profile</dt><dd><span class="path mono">{s.dataRoot ?? "none chosen"}</span> <span class="dim">{s.isSnapshot ? "snapshot repository" : s.dataRoot ? "" : "save writes into the snapshot repository " + s.snapshotRoot}</span></dd></div>
-        <div><dt>State</dt><dd><span class="path mono">{s.stateRoot}</span></dd></div>
-        <div><dt>Secrets</dt><dd>{s.includeSecrets ? "included in save and load" : "not included"}</dd></div>
+        <div><dt>Machine</dt><dd>{fact(() => <><span class="shape" aria-hidden="true" />{s.machine} <span class="dim">(this one)</span></>)}</dd></div>
+        <div><dt>Profile</dt><dd>{fact(() => <><span class="path mono">{s.dataRoot ?? "none chosen"}</span> <span class="dim">{s.isSnapshot ? "snapshot repository" : s.dataRoot ? "" : "save writes into the snapshot repository " + s.snapshotRoot}</span></>)}</dd></div>
+        <div><dt>State</dt><dd>{fact(() => <span class="path mono">{s.stateRoot}</span>)}</dd></div>
+        <div><dt>Secrets</dt><dd>{fact(() => (s.includeSecrets ? "included in save and load" : "not included"))}</dd></div>
       </dl>
     </header>
   )

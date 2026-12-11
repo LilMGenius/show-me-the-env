@@ -73,7 +73,7 @@ async function withScreen(t, body) {
 const ledger = (b) => b.evaluate("document.querySelector('#ledger')?.innerText ?? ''")
 const sheet = (b) => b.evaluate("document.querySelector('.plan')?.innerText ?? ''")
 // Settled: the ledger drew its plan and the header the session facts, which the banner's start line reads.
-const settled = (b) => b.waitFor("document.querySelector('#ledger') && document.querySelector('#ledger').getAttribute('aria-busy') !== 'true' && !document.querySelector('#ledger [role=status]')?.textContent.startsWith('Reading') && document.querySelector('.facts')")
+const settled = (b) => b.waitFor("document.querySelector('#ledger') && document.querySelector('#ledger').getAttribute('aria-busy') !== 'true' && !document.querySelector('#ledger [role=status]')?.textContent.startsWith('Reading') && document.querySelector('.bar:not([aria-busy]) .facts')")
 const click = (b, name) => b.evaluate("(() => { const el = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === " + JSON.stringify(name) + "); if (!el || el.disabled) return false; el.click(); return true })()")
 // The plan's approval, which follows the ledger's last line.
 const approve = (b) => b.evaluate("(() => { const el = [...document.querySelectorAll('#ledger .approve button')].find((x) => /^Approve [0-9a-f]{8}$/.test(x.textContent.trim())); el?.click(); return el?.textContent.trim() ?? null })()")
@@ -323,7 +323,7 @@ test("the ledger holds its place when the session facts arrive", { skip }, async
     assert.ok(await b.waitFor("document.querySelector('#ledger')?.getAttribute('aria-busy') !== 'true' && document.querySelector('#ledger .matches')"), await ledger(b))
     const before = await b.evaluate("document.querySelector('#ledger').getBoundingClientRect().top")
     held.open()
-    assert.ok(await b.waitFor("document.querySelector('.facts')?.innerText.includes('sample-desk')"), "the session facts never arrived")
+    assert.ok(await b.waitFor("document.querySelector('.bar:not([aria-busy]) .facts')?.innerText.includes('sample-desk')"), "the session facts never arrived")
     const after = await b.evaluate("document.querySelector('#ledger').getBoundingClientRect().top")
     assert.ok(Math.abs(after - before) <= 2, "the ledger moved " + Math.round(after - before) + " px when the session facts arrived")
   })

@@ -104,7 +104,7 @@ const clickButton = (b, label) => b.evaluate("(() => { const el = [...document.q
 const clickStarting = (b, prefix) => b.evaluate("(() => { const el = [...document.querySelectorAll('main button')].find((x) => x.textContent.trim().startsWith(" + q(prefix) + ") && !x.disabled); if (!el) return null; el.click(); return el.textContent.trim() })()")
 const heading = (b) => b.evaluate("document.querySelector('#ledger h1')?.textContent ?? null")
 // The first screen is ready when the ledger has read both plans and drawn the chosen one.
-export const ready = (b) => b.waitFor("document.querySelector('#ledger') && document.querySelector('#ledger').getAttribute('aria-busy') !== 'true' && !document.querySelector('#ledger [role=status]')?.textContent.startsWith('Reading') && document.querySelector('.facts')")
+export const ready = (b) => b.waitFor("document.querySelector('#ledger') && document.querySelector('#ledger').getAttribute('aria-busy') !== 'true' && !document.querySelector('#ledger [role=status]')?.textContent.startsWith('Reading') && document.querySelector('.bar:not([aria-busy]) .facts')")
 const text = (b) => b.evaluate("document.body.innerText")
 const ledgerText = (b) => b.evaluate("document.querySelector('#ledger')?.innerText ?? ''")
 const confirming = (b) => b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
@@ -209,7 +209,7 @@ export async function happy(ctx) {
     ctx.check("first-screen-ready", Boolean(await ready(b)), { heading: await heading(b) })
     const href = await b.evaluate("location.href")
     ctx.check("secret-cleared-from-address", href === srv.origin + "/", { href: href.replace(srv.secret, "<secret>") })
-    const facts = await b.evaluate("document.querySelector('.facts')?.innerText ?? ''")
+    const facts = await b.evaluate("document.querySelector('.bar:not([aria-busy]) .facts')?.innerText ?? ''")
     ctx.check("privacy-state-matches-configuration", facts.includes(s.dataRoot) && /Secrets\s+not included/.test(facts), { facts: facts.replace(s.dataRoot, "<dataRoot>") })
     await b.evaluate("document.activeElement?.blur(); window.focus(); true")
     await b.key("Tab")
