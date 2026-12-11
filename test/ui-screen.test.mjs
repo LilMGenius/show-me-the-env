@@ -65,7 +65,9 @@ const ledger = (b) => b.evaluate("document.querySelector('#ledger')?.innerText ?
 const sheet = (b) => b.evaluate("document.querySelector('.plan')?.innerText ?? ''")
 const settled = (b) => b.waitFor("document.querySelector('#ledger') && document.querySelector('#ledger').getAttribute('aria-busy') !== 'true' && !document.querySelector('#ledger [role=status]')?.textContent.startsWith('Reading')")
 const click = (b, name) => b.evaluate("(() => { const el = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === " + JSON.stringify(name) + "); if (!el || el.disabled) return false; el.click(); return true })()")
-const approve = (b) => b.evaluate("(() => { const el = [...document.querySelectorAll('.plan button')].find((x) => /^Approve [0-9a-f]{8}$/.test(x.textContent.trim())); el?.click(); return el?.textContent.trim() ?? null })()")
+// The plan's approval, which follows the ledger's last line.
+const approve = (b) => b.evaluate("(() => { const el = [...document.querySelectorAll('#ledger .approve button')].find((x) => /^Approve [0-9a-f]{8}$/.test(x.textContent.trim())); el?.click(); return el?.textContent.trim() ?? null })()")
+const approval = (name) => "[...document.querySelectorAll('#ledger .approve button')].some((x) => x.textContent === " + JSON.stringify(name) + ")"
 
 test("the first screen in each of its states", { skip }, async (t) => {
   await withScreen(t, async ({ b, open, answers, calls }) => {
@@ -74,9 +76,9 @@ test("the first screen in each of its states", { skip }, async (t) => {
       answers.savePreview = () => held.p.then(() => differs)
       await open()
       assert.ok(await b.waitFor("document.querySelector('#ledger')?.innerText.includes('Reading the save preview')"), await ledger(b))
-      assert.equal(await b.evaluate("[...document.querySelectorAll('.plan button')].some((x) => x.textContent.startsWith('Approve'))"), false)
+      assert.equal(await b.evaluate("[...document.querySelectorAll('button')].some((x) => x.textContent.startsWith('Approve'))"), false)
       held.open()
-      assert.ok(await b.waitFor("[...document.querySelectorAll('.plan button')].some((x) => x.textContent === 'Approve 3f9a1c0e')"), await sheet(b))
+      assert.ok(await b.waitFor(approval("Approve 3f9a1c0e")), await ledger(b))
       answers.savePreview = differs
     })
 
@@ -116,7 +118,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
       assert.ok(await b.waitFor("document.querySelector('#ledger').innerText.includes('nothing was written')"), await ledger(b))
       assert.match(await ledger(b), /configs\/other\.json\s+add/)
       assert.ok(!(await ledger(b)).includes("configs/sample.json"), "the stale line is still drawn")
-      assert.ok(await b.waitFor("[...document.querySelectorAll('.plan button')].some((x) => x.textContent === 'Approve 6c04e1b2')"), await sheet(b))
+      assert.ok(await b.waitFor(approval("Approve 6c04e1b2")), await ledger(b))
       assert.equal(calls.filter((c) => c === "saveApply").length, 1)
       answers.saveApply = fakeEngine().answers.saveApply
     })
@@ -129,8 +131,8 @@ test("the first screen in each of its states", { skip }, async (t) => {
       await approve(b)
       await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
       await click(b, "Save 1 change")
-      assert.ok(await b.waitFor("document.querySelector('.confirm [aria-busy=true]')?.disabled === true"), await sheet(b))
-      assert.match(await sheet(b), /Running\./)
+      assert.ok(await b.waitFor("document.querySelector('.confirm [aria-busy=true]')?.disabled === true"), await ledger(b))
+      assert.match(await ledger(b), /Running\./)
       held.open()
       assert.ok(await b.waitFor("document.querySelector('.receipt')"), await sheet(b))
       answers.saveApply = fakeEngine().answers.saveApply
@@ -163,8 +165,8 @@ test("the first screen in each of its states", { skip }, async (t) => {
       await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
       await b.evaluate("[...document.querySelectorAll('#ledger .seg button')].find((x) => x.textContent.startsWith('Load from profile')).click(), true")
       assert.ok(await b.waitFor("document.querySelector('.plan h2')?.textContent === 'Load plan'"))
-      assert.equal(await b.evaluate("Boolean(document.querySelector('.plan .confirm'))"), false, "the save confirm step followed into the load plan")
-      assert.ok(await b.evaluate("[...document.querySelectorAll('.plan button')].some((x) => x.textContent === 'Approve 7c1e2a90')"))
+      assert.equal(await b.evaluate("Boolean(document.querySelector('.confirm'))"), false, "the save confirm step followed into the load plan")
+      assert.ok(await b.evaluate(approval("Approve 7c1e2a90")))
       answers.loadPlan = fakeEngine().answers.loadPlan
     })
 

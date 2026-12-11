@@ -1,8 +1,9 @@
 // The save approval as a person makes it (F1 of the 2026-12-11 screen audit): the digest a save
 // approval names covers every file, tool pin and list entry its preview holds (src/save.mjs), so the
-// ledger must draw each of them and the plan sheet count them beside its one approval, and a preview
-// holding a kind of change the screen does not draw must offer no approval, only the plan as the CLI
-// prints it. A fake engine answers the preview; a real headless browser loads the committed ui/dist.
+// ledger must draw each of them, the plan sheet count them, and the one approval follow the ledger's
+// last line; a preview holding a kind of change the screen does not draw must offer no approval, only
+// the plan as the CLI prints it. A fake engine answers the preview; a real headless browser loads the
+// committed ui/dist.
 import assert from "node:assert/strict"
 import { mkdtempSync, rmSync } from "node:fs"
 import os from "node:os"
@@ -55,7 +56,7 @@ async function saveScreen(parts, lines) {
   answer = report(parts, lines)
   await b.goto(server.url.replace("/#", "/?load=" + ++loads + "#"))
   assert.ok(await b.waitFor("document.querySelector('.plan h2')?.textContent === 'Save plan' && document.querySelector('#ledger')?.getAttribute('aria-busy') !== 'true' && document.querySelector('#ledger table, #ledger .note')"), "the save plan did not appear")
-  return b.evaluate("({ ledger: document.querySelector('#ledger').innerText, sheet: document.querySelector('.plan').innerText, details: document.querySelector('.plan details').textContent, buttons: [...document.querySelectorAll('.plan button')].map((x) => x.textContent.trim()) })")
+  return b.evaluate("({ ledger: document.querySelector('#ledger').innerText, sheet: document.querySelector('.plan').innerText, details: document.querySelector('.plan details').textContent, buttons: [...document.querySelectorAll('main button')].map((x) => x.textContent.trim()) })")
 }
 const approval = (view) => view.buttons.find((x) => /^Approve [0-9a-f]{8}$/.test(x)) ?? null
 

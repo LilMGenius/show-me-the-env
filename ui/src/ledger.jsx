@@ -1,6 +1,6 @@
 // The difference ledger: one row per line the chosen plan covers, grouped by kind with counts, and
-// the lines it leaves out with the engine's reason. Nothing is folded away: every line the digest
-// covers is on the screen before the sheet beside it can approve it.
+// the lines it leaves out with the engine's reason. Nothing is folded away, and the plan's approval
+// comes after the last line, so every line the digest covers is passed before it can be approved.
 import { groups, engineSentence } from "./plan.js"
 import { clock, useArrival, useElapsed } from "./ui.jsx"
 import { count, groupTitle, KIND_ORDER, plural, signingWord } from "./vocab.js"
@@ -83,7 +83,7 @@ function Body({ what, read, plan, unknown, stale, dir }) {
   )
 }
 
-export function Ledger({ session, doctor, directions, dir, what, read, plan, unknown, reading, locked, onChoose, scope, onScope, onReadAgain, stale }) {
+export function Ledger({ session, doctor, directions, dir, what, read, plan, unknown, reading, locked, onChoose, scope, onScope, onReadAgain, stale, approval }) {
   const title = (session ? session.machine : "This machine") + " against the profile"
   const waited = useElapsed(reading)
   return (
@@ -99,6 +99,7 @@ export function Ledger({ session, doctor, directions, dir, what, read, plan, unk
       {scope && <p class="sub">Limited to scope <span class="mono">{scope}</span>: only what scopes/{scope}.json names.</p>}
       <div class={reading && read.report ? "fade dimmed" : "fade"} key={dir}>
         <Body what={what} read={read} plan={plan} unknown={unknown} stale={stale} dir={dir} />
+        {approval}
       </div>
     </section>
   )

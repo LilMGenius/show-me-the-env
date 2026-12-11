@@ -111,7 +111,7 @@ main { max-width: 1360px; margin: 0 auto; padding: var(--s6) var(--s5); }
 .digest b, .digest-full .first { color: var(--seal); font-weight: 700; }
 .digest .k { font-family: var(--sans); color: var(--ink-3); }
 .digest-full { display: flex; flex-wrap: wrap; gap: 0 var(--s2); }
-.approve { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); }
+.approve { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); margin-top: var(--s4); }
 .confirm { width: 100%; padding: var(--s3) 0 0; border-top: 1px solid var(--rule-2); }
 .actions { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s3); }
 .receipt, .failure { margin: var(--s3) 0; padding: var(--s3) 0; border-top: 1px solid var(--rule-2); border-bottom: 1px solid var(--rule-2); }

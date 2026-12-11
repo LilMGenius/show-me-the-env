@@ -1,5 +1,6 @@
-// The first screen: the difference ledger for the chosen direction and the plan sheet that holds its
-// one approval. Both plans are read at once, so each direction shows its count before it is chosen.
+// The first screen: the difference ledger for the chosen direction, its one approval after the last
+// line, and the plan sheet beside it. Both plans are read at once, so each direction shows its count
+// before it is chosen.
 // An approval sends the digest the sheet shows; a plan that changed since (409) replaces the ledger
 // and writes nothing, and a failure (422) shows the engine's own lines. A load may name a scope of
 // the profile, as agenv load --scope does; its plan and its approval both carry it.
@@ -7,7 +8,7 @@ import { useEffect, useRef, useState } from "preact/hooks"
 import { ApiError, apply, read } from "./api.js"
 import { Ledger } from "./ledger.jsx"
 import { engineSentence, loadPlan, savePlan } from "./plan.js"
-import { Sheet } from "./sheet.jsx"
+import { Approval, Sheet } from "./sheet.jsx"
 
 const DIRECTIONS = {
   save: { read: "/api/save/preview", apply: "/api/save/apply", label: "Save to profile", what: "the save preview" },
@@ -101,8 +102,9 @@ export function Workspace({ session, status, stopped }) {
         onScope={scopeTo}
         onReadAgain={() => { setOutcome(null); readAll(true) }}
         stale={outcome?.kind === "stale" && outcome.dir === dir ? outcome : null}
+        approval={<Approval session={session} dir={dir} scope={dir === "load" ? scope : null} read={current} plan={plan} stopped={stopped} onApprove={approve} />}
       />
-      <Sheet key={dir} session={session} dir={dir} scope={dir === "load" ? scope : null} read={current} plan={plan} outcome={outcome?.dir === dir ? outcome : null} stopped={stopped} onApprove={approve} />
+      <Sheet key={dir} session={session} dir={dir} scope={dir === "load" ? scope : null} read={current} plan={plan} outcome={outcome?.dir === dir ? outcome : null} />
     </div>
   )
 }

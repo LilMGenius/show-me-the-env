@@ -1,6 +1,7 @@
-// The plan sheet: what the digest covers, counted, and its one approval. The seal color marks only the
-// digest a person approves. A plan with a line this screen cannot draw offers no approval, only the
-// plan as the CLI prints it; a receipt or a failure replaces the approval with the engine's answer.
+// The plan sheet: what the digest covers, counted, its details and the engine's answer once the plan
+// ran. The seal color marks only the digest a person approves. The approval itself follows the
+// ledger's last line (Approval, below). A plan with a line this screen cannot draw offers no approval,
+// only the plan as the CLI prints it.
 import { commandLine } from "./plan.js"
 import { CliLine, clock, Confirm, Fold, useArrival } from "./ui.jsx"
 import { plural, stateWord } from "./vocab.js"
@@ -72,7 +73,27 @@ function Failure({ dir, outcome }) {
   )
 }
 
-export function Sheet({ session, dir, scope, read, plan, outcome, stopped, onApprove }) {
+// The one approval of a plan, drawn after the ledger's last line so a person passes every line before
+// reaching it; a plan the screen cannot approve draws none.
+export function Approval({ session, dir, scope, read, plan, stopped, onApprove }) {
+  if (!plan?.approvable) return null
+  const [Verb, one, many] = VERB[dir]
+  const runs = plan.covered - plan.blocked
+  return (
+    <div class="approve">
+      <Confirm
+        action={"Approve " + plan.digest.slice(0, 8)}
+        question={Verb + " " + plural(runs, one, many) + (dir === "save" ? " into " + (plan.snapshot?.dataRoot ?? session?.dataRoot) : " onto this machine") + (scope ? ", scope " + scope : "") + "?"}
+        confirm={Verb + " " + plural(runs, one, many)}
+        note={"Sends digest " + plan.digest.slice(0, 8) + " only. If anything changed since " + clock(read.at) + ", nothing is written and the new plan takes this place."}
+        run={onApprove}
+        disabled={stopped}
+      />
+    </div>
+  )
+}
+
+export function Sheet({ session, dir, scope, read, plan, outcome }) {
   const [Verb, one, many] = VERB[dir]
   const state = outcome?.kind === "receipt" ? outcome.result.status : outcome?.kind === "failed" ? "failed" : plan ? plan.status : read.phase === "reading" ? null : "unavailable"
   const body = () => {
@@ -96,16 +117,7 @@ export function Sheet({ session, dir, scope, read, plan, outcome, stopped, onApp
       <>
         <p>This digest covers {covers}.</p>
         <Digest plan={plan} label="Digest, not approved" />
-        <div class="approve">
-          <Confirm
-            action={"Approve " + plan.digest.slice(0, 8)}
-            question={Verb + " " + plural(runs, one, many) + (dir === "save" ? " into " + (plan.snapshot?.dataRoot ?? session?.dataRoot) : " onto this machine") + (scope ? ", scope " + scope : "") + "?"}
-            confirm={Verb + " " + plural(runs, one, many)}
-            note={"Sends digest " + plan.digest.slice(0, 8) + " only. If anything changed since " + clock(read.at) + ", nothing is written and the new plan takes this place."}
-            run={onApprove}
-            disabled={stopped}
-          />
-        </div>
+        <p class="dim">The approval is at the end of the ledger, after its last line.</p>
       </>
     )
   }
