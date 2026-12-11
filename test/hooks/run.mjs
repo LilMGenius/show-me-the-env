@@ -455,6 +455,18 @@ test('CASE-44: a failed codex plugin list leaves the watch list as it was', (sb)
   assert(read(codexStateFile(sb, 'seen.json')) === seen, 'an unread plugin list must not shrink the watch list to the registry');
 });
 
+test('CASE-44: a run that could not read the codex plugin list never reports healthy', (sb) => {
+  sb.install('shScript', 'case44report', 'codex');
+  sb.run('heal', 'codex');
+  sb.breakCodex();
+  const status = statusOf(sb, 'codex');
+  assert(!status.includes('healthy'), 'status must not call an unread plugin list healthy, got:\n' + status);
+  assert(/unread list/.test(status), 'status should name the unread plugin list, got:\n' + status);
+  const announced = sb.run('heal', 'codex', '--announce').stdout;
+  assert(!/0 issue\(s\) open/.test(announced), 'the session-start line must not report no open issue, got:\n' + announced);
+  assert(/plugin list unread/.test(announced), 'the session-start line should say the list was unread, got:\n' + announced);
+});
+
 // -- Dispatch ----------------------------------------------------------
 
 test('CASE-29: a PATH bash that cannot read Windows paths is refused', (sb) => {
