@@ -115,3 +115,19 @@ test("a server started again with a new secret ends the kept session", { skip },
     assert.deepEqual(engine.calls, [], "the new server ran the engine for a token it never issued")
   })
 })
+
+// A browser that blocks site data throws on every sessionStorage call (visual-qa review of 2026-12-11).
+// The token still leaves the address bar and the screen still reads with it, kept in the page only, as
+// before a reload could keep it; the reload then finds no session and says so.
+test("a browser that blocks site data still opens the session and clears the address", { skip }, async () => {
+  await withBrowser(async ({ b, start }) => {
+    const server = await start(fakeEngine())
+    await b.beforeLoad("Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException('The operation is insecure.', 'SecurityError') } })")
+    await b.goto(server.url)
+    assert.ok(await ready(b), "the screen did not read with site data blocked: " + (await b.evaluate("document.body.innerText")))
+    assert.equal(await b.evaluate("location.href"), "http://127.0.0.1:" + server.port + "/", "the address bar still holds the token")
+    assert.deepEqual(await b.evaluate("[localStorage.length, document.cookie]"), [0, ""])
+    await b.reload()
+    assert.ok(await b.waitFor("document.querySelector('main.lone')?.innerText.includes('agenv ui')"), "the reload drew no no-session screen: " + (await b.evaluate("document.body.innerText")))
+  })
+})

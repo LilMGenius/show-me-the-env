@@ -103,6 +103,10 @@ export async function launchBrowser(ctx, exe) {
       await Promise.race([loaded, new Promise((r) => { timer = setTimeout(r, 15_000) })])
       clearTimeout(timer)
     },
+    // A script every document of this page runs before its own, as a page's environment would differ.
+    async beforeLoad(source) {
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source })
+    },
     async waitFor(expression, timeoutMs = 20_000) {
       const deadline = Date.now() + timeoutMs
       while (Date.now() < deadline) {
