@@ -18,8 +18,9 @@ const DIRECTIONS = {
 
 // A report holds a plan the ledger can draw when it carries the preview or plan object.
 const model = (dir, report, doctor) => (dir === "save" ? (report?.preview ? savePlan(report) : null) : report?.plan ? loadPlan(report, doctor) : null)
-// With the server gone, the last plan read stays on the screen (dimmed by the page) instead of a failure.
-const keep = (old, next) => (next.phase === "failed" && next.error.kind === "offline" && old.report ? { ...old, phase: "done" } : next)
+// With the server gone, the last plan read stays on the screen (dimmed by the page) instead of a
+// failure, when it was read for the same scope; a plan for another scope is not this read's.
+const keep = (old, next) => (next.phase === "failed" && next.error.kind === "offline" && old.report && old.scope === next.scope ? { ...old, phase: "done" } : next)
 
 // The ledger is unknown, and nothing in it counts as matching, when doctor could not read this machine
 // or the plan could not be read; the sentence is the engine's (or the server's) own.
@@ -43,8 +44,9 @@ export function Workspace({ session, status, stopped }) {
   const settle = (d, gen, next) => { if (generation.current[d] === gen) setReads((r) => ({ ...r, [d]: keep(r[d], next) })) }
 
   const pathOf = (d, s) => DIRECTIONS[d].read + (d === "load" && s ? "?scope=" + encodeURIComponent(s) : "")
-  // Each read keeps the scope it was made for.
-  const readOne = (d, s = scope) => read(pathOf(d, s)).then((report) => ({ phase: "done", report, at: new Date(), scope: s ?? null }), (error) => ({ phase: "failed", error, at: new Date(), scope: s ?? null }))
+  // Each load read keeps the scope it was made for; a save has none.
+  const scopeOf = (d, s) => (d === "load" ? s ?? null : null)
+  const readOne = (d, s = scope) => read(pathOf(d, s)).then((report) => ({ phase: "done", report, at: new Date(), scope: scopeOf(d, s) }), (error) => ({ phase: "failed", error, at: new Date(), scope: scopeOf(d, s) }))
   const readAll = async (withStatus) => {
     const gens = { save: ++generation.current.save, load: ++generation.current.load }
     setReads((r) => ({ save: { ...r.save, phase: "reading" }, load: { ...r.load, phase: "reading" } }))
@@ -81,7 +83,7 @@ export function Workspace({ session, status, stopped }) {
       setApplying(false)
       if (e instanceof ApiError && e.kind === "stale" && e.body) {
         generation.current[dir]++
-        setReads((r) => ({ ...r, [dir]: { phase: "done", report: e.body, at: new Date(), scope: scope ?? null } }))
+        setReads((r) => ({ ...r, [dir]: { phase: "done", report: e.body, at: new Date(), scope: scopeOf(dir, scope) } }))
         setOutcome({ kind: "stale", dir, digest: shown, at: new Date() })
       } else {
         // A failed apply may have written some steps, so the plan is read again under the failure.
