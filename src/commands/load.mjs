@@ -14,7 +14,7 @@ import { EXIT } from '../schema.mjs';
 import { launchesOf, ownCopies, ownGlobals, readCopies } from '../own-copy.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
 import { tagSettings } from '../profile-tags.mjs';
-import { checkScope, describeSkill, listScopes, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
+import { checkScope, describeSkill, listProfile, listScopes, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
 import { heldKeys, signingAdapter } from '../signing.mjs';
 import { archiveFor, archiveValues, checkListArchives, checkToolArchives, describeArchive, listArchiveFor, parseToolArchives, placeListArchives, placeToolArchives, unusedLines } from '../tool-archive.mjs';
 import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, jobs, knownTools, profileRoot, UsageError } from './context.mjs';
@@ -69,6 +69,9 @@ export async function load(values, m) {
   const itemCtx = ownNpm ? { ...listCtx, ownNpm } : listCtx;
   const tools = own?.registry ?? registry;
   const profile = scope ? scopedProfile(whole, scope) : whole;
+  // The list entries are the whole profile's, with a uv tool the scope names with fewer extras spelled as
+  // the scope spells it: a scope only chooses which of them to plan, and how many of a uv tool's extras.
+  const listed = scope ? listProfile(whole, scopedLists) : whole;
   const select = (profile.tools ?? []).map((t) => t.id).filter((id) => tools.get(id));
   const inventory = select.length ? await inspect({ registry: tools, select, ctx }) : null;
   const toolPlan = (profile.tools ?? []).length ? await planTools({ registry: tools, profile, inventory, ctx, ...(scope ? { scope: new Set(scope.tools) } : {}) }) : [];
@@ -83,13 +86,13 @@ export async function load(values, m) {
   // scoped load plans no launcher, no retired-plugin removal and only the list items its scope names.
   const operations = path.join(m.stateRoot, 'journal', 'operations.jsonl');
   const [lists, launchers, skills] = await Promise.all([
-    planLists({ profile: whole, ctx: itemCtx, installing, only: scopedLists }),
+    planLists({ profile: listed, ctx: itemCtx, installing, only: scopedLists }),
     scope ? [] : planDesktopLaunchers({ applicationRoot: APPLICATION_ROOT, home: m.home, platform: m.platform, env: m.env, receipts: () => (existsSync(operations) ? m.journal().operations() : []) }),
     scope ? planSkills({ scope, profile: whole, ctx: itemCtx, lists: scopedLists }) : [],
   ]);
   // A list item's file (--tool-archive uv:<name>=<wheel>) is checked against the item's action, and its
   // sha256 joins that action's inputs, so the digest binds the file.
-  const checkedLists = await checkListArchives(archives.filter((a) => a.kind !== 'tool'), { desired: lists.desired, profile: whole, ctx: itemCtx, only: scopedLists });
+  const checkedLists = await checkListArchives(archives.filter((a) => a.kind !== 'tool'), { desired: lists.desired, profile: listed, ctx: itemCtx, only: scopedLists });
   for (const c of checkedLists) if (!c.unused) { const d = lists.desired.find((x) => x.id === c.id); d.inputs = { ...d.inputs, archive: c.inputs }; }
   const planned = planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, includeSecrets, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired: scope ? [] : findRetiredPlugins(ctx), launchers, skills, scope });
   const actions = planned.plan.actions.map((a) => {
@@ -123,8 +126,7 @@ export async function load(values, m) {
   try {
     const adapters = Object.fromEntries(tools.ids().filter((id) => tools.get(id).lifecycle).map((id) => [id, executorAdapter(tools.get(id), ctx)]));
     if (signing) adapters['signing-keys'] = signingAdapter({ dataRoot, gpg: signing.gpg, configuredGpg: m.platform === 'win32' ? profile.git?.gpgProgram?.windows : null, env: m.env, platform: m.platform });
-    // List entries are the whole profile's: a scope only chose which of them to plan.
-    adapters.lists = listAdapter({ profile: whole, ctx: itemCtx, archives: placed });
+    adapters.lists = listAdapter({ profile: listed, ctx: itemCtx, archives: placed });
     adapters['retired-plugins'] = retiredPluginsAdapter(ctx);
     const run = await applyLoad({ planned, approval: values.approve, stateRoot: m.stateRoot, journal: m.journal(), jobs: parallel, adapters, signal: m.signal, timeZone, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });
     const results = run.results.map((r) => ({ actionId: r.actionId, operation: r.operation, status: r.status, summary: r.evidence[0]?.summary, ...(r.evidence.length > 1 ? { steps: r.evidence.slice(1).map((e) => e.summary) } : {}) }));

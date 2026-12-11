@@ -16,6 +16,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { launchCommand, whichAll } from './adapters.mjs';
 import { digest } from './canonical.mjs';
 import { freshPath, freshWhich, runArgv, runSteps } from './lifecycle.mjs';
@@ -350,8 +351,20 @@ export function pinConflicts(profile, ownedPackages) {
 // --- uv tool sources --------------------------------------------------------------------------
 
 const uvToolList = fromCommand(['uv', 'tool', 'list', '--show-python'], (t) => lines(t).filter((l) => /^[A-Za-z0-9]/.test(l)).map((l) => { const py = l.match(/\[CPython (\d+\.\d+)/)?.[1]; return l.split(' ')[0] + (py ? ' python=' + py : ''); }));
-// A Python package name as indexes compare it (PEP 503).
+// A Python package name as indexes compare it (PEP 503), which is also how extras compare (PEP 685).
 export const pep503 = (name) => String(name).toLowerCase().replace(/[-_.]+/g, '-');
+
+// A packageLists.uvTools item read as its parts: the name, the extras its first word names in brackets
+// (<name>[a,b]; none for no brackets or []), and the words after it (from=<source>, python=X.Y).
+export function uvItem(x) {
+  const [first, ...rest] = String(x).split(' ');
+  const m = first.match(/^([^[\]]*)\[([^[\]]*)\]$/);
+  return { name: m ? m[1] : first, extras: m ? m[2].split(',').map((e) => e.trim()).filter(Boolean) : [], rest };
+}
+// Extras as save writes them: normalized as PEP 685 does, each once, sorted.
+export const uvExtras = (extras) => [...new Set(extras.map(pep503))].sort();
+// An item's first word with its extras, and no brackets when it names none.
+export const uvFirst = (name, extras) => name + (extras.length ? '[' + extras.join(',') + ']' : '');
 
 // The [tool] table's requirements array of the receipt uv keeps for each tool (uv-receipt.toml): inline
 // tables of a requirement's name and where it comes from. Read without a TOML library, since that array
@@ -417,23 +430,26 @@ function gitFrom(git) {
 }
 
 // Where a tool came from by its receipt: { from } for a git or URL source, { local } for a path on this
-// machine, {} for an index such as PyPI. The requirement that names the tool is the one it came from; the
-// rest are what --with added.
+// machine, neither for an index such as PyPI, each with the extras that requirement names (uvExtras). The
+// requirement that names the tool is the one it came from; the rest are what --with added, never saved.
 function uvSource(text, name) {
   const requirements = uvRequirements(text);
   const own = Array.isArray(requirements) ? requirements.find((r) => r && typeof r === 'object' && pep503(r.name) === pep503(name)) : null;
   if (!own) throw new Error('no requirement there names ' + name);
-  if (typeof own.git === 'string') return { from: gitFrom(own.git) };
-  if (typeof own.url === 'string') return { from: own.url + (own.subdirectory ? '#subdirectory=' + own.subdirectory : '') };
+  const extras = uvExtras(Array.isArray(own.extras) ? own.extras.filter((e) => typeof e === 'string') : []);
+  if (typeof own.git === 'string') return { from: gitFrom(own.git), extras };
+  if (typeof own.url === 'string') return { from: own.url + (own.subdirectory ? '#subdirectory=' + own.subdirectory : ''), extras };
   const local = own.path ?? own.directory ?? own.editable ?? own.virtual;
-  return typeof local === 'string' ? { local } : {};
+  return typeof local === 'string' ? { local, extras } : { extras };
 }
 
 // What save keeps of each uv tool: '<name> python=X.Y' as uv tool list --show-python reports it, with
 // from=<source> before the Python when the tool's receipt in the folder uv tool dir names holds a git or URL
-// source. A tool from an index keeps that spelling, so an unchanged machine saves an unchanged profile, and
-// so does one whose receipt cannot be read or names a path only this machine has; notes says which, and save
-// prints them.
+// source, and the extras that receipt's own requirement names in brackets after the name,
+// '<name>[a,b] from=<source> python=X.Y'. A tool from an index with no extras keeps that spelling, so an
+// unchanged machine saves an unchanged profile, and so does one whose receipt cannot be read; one whose
+// receipt names a path only this machine has keeps its extras without its source. notes says which, and
+// save prints them.
 async function uvToolsWithSources(ctx) {
   const listed = await uvToolList(ctx);
   if (!listed.ok) return listed;
@@ -447,10 +463,24 @@ async function uvToolsWithSources(ctx) {
     let source;
     try { source = uvSource(readFileSync(file, 'utf8'), name); }
     catch (e) { notes.push(name + ' is saved without the source it was installed from: ' + file + ' cannot be read (' + (e.code ?? e.message) + ')'); return entry; }
-    if (source.local) { notes.push(name + ' is saved without its source: it was installed from ' + source.local + ', a path on this machine'); return entry; }
-    return source.from ? [name, 'from=' + source.from, ...rest].join(' ') : entry;
+    if (source.local) notes.push(name + ' is saved without its source: it was installed from ' + source.local + ', a path on this machine');
+    return [uvFirst(name, source.extras), ...(source.from ? ['from=' + source.from] : []), ...rest].join(' ');
   });
   return { ok: true, have, notes };
+}
+
+// The argv that installs a packageLists.uvTools item (entry.archive: the file --tool-archive brought for it,
+// placed by src/tool-archive.mjs). An item without extras, given no file or a single wheel, keeps the argv
+// it had before extras were saved.
+function uvInstall(p, e) {
+  const { name, extras, rest } = uvItem(p);
+  const py = rest.find((x) => x.startsWith('python='))?.slice(7);
+  const python = py ? ['--python', py] : [];
+  const spec = uvFirst(name, extras);
+  if (e?.archive?.wheels) return ['uv', 'tool', 'install', '--no-index', '--find-links', e.archive.path, spec, ...python];
+  const from = e?.archive ? (extras.length ? pathToFileURL(e.archive.path).href : e.archive.path) : rest.find((x) => x.startsWith('from='))?.slice(5);
+  if (!from) return ['uv', 'tool', 'install', spec, ...python];
+  return ['uv', 'tool', 'install', '--from', extras.length ? spec + ' @ ' + from : from, name, ...python];
 }
 
 const PACKAGE_LISTS = {
@@ -461,8 +491,12 @@ const PACKAGE_LISTS = {
   // A tool installed from a git or URL source is saved as '<name> from=<source> python=<major.minor>' and
   // installed with uv tool install --from <source>, since its name alone installs whatever PyPI holds
   // under that name; given a wheel (--tool-archive uv:<name>=<wheel>, entry.archive) it installs from that
-  // file instead. A tool still counts as there by its name.
-  uvTools: { exe: 'uv', name: (x) => x.split(' ')[0], read: uvToolList, saveRead: uvToolsWithSources, install: (p, e) => { const [name, ...rest] = p.split(' '); const py = rest.find((x) => x.startsWith('python='))?.slice(7); const from = e?.archive?.path ?? rest.find((x) => x.startsWith('from='))?.slice(5); return ['uv', 'tool', 'install', ...(from ? ['--from', from] : []), name, ...(py ? ['--python', py] : [])]; } },
+  // file instead. A tool installed with extras is saved as '<name>[a,b] ...' and installed with them: from an
+  // index as uv tool install <name>[a,b], from a source or a wheel through the PEP 508 direct reference
+  // --from '<name>[a,b] @ <source or the wheel's file URL>' <name>. Given a wheelhouse (entry.archive.wheels,
+  // the folder it was unpacked into) it installs <name>[a,b] with --no-index --find-links <folder>, so uv
+  // asks no index. A tool still counts as there by its name, whatever extras it was installed with.
+  uvTools: { exe: 'uv', name: (x) => uvItem(x).name, read: uvToolList, saveRead: uvToolsWithSources, install: uvInstall },
   rustupToolchains: { exe: 'rustup', read: fromCommand(['rustup', 'toolchain', 'list'], (t) => lines(t).map((l) => l.split(' ')[0])), install: (p) => ['rustup', 'toolchain', 'install', p] },
   chocoPackages: { exe: 'choco', read: fromCommand(['choco', 'list', '--limit-output'], (t) => lines(t).map((l) => l.split('|')[0]).filter((n) => n !== 'chocolatey')), install: (p) => ['choco', 'install', '-y', p] },
   dotnetTools: { exe: 'dotnet', read: fromCommand(['dotnet', 'tool', 'list', '-g'], (t) => lines(t).slice(2).map((l) => l.split(/\s+/)[0])), install: (p) => ['dotnet', 'tool', 'install', '-g', p] },

@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { whichAll } from './adapters.mjs';
 import { sha256 } from './canonical.mjs';
-import { LISTS, npmGlobalRoot, npmName, npmPin } from './lists.mjs';
+import { LISTS, npmGlobalRoot, npmName, npmPin, pep503, uvExtras, uvFirst, uvItem } from './lists.mjs';
 import { expandTokens, run } from './runtime.mjs';
 import { EXIT, validate } from './schema.mjs';
 import { findSkills, scan } from '../scripts/skill-sources.mjs';
@@ -45,6 +45,22 @@ const NPM = 'npm:';
 const under = (p, dir) => p === dir.replace(/\/$/, '') || p.startsWith(dir.replace(/\/$/, '') + '/');
 const listOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 const keysOf = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v) : []);
+const UV = 'packageLists.uvTools';
+
+// What a scope's packageLists.uvTools item n makes of the profile item d: null when the two differ once both
+// items' extras are set aside; else the extras n names that d does not hold (PEP 685 compared), or, when
+// there are none, the spelling the load plans: d when n names all of d's extras, otherwise n with its extras
+// as save writes them, so no brackets and [] both name the base package.
+function narrowed(n, d) {
+  const a = uvItem(n);
+  const b = uvItem(d);
+  if (a.name !== b.name || a.rest.join(' ') !== b.rest.join(' ')) return null;
+  const have = new Set(b.extras.map(pep503));
+  const want = uvExtras(a.extras);
+  const missing = want.filter((x) => !have.has(x));
+  if (missing.length) return { missing };
+  return { spelled: want.length === have.size ? d : [uvFirst(a.name, want), ...a.rest].join(' ') };
+}
 
 // Each name in the scope that a scoped load never restores, with its reason. A signing-key or held path
 // is named for that before it is named as a secrets/ path.
@@ -107,7 +123,9 @@ function skillSources(profile, ctx) {
 // The scope checked against the profile: each tool pinned under its tools, each file a files or dirs
 // entry, each list one src/lists.mjs knows with items that list declares, and each skill set one of its
 // skill-link sources, or an npm package the same scope's npmGlobals installs at a version the profile
-// pins. Returns, per list, the items as that list spells them.
+// pins. A packageLists.uvTools item may name fewer of a profile item's extras (narrowed), and one profile
+// item only once. Returns, per list, the items as that list spells them, a narrowed uv item as the load
+// plans it (listProfile).
 export function checkScope(scope, profile, ctx) {
   const wrong = [];
   const pinned = new Set((profile.tools ?? []).map((t) => t.id));
@@ -121,10 +139,20 @@ export function checkScope(scope, profile, ctx) {
     const declared = spec.items(profile, ctx).map((e) => e.item);
     const spelled = (n) => { try { return expandTokens(n, { home: ctx.home, cliProxyApiHome: ctx.cliProxyApiHome, windows: ctx.platform === 'win32' }); } catch { return n; } };
     const items = new Set();
+    const named = new Map();
     for (const n of names) {
       const hit = declared.find((d) => d === n || d === spelled(n));
-      if (hit) items.add(hit);
-      else wrong.push(n + ' is not an item of the list ' + key + ' in this profile on this platform');
+      if (key !== UV) {
+        if (hit) items.add(hit);
+        else wrong.push(n + ' is not an item of the list ' + key + ' in this profile on this platform');
+        continue;
+      }
+      const tries = hit ? [[hit, { spelled: hit }]] : declared.map((d) => [d, narrowed(n, d)]).filter(([, r]) => r);
+      const [d, r] = tries.find(([, x]) => x.spelled) ?? tries[0] ?? [];
+      if (!r) wrong.push(n + ' is not an item of the list ' + key + ' in this profile on this platform');
+      else if (r.missing) wrong.push(n + ' names ' + (r.missing.length === 1 ? 'the extra ' : 'the extras ') + r.missing.join(', ') + ', which the item ' + d + ' of the list ' + key + ' in this profile does not hold');
+      else if (named.has(d) && named.get(d).spelled !== r.spelled) wrong.push(named.get(d).n + ' and ' + n + ' both name the item ' + d + ' of the list ' + key + ', which a scope names once');
+      else { named.set(d, { n, spelled: r.spelled }); items.add(r.spelled); }
     }
     lists.set(key, items);
   }
@@ -137,6 +165,17 @@ export function checkScope(scope, profile, ctx) {
   }
   if (wrong.length) throw new ScopeError(scope.file + ' names what the profile does not hold: ' + wrong.join('; '));
   return lists;
+}
+
+// The profile a scoped load plans and applies its list items from: the whole profile, with each
+// packageLists.uvTools item the scope names with fewer extras spelled as checkScope planned it (lists), so
+// its action installs only the scope's extras. A scope that narrows none leaves the profile as it is.
+export function listProfile(profile, lists) {
+  const named = [...(lists.get(UV) ?? [])];
+  const items = profile.packageLists?.uvTools;
+  if (!Array.isArray(items) || !named.length) return profile;
+  const spelled = items.map((d) => (typeof d !== 'string' || named.includes(d) ? d : named.find((n) => narrowed(n, d)?.spelled === n) ?? d));
+  return spelled.some((s, i) => s !== items[i]) ? { ...profile, packageLists: { ...profile.packageLists, uvTools: spelled } } : profile;
 }
 
 // What is wrong with an npm:<package> set, or null: its skills come from the package the scope's own

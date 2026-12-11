@@ -1,6 +1,6 @@
 # Scoped load
 
-`agenv load --scope <name>` restores only the part of a profile one machine needs, such as a machine image that should carry nothing its work does not use. The part is a scope: `scopes/<name>.json` in the profile's data root, the folder the product manifest declares as `profileLayout.scopes`, checked by [`schemas/scope.schema.json`](../schemas/scope.schema.json). The [contract](CONTRACT.md#scoped-load) points here, `test/load-scope-own.test.mjs` holds the rules for [own copies](#own-copies-on-linux-and-macos), `test/scope-npm-skills.test.mjs` those for [skills an npm package ships](#skills-an-npm-package-ships), and `test/load-scope.test.mjs` every other rule below.
+`agenv load --scope <name>` restores only the part of a profile one machine needs, such as a machine image that should carry nothing its work does not use. The part is a scope: `scopes/<name>.json` in the profile's data root, the folder the product manifest declares as `profileLayout.scopes`, checked by [`schemas/scope.schema.json`](../schemas/scope.schema.json). The [contract](CONTRACT.md#scoped-load) points here, `test/load-scope-own.test.mjs` holds the rules for [own copies](#own-copies-on-linux-and-macos), `test/scope-npm-skills.test.mjs` those for [skills an npm package ships](#skills-an-npm-package-ships), `test/uv-extras.test.mjs` those for [uv tools with fewer extras](#uv-tools-with-fewer-extras), and `test/load-scope.test.mjs` every other rule below.
 
 ## The scope file
 
@@ -12,7 +12,7 @@ The name is lowercase letters, digits and hyphens. Every key is optional, at lea
 | `tools` | Tool ids in the vocabulary `agenv save --select` takes, each one the profile pins under `tools` | Its install or update at the profile's pin. Its configure action (the profile's `settings`), settings files, plugins and list items come only when `files` or `lists` name them; a `settings` configure action has no key here and is never planned. |
 | `skills` | Set name to skill names. A set is the folder name of a skill source's checkout: with `skillLinks.discover`, a folder under one of its roots that serves its repository (the folder `prefer` names when several checkouts share one), found without asking GitHub, since an image bakes with no GitHub access; with `skillLinks.sources`, the folder above a listed skills folder. A skill is a folder holding `SKILL.md` at any depth under a skills folder the checkout ships from (its `skills/` folder, or a plugin its marketplace exports), found the way `scripts/link-skills.mjs` finds them. A set named `npm:<package>` is the `skills/` folder of that npm package ([below](#skills-an-npm-package-ships)). | A whole copy in `<home>/.agents/skills/<name>` |
 | `files` | Profile paths of `files` or `dirs` entries | The file actions a full load plans for those entries, and no others |
-| `lists` | A list key as `src/lists.mjs` names it (`npmGlobals`, `git`) to the items to restore, spelled as that list's items are spelled; a path may keep its `{HOME}` token | Only those items |
+| `lists` | A list key as `src/lists.mjs` names it (`npmGlobals`, `git`) to the items to restore, spelled as that list's items are spelled; a path may keep its `{HOME}` token, and a uv tool may name fewer of its extras ([below](#uv-tools-with-fewer-extras)) | Only those items, a uv tool with the extras the scope names |
 
 ```json
 {
@@ -26,7 +26,13 @@ The name is lowercase letters, digits and hyphens. Every key is optional, at lea
 
 A prerequisite of a scoped tool that the scope does not name, such as git for lazycodex, or node for codex on Windows, is never installed or updated: present at any version it satisfies the tool, and missing it is a blocked `out-of-scope` action naming the tool that needs it, with that tool blocked behind it.
 
-A scope that is missing, is not JSON, names nothing or fails the schema exits 2 naming its path. So does one naming a tool agenv does not know (the same message `--select` gives), a tool the profile does not pin, a path that is not a `files` or `dirs` entry, a list load does not restore, an item the profile's list lacks on this platform, a set that is no skill source's checkout, or an `npm:` set whose package the scope's `lists.npmGlobals` does not name at the version the profile pins.
+A scope that is missing, is not JSON, names nothing or fails the schema exits 2 naming its path. So does one naming a tool agenv does not know (the same message `--select` gives), a tool the profile does not pin, a path that is not a `files` or `dirs` entry, a list load does not restore, an item the profile's list lacks on this platform, a uv tool with an extra its profile item lacks or one profile uv tool under two spellings ([below](#uv-tools-with-fewer-extras)), a set that is no skill source's checkout, or an `npm:` set whose package the scope's `lists.npmGlobals` does not name at the version the profile pins.
+
+## uv tools with fewer extras
+
+A scope's `packageLists.uvTools` item names a profile item when the two are equal once both items' extras are set aside, and every extra the scope's item names, compared as PEP 685 normalizes extras, is one the profile item holds. No brackets, or empty brackets `[]`, name the base package. With the profile holding `tidy-lint[toml-support,yaml] python=3.11`, a scope may name it as that, as `tidy-lint[yaml] python=3.11` or as `tidy-lint python=3.11`, so a machine image that needs only a tool's base package can name it after the profile records the tool's extras.
+
+The load plans the scope's spelling with its extras written as save writes them, so it installs only those extras, and the plan line, the digest and the `--json` actions and results show that spelling: `tidy-lint[] python=3.11` plans `tidy-lint python=3.11`. A tool there by its name is there, whatever extras it was installed with, as in an unscoped load. A scope item naming an extra the profile item lacks exits 2, naming the item and each such extra, and so does a profile item the scope names under two spellings. Every other list matches an item only as the profile spells it.
 
 ## Skills an npm package ships
 

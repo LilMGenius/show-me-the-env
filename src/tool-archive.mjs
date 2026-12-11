@@ -7,21 +7,23 @@
 // and before the journal opens. A matching file goes into the download cache under its digest,
 // which src/download.mjs re-hashes before use, so the step finds it there and makes no request.
 //
-// A key form takes a list item's archive instead: uv:<name>=<wheel> for a packageLists.uvTools item, and
-// skills:<source>=<.tar.gz or .zip> for a skillPackages item (the folders the skills CLI writes for that
-// source, src/skill-archive.mjs). agenv carries no digest for either, so the wheel's sha256, or each skill
-// folder's sha256 as a scoped skill copy computes it, goes into that item's action and the plan, its digest
-// and the approval bind it: the preview and --approve must be given the same file. Those refusals exit 2
-// the same way.
+// A key form takes a list item's archive instead: uv:<name>=<wheel> for a packageLists.uvTools item, or
+// uv:<name>=<.zip or .tar.gz of wheels> (a wheelhouse: one wheel of <name> and the wheels it needs, which uv
+// installs with no index), and skills:<source>=<.tar.gz or .zip> for a skillPackages item (the folders the
+// skills CLI writes for that source, src/skill-archive.mjs). agenv carries no digest for any of them, so the
+// wheel's or the wheelhouse's sha256 (with the wheels it holds), or each skill folder's sha256 as a scoped
+// skill copy computes it, goes into that item's action and the plan, its digest and the approval bind it:
+// the preview and --approve must be given the same file. Those refusals exit 2 the same way.
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { portable, sha256 as sha } from './canonical.mjs';
 import { hashFile } from './download.mjs';
 import { EXIT } from './exit-codes.mjs';
 import { downloadCache } from './lifecycle.mjs';
-import { LISTS, pep503, sourceKey } from './lists.mjs';
+import { LISTS, pep503, sourceKey, uvItem } from './lists.mjs';
 import { skillFolders } from './skill-archive.mjs';
+import { readArchive } from './unpack.mjs';
 
 export class ArchiveError extends Error {
   constructor(message, exitCode = EXIT.invalidInput) { super(message); this.exitCode = exitCode; }
@@ -32,7 +34,7 @@ const routeName = (r) => r?.name ?? (r?.manager ? 'the ' + r.manager + ' route' 
 const OPERATIONS = ['install', 'update'];
 // The list each key form names an item of, and how an item of it is matched to the key.
 const KINDS = {
-  uv: { list: 'packageLists.uvTools', what: 'uv tool', same: (item, key) => pep503(item.split(' ')[0]) === pep503(key) },
+  uv: { list: 'packageLists.uvTools', what: 'uv tool', same: (item, key) => pep503(uvItem(item).name) === pep503(key) },
   skills: { list: 'skillPackages', what: 'skill package', same: (item, key) => sourceKey(item) === sourceKey(key) },
 };
 
@@ -122,11 +124,34 @@ export function wheelName(file) {
   return m ? { distribution: m[1], version: m[2] } : null;
 }
 
+// The wheels of a wheelhouse, a .zip or .tar.gz (told by its bytes, src/unpack.mjs) whose every entry is a
+// .whl file at its top level, exactly one of them a wheel of name (PEP 427 distribution, PEP 503 compared):
+// each as { name, data }, sorted by name, and own, that one's file name. A ./ before a name, and the ./
+// entry tar -C <folder> . writes, are the top level. Every refusal is an Error saying what the archive holds.
+export function wheelhouse(bytes, name) {
+  const wheels = new Map();
+  for (const e of readArchive(bytes)) {
+    const p = e.path.replace(/^(\.\/)+/, '');
+    if (!p || p === '.') continue;
+    if (e.type !== 'file') throw new Error('it holds ' + e.path + ', ' + (e.type === 'dir' ? 'a folder' : e.type === 'link' ? 'a link' : 'an entry that is no file') + '; a wheelhouse holds only .whl files at its top level');
+    if (p.includes('/')) throw new Error('it holds ' + e.path + ', which is not at its top level; a wheelhouse holds only .whl files at its top level');
+    if (!/^[A-Za-z0-9._+!-]+$/.test(p) || !wheelName(p)) throw new Error('it holds ' + p + ', which is not a .whl file named as a wheel is (<distribution>-<version>-<python>-<abi>-<platform>.whl); a wheelhouse holds nothing else');
+    if (wheels.has(p)) throw new Error('it holds ' + p + ' twice');
+    wheels.set(p, e.data);
+  }
+  const all = [...wheels.keys()].sort();
+  const own = all.filter((f) => pep503(wheelName(f).distribution) === pep503(name));
+  if (!own.length) throw new Error('it holds no wheel of ' + name + (all.length ? '; its wheels are ' + all.join(', ') : ', and no wheel at all'));
+  if (own.length > 1) throw new Error('it holds ' + own.length + ' wheels of ' + name + ', ' + own.join(' and ') + '; a wheelhouse holds exactly one');
+  return { wheels: all.map((f) => ({ name: f, data: wheels.get(f) })), own: own[0] };
+}
+
 // Each key form's file against the list actions planLists (src/lists.mjs) made for this load: the file
-// must be what its kind takes (a wheel of the item's distribution, or skill folders), and its item one this
-// load covers (only: a scope's items, as checkScope returns them) and plans, not blocked. Each comes back
-// with its sha256, the action it goes with (id) and what that action's inputs bind (inputs); an item
-// already here leaves its file unused, as a tool at its pin does.
+// must be what its kind takes (a wheel of the item's distribution, which a .whl name says; otherwise a
+// wheelhouse holding one; or skill folders), and its item one this load covers (only: a scope's items, as
+// checkScope returns them) and plans, not blocked. Each comes back with its sha256, the action it goes with
+// (id) and what that action's inputs bind (inputs: a wheelhouse adds the wheel file names it holds); an
+// item already here leaves its file unused, as a tool at its pin does.
 export async function checkListArchives(archives, { desired, profile, ctx, only = null }) {
   const checked = [];
   for (const a of archives) {
@@ -137,7 +162,14 @@ export async function checkListArchives(archives, { desired, profile, ctx, only 
     const sha256 = sha(bytes);
     let entry;
     let inputs;
-    if (a.kind === 'uv') {
+    if (a.kind === 'uv' && !/\.whl$/i.test(a.file)) {
+      let house;
+      try { house = wheelhouse(bytes, a.key); }
+      catch (e) { throw new ArchiveError(flag(a) + ': ' + a.file + ' is not a wheelhouse, a .zip or .tar.gz holding only .whl files with one wheel of ' + a.key + ': ' + e.message); }
+      const wheels = house.wheels.map((w) => w.name);
+      entry = { file: a.file, sha256, ...wheelName(house.own), wheels };
+      inputs = { sha256, wheels };
+    } else if (a.kind === 'uv') {
       const wheel = wheelName(a.file);
       if (!wheel) throw new ArchiveError(flag(a) + ': ' + a.file + ' is not named as a wheel is (<distribution>-<version>-<python>-<abi>-<platform>.whl), so uv would not install it');
       if (pep503(wheel.distribution) !== pep503(a.key)) throw new ArchiveError(flag(a) + ': ' + a.file + ' is a wheel of ' + wheel.distribution + ', not of ' + a.key + '; a uv tool is installed only from a wheel of its own name');
@@ -172,15 +204,18 @@ export function listArchiveFor(checked, inputs, home) {
 }
 
 // What a preview line adds for an action's archive: the file, and the digests the plan binds when there
-// are (a wheel's sha256, each skill folder's).
-export const describeArchive = (archive) => ' with its archive from ' + archive.file + (archive.distribution ? ' (wheel sha256 ' + archive.sha256 + ')' : archive.skills ? ' (' + archive.skills.map((s) => 'skill ' + s.name + ' sha256 ' + s.sha256).join(', ') + ')' : '');
+// are (a wheelhouse's sha256 and its wheels, a wheel's sha256, each skill folder's).
+export const describeArchive = (archive) => ' with its archive from ' + archive.file + (archive.wheels ? ' (wheelhouse sha256 ' + archive.sha256 + ': ' + archive.wheels.join(', ') + ')' : archive.distribution ? ' (wheel sha256 ' + archive.sha256 + ')' : archive.skills ? ' (' + archive.skills.map((s) => 'skill ' + s.name + ' sha256 ' + s.sha256).join(', ') + ')' : '');
 
 // Puts each list item's file in the download cache under its sha256 with its own name (uv reads a wheel's
 // name), hashed again as a tool's file is: a file that changed since the check exits 4, a copy that cannot
-// be made exits 5. Returns, by list and item, where its action finds the file and what the plan bound.
+// be made exits 5. A wheelhouse is unpacked there instead, from bytes hashed again, into the folder
+// <sha256>/wheelhouse that uv --find-links reads. Returns, by list and item, where its action finds the file
+// or folder and what the plan bound.
 export async function placeListArchives(checked, ctx) {
   const placed = new Map();
   for (const a of checked.filter((c) => !c.unused)) {
+    if (a.inputs.wheels) { placed.set(a.list + '\n' + a.item, { path: unpackWheelhouse(a, ctx), ...a.inputs }); continue; }
     const dir = path.join(downloadCache(ctx), 'archives', a.sha256);
     const to = path.join(dir, path.basename(a.file));
     const temp = path.join(dir, '.archive-' + randomUUID());
@@ -199,5 +234,31 @@ export async function placeListArchives(checked, ctx) {
     placed.set(a.list + '\n' + a.item, { path: to, ...a.inputs });
   }
   return placed;
+}
+
+// The wheels of a checked wheelhouse written to <download cache>/archives/<sha256>/wheelhouse, from the bytes
+// read now when their sha256 is still the one the plan binds, through a folder beside it renamed into place
+// over an earlier one. Its refusals exit as placeListArchives' do.
+function unpackWheelhouse(a, ctx) {
+  const dir = path.join(downloadCache(ctx), 'archives', a.sha256);
+  const to = path.join(dir, 'wheelhouse');
+  const temp = path.join(dir, '.unpack-' + randomUUID());
+  let got;
+  try {
+    const bytes = readFileSync(a.file);
+    got = sha(bytes);
+    if (got === a.sha256) {
+      mkdirSync(temp, { recursive: true });
+      for (const w of wheelhouse(bytes, a.key).wheels) writeFileSync(path.join(temp, w.name), w.data);
+      rmSync(to, { recursive: true, force: true });
+      renameSync(temp, to);
+    }
+  } catch (e) {
+    throw new ArchiveError(flag(a) + ': could not unpack ' + a.file + ' into the download cache ' + dir + ': ' + e.message, EXIT.failure);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+  if (got !== a.sha256) throw new ArchiveError(flag(a) + ': ' + a.file + ' changed after it was checked: it has sha256 ' + got + ' now, not ' + a.sha256, EXIT.conflict);
+  return to;
 }
 
