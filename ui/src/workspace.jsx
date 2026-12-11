@@ -70,6 +70,9 @@ export function Workspace({ session, status, stopped }) {
   const current = shown(dir)
   const unknown = unknownOf(status, DIRECTIONS[dir].what, current)
   const plan = unknown ? null : model(dir, current.report, doctor)
+  // While the plan is read again after a receipt, the digest that receipt applied is done: it is not
+  // offered for approval or shown as not approved under its own receipt.
+  const offered = outcome?.kind === "receipt" && outcome.dir === dir && current.phase === "reading" && plan?.digest === outcome.digest ? null : plan
 
   const approve = async () => {
     const shown = plan.digest
@@ -78,7 +81,8 @@ export function Workspace({ session, status, stopped }) {
       const result = await apply(DIRECTIONS[dir].apply, dir === "load" && scope ? { digest: shown, scope } : { digest: shown })
       setOutcome({ kind: "receipt", dir, result, digest: shown })
       setApplying(false)
-      await readAll(true)
+      // The step that sent the digest ends with the engine's answer; the plan is read again behind it.
+      readAll(true)
     } catch (e) {
       setApplying(false)
       if (e instanceof ApiError && e.kind === "stale" && e.body) {
@@ -88,7 +92,7 @@ export function Workspace({ session, status, stopped }) {
       } else {
         // A failed apply may have written some steps, so the plan is read again under the failure.
         setOutcome({ kind: "failed", dir, error: e, result: e.body, digest: shown })
-        if (e.kind !== "offline") await readAll(true)
+        if (e.kind !== "offline") readAll(true)
       }
     }
   }
@@ -113,9 +117,9 @@ export function Workspace({ session, status, stopped }) {
         onScope={scopeTo}
         onReadAgain={() => { setOutcome(null); readAll(true) }}
         stale={outcome?.kind === "stale" && outcome.dir === dir ? outcome : null}
-        approval={<Approval session={session} dir={dir} scope={dir === "load" ? scope : null} read={current} plan={plan} stopped={stopped} onApprove={approve} />}
+        approval={<Approval session={session} dir={dir} scope={dir === "load" ? scope : null} read={current} plan={offered} stopped={stopped} onApprove={approve} />}
       />
-      <Sheet key={dir} session={session} dir={dir} scope={dir === "load" ? scope : null} read={current} plan={plan} outcome={outcome?.dir === dir ? outcome : null} />
+      <Sheet key={dir} session={session} dir={dir} scope={dir === "load" ? scope : null} read={current} plan={offered} outcome={outcome?.dir === dir ? outcome : null} />
     </div>
   )
 }
