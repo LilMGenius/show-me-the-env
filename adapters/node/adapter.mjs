@@ -11,32 +11,37 @@ import { WINGET_HINT, archiveRoot, userToolRoot, winget, wingetOffers, windowsTa
 
 const SOURCES = ['https://nodejs.org/en/download', 'https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/OpenJS/NodeJS/LTS'];
 
+// nodejs.org publishes each release as .tar.xz and .tar.gz. GNU tar unpacks .tar.xz only through an external xz program, which a
+// minimal Linux image lacks (measured 2026-12-11: a lab VM image had none, and node's unpack failed there), so Linux takes the
+// .tar.gz every tar unpacks; macOS's tar reads xz itself and keeps the smaller .tar.xz. Each digest below is its target's format.
+const FORMAT = { linux: { ext: '.tar.gz', unpack: '-xzf' }, darwin: { ext: '.tar.xz', unpack: '-xJf' } };
 const TARBALLS = Object.freeze({
-  // From https://nodejs.org/dist/v24.22.1/SHASUMS256.txt, read 2026-11-03.
+  // From https://nodejs.org/dist/v24.22.1/SHASUMS256.txt, read 2026-11-03 (macOS) and 2026-12-11 (Linux).
   '24.22.1': {
     'darwin-arm64': '654ba79de6155647e22321932b45f2a1ccb705976cc337c9b8e278beb085a628',
     'darwin-x64': '65e450f90a6eaacd5000f611861c4ce65fadc87f813795dc4ed0c0e5f2fca2d4',
-    'linux-arm64': 'dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e',
-    'linux-x64': '6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6',
+    'linux-arm64': '33c37be234ba8bee041961047b19160f4d7d0f164e8e246f78bdd10feff148b3',
+    'linux-x64': 'eb6728e77c576a35162c122c45ccadf224d89ff00abc8dae46cc2897c6002d7c',
   },
   // From https://nodejs.org/dist/v26.15.0/SHASUMS256.txt, read 2026-12-11.
   '26.15.0': {
     'darwin-arm64': '301ba5407ac685098145d542eebcba79937595064d4b65a57a94321821c2cf1f',
     'darwin-x64': '6ea62e191315c53c3151e0e28ea4bf7c170b72872774d34f9d7176b5f411aa22',
-    'linux-arm64': '9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af',
-    'linux-x64': '8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6',
+    'linux-arm64': '7fee839b2ac4e5f1ed4cf56c2e484b317e9ca8e06b7829fa10ba465a98251e67',
+    'linux-x64': 'a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0',
   },
 });
 
 function tarballSteps(ctx, { version }) {
-  const target = (ctx.platform === 'darwin' ? 'darwin' : 'linux') + '-' + (ctx.arch === 'arm64' ? 'arm64' : 'x64');
+  const os = ctx.platform === 'darwin' ? 'darwin' : 'linux';
+  const target = os + '-' + (ctx.arch === 'arm64' ? 'arm64' : 'x64');
   const sha256 = TARBALLS[version]?.[target];
   if (!sha256) throw new LifecycleError('no-digest', 'agenv carries no sha256 for node ' + version + ' on ' + target + ' (it has ' + Object.keys(TARBALLS).join(', ') + '), and it downloads nothing it cannot check', null, 'unsupported');
   const root = userToolRoot(ctx, 'node', version);
   return [
-    { fetch: { url: 'https://nodejs.org/dist/v' + version + '/node-v' + version + '-' + target + '.tar.xz', sha256, as: 'archive' } },
+    { fetch: { url: 'https://nodejs.org/dist/v' + version + '/node-v' + version + '-' + target + FORMAT[os].ext, sha256, as: 'archive' } },
     { mkdir: root },
-    { run: ['tar', '-xJf', '{archive}', '-C', root, '--strip-components=1'] },
+    { run: ['tar', FORMAT[os].unpack, '{archive}', '-C', root, '--strip-components=1'] },
     { pathAdd: path.join(root, 'bin') },
   ];
 }
