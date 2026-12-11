@@ -1,6 +1,48 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.122.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "uv tools lost their extras and needed an index to install",
+          "breaking": false,
+          "bullets": [
+            "Save writes the extras of a uv tool's own receipt requirement into the item's first word, <name>[a,b], each normalized as PEP 685 does, sorted and joined with commas; a tool without extras saves as before, and what --with added stays unsaved",
+            "Load installs an item's extras: uv tool install <name>[a,b] from an index, and uv tool install --from '<name>[a,b] @ <source>' <name> from a from= source or a single wheel's file URL; an item without extras keeps its argv byte for byte, and a tool still counts as there by its name alone",
+            "A scope's packageLists.uvTools item may name fewer of a profile item's extras, no brackets or [] naming the base package; the load plans, shows and installs the scope's spelling, and an extra the profile item lacks, or one item named under two spellings, exits 2 naming it; every other list keeps exact matching",
+            "--tool-archive uv:<name>=<file> also takes a .zip or .tar.gz of wheels holding exactly one wheel of <name>; load unpacks it into the download cache under its sha256 from bytes hashed again and installs it with --no-index --find-links, so uv asks no index",
+            "A wheelhouse with no wheel of <name>, two of them, or an entry that is not a top-level .whl file exits 2 naming it; its sha256 and wheel names join the plan line, the digest and the --json archive entry, so preview and --approve need the same file",
+            "test/uv-extras.test.mjs covers each rule with a fake uv on Linux and pins the digests the base commit planned for items, a scope and a single wheel without the new spellings",
+            "docs/CONTRACT.md, docs/SCOPES.md, docs/TOOL-ARCHIVE.md, the load skill, README, the scope schema comment and llms-full.txt describe the new forms"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "cli",
+          "subject": "agenv hooks with no verb or --help ran a hook repair",
+          "breaking": false,
+          "bullets": [
+            "Agenv hooks with no words, --help or -h handed them to the repair CLI, whose default verb heal rewrites the machine's hook settings, instead of printing a usage",
+            "bin/agenv.mjs answers those forms with the hooks usage, each verb (status, patch, heal, watch, install-watch) and what it does, and exits 0 before it looks for node or starts the CLI",
+            "--help or -h among other words prints the usage too; every other word still reaches the repair CLI as before",
+            "test/hooks-usage.test.mjs runs the three forms in a scratch home whose node processes load a preload that records and stops any start of src/hooks/cli.mjs, checks the hook settings keep their bytes, and checks that a verb still starts the CLI",
+            "docs/HOOKS.md says what the bare command prints"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "release",
+          "subject": "release copies named the repository they came from",
+          "breaking": false,
+          "bullets": [
+            "The header comments of tools/release/release.mjs and .github/workflows/release.yml now say what the files do, not which closed repository they were ported from (moatwheel repokit 12ac4da)",
+            "No code line changes; node tools/release/release.mjs --selftest passes"
+          ]
+        }
+      ]
+    },
     "0.121.0": {
       "commits": [
         {
