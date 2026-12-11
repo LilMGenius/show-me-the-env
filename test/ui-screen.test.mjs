@@ -371,3 +371,21 @@ test("the header's labels keep their words at 320 px", { skip }, async (t) => {
     assert.deepEqual(labels.filter((l) => l.lines > 1).map((l) => l.text), [], "a header label broke inside its word: " + JSON.stringify(labels))
   })
 })
+
+// The controls hold their place when doctor answers (visual-qa round 3, G6): at 390 px the line under the
+// ledger's title gained doctor's facts and a second line, pushing the direction keys and the rows down.
+test("the direction keys hold their place when doctor answers", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers }) => {
+    const held = gate()
+    const facts = { ...answers.status, signing: { status: "not-checked" } }
+    answers.status = () => held.p.then(() => facts)
+    await b.viewport(390, 844)
+    await open()
+    assert.ok(await b.waitFor("document.querySelector('#ledger')?.getAttribute('aria-busy') !== 'true' && document.querySelector('#ledger .seg button')"))
+    const before = await b.evaluate("document.querySelector('#ledger .seg').getBoundingClientRect().top")
+    held.open()
+    assert.ok(await b.waitFor("document.querySelector('#ledger .sub')?.innerText.includes('commit signing not checked')"), "doctor's answer never arrived")
+    const after = await b.evaluate("document.querySelector('#ledger .seg').getBoundingClientRect().top")
+    assert.ok(Math.abs(after - before) <= 2, "the direction keys moved " + Math.round(after - before) + " px when doctor answered")
+  })
+})
