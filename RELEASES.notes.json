@@ -1,6 +1,152 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.119.0": {
+      "commits": [
+        {
+          "type": "docs",
+          "scope": "tags",
+          "subject": "docs said save tags its commit while the push tags them all",
+          "breaking": false,
+          "bullets": [
+            "docs/TAGS.md owns the push workflow, the semver names, which commits, retention and the old shape",
+            "CONTRACT, README, AGENTS.md and the save skill say save commits and pushes only and the push tags",
+            "docs/UI-GAPS.md marks tags list partly: the screen lacks the next sync and the old-shape tags",
+            "The profile manifest schema comment and llms-full.txt follow"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "tags",
+          "subject": "a profile repository had no workflow that tagged its pushes",
+          "breaking": false,
+          "bullets": [
+            "templates/tag-commits.yml runs agenv tags sync on each push to the default branch and by hand",
+            "One queue never cancelled, contents write, the whole history, Node 24, npx show-me-the-env@latest",
+            "The preview digest is read from its JSON and approved by the same command; exit 0 ends the run",
+            "The file holds no tag rule: names, commits and retention stay in src/profile-tags.mjs"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "tags",
+          "subject": "a profile repository had no workflow that tagged its pushes",
+          "breaking": false,
+          "bullets": [
+            "The shipped workflow is read for its trigger, permissions, queue, checkout depth and Node version",
+            "Its two npx commands are run through agenv as written: the preview, then the approval of its digest",
+            "The commit a plain push brought is tagged, and a second preview finds nothing to do"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "tags",
+          "subject": "old YYYYMMDD-HHMMSS profile tags kept the retired shape",
+          "breaking": false,
+          "bullets": [
+            "Sync renames each old-shape tag to the name its digits give, on its commit, and deletes the old name",
+            "A new name another commit holds moves to the next free second; a commit keeps a tag of the shape it has",
+            "An old tag reaches its commit, so only the commits after it get new tags",
+            "An old name whose new one falls beyond the kept number is deleted with no new name",
+            "List shows the old tags and the renames the next sync makes; prune never touches them"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "tags",
+          "subject": "old YYYYMMDD-HHMMSS profile tags kept the retired shape",
+          "breaking": false,
+          "bullets": [
+            "20261211-121157 becomes v26.1211.121157 on its commit, and the old name goes here and on origin",
+            "The commits after the old tag get tags; the old tag reaches the ones before it",
+            "List names the old tags and the rename the next sync makes",
+            "Prune counts the new shape alone, and a renamed name beyond the kept number is not made"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "tags",
+          "subject": "commits made outside agenv save were never tagged",
+          "breaking": false,
+          "bullets": [
+            "Agenv tags sync tags the commits HEAD reaches that no tag reaches yet, the newest keep at most",
+            "Names come oldest first from nameFor, so commits made in one second get names a second apart",
+            "Then only the newest snapshotTags.keep tags by semver stay, here and on origin; other names stay",
+            "Sync previews with a digest, exits 3 until --approve names it, and exits 0 with nothing left to do",
+            "Origin changes first in one atomic push; a refused push exits 5 with git's words and changes nothing",
+            "Sync exits 2 on a shallow clone and on a profile without snapshotTags.timeZone",
+            "List says what the next sync tags and deletes; create and prune share applyTags with sync",
+            "The help and docs/UI-GAPS.md name tags sync, which the screen lacks"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "tags",
+          "subject": "commits made outside agenv save were never tagged",
+          "breaking": false,
+          "bullets": [
+            "A plain commit pushed by git gets its tag from sync --approve, here and on origin, in the profile zone",
+            "Two commits made in one second get names one second apart, in commit order",
+            "Keep 3 with five untagged commits keeps the newest three by semver across a new year",
+            "A squashed history force-pushed gets one tag and the old tags age out",
+            "No commit gets a second tag from a second sync or after tags create",
+            "The preview digest follows the plan, a stale one acts on nothing, a refused push exits 5",
+            "Sync without snapshotTags.timeZone exits 2 naming the key"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "tags",
+          "subject": "profile tag names were not semver versions in time order",
+          "breaking": false,
+          "bullets": [
+            "tagName writes v<YY>.<MMDD>.<HHMMSS> in the zone, each number without a leading zero",
+            "A tag of the shape must decode to a real date and time; any other name is never touched",
+            "retention, list and prune order tags by their semver numbers, never by text",
+            "nameFor takes the next free second when another commit holds a name; create uses it",
+            "Create needs snapshotTags.timeZone (namingZone) and exits 2 naming it; list says so",
+            "Create on a commit that already carries a tag of the shape keeps that tag"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "tags",
+          "subject": "profile tag names were not semver versions in time order",
+          "breaking": false,
+          "bullets": [
+            "The name rule is checked over chosen instants against the test's own semver order",
+            "List and prune order tags by semver and leave hand tags and impossible dates alone",
+            "Create takes the next free second when another commit holds the name",
+            "Create exits 2 naming snapshotTags.timeZone when the profile names no zone"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "a save tagged and pruned profile tags, a second tag owner",
+          "breaking": false,
+          "bullets": [
+            "publishSnapshot commits and pushes only, and git dates the commit",
+            "Save no longer reads snapshotTags; its result carries no tag and no pruned list",
+            "commitSecond and tagSavedCommit leave src/profile-tags.mjs",
+            "Agenv tags list drops what the next save deletes; nextSave stays empty for the screen",
+            "The snapshotTags reasons in src/lists.mjs name agenv tags as their reader"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "save",
+          "subject": "a save tagged and pruned profile tags, a second tag owner",
+          "breaking": false,
+          "bullets": [
+            "Save tests seed 62 tags of both shapes and expect all kept here and on origin",
+            "The commit a save pushes carries no tag and is dated when git made it",
+            "An unknown snapshotTags.timeZone no longer stops a save preview",
+            "Agenv tags list names no tag the next save deletes, since a save deletes none"
+          ]
+        }
+      ]
+    },
     "0.118.2": {
       "commits": [
         {

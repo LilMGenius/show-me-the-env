@@ -2,6 +2,49 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.119.0",
+      "tag": "v0.119.0",
+      "at": "2026-12-11T18:31:50+09:00",
+      "through": "3b52be69f69a2e2358f3151ac9b7ff9ac8517e4d",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "tags",
+          "subject": "a profile repository had no workflow that tagged its pushes",
+          "breaking": false,
+          "sha": "c464e657f66a01d75c0c3e06237b5da938b7459e"
+        },
+        {
+          "type": "fix",
+          "scope": "tags",
+          "subject": "old YYYYMMDD-HHMMSS profile tags kept the retired shape",
+          "breaking": false,
+          "sha": "43a0d6a43da6c03f2230bfa4d0e03651d6d366db"
+        },
+        {
+          "type": "feat",
+          "scope": "tags",
+          "subject": "commits made outside agenv save were never tagged",
+          "breaking": false,
+          "sha": "780330520d6d158edd063c9c650d735524e0c1aa"
+        },
+        {
+          "type": "fix",
+          "scope": "tags",
+          "subject": "profile tag names were not semver versions in time order",
+          "breaking": false,
+          "sha": "147622a5ecf5c0fe5d7fbc1a5ff91de980de3a95"
+        },
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "a save tagged and pruned profile tags, a second tag owner",
+          "breaking": false,
+          "sha": "44e0b2778cf5b4d5de0e588703de92233b1ff448"
+        }
+      ]
+    },
+    {
       "version": "0.118.2",
       "tag": "v0.118.2",
       "at": "2026-12-11T17:19:43+09:00",
