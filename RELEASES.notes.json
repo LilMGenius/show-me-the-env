@@ -1,6 +1,35 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.120.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the screen still said a save tags the profile",
+          "breaking": false,
+          "bullets": [
+            "The tags fold marks a tag the way agenv tags list does, \"deleted by the next sync\" or \"deleted by prune and the next sync\", from retention.nextSync; it read retention.nextSave, which tags list always returned empty",
+            "The fold lists what the next sync tags, renames and deletes from the sync plan tags list returns, or the engine's syncBlocked sentence when that is not known, and names the zone tags are written in only when the profile sets snapshotTags.timeZone",
+            "With no tag yet the fold says the profile repository's tag workflow tags each pushed commit (agenv tags sync); a save's After approval lines say commit and push only, and the receipt drops the tag a save no longer returns",
+            "Agenv tags list drops retention.nextSave, which nothing reads now; the test fakes carry nextSync, and the gap list says the screen shows the next sync",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held the screen to the push as the one tag owner",
+          "breaking": false,
+          "bullets": [
+            "The tags fold is drawn from a tags list as src/commands/tags.mjs answers it: a tag in retention.nextSync must read \"deleted by the next sync\" beside what the next sync tags and deletes, a sync that cannot be known shows the engine's sentence and no zone the profile never set, and with no tag yet the fold names agenv tags sync and says nothing of a save",
+            "A save plan into the snapshot repository must list the commit and the push under After approval, and no tag",
+            "The receipt test's fake engine returns what publishSnapshot returns, the commit alone, in place of a tag no save makes",
+            "Fails today: the fold marks tags from retention.nextSave, which tags list always returns empty, the empty state says a save makes the first tag, and After approval promises to tag the commit"
+          ]
+        }
+      ]
+    },
     "0.120.0": {
       "commits": [
         {

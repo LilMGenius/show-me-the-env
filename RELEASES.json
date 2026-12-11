@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.120.1",
+      "tag": "v0.120.1",
+      "at": "2026-12-11T22:01:25+09:00",
+      "through": "96d2b28d35aa3e7131e6631f8b5fd51bbed8270f",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the screen still said a save tags the profile",
+          "breaking": false,
+          "sha": "96d2b28d35aa3e7131e6631f8b5fd51bbed8270f"
+        }
+      ]
+    },
+    {
       "version": "0.120.0",
       "tag": "v0.120.0",
       "at": "2026-12-11T19:57:58+09:00",
