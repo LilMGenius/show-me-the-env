@@ -65,6 +65,7 @@ Five counts are kept apart and never added together: profile views, adoption att
 | 13 | macOS terminals and shells (Ghostty, iTerm2, tmux, cmux, Zsh, Bash, Starship) before the first Mac restore | 🗓️ Later | | `manifest.json` files with a macOS flag |
 | 14 | A real macOS and Linux restore, recorded in platform coverage | 🗓️ Later | | `docs/CONTRACT.md` |
 | 15 | Planned programs move up once installed with state worth carrying | 🗓️ Later | | `support.json` |
+| 16 | Every CLI command and flag operable from the browser screen as well; the [gap list](./UI-GAPS.md) names each one the screen lacks, profile tags and `load --scope` among them | ⏭️ Next | | `ui/src/app.jsx`, `src/ui/server.mjs`, `docs/UI-GAPS.md` |
 
 ## Memory pressure during shared work
 
