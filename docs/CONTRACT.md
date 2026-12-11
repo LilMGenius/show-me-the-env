@@ -24,7 +24,7 @@ show-me-the-env keeps two roots apart. The application root is this repository: 
 
 Use `-SkipInstall` to omit package and plugin installation, `-SkipSecrets` to omit authentication and signing-key restoration, and `-DryRun` to print the complete plan without changing the machine.
 
-`agenv load --tool-archive <tool>=<file>` installs from a file whose sha256 is the one agenv carries, widening no trust ([exit 2 cases](./TOOL-ARCHIVE.md)).
+`agenv load --tool-archive <tool>=<file>` installs from a file whose sha256 is the one agenv carries, widening no trust. Its key forms take a list item's file, whose sha256 the plan's digest binds instead, so the preview and `--approve` must be given the same file: `uv:<name>=<wheel>` installs a `packageLists.uvTools` item from a wheel of that name, and `skills:<source>=<archive>` installs a `skillPackages` item from the skill folders the skills CLI would write, as a `.tar.gz` or `.zip`, with no npx ([exit 2 cases](./TOOL-ARCHIVE.md)). A uv item spelled `<name> from=<source> python=X.Y` installs with `uv tool install --from <source>`.
 
 ## Runtime chain
 
@@ -52,7 +52,7 @@ The link target is the product copy that runs the load, an npm global install in
 
 ## Scoped load
 
-`agenv load --scope <name>` restores only what the profile's `scopes/<name>.json` names; [SCOPES.md](SCOPES.md) owns its rules. On Linux and macOS a scoped node, and each scoped tool its npm installs, is agenv's own copy at the profile's pin under `<home>/.local/share/agenv/tools/node/v<pin>`, present only when that copy reports the pin; every other copy on PATH is reported and left as found, and a scope naming an npm tool without node exits 2 ([own copies](SCOPES.md#own-copies-on-linux-and-macos)).
+`agenv load --scope <name>` restores only what the profile's `scopes/<name>.json` names; [SCOPES.md](SCOPES.md) owns its rules. On Linux and macOS a scoped node, and each scoped tool its npm installs, is agenv's own copy at the profile's pin under `<home>/.local/share/agenv/tools/node/v<pin>`, present only when that copy reports the pin, and the scope's npmGlobals items go into that node's prefix; every other copy on PATH is reported and left as found, and a scope naming an npm tool or an npmGlobals item without node exits 2 ([own copies](SCOPES.md#own-copies-on-linux-and-macos)). A skill set named `npm:<package>` copies that package's `skills/<name>` folders after the scope's npmGlobals step, which must name the package at the version the profile pins, else the scope exits 2; a skill the installed package lacks fails its own step with its path ([npm skills](SCOPES.md#skills-an-npm-package-ships)).
 
 ## Scheduled operation verification
 
@@ -61,6 +61,8 @@ The operator who registers a task records its expected result, due time, durable
 ## Snapshot boundary
 
 Snapshot only hand-edited configuration and the four hand-edited Codex agents listed by the manifest. Do not snapshot files recreated by installation: skill packages, generated agent directories, plugin scripts, Paperthin runtime files, OCX service wrappers, or the model-picker cache. Their source and recreation command belong under `manifest.json > derived`. The machine a snapshot runs on is the source of truth for every inventory list the manifest keeps, so `snapshot.ps1` makes `npmGlobals`, `codexPlugins.enabled`, `codexPlugins.remote` and `claudePlugins.enabled` match it both ways: a version that moved is re-pinned, a package or plugin removed here leaves the list, and an optional file or directory no longer on the machine leaves `configs/`; a required one that is gone fails the snapshot until it is restored or its entry removed.
+
+`agenv save` keeps the source of each uv tool installed from git or a URL, read from uv's receipt (`<uv tool dir>/<name>/uv-receipt.toml`), as `<name> from=<source> python=X.Y`; a tool from PyPI keeps `<name> python=X.Y`, so an unchanged machine saves an unchanged profile, and a receipt it cannot read, or one naming a path on this machine, keeps that spelling with a `list packageLists.uvTools:` line saying so.
 
 Snapshot defaults (repository name, provider fallback, local checkout, visibility) are read from the product manifest's `snapshotDefaults`, and secrets are excluded unless `$save` receives explicit confirmation.
 

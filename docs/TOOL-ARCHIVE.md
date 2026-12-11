@@ -10,8 +10,19 @@ A tool the load holds at its pinned version already, as on a machine a bake scri
 
 `agenv load` exits 2, naming the flag and the file, before anything is applied and before the journal opens, when:
 
-- the value is not `<tool>=<file>`;
+- the value is not `<tool>=<file>`, `uv:<name>=<wheel>` or `skills:<source>=<archive>`;
 - the file is missing or unreadable;
 - the file's sha256 differs from the digest agenv carries, and both digests are named;
-- the load does not plan that tool at all, or its install or update is blocked, and its reason is named;
-- the action's route downloads nothing, or reads the digest of what it downloads from the network when it runs, so agenv carries none; the route is named.
+- the load does not plan that tool or list item at all, or its install or update is blocked, and its reason is named;
+- the action's route downloads nothing, or reads the digest of what it downloads from the network when it runs, so agenv carries none; the route is named;
+- a wheel is not named as a wheel is, or is of another distribution than `<name>`, and both names are named;
+- an archive is neither a `.tar.gz` nor a `.zip`, or holds a path that leaves it, a link, a file outside a folder, a folder without `SKILL.md` or no folder at all.
+
+## List items from a file
+
+Two key forms take the file of a manifest list item, for which agenv carries no digest. [`test/uv-sources.test.mjs`](../test/uv-sources.test.mjs) and [`test/skill-archives.test.mjs`](../test/skill-archives.test.mjs) check them.
+
+- `--tool-archive uv:<name>=<wheel>` installs the `packageLists.uvTools` item named `<name>` from that wheel, as `uv tool install --from <wheel> <name> --python X.Y`, in place of its `from=` source or the package index. The wheel's distribution, read from its file name as uv reads it, must be `<name>` as package indexes compare names.
+- `--tool-archive skills:<source>=<archive>` installs the `skillPackages` item whose source is `<source>` from a `.tar.gz` or `.zip` holding the folders the skills CLI would write for it, each at the archive's top level with its `SKILL.md`; a repository whose `SKILL.md` sits at its root is one such folder. Each goes into `<home>/.agents/skills/<folder>` as a scoped skill copy does, replacing what is there as the skills CLI does, and the source joins `~/.agents/.skill-lock.json`, which that list reads, so npx never runs and nothing reaches the network.
+
+The wheel's sha256, or each folder's sha256 computed as a [scoped skill folder's](SCOPES.md#plan-digest-and-receipt), goes into the item's action instead. Its preview line ends `with its archive from <file> (wheel sha256 <sha256>)` or `(skill <folder> sha256 <sha256>, ...)`, `--json` gives the action an `archive` entry (`file`, `sha256`, and the wheel's `distribution` and `version` or each folder's `name`, `files`, `bytes` and `sha256` under `skills`), and the digest binds it, so the preview and `--approve` must be given the same file. On the approve run the file is copied into the download cache under its sha256, keeping its name, and hashed again, as a tool's file is. An item already here leaves its file unused, said in one line, and an item given no file installs as before, with the same digest.
