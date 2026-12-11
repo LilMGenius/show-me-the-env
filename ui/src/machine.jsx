@@ -22,6 +22,7 @@ export function ThisMachine({ status }) {
   const summary = !d ? "" : d.status === "unavailable" ? "doctor could not run" : plural(d.inventory?.tools?.length ?? 0, "tool", "tools") + ", " + plural(d.problems?.length ?? 0, "problem", "problems")
   return (
     <Fold id="this-machine" title="This machine" summary={summary}>
+      {status.phase === "reading" && !d && <p class="dim" role="status">Reading this machine.</p>}
       {status.phase === "failed" && <Unread what="This machine" state={status} />}
       {d?.status === "unavailable" && <Unread what="This machine" body={d} />}
       {d && d.status !== "unavailable" && (
