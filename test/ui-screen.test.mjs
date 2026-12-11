@@ -358,3 +358,16 @@ test("while a scope's plan is read, nothing offers to approve the plan read befo
     assert.ok(!calls.includes("loadApply"))
   })
 })
+
+// A label in the header never breaks inside its word (visual-qa round 3, C4): at 320 px a long machine
+// name squeezed "Machine" to "Machin / e".
+test("the header's labels keep their words at 320 px", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers }) => {
+    answers.session = { status: "satisfied", session: { ...session, machine: "sample-workstation-with-a-long-name" } }
+    await b.viewport(320, 844)
+    await open()
+    await settled(b)
+    const labels = await b.evaluate("[...document.querySelectorAll('.facts dt')].map((dt) => ({ text: dt.textContent, lines: Math.round(dt.getBoundingClientRect().height / parseFloat(getComputedStyle(dt).lineHeight)) }))")
+    assert.deepEqual(labels.filter((l) => l.lines > 1).map((l) => l.text), [], "a header label broke inside its word: " + JSON.stringify(labels))
+  })
+})
