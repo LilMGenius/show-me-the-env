@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.116.1",
+      "tag": "v0.116.1",
+      "at": "2026-12-11T12:37:36+09:00",
+      "through": "b09b4f0eb1f54b5f40ef73552d7e7c259e63f293",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a repeated load with its archive exited 2 with nothing to do",
+          "breaking": false,
+          "sha": "b09b4f0eb1f54b5f40ef73552d7e7c259e63f293"
+        }
+      ]
+    },
+    {
       "version": "0.116.0",
       "tag": "v0.116.0",
       "at": "2026-12-11T12:36:54+09:00",

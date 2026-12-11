@@ -1,6 +1,32 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.116.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a repeated load with its archive exited 2 with nothing to do",
+          "breaking": false,
+          "bullets": [
+            "A --tool-archive whose tool the load holds at its pinned version is not used: the load names the file in one line and goes on as it would without the flag, so a bake script can run the same command twice",
+            "A tool the load does not plan at all, a blocked install and every other refusal still exit 2 before anything is applied",
+            "docs/TOOL-ARCHIVE.md, the load skill and llms-full.txt say so"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "load",
+          "subject": "a repeated load with its archive exited 2 with nothing to do",
+          "breaking": false,
+          "bullets": [
+            "A load run again with --tool-archive on a machine that already holds the tool must finish with nothing to do and name the file as not used, as a bake script reruns it",
+            "A tool the load does not plan at all still exits 2, and so do the other refusals",
+            "Measured 2026-12-11 in a lab VM container: the second scoped load from a login shell found node, codex and opencodex installed and exited 2 on its --tool-archive"
+          ]
+        }
+      ]
+    },
     "0.116.0": {
       "commits": [
         {
