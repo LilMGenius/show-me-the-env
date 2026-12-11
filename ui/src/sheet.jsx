@@ -119,7 +119,7 @@ export function Sheet({ session, dir, scope, read, plan, outcome }) {
       <>
         <p>This digest covers {covers}.</p>
         <Digest plan={plan} label="Digest, not approved" />
-        <p class="dim">The approval is at the end of the ledger, after its last line.</p>
+        <p class="dim">The approval follows the ledger's last line.</p>
       </>
     )
   }
