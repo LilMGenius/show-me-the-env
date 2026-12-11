@@ -1,6 +1,22 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.116.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "runner-skills",
+          "subject": "a source that installs more than skills reached no runner",
+          "breaking": false,
+          "bullets": [
+            "A skill source whose own install script writes hooks or an instruction file a host loads was linked on each runner but never installed there, so runner sessions ran without its hooks",
+            "--install <source>=<script> gives that source a full worktree at <root>/install/<source> on the commit its skills come from and runs the script there with node after the links; its exit 0 is the pass, anything else a FAIL line and exit 1",
+            "The runner skill task passes the profile's skillLinks.runners.install entries as --install flags",
+            "The new test fails before this change and passes after (5/5); task guards pass (5/5)"
+          ]
+        }
+      ]
+    },
     "0.115.1": {
       "commits": [
         {

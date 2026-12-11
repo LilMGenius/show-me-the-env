@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.116.0",
+      "tag": "v0.116.0",
+      "at": "2026-12-11T12:36:54+09:00",
+      "through": "79e120738b6af222451e894bd249fb2991d967cb",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "runner-skills",
+          "subject": "a source that installs more than skills reached no runner",
+          "breaking": false,
+          "sha": "79e120738b6af222451e894bd249fb2991d967cb"
+        }
+      ]
+    },
+    {
       "version": "0.115.1",
       "tag": "v0.115.1",
       "at": "2026-12-11T11:54:18+09:00",
