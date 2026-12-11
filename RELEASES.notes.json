@@ -1,6 +1,47 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.114.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a machine image restored the whole profile it did not need",
+          "breaking": false,
+          "bullets": [
+            "Agenv load --scope <name> plans only what the profile's scopes/<name>.json names: its tools at their pins, the files and list items it names, and its skills",
+            "A scoped skill is copied whole into ~/.agents/skills from its skill-link checkout, staged, checked against the plan's folder sha256 and renamed in, the old folder kept as a rollback copy",
+            "A scope naming secrets, held records, signing keys, ignored/, backups/, launchers or tasks exits 2 naming each, and so does --scope with --include-secrets",
+            "The plan holds the scope name and its file's sha256, so no digest crosses between scoped and unscoped plans, and an unscoped plan keeps its bytes",
+            "schemas/scope.schema.json checks the file, and save, init and a scope share one unknown-tool check",
+            "docs/SCOPES.md owns the rules; CONTRACT.md, the README, the load skill and the help point to it"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "load",
+          "subject": "a load restored the whole profile with no way to scope it",
+          "breaking": false,
+          "bullets": [
+            "test/load-scope.test.mjs plants an invented profile with four tools, settings files, a secrets/ file, a held record, signing keys, list items and skill-link checkouts with skills one to three folders deep",
+            "A scope naming two tools, three skills and one file must plan exactly those, copy the skills whole with a receipt, and have nothing to do the second time",
+            "Naming secrets, held records, signing keys, ignored/, backups/ or tasks must exit 2 naming each, and the digest must bind the scope name and bytes",
+            "Red on the base commit: 10 of 11 fail; the unscoped plan digest of a fixed profile is pinned to the one the base commit compiles"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "contract",
+          "subject": "the contract ran past its markdown budget",
+          "breaking": false,
+          "bullets": [
+            "docs/CONTRACT.md was 23374 bytes against the 19999-byte budget once the profile tags part landed, so scripts/markdown-budget.mjs failed it",
+            "The keepRunning rules move to docs/KEEP-RUNNING.md and the profile tag rules to docs/TAGS.md, each with an owner row, and the contract keeps one pointer under each heading so its anchors still resolve",
+            "The keepRunning field table no longer ends before its replaces row, and llms-full.txt is regenerated"
+          ]
+        }
+      ]
+    },
     "0.113.0": {
       "commits": [
         {

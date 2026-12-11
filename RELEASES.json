@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.114.0",
+      "tag": "v0.114.0",
+      "at": "2026-12-11T11:15:38+09:00",
+      "through": "f799235d310fa65cd603ca2563466e844c2dba5e",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a machine image restored the whole profile it did not need",
+          "breaking": false,
+          "sha": "f799235d310fa65cd603ca2563466e844c2dba5e"
+        }
+      ]
+    },
+    {
       "version": "0.113.0",
       "tag": "v0.113.0",
       "at": "2026-12-11T10:52:54+09:00",
