@@ -13,7 +13,7 @@ import { EXIT } from '../schema.mjs';
 import { exportSigning } from '../signing.mjs';
 import { tagSettings } from '../profile-tags.mjs';
 import { ensureSnapshot, publishSnapshot, remoteOf, SnapshotError } from '../snapshot.mjs';
-import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, profileRoot, UsageError } from './context.mjs';
+import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, knownTools, profileRoot, UsageError } from './context.mjs';
 import { withTools } from './init.mjs';
 
 // With no --data-root and no AGENV_DATA_ROOT, save goes to the snapshot repository S that
@@ -44,8 +44,7 @@ export async function save(values, m) {
   let profile = saved;
   let manifestBytes = null;
   if (values.select) {
-    const ids = [...new Set(values.select.split(',').map((s) => s.trim()).filter(Boolean))];
-    for (const id of ids) if (!registry.get(id)) throw new UsageError('unknown tool for --select: ' + id + ' (known: ' + registry.ids().join(', ') + ')');
+    const ids = knownTools([...new Set(values.select.split(',').map((s) => s.trim()).filter(Boolean))], registry, '--select');
     const inventory = await inspect({ registry, select: ids, ctx: { env: m.env, platform: m.platform, home: m.home } });
     profile = withTools(saved, ids, inventory, (id) => Boolean(registry.get(id)?.lifecycle));
     checkPins(profile);

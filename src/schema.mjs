@@ -13,9 +13,10 @@ export { EXIT };
 
 const SCHEMA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'schemas');
 export const KINDS = ['action', 'result', 'profile', 'private-save', 'plan'];
-// The data root's manifest.json is not a versioned document: its top level stays open for keys a
-// bootstrap owns, so it is validated by name, outside the closed-document kinds above.
-const OPEN_KINDS = ['profile-manifest'];
+// The data root's own files are not versioned documents, so they are validated by name, outside the
+// closed-document kinds above: manifest.json, whose top level stays open for keys a bootstrap owns,
+// and scopes/<name>.json, what agenv load --scope restores.
+const OPEN_KINDS = ['profile-manifest', 'scope'];
 
 // One exit per result status. Satisfied and changed both mean the requested postcondition holds;
 // unsupported means it cannot be reached, which is a failure rather than a user action.

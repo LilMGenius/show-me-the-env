@@ -29,6 +29,8 @@ Load makes this machine match a profile folder. The person sees this machine's w
 
 Run `agenv load --data-root <dir> --json`. It changes nothing. Exit 3 means there is a plan to approve. Exit 0 with status `satisfied` and no actions means the machine already matches: say that nothing needed to change and that nothing changed, and stop. Exit 2 means invalid input, for example `no profile manifest.json in data root`.
 
+When the person names a scope (a machine image, "only what this machine needs"), add `--scope <name>`: the plan then holds only what the profile's `scopes/<name>.json` names, its skills copied into `~/.agents/skills`, and `scope.skills` in the JSON is each skill's receipt (set, commit, files, bytes, sha256). Never pick a scope for them or write one. `--scope` with `--include-secrets` exits 2, and so does a scope naming secrets, signing keys or tasks; [scoped load](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/SCOPES.md) has the rules.
+
 How to read each action:
 
 - `operation` and `target`: an install, update or configure of a tool, or `configure <repo path>` for a file. A prerequisite that a selected tool needs, such as node, shows up as its own install action.
@@ -55,8 +57,8 @@ If they only wanted a preview, or they decline, stop there and tell them nothing
 
 ## 4. Apply
 
-- Apply only after they accept that plan. Run `agenv load --data-root <dir> --approve <digest> --json` with the same `--data-root`, and the same `--include-secrets` and `--state-root` if the preview used them. The line the engine prints ("to apply this plan run: agenv load --data-root ... --approve <digest>") and the `next` array in `--json` repeat the preview's `--data-root`, `--state-root`, `--include-secrets` and `--jobs`.
-- Approval covers the whole plan. Load has no per-item choice: `--select` belongs to init and save. If they want an item left out, the options are declining, or changing the profile themselves (a save or edit, which is a separate act).
+- Apply only after they accept that plan. Run `agenv load --data-root <dir> --approve <digest> --json` with the same `--data-root`, and the same `--scope`, `--include-secrets` and `--state-root` if the preview used them. The line the engine prints ("to apply this plan run: agenv load --data-root ... --approve <digest>") and the `next` array in `--json` repeat the preview's `--data-root`, `--state-root`, `--scope`, `--include-secrets` and `--jobs`.
+- Approval covers the whole plan. Load has no per-item choice: `--select` belongs to init and save, and `--scope` only names a scope the profile already holds. If they want an item left out, the options are declining, or changing the profile or its scope themselves (a save or edit, which is a separate act).
 - If the apply answers exit 3 with "approval does not name this plan; to apply the current plan run: ... --approve <new digest>", the machine or the profile changed and nothing was written. Preview again, show the new plan, and get a new yes. Never pass the new digest on your own.
 - Apply right after approval. A settings file whose owning tool is installed or updated in the same load is written without the changed-since-plan check, so local edits made after the preview would be replaced. If the person mentions editing files since the preview, preview again first.
 - Keep the default `--jobs 1` unless they ask for more (the range is 1 to 16).

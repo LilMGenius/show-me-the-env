@@ -15,6 +15,13 @@ export class UsageError extends Error {
   constructor(message, exitCode = EXIT.invalidInput) { super(message); this.exitCode = exitCode; }
 }
 
+// The tool ids a person names (init and save --select, the tools of a load scope) are ids of adapters
+// agenv knows; where names the flag or file they came from.
+export function knownTools(ids, registry, where) {
+  for (const id of ids) if (!registry.get(id)) throw new UsageError('unknown tool for ' + where + ': ' + id + ' (known: ' + registry.ids().join(', ') + ')');
+  return ids;
+}
+
 export function machine(values, env = process.env) {
   const home = os.homedir();
   const stateRoot = path.resolve(values['state-root'] ?? defaultStateRoot(env));

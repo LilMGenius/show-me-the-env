@@ -48,6 +48,10 @@ The profile's `keepRunning` list of background programs, the tasks `agenv load` 
 
 The link target is the product copy that runs the load, an npm global install included: `agenv-update-all.cmd` finds the product through its hardlink's other name and runs the `scripts/maintain.ps1` beside it, which the package ships, so a copy kept elsewhere would leave it nothing to run. An update that rewrites the product's files severs the link; `agenv-update-all.cmd` then says so, and the next `agenv load` relinks it, the old bytes being a version agenv installed. With two copies, such as a checkout and an npm install, launchers follow the copy that ran the last load.
 
+## Scoped load
+
+`agenv load --scope <name>` restores only what the profile's `scopes/<name>.json` names; [SCOPES.md](SCOPES.md) owns its rules.
+
 ## Scheduled operation verification
 
 The operator who registers a task records its expected result, due time, durable launcher path and the person who will check its receipt. At handoff the receiving operator takes that check. For a Windows one-shot, inspect the exact task with `Get-ScheduledTaskInfo -TaskName <name>` after its due time and compare the application receipt with the promised result. An exit code of 1 identifies a failure but does not contain its cause. Capture stderr to a durable file when registering the action. Before retiring a spent registration, export its XML, preserve its result and verify the task name is absent afterward. Recover a failed destructive action with a read-only preview and the original authorization condition.

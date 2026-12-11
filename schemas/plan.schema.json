@@ -53,6 +53,24 @@
         }
       ]
     },
+    "scope": {
+      "$comment": "The load scope the plan is limited to: its name and the sha256 of its file's bytes (src/scope.mjs). An unscoped plan has no scope key.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "sha256"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "sha256": {
+          "$ref": "urn:agenv:common#/$defs/sha256"
+        }
+      }
+    },
     "platform": {
       "type": "object",
       "additionalProperties": false,

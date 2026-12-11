@@ -469,7 +469,10 @@ export function executorAdapter(adapter, ctx) {
 // needs and nothing else: a missing prerequisite becomes its own action the tool waits for, and
 // one already present adds nothing. Each entry carries the preflight, so a blocker is in the
 // plan, with its reason, before anything runs.
-export async function planTools({ registry, profile, inventory, ctx }) {
+// scope: the tool ids a load scope names (src/scope.mjs). Only those are planned, at the profile's pins,
+// with no configure action; a prerequisite it does not name is never installed or updated: present at
+// any version it satisfies the tool, and missing it blocks that tool with the reason.
+export async function planTools({ registry, profile, inventory, ctx, scope = null }) {
   const observed = new Map((inventory?.tools ?? []).map((t) => [t.id, t]));
   const detect = async (id) => {
     // A detection that failed says nothing about the machine; it is kept as the failure, so no
@@ -488,6 +491,13 @@ export async function planTools({ registry, profile, inventory, ctx }) {
     if (seen?.probeFailed) {
       entry.operation = 'install';
       entry.preflight = { status: 'blocked', blocked: { status: 'failed', code: 'probe-failed', reason: 'could not tell whether ' + id + ' is installed: ' + seen.probeFailed }, permissions: [], requires: [] };
+      return entry;
+    }
+    if (scope && !scope.has(id)) {
+      if (!seen?.installed) {
+        entry.operation = 'install';
+        entry.preflight = { status: 'blocked', blocked: { status: 'unsupported', code: 'out-of-scope', reason: id + ' is needed by ' + neededBy + ', and the scope does not name ' + id + '; add it to the scope or install it yourself' }, permissions: [], requires: [] };
+      }
       return entry;
     }
     if (!adapter?.lifecycle) {
@@ -515,7 +525,7 @@ export async function planTools({ registry, profile, inventory, ctx }) {
     }
     return entry;
   };
-    for (const t of profile.tools ?? []) await visit(t.id, t.version, null);
+    for (const t of profile.tools ?? []) if (!scope || scope.has(t.id)) await visit(t.id, t.version, null);
   // A soft order: a tool runs after another this load really installs, and nothing is added for it.
   for (const e of entries.values()) {
     for (const id of e.preflight?.route?.orderAfter ?? []) {
@@ -536,7 +546,7 @@ export async function planTools({ registry, profile, inventory, ctx }) {
   // configure route here that can say whether the machine already holds them; settings an adapter
   // leaves to profile files (notApplicable) are the files adapter's.
   const configures = [];
-  for (const t of profile.tools ?? []) {
+  for (const t of scope ? [] : profile.tools ?? []) {
     const inputs = profile.settings?.[t.id];
     const adapter = registry.get(t.id);
     if (!inputs || !adapter?.lifecycle) continue;

@@ -103,6 +103,7 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 ## Safe defaults
 
 - `save`, `load` and `adopt` preview proposed changes before applying them with `--approve`. Any installs that `load` would run are part of its plan. Keep `follow` on its default review policy unless you want compatible updates applied automatically (`node scripts/qa.mjs --case journey-denied-consent`).
+- `load --scope <name>` restores only the tools, skills, files and list items the profile's `scopes/<name>.json` names, copies those skills instead of linking them, and never restores secrets, signing keys, launchers or tasks; see [scoped load](docs/SCOPES.md) (`node --test test/load-scope.test.mjs`).
 - `secrets/` entries are left out unless you opt in with `--include-secrets`; a save stops rather than writing detected secret material into ordinary settings (`node scripts/qa.mjs --case save` and `node scripts/qa.mjs --case leak-canary`).
 - A contribution draft stays local until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
 - The UI listens only on 127.0.0.1 and requires a per-launch secret; requests from other origins are refused (`node scripts/qa.mjs --case desktop-ui`).

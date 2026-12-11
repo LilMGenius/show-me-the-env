@@ -21,7 +21,9 @@ export class PlanError extends Error {
 
 const PINNED = new Set(['install', 'update']);
 
-export function compilePlan({ profileRevision, platform, desired, observed = {}, support, approvedPermissions = [], overrides = [], home }) {
+// scope: the load scope a plan is limited to ({ name, sha256 of its file }, src/scope.mjs), held in the
+// plan so its digest names the scope; an unscoped plan carries no scope key and keeps its bytes.
+export function compilePlan({ profileRevision, platform, desired, observed = {}, support, approvedPermissions = [], overrides = [], home, scope = null }) {
   const preserved = [];
   const items = [];
   const writers = new Map();
@@ -83,6 +85,7 @@ export function compilePlan({ profileRevision, platform, desired, observed = {},
     schemaVersion: 1,
     kind: 'plan',
     profileRevision,
+    ...(scope ? { scope: { name: scope.name, sha256: scope.sha256 } } : {}),
     platform: { os: platform.os, arch: platform.arch },
     actions: order.map((id) => {
       const a = actions.get(id);

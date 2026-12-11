@@ -222,6 +222,11 @@
       "packageLists.uvTools",
       "skillPackages",
       "vscodeExtensions"
-    ]
+    ],
+    "scopes": {
+      "repo": "scopes",
+      "schema": "schemas/scope.schema.json",
+      "note": "A profile may carry scopes/<name>.json, each naming the tools, skills, files and list items agenv load --scope <name> restores and nothing else (docs/CONTRACT.md, Scoped load)."
+    }
   }
 }

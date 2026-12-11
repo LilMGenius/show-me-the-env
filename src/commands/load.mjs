@@ -1,5 +1,6 @@
 // agenv load: bring this machine to the profile. Without --approve it prints the plan and its
 // digest and changes nothing; with that digest it applies only the planned differences.
+// --scope <name> limits both to what the profile's scopes/<name>.json names (src/scope.mjs).
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { describeLauncher, planDesktopLaunchers } from '../desktop-launchers.mjs';
@@ -9,39 +10,59 @@ import { executorAdapter, planTools } from '../lifecycle.mjs';
 import { listAdapter, planLists, toolOwnedPackages } from '../lists.mjs';
 import { EXIT } from '../schema.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
+import { checkScope, describeSkill, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
 import { heldKeys, signingAdapter } from '../signing.mjs';
-import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, jobs, profileRoot } from './context.mjs';
+import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, jobs, knownTools, profileRoot, UsageError } from './context.mjs';
 
 export async function load(values, m) {
   const parallel = jobs(values);
-  const { dataRoot, profile } = profileRoot(values, m.env);
+  const { dataRoot, profile: whole } = profileRoot(values, m.env);
   const registry = await builtinRegistry();
-  const select = (profile.tools ?? []).map((t) => t.id).filter((id) => registry.get(id));
   const ctx = { env: m.env, platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot };
-  const inventory = select.length ? await inspect({ registry, select, ctx }) : null;
-  const toolPlan = (profile.tools ?? []).length ? await planTools({ registry, profile, inventory, ctx }) : [];
   const includeSecrets = Boolean(values['include-secrets']);
-  const signing = profile.signingKeys && includeSecrets ? await heldKeys({ keys: profile.signingKeys.keys, env: m.env, platform: m.platform }) : null;
-  const cpaHome = cliProxyApiHome(profile, m.home, m.platform);
+  const cpaHome = cliProxyApiHome(whole, m.home, m.platform);
   // The manifest lists (npm globals, plugins, extensions, PATH and the rest): what each owner
   // program reports is compared with the profile, and only a missing entry is planned.
-  const listCtx = { ...ctx, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, ownedPackages: toolOwnedPackages(profile, registry, ctx) };
+  const listCtx = { ...ctx, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, ownedPackages: toolOwnedPackages(whole, registry, ctx) };
+  // A scope is read and checked whole before anything is planned; under it the tool and file planners
+  // see only the tools and files it names, and no secrets, held records or signing keys.
+  let scope = null;
+  let scopedLists = null;
+  if (values.scope !== undefined) {
+    if (includeSecrets) throw new UsageError('--scope and --include-secrets cannot be used together: a scoped load never restores secrets');
+    scope = readScope({ dataRoot, name: values.scope, profile: whole });
+    knownTools(scope.tools, registry, '--scope ' + scope.name);
+    scopedLists = checkScope(scope, whole, listCtx);
+  }
+  const profile = scope ? scopedProfile(whole, scope) : whole;
+  const select = (profile.tools ?? []).map((t) => t.id).filter((id) => registry.get(id));
+  const inventory = select.length ? await inspect({ registry, select, ctx }) : null;
+  const toolPlan = (profile.tools ?? []).length ? await planTools({ registry, profile, inventory, ctx, ...(scope ? { scope: new Set(scope.tools) } : {}) }) : [];
+  const signing = profile.signingKeys && includeSecrets ? await heldKeys({ keys: profile.signingKeys.keys, env: m.env, platform: m.platform }) : null;
   const installing = new Set(toolPlan.filter((t) => t.operation && t.operation !== 'configure').map((t) => t.id));
   // The product's desktop launchers this machine lacks; what its agenv installed before is read from the
-  // journal, which a preview opens only when it already exists, since opening it makes the state root.
+  // journal, which a preview opens only when it already exists, since opening it makes the state root. A
+  // scoped load plans no launcher, no retired-plugin removal and only the list items its scope names.
   const operations = path.join(m.stateRoot, 'journal', 'operations.jsonl');
-  const [lists, launchers] = await Promise.all([
-    planLists({ profile, ctx: listCtx, installing }),
-    planDesktopLaunchers({ applicationRoot: APPLICATION_ROOT, home: m.home, platform: m.platform, env: m.env, receipts: () => (existsSync(operations) ? m.journal().operations() : []) }),
+  const [lists, launchers, skills] = await Promise.all([
+    planLists({ profile: whole, ctx: listCtx, installing, only: scopedLists }),
+    scope ? [] : planDesktopLaunchers({ applicationRoot: APPLICATION_ROOT, home: m.home, platform: m.platform, env: m.env, receipts: () => (existsSync(operations) ? m.journal().operations() : []) }),
+    scope ? planSkills({ scope, profile: whole, ctx: listCtx }) : [],
   ]);
-  const planned = planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, includeSecrets, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired: findRetiredPlugins(ctx), launchers });
-  const actions = planned.plan.actions.map((a) => ({ actionId: a.action.actionId, adapterId: a.action.adapterId, operation: a.action.operation, target: a.action.adapterId === 'desktop-launchers' ? describeLauncher(a.action.inputs, { home: m.home, applicationRoot: APPLICATION_ROOT }) : a.action.inputs.repo ?? a.action.inputs.plugin ?? (a.action.inputs.list ? a.action.inputs.list + (a.action.inputs.item ? ' ' + a.action.inputs.item : '') : a.action.adapterId + (a.action.inputs.version ? ' ' + a.action.inputs.version : '')), requires: a.requires, ...(a.blocked ? { blocked: a.blocked } : {}) }));
-  const report = { plan: { digest: planned.digest, actions }, lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}) };
+  const planned = planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, includeSecrets, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired: scope ? [] : findRetiredPlugins(ctx), launchers, skills, scope });
+  const actions = planned.plan.actions.map((a) => ({ actionId: a.action.actionId, adapterId: a.action.adapterId, operation: a.action.operation, target: targetOf(a.action, m), requires: a.requires, ...(a.blocked ? { blocked: a.blocked } : {}) }));
+  // Each skill of the scope with its receipt: set, name, source commit, files, bytes and folder sha256.
+  const skillAction = new Map(planned.plan.actions.filter((a) => a.action.adapterId === 'skill-copies').map((a) => [a.action.inputs.set + '/' + a.action.inputs.skill, a]));
+  const receipts = (status) => skills.map((s) => skillReceipt(s, status(s, skillAction.get(s.set + '/' + s.name))));
+  const scopeReport = (status) => (scope ? { scope: { name: scope.name, file: scope.file, sha256: scope.sha256, skills: receipts(status) } } : {});
+  const planStatus = (s, a) => (s.satisfied ? 'satisfied' : a?.blocked ? 'blocked' : 'planned');
+  const report = { plan: { digest: planned.digest, actions }, lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}), ...scopeReport(planStatus) };
   const derivedLines = planned.derived.map((d) => 'not copied: ' + d.repo + ', which ' + d.owner + ' makes again on this machine');
-  const listLines = [...derivedLines, ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];
-  if (!actions.length) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, 'nothing to load; this machine already matches the profile'] };
+  const scopeLines = scope ? ['scope ' + scope.name + ' (' + scope.file + '): ' + scope.tools.length + ' tools, ' + scope.files.length + ' files, ' + [...scopedLists.values()].reduce((n, s) => n + s.size, 0) + ' list items, ' + skills.length + ' skills (' + skills.filter((s) => s.satisfied).length + ' already copied here)'] : [];
+  const listLines = [...scopeLines, ...derivedLines, ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];
+  if (!actions.length) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, 'nothing to load; this machine already matches the ' + (scope ? 'scope ' + scope.name : 'profile')] };
   const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : ''))];
-  const next = approveCommand('load', values, ['data-root', 'state-root', 'include-secrets', 'jobs'], planned.digest);
+  const next = approveCommand('load', values, ['data-root', 'state-root', 'scope', 'include-secrets', 'jobs'], planned.digest);
   if (!values.approve) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [...lines, 'to apply this plan run: ' + next.line] };
   // A refused approval is answered before the journal opens, since opening it creates the state
   // root, and a stale or forged request must leave the machine as it was.
@@ -53,11 +74,21 @@ export async function load(values, m) {
     adapters['retired-plugins'] = retiredPluginsAdapter(ctx);
     const run = await applyLoad({ planned, approval: values.approve, stateRoot: m.stateRoot, journal: m.journal(), jobs: parallel, adapters, signal: m.signal, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });
     const results = run.results.map((r) => ({ actionId: r.actionId, operation: r.operation, status: r.status, summary: r.evidence[0]?.summary, ...(r.evidence.length > 1 ? { steps: r.evidence.slice(1).map((e) => e.summary) } : {}) }));
-    return { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, runId: run.runId, results, lines: results.map((r) => r.status + ' ' + r.summary) };
+    const outcome = new Map(results.map((r) => [r.actionId, r.status]));
+    return { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned')), runId: run.runId, results, lines: results.map((r) => r.status + ' ' + r.summary) };
   } catch (e) {
     if (e instanceof LoadError) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [e.message + '; to apply the current plan run: ' + next.line] };
     throw e;
   }
+}
+
+// How an action reads in a preview: a launcher by its Desktop path, a skill by its set, commit and size,
+// a file by its profile path, a list entry by its list and item, a tool by its pinned version.
+function targetOf(action, m) {
+  const i = action.inputs;
+  if (action.adapterId === 'desktop-launchers') return describeLauncher(i, { home: m.home, applicationRoot: APPLICATION_ROOT });
+  if (action.adapterId === 'skill-copies') return describeSkill(i);
+  return i.repo ?? i.plugin ?? (i.list ? i.list + (i.item ? ' ' + i.item : '') : action.adapterId + (i.version ? ' ' + i.version : ''));
 }
 
 // One line per action start and end, and one per minute it keeps running, numbered against the plan.

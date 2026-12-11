@@ -617,14 +617,16 @@ const ownerEntries = (profile, owner) => (profile.packageLists?.wingetPackages ?
 // names the tools this same load installs or updates: a list whose program is missing now but
 // arrives with one of them is planned whole and runs after it; otherwise the list is one blocked
 // action naming what is missing.
-export async function planLists({ profile, ctx, installing = new Set() }) {
+// only: under a load scope, the items to plan per list key, spelled as items() spells them
+// (checkScope in src/scope.mjs); every other list and item is left out.
+export async function planLists({ profile, ctx, installing = new Set(), only = null }) {
   const desired = [];
   const report = [];
   const taken = new Set();
   const reads = new Map();
   for (const spec of LISTS) {
-    if (get(profile, spec.profileKey ?? spec.key) === undefined || !spec.read) continue;
-    const listed = spec.items(profile, ctx).map((e) => ({ ...e, profile }));
+    if (get(profile, spec.profileKey ?? spec.key) === undefined || !spec.read || (only && !only.has(spec.key))) continue;
+    const listed = spec.items(profile, ctx).filter((e) => !only || only.get(spec.key).has(e.item)).map((e) => ({ ...e, profile }));
     const entries = spec.refine ? await spec.refine(ctx, profile, listed) : listed;
     const row = { key: spec.key, declared: entries.length, present: 0, missing: 0 };
     const note = spec.note?.(ctx);

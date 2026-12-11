@@ -9,7 +9,7 @@ import { builtinRegistry, inspect } from '../inventory.mjs';
 import { profileEntries } from '../profiles/files.mjs';
 import { explainChoices, recommend } from '../recommend.mjs';
 import { EXIT } from '../schema.mjs';
-import { UsageError } from './context.mjs';
+import { knownTools } from './context.mjs';
 
 const PREREQUISITES = ['git'];
 
@@ -44,7 +44,7 @@ export function writeProfile({ dataRoot, select, inventory, env, home, installab
 export async function init(values, m) {
   const select = values.select ? values.select.split(',').map((s) => s.trim()).filter(Boolean) : [];
   const registry = await builtinRegistry();
-  for (const id of select) if (!registry.get(id)) throw new UsageError('unknown tool for --select: ' + id + ' (known: ' + registry.ids().join(', ') + ')');
+  knownTools(select, registry, '--select');
   const inventory = await inspect({ registry, select: [...new Set([...PREREQUISITES, ...select])], ctx: { env: m.env, platform: m.platform, home: m.home } });
   const missing = inventory.tools.filter((t) => !t.installed).map((t) => t.id);
   const ctx = { env: m.env, platform: m.platform, home: m.home };

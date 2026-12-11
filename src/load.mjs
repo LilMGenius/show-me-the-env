@@ -18,6 +18,7 @@ import { keepPaths, putPaths, readProfileFiles, sameAt, sameWithAppWrites } from
 import { fileDigest, ownedWrite } from './rollback.mjs';
 import { retireKey } from './retired-plugins.mjs';
 import { expandTokens } from './runtime.mjs';
+import { skillCopiesAdapter, skillKey } from './scope.mjs';
 
 export class LoadError extends Error {
   constructor(code, message) { super(message); this.code = code; this.exitCode = 2; }
@@ -69,7 +70,9 @@ function wanted({ dataRoot, profile, home, platform, includeSecrets }) {
 // that owns the list (npm with node, claude with claude-code).
 // launchers is what planDesktopLaunchers (src/desktop-launchers.mjs) found the Desktop lacks of the
 // product's desktop launchers, each judged against the Desktop entry and the product file as found.
-export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, includeSecrets = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [], launchers = [] }) {
+// skills and scope come only with a load scope: skills is what planSkills (src/scope.mjs) found of the
+// skills it names, and scope ({ name, sha256 }) goes into the plan, so its digest names the scope.
+export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, includeSecrets = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [], launchers = [], skills = [], scope = null }) {
   const os = { win32: 'windows', darwin: 'macos', linux: 'linux' }[platform];
   const expand = (live) => expandTokens(live, { home, cliProxyApiHome, windows: platform === 'win32' });
   const files = new Map();
@@ -166,8 +169,17 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     if (!l.block) { launcherEntries.set(key, l); observed[key] = { digest: l.state }; }
     desired.push({ id: key, adapterId: 'desktop-launchers', operation: 'configure', inputs: { launcher: l.launcher, desktop: l.destination, link: l.mode, ...(l.block ? {} : { change: l.install ?? 'keep', sha256: l.sha256, ...(l.shortcut ? { shortcut: l.shortcut } : {}) }) }, writes: [key], reads: path.isAbsolute(l.destination) ? ['file:' + l.destination] : [], permissions: ['write-home'], ...(l.block ? { block: l.block } : {}) });
   }
-  const compiled = compilePlan({ profileRevision, platform: { os, arch: arch === 'arm64' ? 'arm64' : 'x64' }, desired, observed, support, approvedPermissions: ['write-home'], overrides, home });
-  return { ...compiled, files, unchecked, derived, launchers: launcherEntries };
+  // Each skill a scope names whose copy here is missing or differs is copied whole; one whose checkout or
+  // folder is not here is planned blocked, so the rest still runs.
+  const skillEntries = new Map();
+  for (const s of skills) {
+    if (s.satisfied) continue;
+    const key = skillKey(s.name);
+    if (!s.block) { skillEntries.set(key, s); observed[key] = { digest: s.state }; }
+    desired.push({ id: 'skill:' + s.set + '/' + s.name, adapterId: 'skill-copies', operation: 'configure', inputs: s.inputs, writes: [key], permissions: ['write-home'], ...(s.block ? { block: s.block } : {}) });
+  }
+  const compiled = compilePlan({ profileRevision, platform: { os, arch: arch === 'arm64' ? 'arm64' : 'x64' }, desired, observed, support, approvedPermissions: ['write-home'], overrides, home, scope });
+  return { ...compiled, files, unchecked, derived, launchers: launcherEntries, skills: skillEntries };
 }
 
 // onProgress receives every executor event (start, running, end) as it happens, for a person
@@ -186,7 +198,8 @@ export async function applyLoad({ planned, approval, stateRoot, journal, jobs = 
   };
   const log = runLog(stateRoot, id);
   const launchers = desktopLaunchersAdapter({ entries: planned.launchers ?? new Map(), journal, stateRoot, runId: id });
-  const run = await execute({ plan: planned.plan, adapters: { ...adapters, files: filesAdapter, 'desktop-launchers': launchers }, jobs, lockRoot: path.join(stateRoot, 'locks'), signal, consented: true, ...(actionTimeoutMs ? { actionTimeoutMs } : {}), ...(heartbeatMs ? { heartbeatMs } : {}), onEvent: (e) => { log(e); onProgress(e); } });
+  const skillCopies = skillCopiesAdapter({ entries: planned.skills ?? new Map(), journal, stateRoot, runId: id });
+  const run = await execute({ plan: planned.plan, adapters: { ...adapters, files: filesAdapter, 'desktop-launchers': launchers, 'skill-copies': skillCopies }, jobs, lockRoot: path.join(stateRoot, 'locks'), signal, consented: true, ...(actionTimeoutMs ? { actionTimeoutMs } : {}), ...(heartbeatMs ? { heartbeatMs } : {}), onEvent: (e) => { log(e); onProgress(e); } });
   return { ...run, runId: id };
 }
 
