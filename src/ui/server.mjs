@@ -19,18 +19,21 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 const SECURITY = { "Content-Security-Policy": CSP, "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin", "Cache-Control": "no-store" }
 
-// Reads take no body; only the adoption plan takes one query value, the catalog profile id. Each
-// change takes exactly the keys its route declares, every value checked, and answers 409 when the
-// engine reports its digest stale, with the engine's current preview so the page can show it.
+// Reads take no body; the adoption plan takes one query value, the catalog profile id, and the load
+// plan may take one, the scope. Each change takes exactly the keys its route declares, every value
+// checked, and answers 409 when the engine reports its digest stale, with the engine's current
+// preview so the page can show it.
 const PROFILE = /^[a-z0-9][a-z0-9-]{0,63}$/
+const SCOPE = /^[a-z0-9][a-z0-9-]{0,63}$/
 const READS = { "/api/status": "status", "/api/recommendations": "recommendations", "/api/save/preview": "savePreview", "/api/load/plan": "loadPlan", "/api/journal": "journal", "/api/tags": "tags", "/api/tags/create/plan": "tagsCreatePlan", "/api/tags/prune/plan": "tagsPrunePlan", "/api/catalog": "catalog", "/api/adopt/plan": "adoptPlan", "/api/contributions": "contributions" }
-const TAKES_PROFILE = new Set(["/api/adopt/plan"])
+const QUERIES = { "/api/adopt/plan": { key: "profile", test: PROFILE, required: true }, "/api/load/plan": { key: "scope", test: SCOPE, required: false } }
 const digestOnly = { digest: (v) => typeof v === "string" && DIGEST.test(v) }
 const profileDigest = { profile: (v) => typeof v === "string" && PROFILE.test(v), ...digestOnly }
+const scopeDigest = { scope: (v) => typeof v === "string" && SCOPE.test(v), ...digestOnly }
 const draftId = (v) => typeof v === "string" && /^c-[0-9a-f]{16}$/.test(v)
 const CHANGES = {
   "/api/save/apply": ["saveApply", [digestOnly]],
-  "/api/load/apply": ["loadApply", [digestOnly]],
+  "/api/load/apply": ["loadApply", [digestOnly, scopeDigest]],
   "/api/tags/create/apply": ["tagsCreateApply", [digestOnly]],
   "/api/tags/prune/apply": ["tagsPruneApply", [digestOnly]],
   "/api/adopt/apply": ["adoptApply", [profileDigest]],
@@ -71,10 +74,11 @@ function parseChange(text, shapes) {
   return body
 }
 
-function profileQuery(url, allowed) {
+function readQuery(url, rule) {
   const entries = [...url.searchParams]
-  if (!allowed) { if (entries.length || url.search) throw new Refusal(400, "this route takes no query"); return undefined }
-  if (entries.length !== 1 || entries[0][0] !== "profile" || !PROFILE.test(entries[0][1])) throw new Refusal(400, "name exactly one catalog profile as ?profile=<id>")
+  if (!rule) { if (entries.length || url.search) throw new Refusal(400, "this route takes no query"); return undefined }
+  if (!rule.required && !entries.length && !url.search) return undefined
+  if (entries.length !== 1 || entries[0][0] !== rule.key || !rule.test.test(entries[0][1])) throw new Refusal(400, "name exactly one " + rule.key + " as ?" + rule.key + "=<name>")
   return entries[0][1]
 }
 
@@ -131,8 +135,8 @@ export async function startUiServer({ engine, distDir, logDir, host = "127.0.0.1
     if (!authorized(req)) throw new Refusal(401, "missing or wrong authorization")
     if (read) {
       if (req.method !== "GET") throw new Refusal(405, "method not allowed")
-      const profile = profileQuery(url, TAKES_PROFILE.has(pathname))
-      return send(res, 200, await (profile === undefined ? engine[read]() : engine[read](profile)))
+      const value = readQuery(url, QUERIES[pathname])
+      return send(res, 200, await (value === undefined ? engine[read]() : engine[read](value)))
     }
     if (req.method !== "POST") throw new Refusal(405, "method not allowed")
     if (req.headers.origin !== "http://" + host + ":" + port) throw new Refusal(403, "unexpected Origin")

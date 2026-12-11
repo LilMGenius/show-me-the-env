@@ -63,8 +63,9 @@ export function createEngine(values, m) {
     recommendations: () => guarded(() => init({}, m)),
     savePreview: () => guarded(() => save(base, m)),
     saveApply: ({ digest }) => guarded(() => save({ ...base, approve: digest }, m)),
-    loadPlan: () => guarded(() => load(base, m)),
-    loadApply: ({ digest }) => guarded(() => load({ ...base, approve: digest }, m)),
+    // A scope limits the plan and its approval alike, as agenv load --scope does.
+    loadPlan: (scope) => guarded(() => load(scope === undefined ? base : { ...base, scope }, m)),
+    loadApply: ({ digest, scope }) => guarded(() => load({ ...base, ...(scope === undefined ? {} : { scope }), approve: digest }, m)),
     // agenv tags list: the profile repository's save tags, where each lives and what retention deletes.
     // create (at the profile's HEAD, as agenv tags create without --commit) and prune each preview with
     // a digest and act only on that digest, as save does.

@@ -385,6 +385,19 @@ describe("profiles", () => {
     assert.equal(r.status, 400)
   })
 
+  test("a load plan may name one scope, and its approval carries the same scope", async () => {
+    assert.equal((await send(server.port, { path: "/api/load/plan?scope=build-image", headers: auth() })).status, 200)
+    assert.deepEqual(engine.calls.at(-1), { name: "loadPlan", arg: "build-image" })
+    const before = engine.calls.length
+    for (const q of ["?scope=", "?scope=..%2Fx", "?scope=Build", "?scope=a&scope=b", "?profile=a"]) assert.equal((await send(server.port, { path: "/api/load/plan" + q, headers: auth() })).status, 400, q)
+    assert.equal(engine.calls.length, before)
+    assert.equal((await post("/api/load/apply", { scope: "build-image", digest: engine.digest })).status, 200)
+    assert.deepEqual(engine.calls.at(-1), { name: "loadApply", arg: { scope: "build-image", digest: engine.digest } })
+    const changes = mutations().length
+    for (const body of [{ scope: "build-image" }, { scope: "../x", digest: engine.digest }, { scope: "build-image", digest: engine.digest, jobs: 2 }]) assert.equal((await post("/api/load/apply", body)).status, 400, JSON.stringify(body))
+    assert.equal(mutations().length, changes)
+  })
+
   test("adopt and follow apply take exactly a profile and the digest, and a stale one is a conflict", async () => {
     assert.equal((await post("/api/adopt/apply", { profile: "sample-setup", digest: engine.digest })).status, 200)
     assert.deepEqual(engine.calls.at(-1).arg, { profile: "sample-setup", digest: engine.digest })

@@ -71,6 +71,9 @@ main { max-width: 1360px; margin: 0 auto; padding: var(--s6) var(--s5); }
 .ledger, .plan { background: var(--sheet); border: 1px solid var(--rule-2); border-radius: var(--r2); padding: var(--s5); min-width: 0; }
 .plan { position: sticky; top: var(--s4); max-height: calc(100vh - 2 * var(--s4)); overflow: auto; background: var(--paper); }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: var(--s4) 0 var(--s3); }
+.scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-bottom: var(--s3); }
+.scope label { display: inline-flex; align-items: center; gap: var(--s2); color: var(--ink-2); }
+.scope input { font: var(--t1) var(--mono); min-height: var(--target); padding: 0 var(--s2); color: var(--ink); background: var(--sheet); border: 1px solid var(--rule-2); border-radius: var(--r2); width: 14rem; max-width: 100%; }
 .seg { display: inline-flex; flex-wrap: wrap; gap: 1px; background: var(--rule-2); border: 1px solid var(--rule-2); border-radius: var(--r2); }
 .seg button { border: 0; border-radius: 0; }
 .seg button[aria-pressed="true"] { background: var(--paper-2); font-weight: 700; }

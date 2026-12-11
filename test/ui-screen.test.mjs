@@ -34,6 +34,7 @@ function fakeEngine() {
     tags: { status: "unavailable", exitCode: 2, error: "/profiles/sample is not the top of a git repository" },
     tagsCreatePlan: { status: "satisfied", lines: ["already tagged"] },
     tagsCreateApply: { status: "changed", lines: [] },
+    loadApply: { status: "changed", results: [] },
     catalog: { status: "satisfied", entries: [] },
     recommendations: { recommendations: [] },
     contributions: { drafts: [] },
@@ -203,6 +204,27 @@ test("the first screen in each of its states", { skip }, async (t) => {
       await click(b, "Create the tag")
       assert.ok(await b.waitFor("document.querySelector('#history').innerText.includes('tagged bbbbbbbbbbbb 20261211-101500 here')"))
       assert.deepEqual(sent, { digest: TAGD })
+    })
+
+    await t.test("a load limited to a scope reads and approves with that scope", async () => {
+      const SCOPED = "c0ffee00" + "1".repeat(56)
+      let sent = null
+      answers.loadPlan = (scope) => (scope === "build-image"
+        ? { status: "needs-consent", plan: { digest: SCOPED, actions: [{ actionId: "s1", adapterId: "files", operation: "configure", target: "configs/shell/prompt.toml", requires: "none" }] }, next: ["agenv", "load", "--scope", "build-image", "--approve", SCOPED], lines: ["to apply this plan run: agenv load --scope build-image --approve " + SCOPED] }
+        : { status: "satisfied", plan: { digest: "c".repeat(64), actions: [] }, lines: [] })
+      answers.loadApply = (arg) => { sent = arg; return { status: "changed", results: [{ actionId: "s1", operation: "configure", status: "changed", summary: "wrote configs/shell/prompt.toml" }] } }
+      await open()
+      await settled(b)
+      await b.evaluate("[...document.querySelectorAll('#ledger .seg button')].find((x) => x.textContent.startsWith('Load from profile')).click(), true")
+      await b.waitFor("document.querySelector('#ledger input[name=scope]')")
+      await b.evaluate("(() => { const i = document.querySelector('#ledger input[name=scope]'); i.value = 'build-image'; i.form.requestSubmit(); return true })()")
+      assert.ok(await b.waitFor("document.querySelector('#ledger').innerText.includes('configs/shell/prompt.toml') && document.querySelector('#ledger').innerText.includes('Limited to scope build-image')"), await ledger(b))
+      assert.match(await sheet(b), /agenv load --scope build-image/)
+      await approve(b)
+      await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
+      await click(b, "Load 1 step")
+      assert.ok(await b.waitFor("document.querySelector('div.receipt')?.innerText.includes('wrote configs/shell/prompt.toml')"), await sheet(b))
+      assert.deepEqual(sent, { digest: SCOPED, scope: "build-image" })
     })
   })
 })

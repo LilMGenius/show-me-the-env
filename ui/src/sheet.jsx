@@ -69,7 +69,7 @@ function Failure({ dir, outcome }) {
   )
 }
 
-export function Sheet({ session, dir, read, plan, outcome, stopped, onApprove }) {
+export function Sheet({ session, dir, scope, read, plan, outcome, stopped, onApprove }) {
   const [Verb, one, many] = VERB[dir]
   const state = outcome?.kind === "receipt" ? outcome.result.status : plan ? plan.status : read.phase === "reading" ? null : "unavailable"
   const body = () => {
@@ -96,7 +96,7 @@ export function Sheet({ session, dir, read, plan, outcome, stopped, onApprove })
         <div class="approve">
           <Confirm
             action={"Approve " + plan.digest.slice(0, 8)}
-            question={Verb + " " + plural(runs, one, many) + (dir === "save" ? " into " + (plan.snapshot?.dataRoot ?? session?.dataRoot) : " onto this machine") + "?"}
+            question={Verb + " " + plural(runs, one, many) + (dir === "save" ? " into " + (plan.snapshot?.dataRoot ?? session?.dataRoot) : " onto this machine") + (scope ? ", scope " + scope : "") + "?"}
             confirm={Verb + " " + plural(runs, one, many)}
             note={"Sends digest " + plan.digest.slice(0, 8) + " only. If anything changed since " + clock(read.at) + ", nothing is written and the new plan takes this place."}
             run={onApprove}
@@ -109,7 +109,7 @@ export function Sheet({ session, dir, read, plan, outcome, stopped, onApprove })
   return (
     <aside class="plan" aria-labelledby="plan-title">
       <div class="entry-head"><h2 id="plan-title">{Verb} plan</h2>{state && <span class="badge state">{stateWord(state)}</span>}</div>
-      <p class="sub">agenv {dir}, {dir === "save" ? "into" : "from"} <span class="path">{plan?.snapshot?.dataRoot ?? session?.dataRoot ?? session?.snapshotRoot ?? "the profile"}</span></p>
+      <p class="sub">agenv {dir}{scope ? " --scope " + scope : ""}, {dir === "save" ? "into" : "from"} <span class="path">{plan?.snapshot?.dataRoot ?? session?.dataRoot ?? session?.snapshotRoot ?? "the profile"}</span></p>
       {outcome?.kind === "receipt" && <Receipt dir={dir} outcome={outcome} />}
       {outcome?.kind === "failed" && <Failure dir={dir} outcome={outcome} />}
       {body()}

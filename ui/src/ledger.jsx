@@ -78,7 +78,7 @@ function Body({ what, read, plan, unknown, stale, dir }) {
   )
 }
 
-export function Ledger({ session, doctor, directions, dir, what, read, plan, unknown, reading, onChoose, onReadAgain, stale }) {
+export function Ledger({ session, doctor, directions, dir, what, read, plan, unknown, reading, onChoose, scope, onScope, onReadAgain, stale }) {
   const title = (session ? session.machine : "This machine") + " against the profile"
   return (
     <section class="ledger" id="ledger" aria-labelledby="ledger-title" aria-busy={reading ? "true" : undefined}>
@@ -88,9 +88,24 @@ export function Ledger({ session, doctor, directions, dir, what, read, plan, unk
         <Direction directions={directions} dir={dir} onChoose={onChoose} />
         <button type="button" class="quiet" onClick={onReadAgain} disabled={reading}>Read again</button>
       </div>
+      {scope !== undefined && <Scope scope={scope} onScope={onScope} />}
+      {scope && <p class="sub">Limited to scope <span class="mono">{scope}</span>: only what scopes/{scope}.json names.</p>}
       <div class={reading ? "fade dimmed" : "fade"} key={dir}>
         <Body what={what} read={read} plan={plan} unknown={unknown} stale={stale} dir={dir} />
       </div>
     </section>
   )
 }
+// A load limited to one scope of the profile: the name is the CLI's --scope value, checked by the
+// engine; Whole profile reads the plan without it.
+function Scope({ scope, onScope }) {
+  const submit = (e) => { e.preventDefault(); const name = new FormData(e.currentTarget).get("scope").trim(); if (name) onScope(name) }
+  return (
+    <form class="scope" onSubmit={submit}>
+      <label>Scope <input name="scope" type="text" autocomplete="off" spellcheck={false} placeholder="name in scopes/" defaultValue={scope ?? ""} /></label>
+      <button type="submit">Read the scope's plan</button>
+      {scope && <button type="button" onClick={() => onScope(null)}>Whole profile</button>}
+    </form>
+  )
+}
+

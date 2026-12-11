@@ -1,7 +1,8 @@
 // The first screen: the difference ledger for the chosen direction and the plan sheet that holds its
 // one approval. Both plans are read at once, so each direction shows its count before it is chosen.
 // An approval sends the digest the sheet shows; a plan that changed since (409) replaces the ledger
-// and writes nothing, and a failure (422) shows the engine's own lines.
+// and writes nothing, and a failure (422) shows the engine's own lines. A load may name a scope of
+// the profile, as agenv load --scope does; its plan and its approval both carry it.
 import { useEffect, useState } from "preact/hooks"
 import { ApiError, apply, read } from "./api.js"
 import { Ledger } from "./ledger.jsx"
@@ -30,10 +31,12 @@ function unknownOf(status, what, read) {
 export function Workspace({ session, status, stopped }) {
   const doctor = status.data
   const [dir, setDir] = useState("save")
+  const [scope, setScope] = useState(null)
   const [reads, setReads] = useState({ save: { phase: "reading" }, load: { phase: "reading" } })
   const [outcome, setOutcome] = useState(null)
 
-  const readOne = (d) => read(DIRECTIONS[d].read).then((report) => ({ phase: "done", report, at: new Date() }), (error) => ({ phase: "failed", error, at: new Date() }))
+  const pathOf = (d, s) => DIRECTIONS[d].read + (d === "load" && s ? "?scope=" + encodeURIComponent(s) : "")
+  const readOne = (d, s = scope) => read(pathOf(d, s)).then((report) => ({ phase: "done", report, at: new Date() }), (error) => ({ phase: "failed", error, at: new Date() }))
   const readAll = async (withStatus) => {
     setReads((r) => ({ save: { ...r.save, phase: "reading" }, load: { ...r.load, phase: "reading" } }))
     if (withStatus) status.reload()
@@ -41,6 +44,13 @@ export function Workspace({ session, status, stopped }) {
     setReads((r) => ({ save: keep(r.save, save), load: keep(r.load, load) }))
   }
   useEffect(() => { readAll() }, [])
+  const scopeTo = async (s) => {
+    setScope(s)
+    setOutcome(null)
+    setReads((r) => ({ ...r, load: { ...r.load, phase: "reading" } }))
+    const load = await readOne("load", s)
+    setReads((r) => ({ ...r, load: keep(r.load, load) }))
+  }
 
   const choose = (d) => { setDir(d); setOutcome(null) }
   const current = reads[dir]
@@ -50,7 +60,7 @@ export function Workspace({ session, status, stopped }) {
   const approve = async () => {
     const shown = plan.digest
     try {
-      const result = await apply(DIRECTIONS[dir].apply, { digest: shown })
+      const result = await apply(DIRECTIONS[dir].apply, dir === "load" && scope ? { digest: shown, scope } : { digest: shown })
       setOutcome({ kind: "receipt", dir, result, digest: shown })
       await readAll(true)
     } catch (e) {
@@ -74,10 +84,12 @@ export function Workspace({ session, status, stopped }) {
         unknown={unknown}
         reading={reads.save.phase === "reading" || reads.load.phase === "reading"}
         onChoose={choose}
+        scope={dir === "load" ? scope : undefined}
+        onScope={scopeTo}
         onReadAgain={() => { setOutcome(null); readAll(true) }}
         stale={outcome?.kind === "stale" && outcome.dir === dir ? outcome : null}
       />
-      <Sheet session={session} dir={dir} read={current} plan={plan} outcome={outcome?.dir === dir ? outcome : null} stopped={stopped} onApprove={approve} />
+      <Sheet session={session} dir={dir} scope={dir === "load" ? scope : null} read={current} plan={plan} outcome={outcome?.dir === dir ? outcome : null} stopped={stopped} onApprove={approve} />
     </div>
   )
 }
