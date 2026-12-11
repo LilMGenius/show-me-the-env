@@ -198,16 +198,22 @@ function Invoke-DesktopSession {
     Set-ItemProperty -Path $pl -Name DevicePasswordLessBuildVersion -Value 0 -Type DWord
   }
   # A graceful restart: Restart-VM resets the machine before the registry is flushed to disk.
-  try { Invoke-Command -VMName $req.name -Credential $cred -ScriptBlock { & "$env:windir\System32\shutdown.exe" /r /t 0 /f } } catch {}
+  # The call can lose its session as the guest goes down, so its error does not fail the step; it is the
+  # cause when the guest never signs in, so it is logged and carried into either failure below.
+  $restart = ''
+  try { Invoke-Command -VMName $req.name -Credential $cred -ScriptBlock { & "$env:windir\System32\shutdown.exe" /r /t 0 /f } } catch {
+    $restart = "; the restart call reported: $($_.Exception.Message)"
+    Log "restart call: $($_.Exception.Message)"
+  }
   Start-Sleep -Seconds 20
-  if (-not (Wait-GuestReady -Seconds 600)) { throw 'guest did not come back after enabling its desktop session' }
+  if (-not (Wait-GuestReady -Seconds 600)) { throw "guest did not come back after enabling its desktop session$restart" }
   $deadline = (Get-Date).AddSeconds(300)
   while ((Get-Date) -lt $deadline) {
     $n = Invoke-Command -VMName $req.name -Credential $cred -ScriptBlock { @(Get-Process explorer -ErrorAction SilentlyContinue).Count }
     if ($n -gt 0) { Start-Sleep -Seconds 30; return @{ desktop = $true } }
     Start-Sleep -Seconds 5
   }
-  throw 'no desktop session appeared after sign-in'
+  throw "no desktop session appeared after sign-in$restart"
 }
 
 function Invoke-Snapshot {
