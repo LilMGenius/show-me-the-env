@@ -1,7 +1,7 @@
 // The one place engine words become screen words: plan states, kinds of change, load operations,
 // tool states and counts. Components read these and never spell an engine value themselves; a value
 // this table does not know is shown as the engine wrote it.
-export const STATE = {
+const STATE = {
   "needs-consent": "Waiting for approval",
   satisfied: "Matches",
   changed: "Written",
@@ -12,7 +12,7 @@ export const STATE = {
 export const stateWord = (s) => STATE[s] ?? String(s)
 
 // Each kind with its singular and plural, in the order the ledger groups them.
-export const KINDS = {
+const KINDS = {
   file: ["file", "files"],
   pin: ["tool pin", "tool pins"],
   list: ["list entry", "list entries"],
