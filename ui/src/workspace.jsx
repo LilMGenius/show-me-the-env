@@ -95,6 +95,7 @@ export function Workspace({ session, status, stopped }) {
       <Ledger
         session={session}
         doctor={doctor}
+        checking={status.phase === "reading" && !doctor}
         directions={Object.entries(DIRECTIONS).map(([id, d]) => ({ id, label: d.label, count: unknownOf(status, d.what, shown(id)) ? undefined : model(id, shown(id).report, doctor)?.covered }))}
         dir={dir}
         what={DIRECTIONS[dir].what}

@@ -53,9 +53,10 @@ function Rows({ plan }) {
   )
 }
 
-// One line from doctor under the title: signing, saves waiting for approval, problems found.
-function machineLine(doctor) {
-  if (!doctor) return null
+// One line from doctor under the title: signing, saves waiting for approval, problems found; while
+// doctor still reads this machine, that it does.
+function machineLine(doctor, checking) {
+  if (!doctor) return checking ? "reading this machine" : null
   if (doctor.status === "unavailable") return "doctor could not run: " + (doctor.error ?? "")
   const parts = [signingWord(doctor.signing), doctor.pending?.length ? plural(doctor.pending.length, "save waits for approval", "saves wait for approval") : "no saves waiting", doctor.problems?.length ? plural(doctor.problems.length, "problem", "problems") + " (This machine, below)" : null]
   return parts.filter(Boolean).join(", ")
@@ -83,13 +84,13 @@ function Body({ what, read, plan, unknown, stale, dir }) {
   )
 }
 
-export function Ledger({ session, doctor, directions, dir, what, read, plan, unknown, reading, locked, onChoose, scope, scopes, onScope, onReadAgain, stale, approval }) {
+export function Ledger({ session, doctor, checking, directions, dir, what, read, plan, unknown, reading, locked, onChoose, scope, scopes, onScope, onReadAgain, stale, approval }) {
   const title = (session ? session.machine : "This machine") + " against the profile"
   const waited = useElapsed(reading)
   return (
     <section class="ledger" id="ledger" aria-labelledby="ledger-title" aria-busy={reading ? "true" : undefined}>
       <h1 id="ledger-title" tabIndex={-1}><span class="path">{title}</span></h1>
-      <p class="sub">{read.at ? "Read " + clock(read.at) : "Reading"}{machineLine(doctor) ? ", " + machineLine(doctor) : ""}</p>
+      <p class="sub read-line">{read.at ? "Read " + clock(read.at) : "Reading"}{machineLine(doctor, checking) ? ", " + machineLine(doctor, checking) : ""}</p>
       <div class="controls">
         <Direction directions={directions} dir={dir} onChoose={onChoose} locked={locked} />
         <button type="button" class="quiet" onClick={onReadAgain} disabled={locked}>Read again</button>
