@@ -1,4 +1,4 @@
-// agenv tags: the YYYYMMDD-HHMMSS tags on the commits of the profile repository (src/profile-tags.mjs); a
+// agenv tags: the v<YY>.<MMDD>.<HHMMSS> tags on the commits of the profile repository (src/profile-tags.mjs); a
 // save tags nothing. list, the default, shows each tag with its commit, date and where it lives, the kept
 // number and zone and what the retention deletes, and changes nothing. create tags a chosen commit (the one a
 // machine image will be built from) and prune deletes the tags beyond the kept number; each prints a preview and
@@ -6,7 +6,7 @@
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { digest } from '../canonical.mjs';
-import { allNames, dropTags, gitAt, isoIn, listTags, placeTag, readTags, retention, tagName, tagSettings } from '../profile-tags.mjs';
+import { allNames, dropTags, gitAt, isoIn, listTags, nameFor, namingZone, placeTag, readTags, retention, tagsOn, tagSettings } from '../profile-tags.mjs';
 import { EXIT } from '../schema.mjs';
 import { snapshotDefaults } from '../snapshot.mjs';
 import { approveCommand, profileRoot, UsageError } from './context.mjs';
@@ -44,7 +44,7 @@ async function mustBeRepository(dataRoot, env) {
 }
 
 function settingLines(dataRoot, origin, settings) {
-  return ['profile tags in ' + dataRoot + (origin ? ', origin ' + origin : ', no origin remote'), 'keeps the newest ' + settings.keep + ' (snapshotTags.keep), names written in ' + settings.timeZone + (settings.zoneFrom === 'profile' ? ' (snapshotTags.timeZone)' : " (this machine's zone; set snapshotTags.timeZone to fix one)")];
+  return ['profile tags in ' + dataRoot + (origin ? ', origin ' + origin : ', no origin remote'), 'keeps the newest ' + settings.keep + ' (snapshotTags.keep), ' + (settings.zoneFrom === 'profile' ? 'names written in ' + settings.timeZone + ' (snapshotTags.timeZone)' : 'and names no tag until the profile sets snapshotTags.timeZone; dates are shown in ' + settings.timeZone + ", this machine's zone")];
 }
 
 async function list(m, dataRoot, settings) {
@@ -61,20 +61,19 @@ async function list(m, dataRoot, settings) {
 }
 
 async function create(values, m, dataRoot, settings) {
+  const zone = namingZone(settings, path.join(dataRoot, 'manifest.json'));
   const git = await gitAt(dataRoot, m.env);
   const rev = values.commit ?? 'HEAD';
   const found = await git(['rev-parse', '--verify', '-q', rev + '^{commit}'], { allowFail: true });
   if (!found.ok) throw new UsageError(rev + ' is not a commit of ' + dataRoot);
   const commit = found.out.trim();
   const seconds = Number((await git(['show', '-s', '--format=%ct', commit])).out.trim());
-  const name = tagName(seconds, settings.timeZone);
   const state = await readTags(dataRoot, m.env);
-  const holders = [state.local.get(name)?.commit, state.remote?.get(name)].filter((h) => h && h !== commit);
+  // A commit that already carries a tag of the shape keeps that one, put where it is missing; any other commit
+  // takes the name of its second, or the next free one.
+  const [held] = tagsOn(state, commit);
+  const name = held ?? nameFor(seconds, zone, new Set(allNames(state)));
   const base = { dataRoot, origin: state.origin };
-  if (holders.length) {
-    const error = name + ' already names ' + short(holders[0]) + ', another commit made in the same second, so ' + short(commit) + ' cannot take that name; tag a commit made in another second';
-    return { status: 'conflict', exitCode: EXIT.conflict, ...base, tag: { name, commit, heldBy: holders[0] }, error, lines: [error] };
-  }
   const addLocal = !state.local.has(name);
   const addRemote = Boolean(state.remote) && !state.remote.has(name);
   if (!addLocal && !addRemote) return { status: 'satisfied', exitCode: EXIT.ok, ...base, tag: { name, commit }, lines: [short(commit) + ' is already tagged ' + name + (state.remote ? ' here and on origin' : '')] };

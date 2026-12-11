@@ -18,7 +18,7 @@ const HELP = [
   "  init     Start a profile in --data-root, or list missing prerequisites when none is given",
   "  save     Show what would be saved from this machine; --approve <digest> writes it",
   "  load     Show what this machine lacks from the profile; --approve <digest> applies it",
-  "  tags     List the profile repository's YYYYMMDD-HHMMSS save tags; create and prune show a preview, --approve <digest> applies it",
+  "  tags     List the profile repository's v<YY>.<MMDD>.<HHMMSS> commit tags; create and prune show a preview, --approve <digest> applies it",
   "  doctor   Report tools, orphaned installers, commit signing and pending saves; changes nothing",
   "  catalog  List the creator profiles agenv ships, with what each installs and asks for",
   "  adopt    Show what adopting a catalog profile would change; --approve <digest> applies it",

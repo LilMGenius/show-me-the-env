@@ -1,16 +1,15 @@
-// Profile tags. agenv tags names a commit of the profile repository by the second it was made, YYYYMMDD-HHMMSS
-// in the profile's time zone, and puts the tag here and on origin, so a machine image can later restore from the
-// commit one tag names; a save tags nothing. Only the newest snapshotTags.keep tags of that shape are kept,
-// locally and on origin, newest by name, which is time order; a tag of any other name is never touched. Both keys
-// live in the profile manifest, so every machine that tags one profile keeps the same number and writes names in
-// the same zone (docs/CONTRACT.md, Profile tags); the kept number a profile does not name is the product
-// manifest's snapshotDefaults.tagKeep.
+// Profile tags. agenv tags names a commit of the profile repository by the second it was made, written as a semver
+// version v<YY>.<MMDD>.<HHMMSS> in the profile's snapshotTags.timeZone, and puts the tag here and on origin, so a
+// machine image can later restore from the commit one tag names; a save tags nothing. Only the newest
+// snapshotTags.keep tags of that shape are kept, locally and on origin, newest by semver order, which is time
+// order; a tag of any other name is never touched. Both keys live in the profile manifest, so every machine that
+// tags one profile keeps the same number and writes names in the same zone (docs/CONTRACT.md, Profile tags); the
+// kept number a profile does not name is the product manifest's snapshotDefaults.tagKeep.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { APPLICATION_ROOT } from './commands/context.mjs';
 import { findGit, gitIn } from './git.mjs';
 
-export const TAG = /^\d{8}-\d{6}$/;
 export const KEEP = JSON.parse(readFileSync(path.join(APPLICATION_ROOT, 'manifest.json'), 'utf8')).snapshotDefaults?.tagKeep;
 if (!Number.isInteger(KEEP) || KEEP < 1) throw new Error('the product manifest has no snapshotDefaults.tagKeep of at least 1');
 
@@ -32,15 +31,65 @@ export function tagSettings(profile, file = 'manifest.json') {
   return { keep, timeZone: set ? s.timeZone : machineZone(), zoneFrom: set ? 'profile' : 'machine' };
 }
 
+// The zone tag names are written in, which only the profile may name: names are written on whichever machine runs
+// agenv tags, the push workflow's among them, and that one runs in UTC.
+export function namingZone(settings, file = 'manifest.json') {
+  if (settings.zoneFrom !== 'profile') throw new TagError(file + ': snapshotTags.timeZone is not set; tag names are written in the profile\'s own zone, so name one, such as UTC or Europe/Berlin', 2);
+  return settings.timeZone;
+}
+
 function wall(seconds, timeZone) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(seconds * 1000));
   const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
   return { ...p, year: p.year.padStart(4, '0') };
 }
 
+// A name holds a wall time as three plain numbers: major the year after 2000, minor month * 100 + day, patch
+// hour * 10000 + minute * 100 + second. Semver numbers carry no leading zero, and semver order is then time order.
+const SHAPE = /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
+const nameOf = (t) => 'v' + (t.year - 2000) + '.' + (t.month * 100 + t.day) + '.' + (t.hour * 10000 + t.minute * 100 + t.second);
+const real = (t) => Number.isSafeInteger(t.year) && t.year >= 2000 && t.month >= 1 && t.month <= 12 && t.day >= 1 && t.day <= new Date(Date.UTC(t.year, t.month, 0)).getUTCDate() && t.hour < 24 && t.minute < 60 && t.second < 60;
+
+// The wall time a name of the shape holds, or null for any other name: v1, v1.2.3, a month 13 or a 30 February.
+function wallOf(name) {
+  const m = SHAPE.exec(name);
+  if (!m) return null;
+  const [major, minor, patch] = m.slice(1).map(Number);
+  const t = { year: major + 2000, month: Math.floor(minor / 100), day: minor % 100, hour: Math.floor(patch / 10000), minute: Math.floor(patch / 100) % 100, second: patch % 100 };
+  return real(t) ? t : null;
+}
+
+export const isTag = (name) => wallOf(name) !== null;
+
+// Semver order of two names of the shape, which is the order of the seconds they hold; never their text order,
+// which puts v27.930.235959 (30 September) after v27.1001.0 (1 October).
+export function compareTags(a, b) {
+  const [x, y] = [a, b].map((n) => SHAPE.exec(n).slice(1).map(Number));
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+}
+
+const newestFirst = (names) => [...new Set(names.filter(isTag))].sort((a, b) => compareTags(b, a));
+
 export function tagName(seconds, timeZone) {
   const p = wall(seconds, timeZone);
-  return p.year + p.month + p.day + '-' + p.hour + p.minute + p.second;
+  const t = { year: Number(p.year), month: Number(p.month), day: Number(p.day), hour: Number(p.hour), minute: Number(p.minute), second: Number(p.second) };
+  if (t.year < 2000) throw new TagError('a commit made ' + isoIn(seconds, timeZone) + ' has no tag name: names count the years from 2000', 2);
+  return nameOf(t);
+}
+
+// One second later on the wall clock: v26.1211.121158 after v26.1211.121157, v27.101.0 after v26.1231.235959.
+function later(name) {
+  const t = wallOf(name);
+  const d = new Date(Date.UTC(t.year, t.month - 1, t.day, t.hour, t.minute, t.second) + 1000);
+  return nameOf({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), hour: d.getUTCHours(), minute: d.getUTCMinutes(), second: d.getUTCSeconds() });
+}
+
+// The name a commit made at seconds takes: its own second in the zone, or the next second whose name no tag in
+// taken holds, so names stay unique and a commit named after another one made in the same second gets the later name.
+export function nameFor(seconds, timeZone, taken) {
+  let name = tagName(seconds, timeZone);
+  while (taken.has(name)) name = later(name);
+  return name;
 }
 
 // The zone's offset from UTC at that second, as git writes it (+0900, -1000).
@@ -63,19 +112,20 @@ export function dayIn(ms, timeZone) {
   return p.year + '-' + p.month + '-' + p.day;
 }
 
-// The zone a profile's tag names and log days are written in: its manifest's snapshotTags.timeZone, else
-// this machine's, also when no profile is chosen. A manifest that cannot be read is reported by the command
-// that reads the profile, so here it leaves this machine's zone.
+// The zone a profile's log days are written in: its manifest's snapshotTags.timeZone, else this machine's, also
+// when no profile is chosen. A manifest that cannot be read is reported by the command that reads the profile, so
+// here it leaves this machine's zone.
 export function profileZone(dataRoot) {
   let profile;
   if (dataRoot) try { profile = JSON.parse(readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8')); } catch { profile = undefined; }
   return tagSettings(profile).timeZone;
 }
 
-// What the retention deletes among these names now: every tag of the pattern beyond the newest keep.
+// What the retention keeps and deletes among these names: the newest keep names of the shape by semver order stay
+// and every older one goes; a name of any other shape is in neither list.
 export function retention(names, keep) {
-  const ours = [...new Set(names.filter((n) => TAG.test(n)))].sort().reverse();
-  return { prune: ours.slice(keep) };
+  const ours = newestFirst(names);
+  return { kept: ours.slice(0, keep), prune: ours.slice(keep) };
 }
 
 // git in dir, failing with exit 5 and the step's own words unless allowFail.
@@ -118,19 +168,22 @@ export async function readTags(dir, env, { optionalRemote = false } = {}) {
 // Every tag name here or on origin.
 export const allNames = (state) => [...new Set([...state.local.keys(), ...(state.remote?.keys() ?? [])])];
 
-// Every tag of the pattern, newest first, with its commit, the commit's time in the zone and where it lives.
+// The tags of the shape on commit, here or on origin, newest first.
+export const tagsOn = (state, commit) => newestFirst(allNames(state).filter((n) => state.local.get(n)?.commit === commit || state.remote?.get(n) === commit));
+
+// Every tag of the shape, newest first, with its commit, the commit's time in the zone and where it lives.
 export async function listTags(dir, env, settings, { optionalRemote = false } = {}) {
   const state = await readTags(dir, env, { optionalRemote });
   const git = await gitAt(dir, env);
   const tags = [];
-  for (const name of allNames(state).filter((n) => TAG.test(n)).sort().reverse()) {
+  for (const name of newestFirst(allNames(state))) {
     const here = state.local.get(name);
     const there = state.remote?.get(name) ?? null;
     let seconds = here?.seconds ?? null;
     if (seconds === null && there) { const r = await git(['show', '-s', '--format=%ct', there], { allowFail: true }); seconds = r.ok ? Number(r.out.trim()) : null; }
     tags.push({ name, commit: here?.commit ?? there, date: seconds === null ? null : isoIn(seconds, settings.timeZone), local: Boolean(here), remote: state.remote ? Boolean(there) : null, ...(here && there && here.commit !== there ? { remoteCommit: there } : {}) });
   }
-  const others = allNames(state).filter((n) => !TAG.test(n)).sort();
+  const others = allNames(state).filter((n) => !isTag(n)).sort();
   // A save deletes no tag, so nextSave, which the screen reads, is empty.
   const { prune } = retention(tags.map((t) => t.name), settings.keep);
   return { origin: state.origin, tags, others, retention: { prune, nextSave: [] }, state };
