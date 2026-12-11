@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.115.0",
+      "tag": "v0.115.0",
+      "at": "2026-12-11T11:38:25+09:00",
+      "through": "ddbfd94cac25b5a71955cef38df7dcbcf1fe6cd9",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a tool's archive could only come from its download host",
+          "breaking": false,
+          "sha": "ddbfd94cac25b5a71955cef38df7dcbcf1fe6cd9"
+        }
+      ]
+    },
+    {
       "version": "0.114.0",
       "tag": "v0.114.0",
       "at": "2026-12-11T11:15:38+09:00",

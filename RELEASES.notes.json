@@ -1,6 +1,34 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.115.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a tool's archive could only come from its download host",
+          "breaking": false,
+          "bullets": [
+            "Agenv load --tool-archive <tool>=<file>, repeatable, puts the file in the download cache for the planned fetch step of that tool's install or update, so the step makes no request",
+            "The file's sha256 must equal the digest that fetch step carries; a missing file, another sha256, no planned action, a blocked action, a route without a carried digest or a value not <tool>=<file> exits 2 before the journal opens",
+            "A file that changes between that check and its copy into the cache exits 4 and never enters the cache",
+            "The preview line names the file, the approval digest is unchanged and the printed approve command repeats every --tool-archive",
+            "Node carries the nodejs.org SHASUMS256.txt digests of 26.15.0 for linux and darwin, x64 and arm64",
+            "docs/TOOL-ARCHIVE.md holds the flag's digest rule and exit cases, since CONTRACT.md sits at its Markdown budget and links it in one line; help, README.md, AGENTS.md, the load skill and the llms files name the flag",
+            "test/tool-archive.test.mjs runs an invented archive route with a fetch that refuses every request"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "release",
+          "subject": "a release note named a private plugin repository",
+          "breaking": false,
+          "bullets": [
+            "The note of the private-marketplace fix named the plugin and its owner/name, which the openness rule keeps out of every file; it now says a private marketplace and its repository"
+          ]
+        }
+      ]
+    },
     "0.114.0": {
       "commits": [
         {
