@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { main } from '../bin/agenv.mjs';
 import { save } from '../src/commands/save.mjs';
+import { dayIn } from '../src/profile-tags.mjs';
 import { publishSnapshot } from '../src/snapshot.mjs';
 
 // 2026-12-11 01:02:03 UTC is 2026-12-10 15:02:03 in Honolulu, a zone ten hours behind UTC with no daylight time,
@@ -152,6 +153,14 @@ test('an invalid keep or time zone exits 2 naming the key, before anything is wr
   assert.match(r.note, /snapshotTags\.timeZone/);
   await assert.rejects(save({}, w.m), (e) => e.exitCode === 2 && /snapshotTags\.timeZone/.test(e.message));
   assert.deepEqual(w.localTags(), []);
+});
+
+// The day a log file is named by: the UI server and a load file their logs under it, in the profile's zone.
+test('a day turns at midnight in the zone it is read in', () => {
+  assert.equal(dayIn(Date.parse('2026-11-03T14:59:59Z'), 'Asia/Seoul'), '2026-11-03');
+  assert.equal(dayIn(Date.parse('2026-11-03T15:00:00Z'), 'Asia/Seoul'), '2026-11-04');
+  assert.equal(dayIn(Date.parse('2026-11-03T07:59:59Z'), 'America/Los_Angeles'), '2026-11-02');
+  assert.equal(dayIn(Date.parse('2026-11-03T08:00:00Z'), 'America/Los_Angeles'), '2026-11-03');
 });
 
 test('tags create names a chosen commit by the second it was made and applies only the digest it showed', { timeout: 120_000 }, async (t) => {

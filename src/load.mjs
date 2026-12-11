@@ -16,6 +16,7 @@ import { compilePlan } from './planner.mjs';
 import { fromPortable, TEXT_EXTENSIONS } from './portable.mjs';
 import { keepPaths, putPaths, readProfileFiles, sameAt, sameWithAppWrites } from './profiles/files.mjs';
 import { fileDigest, ownedWrite } from './rollback.mjs';
+import { dayIn } from './profile-tags.mjs';
 import { retireKey } from './retired-plugins.mjs';
 import { expandTokens } from './runtime.mjs';
 import { skillCopiesAdapter, skillKey } from './scope.mjs';
@@ -183,8 +184,9 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
 }
 
 // onProgress receives every executor event (start, running, end) as it happens, for a person
-// watching the command; the load log under the state root receives the same events.
-export async function applyLoad({ planned, approval, stateRoot, journal, jobs = 1, signal, adapters = {}, runId, actionTimeoutMs, heartbeatMs, onProgress = () => {} }) {
+// watching the command; the load log under the state root receives the same events, filed by the
+// day in timeZone (the profile's snapshotTags.timeZone; this machine's zone when none is given).
+export async function applyLoad({ planned, approval, stateRoot, journal, jobs = 1, signal, adapters = {}, runId, actionTimeoutMs, heartbeatMs, timeZone, onProgress = () => {} }) {
   if (approval !== planned.digest) throw new LoadError('approval-mismatch', 'approval does not name this plan');
   const id = runId ?? 'load-' + planned.digest.slice(0, 12) + '-' + Date.now();
   const filesAdapter = {
@@ -196,7 +198,7 @@ export async function applyLoad({ planned, approval, stateRoot, journal, jobs = 
       return { status: out.status, summary: 'wrote ' + action.inputs.repo, changedResources: out.status === 'changed' ? [key] : [], rollbackCapability: 'reversible' };
     },
   };
-  const log = runLog(stateRoot, id);
+  const log = runLog(stateRoot, id, timeZone);
   const launchers = desktopLaunchersAdapter({ entries: planned.launchers ?? new Map(), journal, stateRoot, runId: id });
   const skillCopies = skillCopiesAdapter({ entries: planned.skills ?? new Map(), journal, stateRoot, runId: id });
   const run = await execute({ plan: planned.plan, adapters: { ...adapters, files: filesAdapter, 'desktop-launchers': launchers, 'skill-copies': skillCopies }, jobs, lockRoot: path.join(stateRoot, 'locks'), signal, consented: true, ...(actionTimeoutMs ? { actionTimeoutMs } : {}), ...(heartbeatMs ? { heartbeatMs } : {}), onEvent: (e) => { log(e); onProgress(e); } });
@@ -204,13 +206,13 @@ export async function applyLoad({ planned, approval, stateRoot, journal, jobs = 
 }
 
 // One JSON line per action start and end, and one per minute an action keeps running, in a file per
-// Seoul day under <state root>/logs, so a load that stops or stalls names the step it was on and how
-// long each step took. It carries ids, adapters, operations, statuses, durations and the cause of an
-// action that did not complete, never file contents or settings values.
-function runLog(stateRoot, runId) {
+// day in the profile's zone under <state root>/logs, so a load that stops or stalls names the step it
+// was on and how long each step took. It carries ids, adapters, operations, statuses, durations and the
+// cause of an action that did not complete, never file contents or settings values.
+function runLog(stateRoot, runId, timeZone) {
   const dir = path.join(stateRoot, 'logs');
   return (e) => {
-    const day = new Date(e.at + 9 * 3600_000).toISOString().slice(0, 10);
+    const day = dayIn(e.at, timeZone);
     try {
       mkdirSync(dir, { recursive: true });
       appendFileSync(path.join(dir, 'load-' + day + '.jsonl'), JSON.stringify({ runId, ...e, at: new Date(e.at).toISOString() }) + '\n');

@@ -4,13 +4,14 @@
 // as a bearer token on every API call, the exact Host on every request, the exact Origin on every
 // change, no CORS, reads that change nothing, and changes bound to the digest the engine computed
 // for its preview (the engine itself refuses any other digest). Each request writes one JSON line
-// to a Seoul-day log file outside git: route, method, status, duration, outcome and error cause,
-// never a body, a query or the secret. A process of the same OS user can still read this one's
-// memory or the browser's; that is outside what a loopback server can defend.
+// to a log file outside git, one per day in the profile's zone (timeZone): route, method, status,
+// duration, outcome and error cause, never a body, a query or the secret. A process of the same OS
+// user can still read this one's memory or the browser's; that is outside what a loopback server can defend.
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs"
 import http from "node:http"
 import path from "node:path"
+import { dayIn } from "../profile-tags.mjs"
 
 const MAX_BODY = 16 * 1024
 const DIGEST = /^[0-9a-f]{64}$/
@@ -37,9 +38,6 @@ const CHANGES = {
   "/api/contribute/withdraw": ["contributeWithdraw", [{ id: draftId }]],
   "/api/follow/settings": ["followSettings", [{ profile: profileDigest.profile, stop: (v) => v === true }, { profile: profileDigest.profile, policy: (v) => v === "review" || v === "compatible-auto" }]],
 }
-
-const SEOUL = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" })
-export const seoulDay = (date) => SEOUL.format(date)
 
 class Refusal extends Error {
   constructor(status, message, outcome = "refused") { super(message); this.status = status; this.outcome = outcome }
@@ -78,7 +76,7 @@ function profileQuery(url, allowed) {
   return entries[0][1]
 }
 
-export async function startUiServer({ engine, distDir, logDir, host = "127.0.0.1" }) {
+export async function startUiServer({ engine, distDir, logDir, host = "127.0.0.1", timeZone }) {
   const secret = randomBytes(32).toString("base64url")
   const expected = Buffer.from("Bearer " + secret)
   const root = realpathSync(distDir)
@@ -87,7 +85,7 @@ export async function startUiServer({ engine, distDir, logDir, host = "127.0.0.1
   const log = (entry) => {
     try {
       mkdirSync(logDir, { recursive: true })
-      appendFileSync(path.join(logDir, "ui-" + seoulDay(new Date(entry.at)) + ".jsonl"), JSON.stringify(entry) + "\n")
+      appendFileSync(path.join(logDir, "ui-" + dayIn(Date.parse(entry.at), timeZone) + ".jsonl"), JSON.stringify(entry) + "\n")
     } catch {
       // A log line that cannot be written never stops the request it describes.
     }

@@ -8,8 +8,14 @@ import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { after, before, describe, test } from "node:test"
-import { seoulDay, startUiServer } from "../src/ui/server.mjs"
+import { startUiServer } from "../src/ui/server.mjs"
 import { ui } from "../src/ui/command.mjs"
+
+// Today in a zone, by the platform's own clock; no zone is this machine's. The log day is the
+// profile's (snapshotTags.timeZone), else this machine's. Two zones 25 hours apart never share a
+// date, so a log that ignored its zone fails one of them at any hour.
+const dayIn = (zone) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
+const ZONES = ["Pacific/Kiritimati", "Pacific/Pago_Pago"]
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), "agenv-ui-"))
 const dist = path.join(tmp, "dist")
@@ -254,9 +260,9 @@ describe("static files", () => {
 })
 
 describe("server log", () => {
-  test("one JSON line per request in the Seoul-day file, without the secret or the body", async () => {
+  test("one JSON line per request in the day's file, without the secret or the body", async () => {
     const marker = "c".repeat(64)
-    const file = path.join(logDir, "ui-" + seoulDay(new Date()) + ".jsonl")
+    const file = path.join(logDir, "ui-" + dayIn() + ".jsonl")
     const count = () => readFileSync(file, "utf8").trim().split("\n").length
     await send(server.port, { path: "/api/status", headers: auth() })
     const n = count()
@@ -281,21 +287,11 @@ describe("server log", () => {
       const r = await send(s.port, { path: "/api/status", headers: { Authorization: "Bearer " + s.secret } })
       assert.equal(r.status, 500)
       assert.ok(!r.text.includes("git exited"))
-      const line = JSON.parse(readFileSync(path.join(dir, "ui-" + seoulDay(new Date()) + ".jsonl"), "utf8").trim().split("\n").at(-1))
+      const line = JSON.parse(readFileSync(path.join(dir, "ui-" + dayIn() + ".jsonl"), "utf8").trim().split("\n").at(-1))
       assert.equal(line.outcome, "error")
       assert.equal(line.error, "EGIT: git exited 128")
     } finally { await s.close() }
   })
-
-  test("Seoul day turns at 15:00 UTC", () => {
-    assert.equal(seoulDay(new Date("2026-11-03T14:59:59Z")), "2026-11-03")
-    assert.equal(seoulDay(new Date("2026-11-03T15:00:00Z")), "2026-11-04")
-  })
-
-  // The log day is the profile's (snapshotTags.timeZone), else this machine's. Two zones 25 hours
-  // apart never share a date, so a log that ignored its zone fails one of them at any hour.
-  const ZONES = ["Pacific/Kiritimati", "Pacific/Pago_Pago"]
-  const dayIn = (zone) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
 
   test("each server names its log file by the day in the zone it was given", async () => {
     for (const zone of ZONES) {

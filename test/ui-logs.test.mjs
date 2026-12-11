@@ -20,7 +20,7 @@ test("a day's requests are counted per route and status, with latency and every 
   assert.deepEqual(s.refusals, [{ cause: "missing or wrong authorization", count: 1 }])
 })
 
-test("the CLI reads the Seoul-day file of a directory and prints JSON", () => {
+test("the CLI reads the day's file of a directory and prints JSON", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "agenv-ui-logs-"))
   try {
     mkdirSync(dir, { recursive: true })

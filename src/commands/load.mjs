@@ -12,6 +12,7 @@ import { listAdapter, planLists, toolOwnedPackages } from '../lists.mjs';
 import { EXIT } from '../schema.mjs';
 import { launchesOf, ownCopies, readCopies } from '../own-copy.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
+import { tagSettings } from '../profile-tags.mjs';
 import { checkScope, describeSkill, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
 import { heldKeys, signingAdapter } from '../signing.mjs';
 import { archiveFor, archiveValues, checkToolArchives, parseToolArchives, placeToolArchives, unusedLines } from '../tool-archive.mjs';
@@ -21,6 +22,8 @@ export async function load(values, m) {
   const parallel = jobs(values);
   const archives = parseToolArchives(values);
   const { dataRoot, profile: whole } = profileRoot(values, m.env);
+  // The load log is filed by the day in the profile's zone, the one its snapshot tags are named in.
+  const { timeZone } = tagSettings(whole);
   // m.registry and m.ctx stand in for the shipped adapters and for the programs, downloads, fresh launches
   // and PATH writes a load starts (ctx.run, fetchImpl, cacheDir, freshLaunch, addToPath), in tests, and
   // m.toolCtx for the network and the download cache a --tool-archive test plays.
@@ -95,7 +98,7 @@ export async function load(values, m) {
     if (signing) adapters['signing-keys'] = signingAdapter({ dataRoot, gpg: signing.gpg, configuredGpg: m.platform === 'win32' ? profile.git?.gpgProgram?.windows : null, env: m.env, platform: m.platform });
     adapters.lists = listAdapter({ profile, ctx: listCtx });
     adapters['retired-plugins'] = retiredPluginsAdapter(ctx);
-    const run = await applyLoad({ planned, approval: values.approve, stateRoot: m.stateRoot, journal: m.journal(), jobs: parallel, adapters, signal: m.signal, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });
+    const run = await applyLoad({ planned, approval: values.approve, stateRoot: m.stateRoot, journal: m.journal(), jobs: parallel, adapters, signal: m.signal, timeZone, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });
     const results = run.results.map((r) => ({ actionId: r.actionId, operation: r.operation, status: r.status, summary: r.evidence[0]?.summary, ...(r.evidence.length > 1 ? { steps: r.evidence.slice(1).map((e) => e.summary) } : {}) }));
     const outcome = new Map(results.map((r) => [r.actionId, r.status]));
     // Each own copy is read again, and for each one this run installed, which copy a fresh login shell

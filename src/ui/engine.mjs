@@ -16,9 +16,12 @@ import { followStatus, readAdoption } from "../profiles/follow.mjs"
 import { contribute } from "../commands/contribute.mjs"
 import { listDrafts, readDraft } from "../contribute.mjs"
 
+// The profile a window works on: --data-root, else AGENV_DATA_ROOT, else none chosen.
+export const sessionDataRoot = (values, m) => (values["data-root"] ? path.resolve(values["data-root"]) : m.env.AGENV_DATA_ROOT ? path.resolve(m.env.AGENV_DATA_ROOT) : null)
+
 export function createEngine(values, m) {
   const base = { "data-root": values["data-root"], "state-root": values["state-root"], "include-secrets": values["include-secrets"], jobs: values.jobs }
-  const dataRoot = values["data-root"] ? path.resolve(values["data-root"]) : m.env.AGENV_DATA_ROOT ? path.resolve(m.env.AGENV_DATA_ROOT) : null
+  const dataRoot = sessionDataRoot(values, m)
   const session = { dataRoot, includeSecrets: Boolean(values["include-secrets"]), platform: m.platform }
   // An error the command reports with an exit code (no profile, an unusable profile) is a state the
   // page shows, exactly as bin/agenv.mjs prints it; anything else is a server failure.

@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// Summarizes the agenv ui server log for one Seoul day: requests per route and status, median and
+// Summarizes the agenv ui server log for one day: requests per route and status, median and
 // 95th-percentile latency, and every error and refusal cause with its count.
-//   node scripts/ui-logs.mjs [--dir <log dir>] [--day YYYY-MM-DD]
-// The default directory is <state root>/logs/ui and the default day is today in Seoul.
+//   node scripts/ui-logs.mjs [--dir <log dir>] [--day YYYY-MM-DD] [--data-root <profile>]
+// The default directory is <state root>/logs/ui and the default day is today in the zone the server
+// names its files in: the profile's snapshotTags.timeZone (--data-root, else AGENV_DATA_ROOT), else this machine's.
 import { existsSync, readFileSync, realpathSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { defaultStateRoot } from "../src/collect.mjs"
-import { seoulDay } from "../src/ui/server.mjs"
+import { dayIn, profileZone } from "../src/profile-tags.mjs"
 
 const percentile = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)] : null)
 const counted = (list) => [...list.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map())].map(([cause, count]) => ({ cause, count })).sort((a, b) => b.count - a.count)
@@ -42,9 +43,9 @@ export function summarize(lines) {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: { dir: { type: "string" }, day: { type: "string" } }, strict: true })
+  const { values } = parseArgs({ options: { dir: { type: "string" }, day: { type: "string" }, "data-root": { type: "string" } }, strict: true })
   const dir = path.resolve(values.dir ?? path.join(defaultStateRoot(process.env), "logs", "ui"))
-  const day = values.day ?? seoulDay(new Date())
+  const day = values.day ?? dayIn(Date.now(), profileZone(values["data-root"] ?? process.env.AGENV_DATA_ROOT))
   const file = path.join(dir, "ui-" + day + ".jsonl")
   const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n") : []
   process.stdout.write(JSON.stringify({ day, file, ...summarize(lines) }, null, 2) + "\n")

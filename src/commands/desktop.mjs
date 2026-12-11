@@ -9,7 +9,8 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { EXIT } from '../schema.mjs';
 import { APPLICATION_ROOT } from './context.mjs';
-import { createEngine } from '../ui/engine.mjs';
+import { profileZone } from '../profile-tags.mjs';
+import { createEngine, sessionDataRoot } from '../ui/engine.mjs';
 import { startUiServer } from '../ui/server.mjs';
 import { DIST } from '../ui/command.mjs';
 
@@ -28,7 +29,7 @@ export async function desktop(values, m, { shell = null, stop = null, out = proc
   const [exe, ...args] = shell ?? [shellCandidates(m.env).find((p) => existsSync(p)) ?? null];
   if (!exe) return { status: 'failed', exitCode: EXIT.failure, lines: ['the agenv window program is not installed; looked for ' + shellCandidates(m.env).join(', ') + '. agenv ui opens the same page in your browser'] };
   if (!existsSync(path.join(DIST, 'index.html'))) return { status: 'failed', exitCode: EXIT.failure, lines: ['the UI build is missing at ' + DIST] };
-  const server = await startUiServer({ engine: createEngine(values, m), distDir: DIST, logDir: path.join(m.stateRoot, 'logs', 'ui') });
+  const server = await startUiServer({ engine: createEngine(values, m), distDir: DIST, logDir: path.join(m.stateRoot, 'logs', 'ui'), timeZone: profileZone(sessionDataRoot(values, m)) });
   const where = '127.0.0.1:' + server.port;
   out.write('agenv desktop is serving ' + where + '\n');
   let ready = false;

@@ -6,7 +6,8 @@ import { existsSync } from "node:fs"
 import path from "node:path"
 import { EXIT } from "../schema.mjs"
 import { APPLICATION_ROOT } from "../commands/context.mjs"
-import { createEngine } from "./engine.mjs"
+import { profileZone } from "../profile-tags.mjs"
+import { createEngine, sessionDataRoot } from "./engine.mjs"
 import { startUiServer } from "./server.mjs"
 
 export const DIST = path.join(APPLICATION_ROOT, "ui", "dist")
@@ -29,7 +30,7 @@ function openBrowser(platform, url, env) {
 
 export async function ui(values, m, { out = process.stdout, stop } = {}) {
   if (!existsSync(path.join(DIST, "index.html"))) return { status: "failed", exitCode: EXIT.failure, lines: ["the UI build is missing at " + DIST] }
-  const server = await startUiServer({ engine: createEngine(values, m), distDir: DIST, logDir: path.join(m.stateRoot, "logs", "ui") })
+  const server = await startUiServer({ engine: createEngine(values, m), distDir: DIST, logDir: path.join(m.stateRoot, "logs", "ui"), timeZone: profileZone(sessionDataRoot(values, m)) })
   const plain = server.url.split("#")[0]
   let shown = plain
   if (values["no-open"]) shown = server.url

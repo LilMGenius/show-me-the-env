@@ -57,6 +57,21 @@ export function isoIn(seconds, timeZone) {
   return p.year + '-' + p.month + '-' + p.day + 'T' + p.hour + ':' + p.minute + ':' + p.second + o.slice(0, 3) + ':' + o.slice(3);
 }
 
+// The calendar day (YYYY-MM-DD) of an instant in milliseconds, in the zone; the day a log file is named by.
+export function dayIn(ms, timeZone) {
+  const p = wall(Math.floor(ms / 1000), timeZone);
+  return p.year + '-' + p.month + '-' + p.day;
+}
+
+// The zone a profile's tag names and log days are written in: its manifest's snapshotTags.timeZone, else
+// this machine's, also when no profile is chosen. A manifest that cannot be read is reported by the command
+// that reads the profile, so here it leaves this machine's zone.
+export function profileZone(dataRoot) {
+  let profile;
+  if (dataRoot) try { profile = JSON.parse(readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8')); } catch { profile = undefined; }
+  return tagSettings(profile).timeZone;
+}
+
 // What the retention keeps and deletes among these names: prune is what it deletes now, nextSave what the next
 // save, which adds one newer tag, deletes.
 export function retention(names, keep) {
