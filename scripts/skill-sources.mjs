@@ -1,0 +1,207 @@
+// Which checkouts are skill sources, decided here for every caller: the hourly skill link pass (scripts/link-skills.mjs --data-root),
+// the runner task (scripts/runner-skills.mjs), agenv load's skillLinks list (src/lists.mjs), a scope's skill sets (src/scope.mjs) and
+// verify.ps1. A hand-written skillLinks.sources list missed every checkout nobody added a line for: on 2026-12-11 the modules split out
+// of one checkout and a checkout renamed in place each reached no agent until a person edited the list, and the check meant to catch
+// it ran only when someone ran verify. skillLinks.discover = { roots, owners, prefer } finds them instead.
+//
+// A folder directly under a root is a source when all hold: it is a git checkout (a .git folder or file) whose folder name does not
+// end in .local; its origin is a GitHub repository of one of the owners (any case); GitHub reports it neither archived nor a fork
+// (gh api repos/<owner>/<repo>); its skills/ folder holds a SKILL.md, found as link-skills finds skills; and skillLinks.exclude does
+// not name its repository. One repository is one source: among several checkouts of one origin, prefer[<repository>] names the folder
+// that serves it, else the folder named as the repository, else the only one; otherwise it is an alert and none serves. A checkout
+// whose GitHub state cannot be read is not linked and is an alert. A skill name two sources ship is an alert, and neither links it.
+// A profile with skillLinks.sources and no discover keeps its list, read as before and asked nothing of GitHub.
+//
+// Node builtins only: the skill link and runner tasks run installed copies of their scripts with this file beside them.
+import { execFile, spawnSync } from 'node:child_process';
+import { existsSync, lstatSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+
+export const CAUSES = Object.freeze({
+  local: 'local worktree',
+  owner: 'not an owner',
+  archived: 'archived',
+  fork: 'fork',
+  none: 'no skills',
+  other: 'another checkout serves the repository',
+});
+
+const lower = (s) => String(s).toLowerCase();
+const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+const here = (p) => { try { lstatSync(p); return true; } catch { return false; } };
+export const expandHome = (p, home) => path.resolve(String(p).replaceAll('{HOME}', home));
+
+// The skill folders under a source by the rule scripts/link-skills.mjs follows: a folder holding SKILL.md is a skill and is not
+// descended into, and folders starting with a dot and node_modules are skipped. A folder that is not there holds none.
+export function findSkills(dir) {
+  if (here(path.join(dir, 'SKILL.md'))) return [dir];
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return []; }
+  return entries.filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules').sort(byName).flatMap((e) => findSkills(path.join(dir, e.name)));
+}
+
+// The owner and name of a GitHub remote in its https, ssh or scp form, or null for any other remote.
+export function gitHubRepo(url) {
+  const m = /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/(?:[^@/]+@)?|git:\/\/|[^@/:]+@)(?:www\.)?github\.com[:/]([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i.exec(String(url ?? '').trim());
+  return m ? { owner: m[1], name: m[2] } : null;
+}
+
+function originOf(dir, env) {
+  const r = spawnSync('git', ['-C', dir, 'config', '--get', 'remote.origin.url'], { encoding: 'utf8', windowsHide: true, env, timeout: 30_000 });
+  return r.status === 0 ? r.stdout.trim() : '';
+}
+
+// The local half of discovery: the candidate checkout of each repository under the roots, what was skipped or excluded on the way,
+// and the alerts that need no GitHub read. It never calls GitHub, so a scope resolves from it on a machine image with no GitHub access.
+export function scan({ skillLinks = {}, home, env = process.env }) {
+  const d = skillLinks.discover ?? {};
+  const roots = (d.roots ?? []).map((r) => expandHome(r, home));
+  const owners = new Set((d.owners ?? []).map(lower));
+  const prefer = new Map(Object.entries(d.prefer ?? {}).map(([k, v]) => [lower(k), lower(v)]));
+  const exclude = Object.entries(skillLinks.exclude ?? {});
+  const alerts = [];
+  const skipped = [];
+  const excluded = [];
+  if (skillLinks.sources !== undefined) alerts.push({ kind: 'sources', message: 'skillLinks names both discover and sources; discovery decides and sources is ignored, so remove sources' });
+  for (const [name, reason] of exclude) if (typeof reason !== 'string' || !reason.trim()) alerts.push({ kind: 'exclude-reason', repository: name, message: 'skillLinks.exclude names ' + name + ' without a reason; write why its skills stay off' });
+  const excludedAs = (owner, name) => exclude.find(([k]) => lower(k) === lower(name) || lower(k) === lower(owner + '/' + name));
+  const groups = new Map();
+  for (const root of roots) {
+    let entries;
+    try { entries = readdirSync(root, { withFileTypes: true }); } catch { alerts.push({ kind: 'root', message: 'the discover root ' + root + ' is not here, so nothing under it is linked' }); continue; }
+    for (const e of entries.filter((x) => x.isDirectory()).sort(byName)) {
+      const checkout = path.join(root, e.name);
+      if (!here(path.join(checkout, '.git'))) continue;
+      if (lower(e.name).endsWith('.local')) { skipped.push({ checkout, cause: CAUSES.local }); continue; }
+      const repo = gitHubRepo(originOf(checkout, env));
+      if (!repo || !owners.has(lower(repo.owner))) { skipped.push({ checkout, cause: CAUSES.owner, ...(repo ? { repository: repo.owner + '/' + repo.name } : {}) }); continue; }
+      const repository = repo.owner + '/' + repo.name;
+      const source = path.join(checkout, 'skills');
+      const skills = findSkills(source);
+      if (!skills.length) { skipped.push({ checkout, cause: CAUSES.none, repository }); continue; }
+      const key = lower(repository);
+      if (!groups.has(key)) groups.set(key, { ...repo, repository, checkouts: [] });
+      groups.get(key).checkouts.push({ checkout, folder: e.name, source, skills });
+    }
+  }
+  const candidates = [];
+  for (const g of groups.values()) {
+    const named = excludedAs(g.owner, g.name);
+    if (named) { excluded.push({ repository: g.repository, checkouts: g.checkouts.map((c) => c.checkout), reason: typeof named[1] === 'string' ? named[1] : '' }); continue; }
+    const wanted = prefer.get(lower(g.name));
+    const chosen = g.checkouts.find((c) => wanted && lower(c.folder) === wanted) ?? g.checkouts.find((c) => lower(c.folder) === lower(g.name)) ?? (g.checkouts.length === 1 ? g.checkouts[0] : null);
+    if (!chosen) {
+      alerts.push({ kind: 'ambiguous', repository: g.repository, checkouts: g.checkouts.map((c) => c.checkout), message: g.repository + ' has ' + g.checkouts.length + ' checkouts (' + g.checkouts.map((c) => c.folder).join(', ') + ') and none is named ' + g.name + ' or chosen by skillLinks.discover.prefer, so none is linked; name the one that serves it in prefer' });
+      continue;
+    }
+    for (const c of g.checkouts) if (c !== chosen) skipped.push({ checkout: c.checkout, cause: CAUSES.other, repository: g.repository, servedBy: chosen.checkout });
+    candidates.push({ repository: g.repository, owner: g.owner, name: g.name, checkout: chosen.checkout, source: chosen.source, skills: chosen.skills });
+  }
+  return { roots, candidates, excluded, skipped, alerts };
+}
+
+// gh as a terminal finds it: a batch file on Windows (a shim) runs through cmd.exe, anything else is started directly.
+function ghCommand(env) {
+  if (process.platform !== 'win32') return { file: 'gh' };
+  const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH');
+  const exts = String(env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+  for (const dir of String(key ? env[key] : '').split(';').map((x) => x.replace(/^"|"$/g, '')).filter(Boolean)) {
+    for (const ext of exts) {
+      const file = path.join(dir, 'gh' + ext);
+      if (existsSync(file)) return /^\.(bat|cmd)$/i.test(ext) ? { file: env.ComSpec ?? env.COMSPEC ?? 'cmd.exe', batch: file } : { file };
+    }
+  }
+  return null;
+}
+
+const SAFE = /^[A-Za-z0-9._-]+$/;
+function invocation(cmd, c) {
+  const args = ['api', 'repos/' + c.owner + '/' + c.name];
+  if (cmd.batch) return { file: cmd.file, args: ['/d', '/s', '/c', '""' + cmd.batch + '" ' + args.join(' ') + '"'], verbatim: true };
+  return { file: cmd.file, args, verbatim: false };
+}
+
+// What gh answered, as { archived, fork } or { error }.
+function stateOf({ status, stdout, stderr, error }) {
+  if (error) return { error: error.code === 'ENOENT' ? 'gh is not on PATH' : error.message };
+  if (status !== 0) return { error: String(stderr || stdout || '').trim().split(/\r?\n/).pop() || 'gh exited ' + status };
+  let answer;
+  try { answer = JSON.parse(stdout); } catch { return { error: 'gh printed something that is not JSON' }; }
+  if (typeof answer?.archived !== 'boolean' || typeof answer?.fork !== 'boolean') return { error: 'gh answered without archived and fork' };
+  return { archived: answer.archived, fork: answer.fork };
+}
+
+const options = (env, verbatim) => ({ encoding: 'utf8', windowsHide: true, env, timeout: 60_000, maxBuffer: 8 * 1024 * 1024, windowsVerbatimArguments: verbatim });
+
+function readSync(cmd, c, env) {
+  if (!cmd) return { error: 'gh is not on PATH' };
+  if (!SAFE.test(c.owner) || !SAFE.test(c.name)) return { error: 'the repository name cannot be asked for' };
+  const { file, args, verbatim } = invocation(cmd, c);
+  return stateOf(spawnSync(file, args, options(env, verbatim)));
+}
+
+function readAsync(cmd, c, env) {
+  if (!cmd) return Promise.resolve({ error: 'gh is not on PATH' });
+  if (!SAFE.test(c.owner) || !SAFE.test(c.name)) return Promise.resolve({ error: 'the repository name cannot be asked for' });
+  const { file, args, verbatim } = invocation(cmd, c);
+  return new Promise((resolve) => execFile(file, args, options(env, verbatim), (err, stdout, stderr) => {
+    resolve(stateOf({ status: err ? (typeof err.code === 'number' ? err.code : null) : 0, stdout, stderr, error: err && typeof err.code !== 'number' ? err : null }));
+  }));
+}
+
+// The skill names two sources ship: an alert each, and a name neither links.
+function withCollisions(result) {
+  const shipping = new Map();
+  for (const l of result.linked) for (const s of l.skills) shipping.set(path.basename(s), [...(shipping.get(path.basename(s)) ?? []), { folder: s, by: l.repository ?? l.checkout }]);
+  result.collisions = [...shipping].filter(([, at]) => at.length > 1).map(([name]) => name).sort();
+  for (const name of result.collisions) result.alerts.push({ kind: 'collision', skill: name, folders: shipping.get(name).map((s) => s.folder), message: 'the skill ' + name + ' is in ' + shipping.get(name).map((s) => s.by).join(' and ') + ', so neither links it until one of them renames or drops it' });
+  for (const l of result.linked) l.count = l.skills.filter((s) => !result.collisions.includes(path.basename(s))).length;
+  return result;
+}
+
+// A profile that lists its sources: each as written, with no GitHub read.
+function listed({ skillLinks, home }) {
+  const linked = [];
+  const alerts = [];
+  for (const s of skillLinks.sources ?? []) {
+    const source = expandHome(s, home);
+    const skills = findSkills(source);
+    if (!here(source)) alerts.push({ kind: 'missing', message: source + ' is listed in skillLinks.sources and is not here; clone it or remove the line' });
+    else if (!skills.length) alerts.push({ kind: 'missing', message: 'no skill under ' + source + ', which skillLinks.sources lists' });
+    else linked.push({ repository: null, checkout: path.dirname(source), source, skills });
+  }
+  return withCollisions({ mode: 'sources', roots: [], linked, excluded: [], skipped: [], alerts });
+}
+
+function finish(scanned, states) {
+  const linked = [];
+  const skipped = [...scanned.skipped];
+  const alerts = [...scanned.alerts];
+  scanned.candidates.forEach((c, i) => {
+    const s = states[i];
+    if (s.error) alerts.push({ kind: 'github', repository: c.repository, checkout: c.checkout, message: c.repository + ' at ' + c.checkout + ': GitHub could not be read (' + s.error + '), so it is not linked and the links it already has stay' });
+    else if (s.archived) skipped.push({ checkout: c.checkout, cause: CAUSES.archived, repository: c.repository });
+    else if (s.fork) skipped.push({ checkout: c.checkout, cause: CAUSES.fork, repository: c.repository });
+    else linked.push(c);
+  });
+  skipped.sort((a, b) => (a.checkout < b.checkout ? -1 : a.checkout > b.checkout ? 1 : 0));
+  return withCollisions({ mode: 'discover', roots: scanned.roots, linked, excluded: scanned.excluded, skipped, alerts });
+}
+
+// The sources of a profile's skillLinks: { mode, roots, linked: [{ repository, checkout, source, skills, count }], excluded, skipped,
+// alerts, collisions }. linked is what every caller links; collisions are the names none of them links.
+export function discoverSync({ skillLinks = {}, home, env = process.env }) {
+  if (!skillLinks.discover) return listed({ skillLinks, home });
+  const scanned = scan({ skillLinks, home, env });
+  const cmd = scanned.candidates.length ? ghCommand(env) : null;
+  return finish(scanned, scanned.candidates.map((c) => readSync(cmd, c, env)));
+}
+
+// The same, with the GitHub reads made at once.
+export async function discover({ skillLinks = {}, home, env = process.env }) {
+  if (!skillLinks.discover) return listed({ skillLinks, home });
+  const scanned = scan({ skillLinks, home, env });
+  const cmd = scanned.candidates.length ? ghCommand(env) : null;
+  return finish(scanned, await Promise.all(scanned.candidates.map((c) => readAsync(cmd, c, env))));
+}
+

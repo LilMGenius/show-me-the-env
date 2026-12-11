@@ -11,7 +11,9 @@
 //   node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources]
 //                                  [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]...
 //                                  [--data-root <profile>] [--dry-run]
-// Without either source flag, read the profile's skillLinks.sources. --dry-run prints the plan and touches no runner.
+// Without either source flag, read the profile: the sources its skillLinks.discover finds (scripts/skill-sources.mjs, installed
+// beside this script), a skill name two of them ship left off every runner, or the skillLinks.sources it still lists. --exclude
+// names a source's checkout folder or, for a discovered one, its repository. --dry-run prints the plan and touches no runner.
 // Exit 0 when every host links every expected skill, 1 when one does not, 2 on a usage error.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -30,10 +32,14 @@ const hosts = values.host ?? [], root = values.root?.replaceAll('\\', '/');
 if (!hosts.length || !root || hosts.some((h) => !/^[\w][\w@.-]*$/.test(h)) || !/^[A-Za-z]:\/[\w./ -]+$/.test(root)) { console.error(USAGE); process.exit(2); }
 
 const home = os.homedir().replaceAll('\\', '/');
-function profileSources() {
+async function profileSources() {
   const dataRoot = values['data-root'] ?? process.env.AGENV_DATA_ROOT ?? path.join(os.homedir(), '.agenv');
   const manifest = JSON.parse(fs.readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8'));
-  return (manifest.skillLinks?.sources ?? []).map((s) => s.replaceAll('{HOME}', home));
+  if (!manifest.skillLinks?.discover) return { sources: (manifest.skillLinks?.sources ?? []).map((s) => s.replaceAll('{HOME}', home)) };
+  const { discover } = await import(new URL('./skill-sources.mjs', import.meta.url).href);
+  const found = await discover({ skillLinks: manifest.skillLinks, home: os.homedir() });
+  const kept = found.linked.filter((l) => !(values.exclude ?? []).some((x) => x === path.basename(l.checkout) || x.toLowerCase() === l.name.toLowerCase()));
+  return { sources: kept.map((l) => l.source), discovered: true, collisions: found.collisions, alerts: found.alerts };
 }
 const git = (args, timeout = 1800000) => spawnSync('git', args, { encoding: 'utf8', windowsHide: true, timeout });
 const excluded = new Set(values.exclude ?? []);
@@ -44,7 +50,8 @@ const checkoutOf = (dir) => {
   const repo = top ? path.resolve(top) : path.dirname(real), sub = path.relative(repo, real).replaceAll('\\', '/');
   return sub && !sub.startsWith('..') && !path.isAbsolute(sub) ? { repo, sub } : { repo: path.dirname(real), sub: path.basename(real) };
 };
-const sources = (values['no-sources'] ? [] : values.source ?? profileSources()).map((s) => path.resolve(s)).filter((s) => fs.existsSync(s)).map(checkoutOf).filter((s) => !excluded.has(path.basename(s.repo)));
+const fromProfile = values['no-sources'] || values.source ? null : await profileSources();
+const sources = (values['no-sources'] ? [] : values.source ?? fromProfile.sources).map((s) => path.resolve(s)).filter((s) => fs.existsSync(s)).map(checkoutOf).filter((s) => !excluded.has(path.basename(s.repo)));
 // Each source's checkout, the commit its origin/main names, and the skill names that commit holds.
 const plan = sources.map(({ repo, sub }) => {
   const name = path.basename(repo);
@@ -54,6 +61,9 @@ const plan = sources.map(({ repo, sub }) => {
 });
 const unready = plan.filter((p) => !p.sha);
 if (unready.length) { console.error('no origin/main in ' + unready.map((p) => p.repo).join(', ') + '; fetch it first'); process.exit(2); }
+// With discovery, a skill name two sources ship at their origin/main (or in their checkouts) links from neither on a runner either.
+const shipped = plan.flatMap((p) => p.skills);
+const skip = fromProfile?.discovered ? [...new Set([...fromProfile.collisions, ...shipped.filter((n, i) => shipped.indexOf(n) !== i)])].sort() : [];
 // Each install: a planned source by its checkout's name and a script path inside it that the planned commit holds.
 const installs = (values.install ?? []).map((spec) => {
   const [name, script, ...rest] = spec.split('=');
@@ -75,9 +85,11 @@ const plugins = (values.plugin ?? []).map((spec) => {
   }
   return { plugin, skill, missing: true };
 });
-const expected = [...new Set([...plan.flatMap((p) => p.skills), ...plugins.filter((p) => !p.missing).map((p) => p.skill)])].sort();
+const expected = [...new Set([...shipped.filter((n) => !skip.includes(n)), ...plugins.filter((p) => !p.missing).map((p) => p.skill)])].sort();
 const say = (...a) => console.log(new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }) + ' ' + a.join(' '));
 say('sources', plan.map((p) => p.name + '@' + p.sha.slice(0, 9) + ' ' + p.skills.length).join(', ') + ' | plugins', (plugins.map((p) => p.plugin + ':' + p.skill + (p.missing ? ' (not in the plugin cache here)' : '@' + p.version)).join(', ') || 'none') + (installs.length ? ' | installs ' + installs.map((i) => i.name + ':' + i.script).join(', ') : ''));
+for (const a of fromProfile?.alerts ?? []) say('discovery alert', a.message);
+if (skip.length) say('left off every runner, shipped by two sources:', skip.join(', '));
 if (values['dry-run']) { say('dry run: would sync', expected.length, 'skills to', hosts.join(', ')); process.exit(plugins.some((p) => p.missing) ? 1 : 0); }
 
 // The ssh and scp this machine's git uses, so the runner aliases in ~/.ssh/config resolve the same way for all three.
@@ -101,9 +113,9 @@ for (const host of hosts) {
       const wt = root + '/skill-src/' + p.name;
       return "if (-not (Test-Path '" + wt + "/.git')) { git --git-dir='" + root + '/' + p.name + ".git' worktree add -q --detach --no-checkout '" + wt + "' refs/skills/main 2>&1 | Out-Null; git -C '" + wt + "' sparse-checkout set --cone " + p.sub + " .claude-plugin 2>&1 | Out-Null }; git -C '" + wt + "' checkout -q --detach --force refs/skills/main 2>&1 | Out-Null; '" + p.name + " ' + (git -C '" + wt + "' rev-parse --short HEAD)";
     }).join('; ')).stdout).replace(/\r?\n/g, ' | '));
-    const names = plan.flatMap((p) => p.skills).map((n) => "'" + n + "'").join(',');
+    const names = shipped.filter((n) => !skip.includes(n)).map((n) => "'" + n + "'").join(',');
     say(host, 'aside', clean(ps(host, "$names = @(" + names + "); $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'; foreach ($r in @('.agents','.claude')) { foreach ($n in $names) { $p = Join-Path $HOME ($r + '/skills/' + $n); $i = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; if ($i -and -not $i.LinkType) { New-Item -ItemType Directory -Force '" + root + "/skill-src/_replaced' | Out-Null; $to = '" + root + "/skill-src/_replaced/' + $r + '-' + $n + '-' + $stamp; Move-Item -LiteralPath $p -Destination $to; 'moved ' + $p + ' to ' + $to } } }").stdout).replace(/\r?\n/g, ' | ') || 'nothing in the way');
-    say(host, 'link', clean(ps(host, "node '" + root + "/bin/link-skills.mjs' " + plan.map((p) => "--source '" + root + '/skill-src/' + p.name + '/' + p.sub + "'").join(' ') + " --link-mode junction --prune --apply > '" + root + "/skill-src/link-skills.log' 2>&1; 'exit ' + $LASTEXITCODE; Get-Content '" + root + "/skill-src/link-skills.log' -Tail 3").stdout).replace(/\r?\n/g, ' | '));
+    say(host, 'link', clean(ps(host, "node '" + root + "/bin/link-skills.mjs' " + plan.map((p) => "--source '" + root + '/skill-src/' + p.name + '/' + p.sub + "'").join(' ') + skip.map((n) => " --skip '" + n + "'").join('') + " --link-mode junction --prune --apply > '" + root + "/skill-src/link-skills.log' 2>&1; 'exit ' + $LASTEXITCODE; Get-Content '" + root + "/skill-src/link-skills.log' -Tail 3").stdout).replace(/\r?\n/g, ' | '));
     for (const { name, script } of installs) {
       const wt = root + '/install/' + name;
       const res = clean(ps(host, "if (-not (Test-Path '" + wt + "/.git')) { git -c core.symlinks=true --git-dir='" + root + '/' + name + ".git' worktree add -q --detach --force '" + wt + "' refs/skills/main 2>&1 | Out-Null }; git -C '" + wt + "' -c core.symlinks=true checkout -q --detach --force refs/skills/main 2>&1 | Out-Null; $o = @(node '" + wt + '/' + script + "' 2>&1 | ForEach-Object { [string]$_ }); 'exit ' + $LASTEXITCODE + ' at ' + (git -C '" + wt + "' rev-parse --short HEAD) + ' | ' + ($o | Select-Object -Last 1)").stdout).replace(/\r?\n/g, ' | ');

@@ -119,6 +119,83 @@
           "maxLength": 64
         }
       }
+    },
+    "skillLinks": {
+      "$comment": "Where the skill link pass finds the checkouts whose skills it junctions into the agent skill folders (docs/UPDATES.md, Lifecycle replay and skill links). discover names the folders searched, the GitHub owners whose repositories count and, for a repository with several checkouts, the folder that serves it (scripts/skill-sources.mjs); sources is the hand-written list of skill folders a profile kept before discover, read as before, and a profile names one or the other. exclude maps a repository name to why its skills stay off, and an empty reason is reported as an alert; runners is what the runner task reads.",
+      "type": "object",
+      "additionalProperties": true,
+      "not": {
+        "required": [
+          "discover",
+          "sources"
+        ],
+        "properties": {
+          "discover": true,
+          "sources": true
+        }
+      },
+      "properties": {
+        "discover": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "roots",
+            "owners"
+          ],
+          "properties": {
+            "roots": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              }
+            },
+            "owners": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"
+              }
+            },
+            "prefer": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[A-Za-z0-9._-]{1,100}$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              }
+            }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "exclude": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "runners": {
+          "type": "object"
+        }
+      }
     }
   },
   "$defs": {

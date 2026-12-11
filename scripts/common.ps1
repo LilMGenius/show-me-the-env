@@ -42,7 +42,8 @@ function Get-ProfileManifest {
     Get-Content (Join-Path (Get-DataRoot) 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 }
 
-# Both skill tasks use the profile's declared sources and the same token rules.
+# The skill sources a profile still lists, which both skill tasks read with the same token rules; a profile with
+# skillLinks.discover passes its data root instead, and the tasks find the sources through scripts/skill-sources.mjs.
 function Get-SkillLinkSources($Manifest) {
     $links = $Manifest.PSObject.Properties.Match('skillLinks') | Select-Object -ExpandProperty Value
     if ($links) {

@@ -4,10 +4,11 @@
   Registers the hidden task that keeps every runner's skill folders linked to this machine's skill sources.
 .DESCRIPTION
   A runner holds no sign-in, so it never clones a private skill checkout and the skill link task never reaches it: a session
-  started there that names a skill runs without it. The task runs scripts/runner-skills.mjs over the profile's skillLinks.sources
-  for the runners skillLinks.runners names, hidden, from an installed copy, hourly at minute 5: five minutes after the skill link
-  task refreshes this machine's links at minute 0, so each runner follows the same commits within the hour. -Check verifies the
-  task and the installed copy without writing.
+  started there that names a skill runs without it. The task runs scripts/runner-skills.mjs for the runners skillLinks.runners
+  names, hidden, from an installed copy, hourly at minute 5: five minutes after the skill link task refreshes this machine's links
+  at minute 0, so each runner follows the same commits within the hour. With skillLinks.discover it passes the data root, and the
+  installed script finds the sources at each run with scripts/skill-sources.mjs installed beside it; a profile that still lists
+  skillLinks.sources passes that list. -Check verifies the task and the installed copies without writing.
 #>
 [CmdletBinding()]
 param([switch]$Check, [string]$DataRoot)
@@ -40,12 +41,18 @@ foreach ($name in 'exclude', 'plugins', 'install') {
     $flag = switch ($name) { 'plugins' { '--plugin ' } 'install' { '--install ' } default { '--exclude ' } }
     $runnerArgs += @($runners.PSObject.Properties.Match($name) | Select-Object -ExpandProperty Value | Where-Object { $_ } | ForEach-Object { $flag + (ConvertTo-PowerShellLiteral $_) })
 }
-$sources = @(Get-SkillLinkSources $manifest)
-$runnerArgs += if ($sources.Count) { $sources | ForEach-Object { '--source ' + (ConvertTo-PowerShellLiteral $_) } } else { '--no-sources' }
+$discover = $links.PSObject.Properties.Match('discover') | Select-Object -ExpandProperty Value
+if ($discover) {
+    $runnerArgs += '--data-root ' + (ConvertTo-PowerShellLiteral (Get-DataRoot))
+} else {
+    $sources = @(Get-SkillLinkSources $manifest)
+    $runnerArgs += if ($sources.Count) { $sources | ForEach-Object { '--source ' + (ConvertTo-PowerShellLiteral $_) } } else { '--no-sources' }
+}
 $command = "& $(ConvertTo-PowerShellLiteral $node) $(ConvertTo-PowerShellLiteral $runner) $($runnerArgs -join ' ') *> $(ConvertTo-PowerShellLiteral $log)"
 $arguments = New-HiddenPowerShellArguments $command
 $source = Join-Path $PSScriptRoot 'runner-skills.mjs'
 $linker = Join-Path (Split-Path -Parent $runner) 'link-skills.mjs'
+$discovery = Join-Path (Split-Path -Parent $runner) 'skill-sources.mjs'
 
 function Test-RunnerSkillTask($Task) {
     $actions = @($Task.Actions)
@@ -57,6 +64,7 @@ if (-not $Check) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $runner) -Force | Out-Null
     $null = Copy-FileIfChanged -Source $source -Destination $runner
     $null = Copy-FileIfChanged -Source (Join-Path $PSScriptRoot 'link-skills.mjs') -Destination $linker
+    if ($discover) { $null = Copy-FileIfChanged -Source (Join-Path $PSScriptRoot 'skill-sources.mjs') -Destination $discovery }
     if (-not $task -or -not (Test-RunnerSkillTask $task)) {
         $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
         $now = Get-Date
@@ -73,5 +81,6 @@ if (-not $task) { throw 'runner skill task is not registered; run scripts/repair
 if (-not (Test-RunnerSkillTask $task)) { throw 'runner skill task differs from its contract (hidden, hourly at minute ' + $spec.minute + ', installed runner, the profile runners)' }
 if (-not (Test-Path -LiteralPath $runner)) { throw 'runner skill script is not installed' }
 if ((Get-FileHash -LiteralPath $runner).Hash -ne (Get-FileHash -LiteralPath $source).Hash) { throw 'installed runner skill script differs from scripts/runner-skills.mjs' }
+if ($discover -and (-not (Test-Path -LiteralPath $discovery) -or (Get-FileHash -LiteralPath $discovery).Hash -ne (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'skill-sources.mjs')).Hash)) { throw 'installed skill discovery module differs from scripts/skill-sources.mjs' }
 Write-Output 'PASS: runner skill task, its hourly minute, the profile runners and the installed script'
 

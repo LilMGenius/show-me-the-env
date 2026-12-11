@@ -10,7 +10,7 @@ The name is lowercase letters, digits and hyphens. Every key is optional, at lea
 | --- | --- | --- |
 | `$comment` | Prose | Nothing |
 | `tools` | Tool ids in the vocabulary `agenv save --select` takes, each one the profile pins under `tools` | Its install or update at the profile's pin. Its configure action (the profile's `settings`), settings files, plugins and list items come only when `files` or `lists` name them; a `settings` configure action has no key here and is never planned. |
-| `skills` | Set name to skill names. A set is the folder name of a `skillLinks.sources` checkout, the folder above its skills folder; a skill is a folder holding `SKILL.md` at any depth under it, found the way `scripts/link-skills.mjs` finds them. | A whole copy in `<home>/.agents/skills/<name>` |
+| `skills` | Set name to skill names. A set is the folder name of a skill source's checkout: with `skillLinks.discover`, a folder under one of its roots that serves its repository (the folder `prefer` names when several checkouts share one), found without asking GitHub, since an image bakes with no GitHub access; with `skillLinks.sources`, the folder above a listed skills folder. A skill is a folder holding `SKILL.md` at any depth under the checkout's skills folder, found the way `scripts/link-skills.mjs` finds them. | A whole copy in `<home>/.agents/skills/<name>` |
 | `files` | Profile paths of `files` or `dirs` entries | The file actions a full load plans for those entries, and no others |
 | `lists` | A list key as `src/lists.mjs` names it (`npmGlobals`, `git`) to the items to restore, spelled as that list's items are spelled; a path may keep its `{HOME}` token | Only those items |
 
@@ -26,7 +26,7 @@ The name is lowercase letters, digits and hyphens. Every key is optional, at lea
 
 A prerequisite of a scoped tool that the scope does not name, such as git for lazycodex, or node for codex on Windows, is never installed or updated: present at any version it satisfies the tool, and missing it is a blocked `out-of-scope` action naming the tool that needs it, with that tool blocked behind it.
 
-A scope that is missing, is not JSON, names nothing or fails the schema exits 2 naming its path. So does one naming a tool agenv does not know (the same message `--select` gives), a tool the profile does not pin, a path that is not a `files` or `dirs` entry, a list load does not restore, an item the profile's list lacks on this platform, or a set that is no `skillLinks` source's checkout.
+A scope that is missing, is not JSON, names nothing or fails the schema exits 2 naming its path. So does one naming a tool agenv does not know (the same message `--select` gives), a tool the profile does not pin, a path that is not a `files` or `dirs` entry, a list load does not restore, an item the profile's list lacks on this platform, or a set that is no skill source's checkout.
 
 ## Own copies on Linux and macOS
 

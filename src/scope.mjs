@@ -13,6 +13,7 @@ import { sha256 } from './canonical.mjs';
 import { LISTS } from './lists.mjs';
 import { expandTokens, run } from './runtime.mjs';
 import { EXIT, validate } from './schema.mjs';
+import { findSkills, scan } from '../scripts/skill-sources.mjs';
 
 // The folder a profile keeps its scopes in, as the product manifest's profileLayout declares it.
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -81,10 +82,16 @@ export function readScope({ dataRoot, name, profile }) {
   return { name, file, sha256: sha256(bytes), tools: doc.tools ?? [], skills: doc.skills ?? {}, files: doc.files ?? [], lists: doc.lists ?? {} };
 }
 
-// The skill-link sources of the profile by set: a set is the folder name of a source's checkout, the
-// folder above the source's skills folder.
+// The skill-link sources of the profile by set: a set is the folder name of a source's checkout. With
+// skillLinks.discover it is the folder that serves a repository discovery finds under its roots, read
+// without asking GitHub (scan in scripts/skill-sources.mjs), since a machine image bakes with no GitHub
+// access; a profile that lists its sources names the folder above each source's skills folder.
 function skillSources(profile, ctx) {
   const sets = new Map();
+  if (profile.skillLinks?.discover) {
+    for (const c of scan({ skillLinks: profile.skillLinks, home: ctx.home, env: ctx.env ?? process.env }).candidates) sets.set(path.basename(c.checkout), [...(sets.get(path.basename(c.checkout)) ?? []), c.source]);
+    return sets;
+  }
   for (const s of profile.skillLinks?.sources ?? []) {
     const dir = expandTokens(s, { home: ctx.home, cliProxyApiHome: ctx.cliProxyApiHome, windows: ctx.platform === 'win32' });
     const set = path.basename(path.dirname(dir));
@@ -117,8 +124,9 @@ export function checkScope(scope, profile, ctx) {
     lists.set(key, items);
   }
   const sets = skillSources(profile, ctx);
+  const what = profile.skillLinks?.discover ? 'a folder under a skillLinks.discover root that serves its repository' : 'the checkout of any skillLinks source in the profile';
   for (const set of Object.keys(scope.skills)) {
-    if (!sets.has(set)) wrong.push('the skill set ' + set + ' is not the checkout of any skillLinks source in the profile');
+    if (!sets.has(set)) wrong.push('the skill set ' + set + ' is not ' + what);
     else if (sets.get(set).length > 1) wrong.push('the skill set ' + set + ' names two skillLinks sources: ' + sets.get(set).join(', '));
   }
   if (wrong.length) throw new ScopeError(scope.file + ' names what the profile does not hold: ' + wrong.join('; '));
@@ -130,13 +138,6 @@ export function checkScope(scope, profile, ctx) {
 export function scopedProfile(profile, scope) {
   const files = new Set(scope.files);
   return { tools: (profile.tools ?? []).filter((t) => scope.tools.includes(t.id)), files: (profile.files ?? []).filter((f) => files.has(f.repo)), dirs: (profile.dirs ?? []).filter((d) => files.has(d.repo)) };
-}
-
-// The skill folders under a source by the rule scripts/link-skills.mjs follows: a folder holding SKILL.md
-// is a skill and is not descended into, and folders starting with a dot and node_modules are skipped.
-function findSkills(dir) {
-  if (existsSync(path.join(dir, 'SKILL.md'))) return [dir];
-  return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules').flatMap((e) => findSkills(path.join(dir, e.name)));
 }
 
 const byBytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));

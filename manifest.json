@@ -46,7 +46,9 @@
       "taskName": "agenv-skill-links",
       "taskPath": "\\",
       "runner": "{HOME}/.local/share/show-me-the-env/link-skills.mjs",
-      "log": "{HOME}/.local/share/show-me-the-env/skill-links.log"
+      "log": "{HOME}/.local/share/show-me-the-env/skill-links.log",
+      "status": "{HOME}/.local/share/show-me-the-env/skill-links.status.json",
+      "note": "With skillLinks.discover the task runs link-skills.mjs --data-root <profile> --status <status> --apply, and skill-sources.mjs is installed beside the runner; link-skills.mjs --status-check <status> reads the result in one line."
     },
     "runnerSkills": {
       "taskName": "agenv-runner-skills",

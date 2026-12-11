@@ -23,6 +23,7 @@ import { createKeepRunningList } from './list-keep-running.mjs';
 import { isOwnHome } from './platform/own-user.mjs';
 import { expandTokens, run } from './runtime.mjs';
 import { codeLauncher } from '../adapters/vscode/adapter.mjs';
+import { discoverSync } from '../scripts/skill-sources.mjs';
 
 const handled = (how) => ({ how });
 const excluded = (reason) => ({ excluded: reason });
@@ -47,7 +48,7 @@ export const COVERAGE = Object.freeze({
   chromeExtensions: { save: handled('lists: the named Chrome profile'), load: handled('lists: each missing extension is planned for a person to install from its store page') },
   skillPackages: { save: excluded('a source joins on purpose; the skills lock also lists sources added by hand, which skillInstall.note says are not restored'), load: handled('lists: the skills CLI with skillInstall.args') },
   skillInstall: { save: excluded('settings of skillPackages, written by a person'), load: handled('lists: read by the skillPackages handler') },
-  skillLinks: { save: excluded('checkouts a person names on purpose'), load: handled('lists: junctions and Windows skill task reconciliation') },
+  skillLinks: { save: excluded('the roots, owners and exclusions a person declares for discovery, or the checkouts a legacy profile names on purpose'), load: handled('lists: junctions and Windows skill task reconciliation') },
   ghExtensions: { save: handled('lists: gh extension list'), load: handled('lists: gh extension install') },
   packageLists: { save: handled('lists: one reader per package manager'), load: handled('lists: one installer per package manager') },
   vscodeExtensions: { save: handled('lists: code --list-extensions'), load: handled('lists: code --install-extension') },
@@ -492,13 +493,23 @@ export const LISTS = [
   },
   {
     key: 'skillLinks',
-    // Each checkout's skills junctioned into the agent skill roots by the same script the hidden
-    // agenv-skill-links task runs; its audit says how many links are missing.
-    items: (p, ctx) => (p.skillLinks?.sources ?? []).map((s) => { const dir = expandTokens(s, { home: ctx.home, cliProxyApiHome: ctx.cliProxyApiHome, windows: ctx.platform === 'win32' }); return item('skillLinks', dir, existsSync(dir) ? {} : { block: { status: 'unsupported', code: 'checkout-missing', reason: dir + ' is not here; clone that checkout and load again' } }); }),
+    // Each source's skills junctioned into the agent skill roots by the same script the hidden
+    // agenv-skill-links task runs; its audit says how many links are missing. With skillLinks.discover
+    // the sources are the ones scripts/skill-sources.mjs finds, and a skill name two of them ship is
+    // linked by neither; a profile that lists its sources keeps its list.
+    items: (p, ctx) => {
+      if (p.skillLinks?.discover) return discovered(p, ctx).linked.map((l) => item('skillLinks', l.source));
+      return (p.skillLinks?.sources ?? []).map((s) => { const dir = expandTokens(s, { home: ctx.home, cliProxyApiHome: ctx.cliProxyApiHome, windows: ctx.platform === 'win32' }); return item('skillLinks', dir, existsSync(dir) ? {} : { block: { status: 'unsupported', code: 'checkout-missing', reason: dir + ' is not here; clone that checkout and load again' } }); });
+    },
+    // What discovery could not link is shown beside the list's counts.
+    note: (ctx, p) => {
+      const alerts = p?.skillLinks?.discover ? discovered(p, ctx).alerts : [];
+      return alerts.length ? alerts.length + ' discovery alert' + (alerts.length === 1 ? '' : 's') + ': ' + alerts.map((a) => a.message).join('; ') : null;
+    },
     read: async (ctx, p) => {
       const values = {};
       for (const e of LISTS.find((l) => l.key === 'skillLinks').items(p, ctx).filter((x) => !x.block)) {
-        const r = await linkSkills(ctx, e.item, false);
+        const r = await linkSkills(ctx, e.item, false, unlinked(p, ctx));
         if (r.missing) return { ok: false, missing: true, reason: 'node is not on PATH' };
         values[e.item] = r.status === 'satisfied' ? Number(r.text.match(/(\d+) repairs/)?.[1] ?? NaN) : r.reason;
       }
@@ -507,7 +518,7 @@ export const LISTS = [
     present: (e, r) => r.values[e.item] === 0,
     problem: (e, r) => (typeof r.values[e.item] === 'string' ? r.values[e.item] : null),
     operation: 'configure', resource: (id) => 'config:skill-links/' + id, permissions: ['write-home'],
-    apply: (ctx, e) => linkSkills(ctx, e.item, true),
+    apply: (ctx, e) => linkSkills(ctx, e.item, true, unlinked(e.profile, ctx)),
   },
   {
     key: 'skillLinks.tasks',
@@ -580,10 +591,24 @@ function skillArgv(profile, source) {
   return [...cli, ...args.map((a) => a.replaceAll('<source>', source))];
 }
 
-function linkSkills(ctx, source, apply) {
+// One discovery per profile, home and PATH for a minute, so a plan, its reads and its applies link
+// what one discovery found and ask GitHub once.
+const discoveries = new Map();
+function discovered(p, ctx) {
+  const env = ctx.env ?? process.env;
+  const key = digest({ skillLinks: p.skillLinks ?? null, home: ctx.home, path: env[pathKey(env)] ?? '' });
+  const had = discoveries.get(key);
+  if (had && Date.now() - had.at < 60_000) return had.result;
+  const result = discoverSync({ skillLinks: p.skillLinks, home: ctx.home, env });
+  discoveries.set(key, { at: Date.now(), result });
+  return result;
+}
+const unlinked = (p, ctx) => (p.skillLinks?.discover ? discovered(p, ctx).collisions : []);
+
+function linkSkills(ctx, source, apply, skip = []) {
   const script = path.join(ctx.applicationRoot, 'scripts', 'link-skills.mjs');
   const targets = [path.join(ctx.home, '.agents', 'skills'), path.join(ctx.home, '.claude', 'skills')];
-  return exec(ctx, ['node', script, '--source', source, ...targets.flatMap((t) => ['--target', t]), '--link-mode', 'junction', '--prune', ...(apply ? ['--apply'] : [])], { fresh: true, timeoutMs: 300_000 });
+  return exec(ctx, ['node', script, '--source', source, ...targets.flatMap((t) => ['--target', t]), ...skip.flatMap((n) => ['--skip', n]), '--link-mode', 'junction', '--prune', ...(apply ? ['--apply'] : [])], { fresh: true, timeoutMs: 300_000 });
 }
 
 // Each repair script owns its task's action, triggers and installed files. Run them serially
@@ -629,7 +654,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
     const listed = spec.items(profile, ctx).filter((e) => !only || only.get(spec.key).has(e.item)).map((e) => ({ ...e, profile }));
     const entries = spec.refine ? await spec.refine(ctx, profile, listed) : listed;
     const row = { key: spec.key, declared: entries.length, present: 0, missing: 0 };
-    const note = spec.note?.(ctx);
+    const note = spec.note?.(ctx, profile);
     if (note) row.note = note;
     const skipped = spec.skipped?.(profile, ctx) ?? [];
     if (skipped.length) row.skipped = skipped;

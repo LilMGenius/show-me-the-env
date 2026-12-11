@@ -9,7 +9,7 @@
 // Known gap: Codex scans .agents/skills in every folder from the working directory up to the repository root
 // and /etc/codex/skills (developers.openai.com/codex/skills), and this reads only a trusted project's root, so a
 // nested folder's links and the admin root are unchecked until one of them duplicates a plugin skill here.
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,16 +77,24 @@ export function skillTwins(home = os.homedir()) {
     const real = realpathSync(g.dir);
     for (const p of plugin) {
       if (p.name !== g.name || realpathSync(p.dir) === real) continue;
-      out.push({ name: g.name, global: g.dir, scope: g.scope, plugin: p.dir });
+      out.push({ name: g.name, global: g.dir, scope: g.scope, plugin: p.dir, linked: lstatSync(g.dir).isSymbolicLink() });
     }
   }
   return out;
 }
 
+// What to do about one twin. A checkout of a repository skillLinks.discover finds is linked by the skill link pass with nothing to
+// add, so a link of it beside the plugin it also ships as is kept off by naming the repository in skillLinks.exclude with the reason.
+function repair(f) {
+  if (f.scope === 'project') return 'a checkout developed here is linked, not installed: uninstall the plugin, and the skill link pass links the checkout once skillLinks.discover finds its repository';
+  if (f.linked) return 'a checkout linked here also ships as this plugin: name its repository in skillLinks.exclude with the reason (its plugin installs it), or uninstall the plugin to use the checkout';
+  return 'delete the global copy, the plugin ships the current one';
+}
+
 function main() {
   const i = process.argv.indexOf('--home');
   const found = skillTwins(i > 0 ? process.argv[i + 1] : os.homedir());
-  for (const f of found) console.log('skill-twins: ' + f.name + ' is listed twice, ' + f.scope + ' ' + f.global + ' and plugin ' + f.plugin + '; ' + (f.scope === 'project' ? 'a checkout developed here is linked, not installed: uninstall the plugin and add the checkout to skillLinks.sources' : 'delete the global copy, the plugin ships the current one'));
+  for (const f of found) console.log('skill-twins: ' + f.name + ' is listed twice, ' + f.scope + ' ' + f.global + ' and plugin ' + f.plugin + '; ' + repair(f));
   console.log('skill-twins: ' + found.length + ' twins');
   process.exit(found.length ? 1 : 0);
 }

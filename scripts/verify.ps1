@@ -328,7 +328,13 @@ if ($Mode -eq 'Live') {
         try { & (Join-Path $PSScriptRoot 'repair-ping-admin-watch-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $pingOk = $false; Write-Info $_.Exception.Message }
         Test-Check $pingOk 'the hidden ping-admin watch task runs the watcher at startup and logon when the profile names pingAdmin; repair: scripts/repair-ping-admin-watch-task.ps1'
     }
-    $skillSources = @($manifest.skillLinks.sources | ForEach-Object { Expand-Token $_ $manifest })
+    # The skill link pass without --apply finds the sources as the hourly task does (skillLinks.discover, or the sources a profile
+    # still lists) and fails on an alert or on a skill of a source that has no link; its status names the sources checked next.
+    $skillStatus = Join-Path ([IO.Path]::GetTempPath()) ('agenv-skill-links-' + [guid]::NewGuid().ToString('N') + '.json')
+    & node (Join-Path $PSScriptRoot 'link-skills.mjs') --data-root $root --status $skillStatus 2>&1 | ForEach-Object { Write-Info "$_" }
+    Test-Check ($LASTEXITCODE -eq 0) 'every repository skillLinks.discover finds is linked or excluded with a reason, no alert stands (a skill two sources ship, checkouts of one repository with none preferred, a checkout GitHub would not describe, an exclusion without a reason) and every skill of every source has its link; repair: the prefer or exclude entry the alert names, then scripts/link-skills.mjs --data-root <profile> --apply'
+    $skillSources = @(if (Test-Path -LiteralPath $skillStatus) { (Get-Content -Raw -LiteralPath $skillStatus | ConvertFrom-Json).linked | ForEach-Object source })
+    Remove-Item -LiteralPath $skillStatus -ErrorAction SilentlyContinue
     if ($skillSources.Count -gt 0) {
         & node (Join-Path $PSScriptRoot 'verify-skill-sources.mjs') @skillSources 2>&1 | ForEach-Object { Write-Info "$_" }
         Test-Check ($LASTEXITCODE -eq 0) 'skill sources sit on a branch and contain every skill of their fetched default branch as it stands there'
@@ -393,15 +399,11 @@ if ($Mode -eq 'Live') {
 
     Write-Step 'Live skill twins (one entry per skill)'
     & node (Join-Path $PSScriptRoot 'skill-twins.mjs') | ForEach-Object { Write-Info $_ }
-    Test-Check ($LASTEXITCODE -eq 0) 'no global skill folder or trusted project link shares a name with a skill an installed plugin ships; repair: delete the global copy, or for a checkout developed here uninstall the plugin and list the checkout in skillLinks.sources'
+    Test-Check ($LASTEXITCODE -eq 0) 'no global skill folder or trusted project link shares a name with a skill an installed plugin ships; repair: delete the global copy, exclude in skillLinks.exclude with its reason a repository whose plugin is installed, or for a checkout developed here uninstall the plugin'
 
     Write-Step 'Live skill links (none points at a folder that is gone)'
     & node (Join-Path $PSScriptRoot 'broken-skill-links.mjs') | ForEach-Object { Write-Info $_ }
     Test-Check ($LASTEXITCODE -eq 0) 'every link in the skill folders of ~/.agents, ~/.claude and ~/.codex points at a folder that exists; repair: relink it to its checkout or delete the link'
-
-    Write-Step 'Live skill checkouts (every checkout that carries skills reaches an agent)'
-    & node (Join-Path $PSScriptRoot 'unlisted-skill-checkouts.mjs') --manifest (Join-Path $root 'manifest.json') --home (Get-LocalHome) | ForEach-Object { Write-Info $_ }
-    Test-Check ($LASTEXITCODE -eq 0) 'every checkout beside the skillLinks sources that carries skills and holds its author''s commits is listed, installed from one of its remotes, or named in skillLinks.exclude with a reason; repair: add its skills folder to skillLinks.sources, install it, or exclude it with the reason'
 
     Write-Step 'Live local marketplaces (no local plugin checkout behind its source release)'
     & node (Join-Path $PSScriptRoot 'local-marketplace-drift.mjs') --home (Get-LocalHome) | ForEach-Object { Write-Info $_ }
