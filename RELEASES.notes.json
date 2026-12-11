@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.118.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a Windows path in plain text drew a won sign per backslash",
+          "breaking": false,
+          "bullets": [
+            "On Korean Windows the sans stack resolved to Malgun Gothic, which draws a backslash as the won sign, so a profile path in the plan card read with won signs between its folders; the mono face already drew it right",
+            "The sans stack now names Segoe UI first; Malgun Gothic and the other Korean faces still set Hangul, and macOS and Linux fall through to their system faces as before",
+            "ui/dist is rebuilt with the locked vite"
+          ]
+        }
+      ]
+    },
     "0.118.0": {
       "commits": [
         {

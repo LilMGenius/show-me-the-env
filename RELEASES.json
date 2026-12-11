@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.118.1",
+      "tag": "v0.118.1",
+      "at": "2026-12-11T16:17:46+09:00",
+      "through": "c8d0a97f3b32de02dbfc0ef8b18ccc1fa8a4579d",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a Windows path in plain text drew a won sign per backslash",
+          "breaking": false,
+          "sha": "c8d0a97f3b32de02dbfc0ef8b18ccc1fa8a4579d"
+        }
+      ]
+    },
+    {
       "version": "0.118.0",
       "tag": "v0.118.0",
       "at": "2026-12-11T15:57:33+09:00",
