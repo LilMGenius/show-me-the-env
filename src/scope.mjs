@@ -82,20 +82,21 @@ export function readScope({ dataRoot, name, profile }) {
   return { name, file, sha256: sha256(bytes), tools: doc.tools ?? [], skills: doc.skills ?? {}, files: doc.files ?? [], lists: doc.lists ?? {} };
 }
 
-// The skill-link sources of the profile by set: a set is the folder name of a source's checkout. With
-// skillLinks.discover it is the folder that serves a repository discovery finds under its roots, read
-// without asking GitHub (scan in scripts/skill-sources.mjs), since a machine image bakes with no GitHub
-// access; a profile that lists its sources names the folder above each source's skills folder.
+// The skill-link sources of the profile by set, each as { checkout, dir }: a set is the folder name of a
+// source's checkout. With skillLinks.discover it is the folder that serves a repository discovery finds
+// under its roots, with every skill folder that repository ships from, read without asking GitHub (scan in
+// scripts/skill-sources.mjs), since a machine image bakes with no GitHub access; a profile that lists its
+// sources names the folder above each source's skills folder.
 function skillSources(profile, ctx) {
   const sets = new Map();
+  const add = (set, checkout, dir) => sets.set(set, [...(sets.get(set) ?? []), { checkout, dir }]);
   if (profile.skillLinks?.discover) {
-    for (const c of scan({ skillLinks: profile.skillLinks, home: ctx.home, env: ctx.env ?? process.env }).candidates) sets.set(path.basename(c.checkout), [...(sets.get(path.basename(c.checkout)) ?? []), c.source]);
+    for (const c of scan({ skillLinks: profile.skillLinks, home: ctx.home, env: ctx.env ?? process.env }).candidates) for (const dir of c.sources) add(path.basename(c.checkout), c.checkout, dir);
     return sets;
   }
   for (const s of profile.skillLinks?.sources ?? []) {
     const dir = expandTokens(s, { home: ctx.home, cliProxyApiHome: ctx.cliProxyApiHome, windows: ctx.platform === 'win32' });
-    const set = path.basename(path.dirname(dir));
-    sets.set(set, [...(sets.get(set) ?? []), dir]);
+    add(path.basename(path.dirname(dir)), path.dirname(dir), dir);
   }
   return sets;
 }
@@ -127,7 +128,7 @@ export function checkScope(scope, profile, ctx) {
   const what = profile.skillLinks?.discover ? 'a folder under a skillLinks.discover root that serves its repository' : 'the checkout of any skillLinks source in the profile';
   for (const set of Object.keys(scope.skills)) {
     if (!sets.has(set)) wrong.push('the skill set ' + set + ' is not ' + what);
-    else if (sets.get(set).length > 1) wrong.push('the skill set ' + set + ' names two skillLinks sources: ' + sets.get(set).join(', '));
+    else if (new Set(sets.get(set).map((s) => s.checkout)).size > 1) wrong.push('the skill set ' + set + ' names two skillLinks sources: ' + sets.get(set).map((s) => s.dir).join(', '));
   }
   if (wrong.length) throw new ScopeError(scope.file + ' names what the profile does not hold: ' + wrong.join('; '));
   return lists;
@@ -182,25 +183,27 @@ async function headCommit(dir, ctx) {
 
 export const skillKey = (name) => 'config:skill-copy/' + name;
 
-// One entry per skill the scope names: where it comes from, its checkout's HEAD commit, its files and
-// digest, and what its target in the home holds now. A copy there that matches is satisfied; a checkout
-// or skill that is not here is blocked, and the rest of the scope still plans.
+// One entry per skill the scope names: where it comes from (any skill folder its set ships from), its
+// checkout's HEAD commit, its files and digest, and what its target in the home holds now. A copy there
+// that matches is satisfied; a checkout or skill that is not here is blocked, and the rest of the scope
+// still plans.
 export async function planSkills({ scope, profile, ctx }) {
   const sources = skillSources(profile, ctx);
   const root = path.join(ctx.home, '.agents', 'skills');
   const out = [];
   for (const [set, names] of Object.entries(scope.skills)) {
-    const [dir] = sources.get(set);
-    const here = existsSync(dir) && statSync(dir).isDirectory();
-    const found = here ? findSkills(dir) : [];
-    const commit = here ? await headCommit(dir, ctx) : null;
+    const dirs = sources.get(set).map((s) => s.dir);
+    const present = dirs.filter((d) => existsSync(d) && statSync(d).isDirectory());
+    const here = present.length > 0;
+    const found = present.flatMap(findSkills);
+    const commit = here ? await headCommit(present[0], ctx) : null;
     for (const name of names) {
       const target = path.join(root, name);
       const blocked = (code, reason) => out.push({ set, name, target, commit, inputs: { set, skill: name }, block: { status: 'unsupported', code, reason } });
-      if (!here) { blocked('checkout-missing', dir + ' is not here; clone that checkout and load again'); continue; }
+      if (!here) { blocked('checkout-missing', dirs[0] + ' is not here; clone that checkout and load again'); continue; }
       const matches = found.filter((f) => path.basename(f) === name);
-      if (!matches.length) { blocked('skill-missing', 'no skill folder ' + name + ' (a folder holding SKILL.md) under ' + dir); continue; }
-      if (matches.length > 1) { blocked('skill-ambiguous', dir + ' holds two skill folders named ' + name + ': ' + matches.join(', ')); continue; }
+      if (!matches.length) { blocked('skill-missing', 'no skill folder ' + name + ' (a folder holding SKILL.md) under ' + present.join(' or ')); continue; }
+      if (matches.length > 1) { blocked('skill-ambiguous', 'the skill set ' + set + ' holds two skill folders named ' + name + ': ' + matches.join(', ')); continue; }
       let content;
       try { content = folderDigest(matches[0]); } catch (e) { blocked('skill-unreadable', e.message); continue; }
       const state = stateOf(target);

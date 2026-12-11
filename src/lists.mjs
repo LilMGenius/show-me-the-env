@@ -498,7 +498,7 @@ export const LISTS = [
     // the sources are the ones scripts/skill-sources.mjs finds, and a skill name two of them ship is
     // linked by neither; a profile that lists its sources keeps its list.
     items: (p, ctx) => {
-      if (p.skillLinks?.discover) return discovered(p, ctx).linked.map((l) => item('skillLinks', l.source));
+      if (p.skillLinks?.discover) return discovered(p, ctx).linked.flatMap((l) => l.sources.map((s) => item('skillLinks', s)));
       return (p.skillLinks?.sources ?? []).map((s) => { const dir = expandTokens(s, { home: ctx.home, cliProxyApiHome: ctx.cliProxyApiHome, windows: ctx.platform === 'win32' }); return item('skillLinks', dir, existsSync(dir) ? {} : { block: { status: 'unsupported', code: 'checkout-missing', reason: dir + ' is not here; clone that checkout and load again' } }); });
     },
     // What discovery could not link is shown beside the list's counts.

@@ -315,7 +315,7 @@ async function profilePass(dataRoot) {
   const found = await discover({ skillLinks: manifest.skillLinks ?? {}, home: os.homedir() });
   const alerts = [...found.alerts];
   const pruneRoots = await Promise.all(found.roots.map(r => fs.realpath(r).catch(() => r)));
-  const plan = await planLinks({ sources: found.linked.map(l => l.source), targets, junctionMode: true, prune: true, skip: found.collisions, pruneRoots, isolate: true });
+  const plan = await planLinks({ sources: found.linked.flatMap(l => l.sources), targets, junctionMode: true, prune: true, skip: found.collisions, pruneRoots, isolate: true });
   for (const message of plan.conflicts) alerts.push({ kind: 'unlinked', message });
   const where = found.mode === 'discover' ? 'under ' + found.roots.join(', ') : 'listed in skillLinks.sources';
   const skills = found.linked.reduce((n, l) => n + l.count, 0);
@@ -345,7 +345,7 @@ async function profilePass(dataRoot) {
       mode: found.mode,
       applied: values.apply,
       roots: found.roots,
-      linked: found.linked.map(l => ({ repository: l.repository, checkout: l.checkout, source: l.source, skills: l.count })),
+      linked: found.linked.map(l => ({ repository: l.repository, checkout: l.checkout, sources: l.sources, skills: l.count })),
       excluded: found.excluded,
       skipped: found.skipped,
       alerts,

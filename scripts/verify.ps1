@@ -333,7 +333,7 @@ if ($Mode -eq 'Live') {
     $skillStatus = Join-Path ([IO.Path]::GetTempPath()) ('agenv-skill-links-' + [guid]::NewGuid().ToString('N') + '.json')
     & node (Join-Path $PSScriptRoot 'link-skills.mjs') --data-root $root --status $skillStatus 2>&1 | ForEach-Object { Write-Info "$_" }
     Test-Check ($LASTEXITCODE -eq 0) 'every repository skillLinks.discover finds is linked or excluded with a reason, no alert stands (a skill two sources ship, checkouts of one repository with none preferred, a checkout GitHub would not describe, an exclusion without a reason) and every skill of every source has its link; repair: the prefer or exclude entry the alert names, then scripts/link-skills.mjs --data-root <profile> --apply'
-    $skillSources = @(if (Test-Path -LiteralPath $skillStatus) { (Get-Content -Raw -LiteralPath $skillStatus | ConvertFrom-Json).linked | ForEach-Object source })
+    $skillSources = @(if (Test-Path -LiteralPath $skillStatus) { (Get-Content -Raw -LiteralPath $skillStatus | ConvertFrom-Json).linked | ForEach-Object sources })
     Remove-Item -LiteralPath $skillStatus -ErrorAction SilentlyContinue
     if ($skillSources.Count -gt 0) {
         & node (Join-Path $PSScriptRoot 'verify-skill-sources.mjs') @skillSources 2>&1 | ForEach-Object { Write-Info "$_" }

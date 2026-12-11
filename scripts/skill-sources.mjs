@@ -6,15 +6,16 @@
 //
 // A folder directly under a root is a source when all hold: it is a git checkout (a .git folder or file) whose folder name does not
 // end in .local; its origin is a GitHub repository of one of the owners (any case); GitHub reports it neither archived nor a fork
-// (gh api repos/<owner>/<repo>); its skills/ folder holds a SKILL.md, found as link-skills finds skills; and skillLinks.exclude does
-// not name its repository. One repository is one source: among several checkouts of one origin, prefer[<repository>] names the folder
-// that serves it, else the folder named as the repository, else the only one; otherwise it is an alert and none serves. A checkout
-// whose GitHub state cannot be read is not linked and is an alert. A skill name two sources ship is an alert, and neither links it.
-// A profile with skillLinks.sources and no discover keeps its list, read as before and asked nothing of GitHub.
+// (gh api repos/<owner>/<repo>); it ships a skill (a SKILL.md found as link-skills finds skills) in one of its skill folders (see
+// skillFolders); and skillLinks.exclude does not name its repository. One repository is one source: among several checkouts of one
+// origin, prefer[<repository>] names the folder that serves it, else the folder named as the repository, else the only one; otherwise
+// it is an alert and none serves. A checkout whose GitHub state cannot be read is not linked and is an alert. A skill name two sources
+// ship is an alert, and neither links it. A profile with skillLinks.sources and no discover keeps its list, read as before and asked
+// nothing of GitHub.
 //
 // Node builtins only: the skill link and runner tasks run installed copies of their scripts with this file beside them.
 import { execFile, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const CAUSES = Object.freeze({
@@ -29,6 +30,7 @@ export const CAUSES = Object.freeze({
 const lower = (s) => String(s).toLowerCase();
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 const here = (p) => { try { lstatSync(p); return true; } catch { return false; } };
+const within = (parent, child) => { const rel = path.relative(parent, child); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
 export const expandHome = (p, home) => path.resolve(String(p).replaceAll('{HOME}', home));
 
 // The skill folders under a source by the rule scripts/link-skills.mjs follows: a folder holding SKILL.md is a skill and is not
@@ -38,6 +40,34 @@ export function findSkills(dir) {
   let entries;
   try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return []; }
   return entries.filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules').sort(byName).flatMap((e) => findSkills(path.join(dir, e.name)));
+}
+
+// A JSON file a host reads, or null when it is not there; a file that is there and cannot be parsed is reported to problem.
+function hostJson(file, problem) {
+  let text;
+  try { text = readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') problem(file + ' could not be read (' + e.message + ')'); return null; }
+  try { return JSON.parse(text.replace(/^\uFEFF/, '')); } catch (e) { problem(file + ' is not JSON (' + e.message + ')'); return null; }
+}
+
+// The folders a checkout ships skills from: its skills/ folder, then the skills folder of each plugin its marketplace files export
+// from inside the checkout (Codex's .agents/plugins/marketplace.json and Claude Code's .claude-plugin/marketplace.json, a plugin
+// source given as a path or as { source: 'local', path }), which is the plugin's skills/ folder and any folder its manifest
+// (.codex-plugin/plugin.json or .claude-plugin/plugin.json) names as "skills". A tree no marketplace exports, such as an imported
+// upstream copy, ships nothing, and a folder inside one already listed is not listed again. A marketplace or manifest that is there
+// and unreadable goes to problem, and the folders the other files name still count.
+export function skillFolders(checkout, problem = () => {}) {
+  const folders = [path.join(checkout, 'skills')];
+  for (const market of [['.agents', 'plugins', 'marketplace.json'], ['.claude-plugin', 'marketplace.json']]) {
+    const doc = hostJson(path.join(checkout, ...market), problem);
+    for (const plugin of Array.isArray(doc?.plugins) ? doc.plugins : []) {
+      const at = typeof plugin?.source === 'string' ? plugin.source : plugin?.source?.source === 'local' && typeof plugin.source.path === 'string' ? plugin.source.path : null;
+      const root = at === null ? null : path.resolve(checkout, at);
+      if (!root || !within(checkout, root)) continue;
+      const named = ['.codex-plugin', '.claude-plugin'].flatMap((m) => [hostJson(path.join(root, m, 'plugin.json'), problem)?.skills ?? []].flat()).filter((s) => typeof s === 'string');
+      for (const dir of ['skills', ...named].map((s) => path.resolve(root, s))) if (within(checkout, dir) && !folders.some((f) => within(f, dir))) folders.push(dir);
+    }
+  }
+  return folders;
 }
 
 // The owner and name of a GitHub remote in its https, ssh or scp form, or null for any other remote.
@@ -76,12 +106,12 @@ export function scan({ skillLinks = {}, home, env = process.env }) {
       const repo = gitHubRepo(originOf(checkout, env));
       if (!repo || !owners.has(lower(repo.owner))) { skipped.push({ checkout, cause: CAUSES.owner, ...(repo ? { repository: repo.owner + '/' + repo.name } : {}) }); continue; }
       const repository = repo.owner + '/' + repo.name;
-      const source = path.join(checkout, 'skills');
-      const skills = findSkills(source);
-      if (!skills.length) { skipped.push({ checkout, cause: CAUSES.none, repository }); continue; }
+      const problems = [];
+      const shipping = skillFolders(checkout, (message) => problems.push(message)).map((dir) => ({ dir, skills: findSkills(dir) })).filter((f) => f.skills.length);
+      if (!shipping.length) { skipped.push({ checkout, cause: CAUSES.none, repository }); continue; }
       const key = lower(repository);
       if (!groups.has(key)) groups.set(key, { ...repo, repository, checkouts: [] });
-      groups.get(key).checkouts.push({ checkout, folder: e.name, source, skills });
+      groups.get(key).checkouts.push({ checkout, folder: e.name, sources: shipping.map((f) => f.dir), skills: shipping.flatMap((f) => f.skills), problems });
     }
   }
   const candidates = [];
@@ -95,7 +125,7 @@ export function scan({ skillLinks = {}, home, env = process.env }) {
       continue;
     }
     for (const c of g.checkouts) if (c !== chosen) skipped.push({ checkout: c.checkout, cause: CAUSES.other, repository: g.repository, servedBy: chosen.checkout });
-    candidates.push({ repository: g.repository, owner: g.owner, name: g.name, checkout: chosen.checkout, source: chosen.source, skills: chosen.skills });
+    candidates.push({ repository: g.repository, owner: g.owner, name: g.name, checkout: chosen.checkout, sources: chosen.sources, skills: chosen.skills, problems: chosen.problems });
   }
   return { roots, candidates, excluded, skipped, alerts };
 }
@@ -168,7 +198,7 @@ function listed({ skillLinks, home }) {
     const skills = findSkills(source);
     if (!here(source)) alerts.push({ kind: 'missing', message: source + ' is listed in skillLinks.sources and is not here; clone it or remove the line' });
     else if (!skills.length) alerts.push({ kind: 'missing', message: 'no skill under ' + source + ', which skillLinks.sources lists' });
-    else linked.push({ repository: null, checkout: path.dirname(source), source, skills });
+    else linked.push({ repository: null, checkout: path.dirname(source), sources: [source], skills });
   }
   return withCollisions({ mode: 'sources', roots: [], linked, excluded: [], skipped: [], alerts });
 }
@@ -182,14 +212,19 @@ function finish(scanned, states) {
     if (s.error) alerts.push({ kind: 'github', repository: c.repository, checkout: c.checkout, message: c.repository + ' at ' + c.checkout + ': GitHub could not be read (' + s.error + '), so it is not linked and the links it already has stay' });
     else if (s.archived) skipped.push({ checkout: c.checkout, cause: CAUSES.archived, repository: c.repository });
     else if (s.fork) skipped.push({ checkout: c.checkout, cause: CAUSES.fork, repository: c.repository });
-    else linked.push(c);
+    else {
+      const { problems, ...source } = c;
+      for (const problem of problems) alerts.push({ kind: 'plugin', repository: c.repository, checkout: c.checkout, message: c.repository + ': ' + problem + ', so the skills it names are not linked' });
+      linked.push(source);
+    }
   });
   skipped.sort((a, b) => (a.checkout < b.checkout ? -1 : a.checkout > b.checkout ? 1 : 0));
   return withCollisions({ mode: 'discover', roots: scanned.roots, linked, excluded: scanned.excluded, skipped, alerts });
 }
 
-// The sources of a profile's skillLinks: { mode, roots, linked: [{ repository, checkout, source, skills, count }], excluded, skipped,
-// alerts, collisions }. linked is what every caller links; collisions are the names none of them links.
+// The sources of a profile's skillLinks: { mode, roots, linked: [{ repository, checkout, sources, skills, count }], excluded, skipped,
+// alerts, collisions }: one entry per repository, its sources the skill folders it ships from. linked is what every caller links;
+// collisions are the names none of them links.
 export function discoverSync({ skillLinks = {}, home, env = process.env }) {
   if (!skillLinks.discover) return listed({ skillLinks, home });
   const scanned = scan({ skillLinks, home, env });
