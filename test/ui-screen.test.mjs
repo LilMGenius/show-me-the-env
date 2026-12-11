@@ -328,3 +328,27 @@ test("the ledger holds its place when the session facts arrive", { skip }, async
     assert.ok(Math.abs(after - before) <= 2, "the ledger moved " + Math.round(after - before) + " px when the session facts arrived")
   })
 })
+
+// While a scope's plan is read, the plan read before it must not be offered (visual-qa round 2, H12):
+// its Approve would ask about the old plan's steps under the new scope and send the old digest.
+test("while a scope's plan is read, nothing offers to approve the plan read before it", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers, calls }) => {
+    const WHOLE = "aaaa1111" + "3".repeat(56), SCOPED = "bbbb2222" + "4".repeat(56)
+    const action = (target) => ({ actionId: target, adapterId: "files", operation: "configure", target, requires: "none" })
+    const held = gate()
+    answers.loadScopes = { status: "satisfied", scopes: [{ name: "build-image" }] }
+    answers.loadPlan = (scope) => (scope === "build-image"
+      ? held.p.then(() => ({ status: "needs-consent", plan: { digest: SCOPED, actions: [action("configs/shell/prompt.toml")] }, lines: [] }))
+      : { status: "needs-consent", plan: { digest: WHOLE, actions: [action("configs/shell/prompt.toml"), action("configs/editor/settings.json"), action("configs/notes/readme.md")] }, lines: [] })
+    await open()
+    await settled(b)
+    assert.ok(await b.evaluate(approval("Approve aaaa1111")))
+    await b.evaluate("document.querySelector('#ledger input[type=radio][value=build-image]').click(), true")
+    assert.ok(await b.waitFor("document.querySelector('#ledger').innerText.includes('Limited to scope build-image')"))
+    assert.equal(await b.evaluate("Boolean(document.querySelector('#ledger .approve button'))"), false, "the whole profile's Approve is offered while the scope's plan is read")
+    assert.ok(!(await sheet(b)).includes("covers 3 steps"), "the sheet counts the whole profile's steps under the scope's command: " + (await sheet(b)))
+    held.open()
+    assert.ok(await b.waitFor(approval("Approve bbbb2222")), "the scope's own approval did not come")
+    assert.ok(!calls.includes("loadApply"))
+  })
+})
