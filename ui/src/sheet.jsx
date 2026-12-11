@@ -68,7 +68,7 @@ function Failure({ dir, outcome }) {
       <div class="seal-row"><Seal state="failed" digest={outcome.digest} /><p><strong>{dir === "save" ? "The save failed" : "The load failed"}</strong></p></div>
       <p>{outcome.error.message}</p>
       {r?.results && <p class="dim">{plural(written, "step was", "steps were")} written before it stopped{r.runId ? "; run " + r.runId + " keeps copies of what they replaced" : ""}.</p>}
-      <p class="dim">The plan below was read again after the failure; approve it once the cause is fixed.</p>
+      <p class="dim">The plan was read again after the failure; its approval is at the end of the ledger, for once the cause is fixed.</p>
     </div>
   )
 }

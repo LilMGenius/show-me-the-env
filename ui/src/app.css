@@ -79,14 +79,21 @@ main { max-width: 1360px; margin: 0 auto; padding: var(--s6) var(--s5); }
 .scope { min-width: 0; margin: 0 0 var(--s3); padding: 0; border: 0; display: grid; }
 .scope legend { padding: 0; margin-bottom: var(--s1); color: var(--ink-2); font-weight: 600; }
 .pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--s2); min-height: var(--target); cursor: pointer; }
-/* The radio itself meets the 24 px pointer floor (WCAG 2.5.8); the whole row, a target high, is its label. */
-.pick input { width: 24px; height: 24px; margin: 0; accent-color: var(--ink); }
+/* The radio is drawn from the palette so a refused one (dashed) stands apart in both themes; it meets the
+   24 px pointer floor (WCAG 2.5.8), and the whole row, a target high, is its label. */
+.pick input { appearance: none; width: 24px; height: 24px; margin: 0; border: 2px solid var(--ink-3); border-radius: 50%; background: transparent; }
+.pick input:checked { border-color: var(--ink); background: var(--ink); box-shadow: inset 0 0 0 5px var(--sheet); }
+.pick input:disabled { border-style: dashed; }
 .pick .mono { font-size: var(--t2); }
-.pick .why { grid-column: 2; padding-bottom: var(--s2); color: var(--ink-3); font-size: var(--t1); }
+.pick .why { grid-column: 2; max-width: 46em; padding-bottom: var(--s2); color: var(--ink-3); font-size: var(--t1); }
 .pick.refused { cursor: default; color: var(--ink-3); }
 .seg { display: inline-flex; flex-wrap: wrap; gap: 1px; background: var(--rule-2); border: 1px solid var(--rule-2); border-radius: var(--r2); }
 .seg button { border: 0; border-radius: 0; min-height: calc(var(--target) - 2px); }
-.seg button[aria-pressed="true"] { background: var(--paper-2); font-weight: 700; }
+/* The chosen direction: a deeper wash and a check before its label, whose slot both keys keep so neither
+   changes width when the choice moves. The check has no text for a screen reader; aria-pressed says it. */
+.seg button::before { content: "\2713" / ""; display: inline-block; width: 1em; visibility: hidden; }
+.seg button[aria-pressed="true"] { background: var(--rule); font-weight: 700; }
+.seg button[aria-pressed="true"]::before { visibility: visible; }
 .n { font-family: var(--mono); margin-left: var(--s2); }
 .dimmed { opacity: 0.55; }
 .reading-hold { min-height: 12rem; color: var(--ink-3); }
@@ -118,6 +125,7 @@ main { max-width: 1360px; margin: 0 auto; padding: var(--s6) var(--s5); }
 .digest-full { display: flex; flex-wrap: wrap; gap: 0 var(--s2); }
 .approve { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); margin-top: var(--s4); }
 .confirm { width: 100%; padding: var(--s3) 0 0; border-top: 1px solid var(--rule-2); }
+.confirm p { max-width: 46em; }
 .actions { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s3); }
 .receipt, .failure { margin: var(--s3) 0; padding: var(--s3) 0; border-top: 1px solid var(--rule-2); border-bottom: 1px solid var(--rule-2); }
 .cannot { margin: var(--s3) 0; }
@@ -172,7 +180,7 @@ main { max-width: 1360px; margin: 0 auto; padding: var(--s6) var(--s5); }
   .rows .group th { padding: var(--s4) 0 var(--s1); }
   .rows td.res { width: auto; }
   .seg { display: flex; width: 100%; }
-  .seg button { flex: 1 1 auto; min-height: var(--target); }
+  .seg button { flex: 1 1 auto; min-height: var(--target); padding-inline: var(--s2); }
   .approve { align-items: stretch; }
   .actions { flex-direction: column-reverse; }
   .list-table, .list-table tbody, .list-table tr, .list-table td, .list-table th { display: block; }

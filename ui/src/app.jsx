@@ -14,10 +14,12 @@ import { Workspace } from "./workspace.jsx"
 // once agenv ui has started again. line is the command that opens a new one, with this window's flags
 // when they were read.
 export function NoSession({ ended = false, line = "agenv ui" }) {
+  const title = ended ? "Session ended" : "No session"
+  useEffect(() => { document.title = title + " · agenv" }, [title])
   return (
     <main class="lone">
-      <h1>agenv</h1>
-      <p role={ended ? "alert" : undefined}>{ended ? "This window's session has ended." : "This window has no session."} Run this to open a new one:</p>
+      <h1>{title}</h1>
+      <p role={ended ? "alert" : undefined}>{ended ? "agenv ui was started again, so this window's session has ended." : "This window has no session."} Run this to open a new one:</p>
       <CliLine line={line} name="the agenv ui command" />
     </main>
   )
