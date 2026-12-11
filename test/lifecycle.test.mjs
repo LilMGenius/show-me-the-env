@@ -234,7 +234,8 @@ test('a Windows run acting on another home never writes the user PATH', async (t
 // registry they protect stays this user's, so they read the identity that owns it.
 test('a sandbox whose HOME and TEMP name a fake home in the real temp folder never writes the user PATH', { skip: process.platform !== 'win32' && 'the profile temp folder is a Windows notion' }, async (t) => {
   const { runSteps } = await import('../src/lifecycle.mjs');
-  const home = sandboxHome(t);
+  // The real temp folder is the profile's own, which os.tmpdir() names only when no launcher moved TEMP.
+  const home = sandboxHome(t, {}, path.join(os.userInfo().homedir, 'AppData', 'Local', 'Temp'));
   assert.equal(os.homedir(), home);
   const writes = [];
   const windowsPath = { readPath: () => ({ user: { value: '' } }), writePath: (...a) => writes.push(a), planPath: ({ current, entries }) => ({ changed: true, value: [...entries, current].join(';') }) };
