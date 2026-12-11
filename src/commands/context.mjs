@@ -63,8 +63,9 @@ export function profileRoot(values, env = process.env) {
 // then --approve and its digest, as an argument list and as one line a person can paste. A
 // preview made with --data-root or --include-secrets has a different digest without them, so a
 // hint that dropped them would name a run that refuses its own approval.
+// command may be a list of words (tags create).
 export function approveCommand(command, values, flags, digest) {
-  const argv = ['agenv', command];
+  const argv = ['agenv', ...[].concat(command)];
   for (const f of flags) {
     if (values[f] === true) argv.push('--' + f);
     else if (typeof values[f] === 'string') argv.push('--' + f, f.endsWith('root') ? path.resolve(values[f]) : values[f]);

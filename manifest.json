@@ -103,7 +103,8 @@
     "localPath": "{HOME}/.agenv",
     "visibility": "private",
     "includeSecrets": false,
-    "secretConfirmation": "required"
+    "secretConfirmation": "required",
+    "tagKeep": 30
   },
   "profileLayout": {
     "files": [

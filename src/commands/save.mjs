@@ -11,6 +11,7 @@ import { run } from '../runtime.mjs';
 import { commitSave, prepareSave, preview, SaveError } from '../save.mjs';
 import { EXIT } from '../schema.mjs';
 import { exportSigning } from '../signing.mjs';
+import { tagSettings } from '../profile-tags.mjs';
 import { ensureSnapshot, publishSnapshot, remoteOf, SnapshotError } from '../snapshot.mjs';
 import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, profileRoot, UsageError } from './context.mjs';
 import { withTools } from './init.mjs';
@@ -28,6 +29,8 @@ export async function save(values, m) {
   }
   const { dataRoot, profile: saved } = profileRoot(snapshot ? { ...values, 'data-root': snapshot.dataRoot } : values, m.env);
   const manifest = path.join(dataRoot, 'manifest.json');
+  // A save into S tags the commit it makes, so a tag setting it could not use stops the preview, before anything is written.
+  if (snapshot) tagSettings(saved, manifest);
   const registry = await builtinRegistry();
   const listCtx = { env: m.env, platform: m.platform, arch: m.arch, home: m.home, applicationRoot: APPLICATION_ROOT, cliProxyApiHome: cliProxyApiHome(saved, m.home, m.platform) };
   const checkPins = (profile) => {
@@ -77,7 +80,8 @@ export async function save(values, m) {
   try {
     const done = commitSave(prepared, { approval: values.approve });
     const pushed = snapshot && done.written.length ? await publishSnapshot(dataRoot, m, done.written) : null;
-    return { status: done.status, exitCode: EXIT.ok, ...report, written: done.written, ...(pushed ? { pushed } : {}), lines: [...done.written.map((w) => 'wrote ' + w), ...(pushed ? ['pushed ' + pushed.commit.slice(0, 12) + ' to ' + snapshot.repository + ' (' + snapshot.visibility + ')'] : [])] };
+    const tagLines = pushed?.tag ? ['tagged ' + pushed.commit.slice(0, 12) + ' ' + pushed.tag + ' and pushed the tag', ...pushed.pruned.map((t) => 'deleted tag ' + t + ': only the newest ' + pushed.keep + ' are kept (snapshotTags.keep)')] : [];
+    return { status: done.status, exitCode: EXIT.ok, ...report, written: done.written, ...(pushed ? { pushed } : {}), lines: [...done.written.map((w) => 'wrote ' + w), ...(pushed ? ['pushed ' + pushed.commit.slice(0, 12) + ' to ' + snapshot.repository + ' (' + snapshot.visibility + ')'] : []), ...tagLines] };
   } catch (e) {
     if (e instanceof SaveError) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [e.message + '; to write the current preview run: ' + next.line] };
     throw e;

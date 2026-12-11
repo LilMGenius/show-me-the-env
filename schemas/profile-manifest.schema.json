@@ -103,6 +103,22 @@
           }
         }
       }
+    },
+    "snapshotTags": {
+      "$comment": "The YYYYMMDD-HHMMSS tags an approved save puts on its commit in the profile repository (docs/CONTRACT.md, Profile tags): keep is how many of the newest are kept, default 30; timeZone the IANA zone the names are written in, default the zone of the machine that saves.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "keep": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "timeZone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
     }
   },
   "$defs": {
