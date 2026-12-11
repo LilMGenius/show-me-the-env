@@ -29,7 +29,8 @@ export async function save(values, m) {
   const { dataRoot, profile: saved } = profileRoot(snapshot ? { ...values, 'data-root': snapshot.dataRoot } : values, m.env);
   const manifest = path.join(dataRoot, 'manifest.json');
   const registry = await builtinRegistry();
-  const listCtx = { env: m.env, platform: m.platform, arch: m.arch, home: m.home, applicationRoot: APPLICATION_ROOT, cliProxyApiHome: cliProxyApiHome(saved, m.home, m.platform) };
+  // m.ctx stands in for the programs the lists are read from (ctx.freshWhich), in tests, as it does for load.
+  const listCtx = { ...m.ctx, env: m.env, platform: m.platform, arch: m.arch, home: m.home, applicationRoot: APPLICATION_ROOT, cliProxyApiHome: cliProxyApiHome(saved, m.home, m.platform) };
   const checkPins = (profile) => {
     listCtx.ownedPackages = toolOwnedPackages(profile, registry, listCtx);
     const conflicts = pinConflicts(profile, listCtx.ownedPackages);
@@ -66,9 +67,10 @@ export async function save(values, m) {
   prepared = await withHeldAndKeys(prepared, { dataRoot, profile, includeSecrets: Boolean(values['include-secrets']), m });
   prepared = await secretsStayPrivate(prepared, dataRoot, m);
   const p = prepared.preview;
-  const listNote = lists.skipped.map((s) => 'list ' + s.key + ' left as it is: ' + s.reason);
+  // A list a reader could not read is left as it is; a note says what a reader saved in its older spelling.
+  const listNote = [...lists.skipped.map((s) => 'list ' + s.key + ' left as it is: ' + s.reason), ...lists.notes.map((n) => 'list ' + n.key + ': ' + n.note)];
   const lines = [...p.changes.map((c) => (c.after === null ? 'remove ' : c.before === null ? 'add ' : 'update ') + c.path), ...p.pinChanges.map((t) => 'pin ' + t.id + ' ' + t.from + ' -> ' + t.to), ...p.listChanges.map((l) => 'list ' + l.key + ': -' + l.removed.length + ' +' + l.added.length + [...l.removed.map((v) => ' -' + listWord(v)), ...l.added.map((v) => ' +' + listWord(v))].join('')), ...listNote, ...p.authRequirements.map((a) => 'not saved, sign in on the target machine: ' + a.repo), ...p.conflicts.map((c) => 'conflict ' + c.repo + ': ' + c.reason), ...p.refused.map((r) => 'refused ' + r.repo + ': ' + r.reason), ...p.failures.map((f) => 'failed ' + f.repo + ': ' + f.reason)];
-  const report = { ...where, preview: { digest: p.digest, changes: p.changes, pinChanges: p.pinChanges, listChanges: p.listChanges, listsSkipped: lists.skipped, authRequirements: p.authRequirements, conflicts: p.conflicts, refused: p.refused, failures: p.failures } };
+  const report = { ...where, preview: { digest: p.digest, changes: p.changes, pinChanges: p.pinChanges, listChanges: p.listChanges, listsSkipped: lists.skipped, ...(lists.notes.length ? { listNotes: lists.notes } : {}), authRequirements: p.authRequirements, conflicts: p.conflicts, refused: p.refused, failures: p.failures } };
   if (prepared.status === 'satisfied') return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listNote, 'nothing to save; the profile matches this machine'] };
   if (p.blocked) return { status: prepared.status, exitCode: prepared.status === 'conflict' ? EXIT.conflict : EXIT.failure, ...report, lines };
   const next = approveCommand('save', values, ['data-root', 'state-root', 'select', 'include-secrets'], p.digest);

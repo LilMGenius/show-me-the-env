@@ -16,7 +16,7 @@ import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mj
 import { tagSettings } from '../profile-tags.mjs';
 import { checkScope, describeSkill, listScopes, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
 import { heldKeys, signingAdapter } from '../signing.mjs';
-import { archiveFor, archiveValues, checkToolArchives, parseToolArchives, placeToolArchives, unusedLines } from '../tool-archive.mjs';
+import { archiveFor, archiveValues, checkListArchives, checkToolArchives, describeArchive, listArchiveFor, parseToolArchives, placeListArchives, placeToolArchives, unusedLines } from '../tool-archive.mjs';
 import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, jobs, knownTools, profileRoot, UsageError } from './context.mjs';
 
 // What a load reads a profile with. m.registry and m.ctx stand in for the shipped adapters and for the
@@ -75,7 +75,7 @@ export async function load(values, m) {
   // An own copy's install or update holds that copy's path, so the digest binds where it goes.
   for (const t of toolPlan) if (own?.tools.has(t.id) && t.operation !== 'configure') t.inputs = { ...t.inputs, own: own.tools.get(t.id).path };
   // Each --tool-archive file is checked against the digest its planned download carries before anything is written.
-  const checked = await checkToolArchives(archives, toolPlan, select);
+  const checked = await checkToolArchives(archives.filter((a) => a.kind === 'tool'), toolPlan, select);
   const signing = profile.signingKeys && includeSecrets ? await heldKeys({ keys: profile.signingKeys.keys, env: m.env, platform: m.platform }) : null;
   const installing = new Set(toolPlan.filter((t) => t.operation && t.operation !== 'configure').map((t) => t.id));
   // The product's desktop launchers this machine lacks; what its agenv installed before is read from the
@@ -87,9 +87,15 @@ export async function load(values, m) {
     scope ? [] : planDesktopLaunchers({ applicationRoot: APPLICATION_ROOT, home: m.home, platform: m.platform, env: m.env, receipts: () => (existsSync(operations) ? m.journal().operations() : []) }),
     scope ? planSkills({ scope, profile: whole, ctx: itemCtx, lists: scopedLists }) : [],
   ]);
+  // A list item's file (--tool-archive uv:<name>=<wheel>) is checked against the item's action, and its
+  // sha256 joins that action's inputs, so the digest binds the file.
+  const checkedLists = await checkListArchives(archives.filter((a) => a.kind !== 'tool'), { desired: lists.desired, profile: whole, ctx: itemCtx, only: scopedLists });
+  for (const c of checkedLists) if (!c.unused) { const d = lists.desired.find((x) => x.id === c.id); d.inputs = { ...d.inputs, archive: c.inputs }; }
   const planned = planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, includeSecrets, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired: scope ? [] : findRetiredPlugins(ctx), launchers, skills, scope });
-  const actions = planned.plan.actions.map((a) => ({ actionId: a.action.actionId, adapterId: a.action.adapterId, operation: a.action.operation, target: targetOf(a.action, m), requires: a.requires, ...(a.blocked ? { blocked: a.blocked } : {}) }));
-  for (const a of actions) { const archive = archiveFor(checked, a); if (archive) a.archive = archive; }
+  const actions = planned.plan.actions.map((a) => {
+    const archive = archiveFor(checked, a.action) ?? listArchiveFor(checkedLists, a.action.inputs, m.home);
+    return { actionId: a.action.actionId, adapterId: a.action.adapterId, operation: a.action.operation, target: targetOf(a.action, m), requires: a.requires, ...(a.blocked ? { blocked: a.blocked } : {}), ...(archive ? { archive } : {}) };
+  });
   // Each skill of the scope with its receipt: set, name, source commit, files, bytes and folder sha256.
   const skillAction = new Map(planned.plan.actions.filter((a) => a.action.adapterId === 'skill-copies').map((a) => [a.action.inputs.set + '/' + a.action.inputs.skill, a]));
   const receipts = (status) => skills.map((s) => skillReceipt(s, status(s, skillAction.get(s.set + '/' + s.name))));
@@ -104,20 +110,21 @@ export async function load(values, m) {
   const derivedLines = planned.derived.map((d) => 'not copied: ' + d.repo + ', which ' + d.owner + ' makes again on this machine');
   const scopeLines = scope ? ['scope ' + scope.name + ' (' + scope.file + '): ' + scope.tools.length + ' tools, ' + scope.files.length + ' files, ' + [...scopedLists.values()].reduce((n, s) => n + s.size, 0) + ' list items, ' + skills.length + ' skills (' + skills.filter((s) => s.satisfied).length + ' already copied here)'] : [];
   const copyLines = copies.map((c) => c.id + ' ' + c.pin + ": agenv's own copy " + c.path + (c.version ? ' reports ' + c.version : ' is not here') + (c.others.length ? '; left as found: ' + c.others.map((o) => o.path + ' ' + (o.version ?? '(no version)')).join(', ') : ''));
-  const listLines = [...scopeLines, ...copyLines, ...derivedLines, ...unusedLines(checked), ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];
+  const listLines = [...scopeLines, ...copyLines, ...derivedLines, ...unusedLines([...checked, ...checkedLists]), ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];
   if (!actions.length) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, 'nothing to load; this machine already matches the ' + (scope ? 'scope ' + scope.name : 'profile')] };
-  const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.archive ? ' with its archive from ' + a.archive.file : '') + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : ''))];
+  const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.archive ? describeArchive(a.archive) : '') + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : ''))];
   const next = approveCommand('load', { ...values, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'include-secrets', 'jobs', 'tool-archive'], planned.digest);
   if (!values.approve) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [...lines, 'to apply this plan run: ' + next.line] };
   // A refused approval is answered before the journal opens, since opening it creates the state
   // root, and a stale or forged request must leave the machine as it was.
   if (values.approve !== planned.digest) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: ['approval does not name this plan; to apply the current plan run: ' + next.line] };
   await placeToolArchives(checked, ctx);
+  const placed = await placeListArchives(checkedLists, ctx);
   try {
     const adapters = Object.fromEntries(tools.ids().filter((id) => tools.get(id).lifecycle).map((id) => [id, executorAdapter(tools.get(id), ctx)]));
     if (signing) adapters['signing-keys'] = signingAdapter({ dataRoot, gpg: signing.gpg, configuredGpg: m.platform === 'win32' ? profile.git?.gpgProgram?.windows : null, env: m.env, platform: m.platform });
     // List entries are the whole profile's: a scope only chose which of them to plan.
-    adapters.lists = listAdapter({ profile: whole, ctx: itemCtx });
+    adapters.lists = listAdapter({ profile: whole, ctx: itemCtx, archives: placed });
     adapters['retired-plugins'] = retiredPluginsAdapter(ctx);
     const run = await applyLoad({ planned, approval: values.approve, stateRoot: m.stateRoot, journal: m.journal(), jobs: parallel, adapters, signal: m.signal, timeZone, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });
     const results = run.results.map((r) => ({ actionId: r.actionId, operation: r.operation, status: r.status, summary: r.evidence[0]?.summary, ...(r.evidence.length > 1 ? { steps: r.evidence.slice(1).map((e) => e.summary) } : {}) }));

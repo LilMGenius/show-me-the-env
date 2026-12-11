@@ -347,12 +347,122 @@ export function pinConflicts(profile, ownedPackages) {
   return conflicts;
 }
 
+// --- uv tool sources --------------------------------------------------------------------------
+
+const uvToolList = fromCommand(['uv', 'tool', 'list', '--show-python'], (t) => lines(t).filter((l) => /^[A-Za-z0-9]/.test(l)).map((l) => { const py = l.match(/\[CPython (\d+\.\d+)/)?.[1]; return l.split(' ')[0] + (py ? ' python=' + py : ''); }));
+// A Python package name as indexes compare it (PEP 503).
+export const pep503 = (name) => String(name).toLowerCase().replace(/[-_.]+/g, '-');
+
+// The [tool] table's requirements array of the receipt uv keeps for each tool (uv-receipt.toml): inline
+// tables of a requirement's name and where it comes from. Read without a TOML library, since that array
+// holds only strings, arrays, inline tables, booleans and numbers.
+function uvRequirements(text) {
+  const start = text.search(/^requirements\s*=\s*\[/m);
+  if (start < 0) throw new Error('it names no requirements');
+  let i = text.indexOf('[', start);
+  const fail = (what) => { throw new Error('it does not read as TOML at ' + JSON.stringify(text.slice(i, i + 24)) + ' (' + what + ')'); };
+  const skip = () => { for (;;) { while (/\s/.test(text[i] ?? '')) i++; if (text[i] !== '#') return; while (i < text.length && text[i] !== '\n') i++; } };
+  const ESC = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', '"': '"', '\\': '\\' };
+  const value = () => {
+    skip();
+    const c = text[i];
+    if (c === '"') {
+      let out = '';
+      for (i++; text[i] !== '"'; i++) {
+        if (i >= text.length) fail('a string');
+        if (text[i] !== '\\') { out += text[i]; continue; }
+        const e = text[++i];
+        if (e === 'u' || e === 'U') { const n = e === 'u' ? 4 : 8; out += String.fromCodePoint(parseInt(text.slice(i + 1, i + 1 + n), 16)); i += n; }
+        else if (ESC[e] !== undefined) out += ESC[e];
+        else fail('an escape');
+      }
+      i++;
+      return out;
+    }
+    if (c === "'") { const end = text.indexOf("'", i + 1); if (end < 0) fail('a string'); const out = text.slice(i + 1, end); i = end + 1; return out; }
+    if (c === '[' || c === '{') {
+      const table = c === '{';
+      const out = table ? {} : [];
+      for (i++; ;) {
+        skip();
+        if (text[i] === (table ? '}' : ']')) { i++; return out; }
+        if (table) { const k = key(); skip(); if (text[i] !== '=') fail('a key'); i++; out[k] = value(); } else out.push(value());
+        skip();
+        if (text[i] === ',') i++;
+        else if (text[i] !== (table ? '}' : ']')) fail(table ? 'a table' : 'an array');
+      }
+    }
+    const m = text.slice(i).match(/^(true|false|[-+]?\d[\d_.eE+-]*)/);
+    if (!m) fail('a value');
+    i += m[0].length;
+    return m[0] === 'true' ? true : m[0] === 'false' ? false : Number(m[0].replaceAll('_', ''));
+  };
+  const key = () => { skip(); if (text[i] === '"' || text[i] === "'") return value(); const m = text.slice(i).match(/^[A-Za-z0-9_-]+/); if (!m) fail('a key'); i += m[0].length; return m[0]; };
+  return value();
+}
+
+// A git source as uv's receipt writes it (the repository address, ?rev=, ?tag= or ?branch=, ?subdirectory=,
+// and a full commit after #) in the spelling uv tool install --from takes: git+<address>@<ref>, with
+// #subdirectory=<folder>. A full commit is preferred to the reference it came from.
+function gitFrom(git) {
+  const hash = git.indexOf('#');
+  const commit = hash >= 0 && /^[0-9a-f]{40}$/.test(git.slice(hash + 1)) ? git.slice(hash + 1) : null;
+  const bare = hash >= 0 ? git.slice(0, hash) : git;
+  const q = bare.indexOf('?');
+  const query = new URLSearchParams(q >= 0 ? bare.slice(q + 1) : '');
+  const address = q >= 0 ? bare.slice(0, q) : bare;
+  const ref = commit ?? query.get('rev') ?? query.get('tag') ?? query.get('branch');
+  const sub = query.get('subdirectory');
+  return (address.startsWith('git+') ? '' : 'git+') + address + (ref ? '@' + ref : '') + (sub ? '#subdirectory=' + sub : '');
+}
+
+// Where a tool came from by its receipt: { from } for a git or URL source, { local } for a path on this
+// machine, {} for an index such as PyPI. The requirement that names the tool is the one it came from; the
+// rest are what --with added.
+function uvSource(text, name) {
+  const requirements = uvRequirements(text);
+  const own = Array.isArray(requirements) ? requirements.find((r) => r && typeof r === 'object' && pep503(r.name) === pep503(name)) : null;
+  if (!own) throw new Error('no requirement there names ' + name);
+  if (typeof own.git === 'string') return { from: gitFrom(own.git) };
+  if (typeof own.url === 'string') return { from: own.url + (own.subdirectory ? '#subdirectory=' + own.subdirectory : '') };
+  const local = own.path ?? own.directory ?? own.editable ?? own.virtual;
+  return typeof local === 'string' ? { local } : {};
+}
+
+// What save keeps of each uv tool: '<name> python=X.Y' as uv tool list --show-python reports it, with
+// from=<source> before the Python when the tool's receipt in the folder uv tool dir names holds a git or URL
+// source. A tool from an index keeps that spelling, so an unchanged machine saves an unchanged profile, and
+// so does one whose receipt cannot be read or names a path only this machine has; notes says which, and save
+// prints them.
+async function uvToolsWithSources(ctx) {
+  const listed = await uvToolList(ctx);
+  if (!listed.ok) return listed;
+  const r = await exec(ctx, ['uv', 'tool', 'dir'], { fresh: true, timeoutMs: 60_000 });
+  const dir = r.status === 'satisfied' ? lines(r.text)[0] : null;
+  if (!dir || !path.isAbsolute(dir)) return { ...listed, notes: [(r.reason ?? 'uv tool dir named no folder') + '; each uv tool is saved by name and Python, without the source it was installed from'] };
+  const notes = [];
+  const have = listed.have.map((entry) => {
+    const [name, ...rest] = entry.split(' ');
+    const file = path.join(dir, name, 'uv-receipt.toml');
+    let source;
+    try { source = uvSource(readFileSync(file, 'utf8'), name); }
+    catch (e) { notes.push(name + ' is saved without the source it was installed from: ' + file + ' cannot be read (' + (e.code ?? e.message) + ')'); return entry; }
+    if (source.local) { notes.push(name + ' is saved without its source: it was installed from ' + source.local + ', a path on this machine'); return entry; }
+    return source.from ? [name, 'from=' + source.from, ...rest].join(' ') : entry;
+  });
+  return { ok: true, have, notes };
+}
+
 const PACKAGE_LISTS = {
   // A uv tool runs in an environment of one Python; it is saved as '<name> python=<major.minor>' from uv tool
   // list --show-python and installed on that Python, since another one may have no wheel for its native
   // dependencies (measured 2026-11-06 on the clean guest: graphifyy and rembg failed building tree-sitter and
   // scikit-image without C++ tools). An entry saved before that, the name alone, is the tool by name.
-  uvTools: { exe: 'uv', name: (x) => x.split(' ')[0], read: fromCommand(['uv', 'tool', 'list', '--show-python'], (t) => lines(t).filter((l) => /^[A-Za-z0-9]/.test(l)).map((l) => { const py = l.match(/\[CPython (\d+\.\d+)/)?.[1]; return l.split(' ')[0] + (py ? ' python=' + py : ''); })), install: (p) => { const [name, ...rest] = p.split(' '); const py = rest.find((x) => x.startsWith('python='))?.slice(7); return ['uv', 'tool', 'install', name, ...(py ? ['--python', py] : [])]; } },
+  // A tool installed from a git or URL source is saved as '<name> from=<source> python=<major.minor>' and
+  // installed with uv tool install --from <source>, since its name alone installs whatever PyPI holds
+  // under that name; given a wheel (--tool-archive uv:<name>=<wheel>, entry.archive) it installs from that
+  // file instead. A tool still counts as there by its name.
+  uvTools: { exe: 'uv', name: (x) => x.split(' ')[0], read: uvToolList, saveRead: uvToolsWithSources, install: (p, e) => { const [name, ...rest] = p.split(' '); const py = rest.find((x) => x.startsWith('python='))?.slice(7); const from = e?.archive?.path ?? rest.find((x) => x.startsWith('from='))?.slice(5); return ['uv', 'tool', 'install', ...(from ? ['--from', from] : []), name, ...(py ? ['--python', py] : [])]; } },
   rustupToolchains: { exe: 'rustup', read: fromCommand(['rustup', 'toolchain', 'list'], (t) => lines(t).map((l) => l.split(' ')[0])), install: (p) => ['rustup', 'toolchain', 'install', p] },
   chocoPackages: { exe: 'choco', read: fromCommand(['choco', 'list', '--limit-output'], (t) => lines(t).map((l) => l.split('|')[0]).filter((n) => n !== 'chocolatey')), install: (p) => ['choco', 'install', '-y', p] },
   dotnetTools: { exe: 'dotnet', read: fromCommand(['dotnet', 'tool', 'list', '-g'], (t) => lines(t).slice(2).map((l) => l.split(/\s+/)[0])), install: (p) => ['dotnet', 'tool', 'install', '-g', p] },
@@ -590,9 +700,10 @@ export const LISTS = [
     key: 'packageLists.' + sub,
     items: (p) => (p.packageLists?.[sub] ?? []).map((x) => item('packageLists.' + sub, x, m.install ? {} : { block: { status: 'unsupported', code: 'no-installer', reason: 'a conda environment is created from its exported file, which agenv save does not write yet; run snapshot.ps1 and conda env create --file configs/conda/envs/' + x + '.yml' } })),
     read: m.read,
+    ...(m.saveRead ? { saveRead: m.saveRead } : {}),
     present: (e, r) => { const name = m.name ?? ((x) => x); return r.have.map((x) => norm(name(x))).includes(norm(name(e.item))); },
     ...(m.confirm ? { confirm: (ctx, e) => m.confirm(ctx, e.item) } : {}),
-    ...manager(m.exe, (e) => m.install(e.item), { owner: m.exe === 'winget' ? null : m.exe, resource: (id) => 'package:' + m.exe + '/' + id, env: m.env, okExits: m.okExits ?? [], gapExits: m.gapExits ?? {}, ...(m.timeoutMs ? { timeoutMs: m.timeoutMs } : {}) }),
+    ...manager(m.exe, (e) => m.install(e.item, e), { owner: m.exe === 'winget' ? null : m.exe, resource: (id) => 'package:' + m.exe + '/' + id, env: m.env, okExits: m.okExits ?? [], gapExits: m.gapExits ?? {}, ...(m.timeoutMs ? { timeoutMs: m.timeoutMs } : {}) }),
     save: (ctx, { have }) => have,
   })),
   {
@@ -730,7 +841,10 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
 
 // The executor's adapter for list actions: each runs its owner program, then the list is read
 // again and the action changed only when the entry is there now.
-export function listAdapter({ profile, ctx }) {
+// archives: the files --tool-archive brought for list items, placed where this run reads them, by list
+// and item (placeListArchives in src/tool-archive.mjs); an action whose plan names one gets it as its
+// entry's archive.
+export function listAdapter({ profile, ctx, archives = new Map() }) {
   return {
     idempotent: {},
     async observe(keys) { return Object.fromEntries(keys.map((k) => [k, null])); },
@@ -746,7 +860,9 @@ export function listAdapter({ profile, ctx }) {
       const local = expandTokens(action.inputs.item, { home: ctx.home, cliProxyApiHome: ctx.cliProxyApiHome, windows: ctx.platform === 'win32' });
       const entry = spec?.items(profile, ctx).find((e) => e.item === action.inputs.item || e.item === local) ?? spec?.entryFor?.(ctx, profile, action.inputs.item);
       if (!spec?.apply || !entry) return { status: 'failed', summary: 'no list entry ' + action.inputs.list + ' ' + action.inputs.item + ' in this profile' };
-      const out = await spec.apply(ctx, { ...entry, profile });
+      const archive = action.inputs.archive ? archives.get(action.inputs.list + '\n' + entry.item) : null;
+      if (action.inputs.archive && !archive) return { status: 'failed', summary: action.inputs.list + ' ' + entry.item + ': the plan installs it from an archive this run was not given' };
+      const out = await spec.apply(ctx, { ...entry, profile, ...(archive ? { archive } : {}) });
       if (out.gap) return { status: 'unsupported', summary: out.gap };
       if (out.status !== 'satisfied') return { status: 'failed', summary: action.inputs.list + ' ' + entry.item + ': ' + out.reason };
       const after = await spec.read(ctx, profile);
@@ -768,16 +884,19 @@ export function listAdapter({ profile, ctx }) {
 
 // What each list the manifest keeps holds on this machine now, for the save preview: values maps a
 // dotted manifest path to its new list, skipped names each list left as it was and why. file(repo)
-// is the text a save writes at that profile path (or the data root's current copy).
+// is the text a save writes at that profile path (or the data root's current copy). notes names, per
+// list, what its reader saved in an older spelling and why (a uv tool whose source it could not read).
 export async function readLists({ profile, ctx, file }) {
   const values = {};
   const skipped = [];
+  const notes = [];
   const declaredAt = (key) => get(profile, key);
   for (const spec of LISTS) {
     if (!spec.save || !Array.isArray(declaredAt(spec.key))) continue;
     let r = { ok: true, have: [] };
     if (spec.read && spec.saveReads !== false) r = await (spec.saveRead ?? spec.read)(ctx, profile).catch((e) => ({ ok: false, reason: e.message }));
     if (!r.ok) { skipped.push({ key: spec.key, reason: r.reason }); continue; }
+    for (const note of r.notes ?? []) notes.push({ key: spec.key, note });
     try {
       const next = spec.save(ctx, { declared: declaredAt(spec.key), have: r.have ?? [], file });
       if (next === null) skipped.push({ key: spec.key, reason: 'its source file is not in this save' });
@@ -795,7 +914,7 @@ export async function readLists({ profile, ctx, file }) {
     try { values['mcpServers.' + agent] = mcpServerLines(text, repo); } catch (e) { skipped.push({ key: 'mcpServers.' + agent, reason: repo + ': ' + e.message }); }
   }
   if (Array.isArray(values['packageLists.wingetPackages'])) values['packageLists.wingetPackages'] = [...values['packageLists.wingetPackages'], ...(await managerEntries(ctx, profile, values['packageLists.wingetPackages']))];
-  return { values, skipped };
+  return { values, skipped, notes };
 }
 
 // A manager whose package list the profile keeps, installed here some other way than winget (uv's

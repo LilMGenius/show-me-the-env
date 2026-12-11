@@ -6,12 +6,19 @@
 // plan and its approval digest stay as they are. Every refusal exits 2 before anything is applied
 // and before the journal opens. A matching file goes into the download cache under its digest,
 // which src/download.mjs re-hashes before use, so the step finds it there and makes no request.
+//
+// A key form takes a list item's archive instead: uv:<name>=<wheel> for a packageLists.uvTools item. agenv
+// carries no digest for a wheel, so the file's own sha256 goes into that item's action and the plan, its
+// digest and the approval bind it: the preview and --approve must be given the same file. Those refusals
+// exit 2 the same way.
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
+import { portable, sha256 as sha } from './canonical.mjs';
 import { hashFile } from './download.mjs';
 import { EXIT } from './exit-codes.mjs';
 import { downloadCache } from './lifecycle.mjs';
+import { LISTS, pep503 } from './lists.mjs';
 
 export class ArchiveError extends Error {
   constructor(message, exitCode = EXIT.invalidInput) { super(message); this.exitCode = exitCode; }
@@ -20,16 +27,22 @@ export class ArchiveError extends Error {
 const flag = (a) => '--tool-archive ' + a.value;
 const routeName = (r) => r?.name ?? (r?.manager ? 'the ' + r.manager + ' route' : 'its route');
 const OPERATIONS = ['install', 'update'];
+// The list each key form names an item of, and how an item of it is matched to the key.
+const KINDS = {
+  uv: { list: 'packageLists.uvTools', what: 'uv tool', same: (item, key) => pep503(item.split(' ')[0]) === pep503(key) },
+};
 
-// Each --tool-archive value as the tool it names and its file made absolute, so the approve run
-// finds the same file from any folder.
+// Each --tool-archive value as the tool or list item it names (kind tool, or a key form's kind and key)
+// and its file made absolute, so the approve run finds the same file from any folder.
 export function parseToolArchives(values) {
   return (values['tool-archive'] ?? []).map((value) => {
     const at = value.indexOf('=');
     const tool = value.slice(0, Math.max(at, 0)).trim();
     const file = at < 0 ? '' : value.slice(at + 1);
-    if (!tool || !file) throw new ArchiveError('--tool-archive takes <tool>=<file>, and ' + JSON.stringify(value) + ' is not that form');
-    return { tool, file: path.resolve(file), value };
+    const kind = Object.keys(KINDS).find((k) => tool.startsWith(k + ':')) ?? 'tool';
+    const key = kind === 'tool' ? tool : tool.slice(kind.length + 1).trim();
+    if (!key || !file) throw new ArchiveError('--tool-archive takes <tool>=<file>, or uv:<name>=<wheel> for a uv tool, and ' + JSON.stringify(value) + ' is not that form');
+    return { tool, kind, key, file: path.resolve(file), value };
   });
 }
 
@@ -72,8 +85,9 @@ export function archiveFor(checked, action) {
   return a ? { file: a.file, sha256: a.sha256, url: a.url } : null;
 }
 
-// One line per file no action takes, since its tool is already at its pinned version here.
-export const unusedLines = (checked) => checked.filter((c) => c.unused).map((c) => flag(c) + ': ' + c.tool + ' is already at its pinned version here, so ' + c.file + ' is not used');
+// One line per file no action takes, since its tool is already at its pinned version here, or its list
+// item already here.
+export const unusedLines = (checked) => checked.filter((c) => c.unused).map((c) => flag(c) + ': ' + (c.kind && c.kind !== 'tool' ? KINDS[c.kind].what + ' ' + c.key + ' is already here' : c.tool + ' is already at its pinned version here') + ', so ' + c.file + ' is not used');
 
 // Puts each checked file in the download cache under its digest, through a copy hashed again
 // before it takes that name, so a file that changed since the check is never used: that is a
@@ -95,5 +109,81 @@ export async function placeToolArchives(checked, ctx) {
     }
     if (got !== a.sha256) throw new ArchiveError(flag(a) + ': ' + a.file + ' changed after it was checked: it has sha256 ' + got + ' now, not ' + a.sha256, EXIT.conflict);
   }
+}
+
+// A wheel's distribution and version as its file name spells them (PEP 427), the name uv reads a wheel it
+// is given by; null for a file not named as a wheel is.
+export function wheelName(file) {
+  const m = path.basename(file).match(/^([A-Za-z0-9](?:[A-Za-z0-9._]*[A-Za-z0-9])?)-([^-]+)(?:-\d[^-]*)?-[^-]+-[^-]+-[^-]+\.whl$/);
+  return m ? { distribution: m[1], version: m[2] } : null;
+}
+
+// Each key form's file against the list actions planLists (src/lists.mjs) made for this load: the file
+// must be what its kind takes (a wheel of the item's distribution), and its item one this load covers
+// (only: a scope's items, as checkScope returns them) and plans, not blocked. Each comes back with its
+// sha256, the action it goes with (id) and what that action's inputs bind (inputs); an item already here
+// leaves its file unused, as a tool at its pin does.
+export async function checkListArchives(archives, { desired, profile, ctx, only = null }) {
+  const checked = [];
+  for (const a of archives) {
+    const kind = KINDS[a.kind];
+    let bytes;
+    try { bytes = readFileSync(a.file); }
+    catch (e) { throw new ArchiveError(flag(a) + ': cannot read ' + a.file + ': ' + e.message); }
+    const sha256 = sha(bytes);
+    const wheel = wheelName(a.file);
+    if (!wheel) throw new ArchiveError(flag(a) + ': ' + a.file + ' is not named as a wheel is (<distribution>-<version>-<python>-<abi>-<platform>.whl), so uv would not install it');
+    if (pep503(wheel.distribution) !== pep503(a.key)) throw new ArchiveError(flag(a) + ': ' + a.file + ' is a wheel of ' + wheel.distribution + ', not of ' + a.key + '; a uv tool is installed only from a wheel of its own name');
+    const entry = { file: a.file, sha256, distribution: wheel.distribution, version: wheel.version };
+    const inputs = { sha256 };
+    const whole = desired.find((d) => d.id === 'list:' + kind.list);
+    if (whole) throw new ArchiveError(flag(a) + ': ' + kind.list + ' is blocked (' + whole.block.status + ', ' + whole.block.code + ': ' + whole.block.reason + '), so nothing would take ' + a.file + ' (sha256 ' + sha256 + ')');
+    const action = desired.find((d) => d.inputs?.list === kind.list && d.inputs.item && kind.same(d.inputs.item, a.key));
+    if (!action) {
+      const covered = (LISTS.find((l) => l.key === kind.list)?.items(profile, ctx) ?? []).map((e) => e.item).filter((i) => !only || only.get(kind.list)?.has(i));
+      if (covered.some((i) => kind.same(i, a.key))) { checked.push({ ...a, list: kind.list, sha256, archive: entry, unused: true }); continue; }
+      throw new ArchiveError(flag(a) + ': this load plans no ' + kind.list + ' item ' + a.key + ', so nothing would take ' + a.file + ' (sha256 ' + sha256 + ')');
+    }
+    if (action.block) throw new ArchiveError(flag(a) + ': the ' + kind.list + ' item ' + action.inputs.item + ' is blocked (' + action.block.status + ', ' + action.block.code + ': ' + action.block.reason + '), so nothing would take ' + a.file + ' (sha256 ' + sha256 + ')');
+    checked.push({ ...a, list: kind.list, item: action.inputs.item, id: action.id, sha256, archive: entry, inputs });
+  }
+  return checked;
+}
+
+// The archive a planned list action takes from a file, for its preview line and its --json entry; the
+// plan holds the item with the home as {HOME}.
+export function listArchiveFor(checked, inputs, home) {
+  if (!inputs.archive) return null;
+  return checked.find((c) => !c.unused && c.list === inputs.list && (c.item === inputs.item || portable(c.item, home) === inputs.item))?.archive ?? null;
+}
+
+// What a preview line adds for an action's archive: the file, and the digest the plan binds when there is
+// one (a wheel's sha256).
+export const describeArchive = (archive) => ' with its archive from ' + archive.file + (archive.distribution ? ' (wheel sha256 ' + archive.sha256 + ')' : '');
+
+// Puts each list item's file in the download cache under its sha256 with its own name (uv reads a wheel's
+// name), hashed again as a tool's file is: a file that changed since the check exits 4, a copy that cannot
+// be made exits 5. Returns, by list and item, where its action finds the file and what the plan bound.
+export async function placeListArchives(checked, ctx) {
+  const placed = new Map();
+  for (const a of checked.filter((c) => !c.unused)) {
+    const dir = path.join(downloadCache(ctx), 'archives', a.sha256);
+    const to = path.join(dir, path.basename(a.file));
+    const temp = path.join(dir, '.archive-' + randomUUID());
+    let got;
+    try {
+      mkdirSync(dir, { recursive: true });
+      copyFileSync(a.file, temp);
+      got = await hashFile(temp);
+      if (got === a.sha256) renameSync(temp, to);
+    } catch (e) {
+      throw new ArchiveError(flag(a) + ': could not put ' + a.file + ' in the download cache ' + dir + ': ' + e.message, EXIT.failure);
+    } finally {
+      rmSync(temp, { force: true });
+    }
+    if (got !== a.sha256) throw new ArchiveError(flag(a) + ': ' + a.file + ' changed after it was checked: it has sha256 ' + got + ' now, not ' + a.sha256, EXIT.conflict);
+    placed.set(a.list + '\n' + a.item, { path: to, ...a.inputs });
+  }
+  return placed;
 }
 

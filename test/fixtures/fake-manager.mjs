@@ -19,6 +19,15 @@ export function fakeCommand(dir, name, code) {
   else { writeFileSync(path.join(dir, name), '#!/usr/bin/env node\n' + code); chmodSync(path.join(dir, name), 0o755); }
 }
 
+// The same program started by this process's own node, so it runs with a PATH that holds no node, as a
+// run on a simulated machine has; returns the file a lookup finds for it.
+export function fakeProgram(dir, name, code) {
+  fakeCommand(dir, name, code);
+  if (win) return path.join(dir, name + '.cmd');
+  writeFileSync(path.join(dir, name), '#!' + process.execPath + '\n' + code);
+  return path.join(dir, name);
+}
+
 // The fake manager logs every call; "install <name>" puts that tool, printing the requested
 // version, into a directory only a fresh launch sees; FAKE_DENY makes it fail the way an
 // unelevated run does.
