@@ -171,13 +171,16 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     desired.push({ id: key, adapterId: 'desktop-launchers', operation: 'configure', inputs: { launcher: l.launcher, desktop: l.destination, link: l.mode, ...(l.block ? {} : { change: l.install ?? 'keep', sha256: l.sha256, ...(l.shortcut ? { shortcut: l.shortcut } : {}) }) }, writes: [key], reads: path.isAbsolute(l.destination) ? ['file:' + l.destination] : [], permissions: ['write-home'], ...(l.block ? { block: l.block } : {}) });
   }
   // Each skill a scope names whose copy here is missing or differs is copied whole; one whose checkout or
-  // folder is not here is planned blocked, so the rest still runs.
+  // folder is not here is planned blocked, so the rest still runs. An npm: skill waits for the npmGlobals
+  // action that installs its package when this plan holds one.
   const skillEntries = new Map();
+  const listIds = new Set(lists.map((l) => l.id));
   for (const s of skills) {
     if (s.satisfied) continue;
     const key = skillKey(s.name);
     if (!s.block) { skillEntries.set(key, s); observed[key] = { digest: s.state }; }
-    desired.push({ id: 'skill:' + s.set + '/' + s.name, adapterId: 'skill-copies', operation: 'configure', inputs: s.inputs, writes: [key], permissions: ['write-home'], ...(s.block ? { block: s.block } : {}) });
+    const after = (s.after ?? []).filter((a) => listIds.has(a));
+    desired.push({ id: 'skill:' + s.set + '/' + s.name, adapterId: 'skill-copies', operation: 'configure', inputs: s.inputs, writes: [key], ...(after.length ? { after } : {}), permissions: ['write-home'], ...(s.block ? { block: s.block } : {}) });
   }
   const compiled = compilePlan({ profileRevision, platform: { os, arch: arch === 'arm64' ? 'arm64' : 'x64' }, desired, observed, support, approvedPermissions: ['write-home'], overrides, home, scope });
   return { ...compiled, files, unchecked, derived, launchers: launcherEntries, skills: skillEntries };

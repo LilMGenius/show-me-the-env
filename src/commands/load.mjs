@@ -1,7 +1,8 @@
 // agenv load: bring this machine to the profile. Without --approve it prints the plan and its
 // digest and changes nothing; with that digest it applies only the planned differences.
 // --scope <name> limits both to what the profile's scopes/<name>.json names (src/scope.mjs).
-// On Linux and macOS a scoped node and its npm tools are agenv's own copies (src/own-copy.mjs).
+// On Linux and macOS a scoped node and its npm tools are agenv's own copies, and the scope's npmGlobals
+// items go into that node's prefix (src/own-copy.mjs).
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { describeLauncher, planDesktopLaunchers } from '../desktop-launchers.mjs';
@@ -10,7 +11,7 @@ import { builtinRegistry, inspect, loadSupport } from '../inventory.mjs';
 import { executorAdapter, planTools } from '../lifecycle.mjs';
 import { listAdapter, planLists, toolOwnedPackages } from '../lists.mjs';
 import { EXIT } from '../schema.mjs';
-import { launchesOf, ownCopies, readCopies } from '../own-copy.mjs';
+import { launchesOf, ownCopies, ownGlobals, readCopies } from '../own-copy.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
 import { tagSettings } from '../profile-tags.mjs';
 import { checkScope, describeSkill, listScopes, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
@@ -54,13 +55,18 @@ export async function load(values, m) {
   let scope = null;
   let scopedLists = null;
   let own = null;
+  let ownNpm = null;
   if (values.scope !== undefined) {
     if (includeSecrets) throw new UsageError('--scope and --include-secrets cannot be used together: a scoped load never restores secrets');
     scope = readScope({ dataRoot, name: values.scope, profile: whole });
     knownTools(scope.tools, registry, '--scope ' + scope.name);
     scopedLists = checkScope(scope, whole, listCtx);
     own = ownCopies({ scope, profile: whole, registry, ctx });
+    ownNpm = ownGlobals({ scope, items: scopedLists.get('npmGlobals'), profile: whole, registry, ctx });
   }
+  // The context its lists and skills plan and apply in: under a scope on Linux and macOS, with the own node
+  // its npmGlobals items go into.
+  const itemCtx = ownNpm ? { ...listCtx, ownNpm } : listCtx;
   const tools = own?.registry ?? registry;
   const profile = scope ? scopedProfile(whole, scope) : whole;
   const select = (profile.tools ?? []).map((t) => t.id).filter((id) => tools.get(id));
@@ -77,9 +83,9 @@ export async function load(values, m) {
   // scoped load plans no launcher, no retired-plugin removal and only the list items its scope names.
   const operations = path.join(m.stateRoot, 'journal', 'operations.jsonl');
   const [lists, launchers, skills] = await Promise.all([
-    planLists({ profile: whole, ctx: listCtx, installing, only: scopedLists }),
+    planLists({ profile: whole, ctx: itemCtx, installing, only: scopedLists }),
     scope ? [] : planDesktopLaunchers({ applicationRoot: APPLICATION_ROOT, home: m.home, platform: m.platform, env: m.env, receipts: () => (existsSync(operations) ? m.journal().operations() : []) }),
-    scope ? planSkills({ scope, profile: whole, ctx: listCtx }) : [],
+    scope ? planSkills({ scope, profile: whole, ctx: itemCtx, lists: scopedLists }) : [],
   ]);
   const planned = planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, includeSecrets, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired: scope ? [] : findRetiredPlugins(ctx), launchers, skills, scope });
   const actions = planned.plan.actions.map((a) => ({ actionId: a.action.actionId, adapterId: a.action.adapterId, operation: a.action.operation, target: targetOf(a.action, m), requires: a.requires, ...(a.blocked ? { blocked: a.blocked } : {}) }));
@@ -110,7 +116,8 @@ export async function load(values, m) {
   try {
     const adapters = Object.fromEntries(tools.ids().filter((id) => tools.get(id).lifecycle).map((id) => [id, executorAdapter(tools.get(id), ctx)]));
     if (signing) adapters['signing-keys'] = signingAdapter({ dataRoot, gpg: signing.gpg, configuredGpg: m.platform === 'win32' ? profile.git?.gpgProgram?.windows : null, env: m.env, platform: m.platform });
-    adapters.lists = listAdapter({ profile, ctx: listCtx });
+    // List entries are the whole profile's: a scope only chose which of them to plan.
+    adapters.lists = listAdapter({ profile: whole, ctx: itemCtx });
     adapters['retired-plugins'] = retiredPluginsAdapter(ctx);
     const run = await applyLoad({ planned, approval: values.approve, stateRoot: m.stateRoot, journal: m.journal(), jobs: parallel, adapters, signal: m.signal, timeZone, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });
     const results = run.results.map((r) => ({ actionId: r.actionId, operation: r.operation, status: r.status, summary: r.evidence[0]?.summary, ...(r.evidence.length > 1 ? { steps: r.evidence.slice(1).map((e) => e.summary) } : {}) }));
@@ -130,12 +137,13 @@ export async function load(values, m) {
 
 // How an action reads in a preview: a launcher by its Desktop path, a skill by its set, commit and size,
 // a file by its profile path, a list entry by its list and item, a tool by its pinned version, and an own
-// copy by its pinned version and its path, which the plan holds with the home as {HOME}.
+// copy, or an npm global going into one, by its path, which the plan holds with the home as {HOME}.
 function targetOf(action, m) {
   const i = action.inputs;
+  const at = i.own ? ' at ' + i.own.replaceAll('{HOME}', m.home) : '';
   if (action.adapterId === 'desktop-launchers') return describeLauncher(i, { home: m.home, applicationRoot: APPLICATION_ROOT });
   if (action.adapterId === 'skill-copies') return describeSkill(i);
-  return i.repo ?? i.plugin ?? (i.list ? i.list + (i.item ? ' ' + i.item : '') : action.adapterId + (i.version ? ' ' + i.version : '') + (i.own ? ' at ' + i.own.replaceAll('{HOME}', m.home) : ''));
+  return i.repo ?? i.plugin ?? (i.list ? i.list + (i.item ? ' ' + i.item : '') + at : action.adapterId + (i.version ? ' ' + i.version : '') + at);
 }
 
 // One line per action start and end, and one per minute it keeps running, numbered against the plan.

@@ -93,6 +93,18 @@ export function ownCopies({ scope, profile, registry, ctx }) {
   return { tools, registry: createRegistry(registry.ids().map((id) => tools.get(id)?.own ?? registry.get(id))) };
 }
 
+// The own node a scope's npmGlobals items are installed into on this machine, as { root, bin }, or null
+// when they go where an unscoped load puts them (on Windows, or for a scope naming none). Such an item is
+// installed as a scoped npm tool is, by the npm of agenv's own node into that node's global prefix, so a
+// scope naming one and not node exits 2 here, before anything is planned. items: the scope's npmGlobals
+// items as checkScope (src/scope.mjs) returned them.
+export function ownGlobals({ scope, items, profile, registry, ctx }) {
+  if (!POSIX.has(ctx.platform) || !items?.size) return null;
+  if (!scope.tools.includes('node') || ownKind(registry.get('node'), ctx.platform) !== 'node') throw new ScopeError(scope.file + ' names npmGlobals ' + [...items].join(', ') + " without node: a scoped npm global is installed with agenv's own node, so the scope must name node");
+  const root = userToolRoot(ctx, 'node', (profile.tools ?? []).find((t) => t.id === 'node')?.version ?? registry.get('node')?.defaultVersion);
+  return { root, bin: path.join(root, 'bin') };
+}
+
 // What a load reports of each own copy, by tool id: its pin, the copy's path and the version it reports
 // (null while it is missing), and every other copy on PATH with the version it reports, left as found.
 // seen holds this load's detection of the own copies, when it has read them already.

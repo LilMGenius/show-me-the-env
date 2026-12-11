@@ -1,7 +1,8 @@
 // A scope is scopes/<name>.json in a profile data root: the part of the profile one machine needs, such
 // as a machine image that must stay small (docs/SCOPES.md, schemas/scope.schema.json). agenv load --scope
 // <name> plans only what it names: its tools at the profile's pins, the profile files and list items it
-// names, and its skills, copied whole from the profile's skill-link checkouts into <home>/.agents/skills
+// names, and its skills, copied whole into <home>/.agents/skills from the profile's skill-link checkouts,
+// or from the skills/ folder of an npm package its npmGlobals step installs (a set named npm:<package>),
 // so the machine keeps them once the checkouts are gone. A scope that names what a scoped load never
 // restores, or anything the profile does not hold, is refused with exit 2 before anything is planned.
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync } from 'node:fs';
@@ -10,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { whichAll } from './adapters.mjs';
 import { sha256 } from './canonical.mjs';
-import { LISTS } from './lists.mjs';
+import { LISTS, npmGlobalRoot, npmName, npmPin } from './lists.mjs';
 import { expandTokens, run } from './runtime.mjs';
 import { EXIT, validate } from './schema.mjs';
 import { findSkills, scan } from '../scripts/skill-sources.mjs';
@@ -39,6 +40,8 @@ const NEVER = {
 // The names a scope could give each of them: a top-level key, a list key or a tool id.
 const NAMED = { secrets: 'secrets', held: 'held', signingKeys: 'signingKeys', 'signing-keys': 'signingKeys', ignored: 'ignored', ignoredSync: 'ignored', backups: 'backups', rollback: 'rollback', desktopLaunchers: 'desktopLaunchers', 'desktop-launchers': 'desktopLaunchers', keepRunning: 'keepRunning', 'skillLinks.tasks': 'skillLinks.tasks', retiredPlugins: 'retiredPlugins', 'retired-plugins': 'retiredPlugins' };
 const KEYS = new Set(['$comment', 'tools', 'skills', 'files', 'lists']);
+// A skill set named npm:<package> is the skills/ folder of that npm package.
+const NPM = 'npm:';
 const under = (p, dir) => p === dir.replace(/\/$/, '') || p.startsWith(dir.replace(/\/$/, '') + '/');
 const listOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 const keysOf = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v) : []);
@@ -103,7 +106,8 @@ function skillSources(profile, ctx) {
 
 // The scope checked against the profile: each tool pinned under its tools, each file a files or dirs
 // entry, each list one src/lists.mjs knows with items that list declares, and each skill set one of its
-// skill-link sources. Returns, per list, the items as that list spells them.
+// skill-link sources, or an npm package the same scope's npmGlobals installs at a version the profile
+// pins. Returns, per list, the items as that list spells them.
 export function checkScope(scope, profile, ctx) {
   const wrong = [];
   const pinned = new Set((profile.tools ?? []).map((t) => t.id));
@@ -127,11 +131,22 @@ export function checkScope(scope, profile, ctx) {
   const sets = skillSources(profile, ctx);
   const what = profile.skillLinks?.discover ? 'a folder under a skillLinks.discover root that serves its repository' : 'the checkout of any skillLinks source in the profile';
   for (const set of Object.keys(scope.skills)) {
-    if (!sets.has(set)) wrong.push('the skill set ' + set + ' is not ' + what);
+    if (set.startsWith(NPM)) { const why = npmSetProblem(set, lists, profile, ctx); if (why) wrong.push(why); }
+    else if (!sets.has(set)) wrong.push('the skill set ' + set + ' is not ' + what);
     else if (new Set(sets.get(set).map((s) => s.checkout)).size > 1) wrong.push('the skill set ' + set + ' names two skillLinks sources: ' + sets.get(set).map((s) => s.dir).join(', '));
   }
   if (wrong.length) throw new ScopeError(scope.file + ' names what the profile does not hold: ' + wrong.join('; '));
   return lists;
+}
+
+// What is wrong with an npm:<package> set, or null: its skills come from the package the scope's own
+// npmGlobals step installs, so that list must name the package at the exact version the profile pins.
+function npmSetProblem(set, lists, profile, ctx) {
+  const pkg = set.slice(NPM.length);
+  const pinned = LISTS.find((l) => l.key === 'npmGlobals').items(profile, ctx).map((e) => e.item).filter((i) => npmName(i) === pkg && npmPin(i));
+  if (!pinned.length) return 'the skill set ' + set + ' names ' + pkg + ", which the profile's npmGlobals does not pin at a version (" + pkg + '@<version>)';
+  if (![...(lists.get('npmGlobals') ?? [])].some((i) => pinned.includes(i))) return 'the skill set ' + set + ' needs ' + pinned[0] + " in this scope's lists.npmGlobals, the step that installs the package its skills come from";
+  return null;
 }
 
 // Only the tools, files and directories a scope names, for the tool planner and the file planner; no
@@ -186,12 +201,17 @@ export const skillKey = (name) => 'config:skill-copy/' + name;
 // One entry per skill the scope names: where it comes from (any skill folder its set ships from), its
 // checkout's HEAD commit, its files and digest, and what its target in the home holds now. A copy there
 // that matches is satisfied; a checkout or skill that is not here is blocked, and the rest of the scope
-// still plans.
-export async function planSkills({ scope, profile, ctx }) {
+// still plans. lists: the scope's list items as checkScope returned them, which name an npm: set's package.
+export async function planSkills({ scope, profile, ctx, lists = new Map() }) {
   const sources = skillSources(profile, ctx);
   const root = path.join(ctx.home, '.agents', 'skills');
   const out = [];
   for (const [set, names] of Object.entries(scope.skills)) {
+    if (set.startsWith(NPM)) {
+      const item = [...(lists.get('npmGlobals') ?? [])].find((i) => npmName(i) === set.slice(NPM.length) && npmPin(i));
+      out.push(...(await planNpmSkills({ set, names, item, root, ctx })));
+      continue;
+    }
     const dirs = sources.get(set).map((s) => s.dir);
     const present = dirs.filter((d) => existsSync(d) && statSync(d).isDirectory());
     const here = present.length > 0;
@@ -213,11 +233,54 @@ export async function planSkills({ scope, profile, ctx }) {
   return out;
 }
 
-// How a skill action reads in a preview.
-export const describeSkill = (i) => 'skill ' + i.set + '/' + i.skill + (i.sha256 ? ' at ' + (i.commit ? i.commit.slice(0, 12) : 'no commit') + ', ' + i.files + ' files, ' + i.bytes + ' bytes' : '');
+// Each skill of an npm:<package> set: the folder <package>/skills/<name> in the folder npm installs
+// global packages into (npmGlobalRoot in src/lists.mjs), at the version the scope's npmGlobals item pins.
+// The package may arrive with this same load, so the copy waits for that item's action (after) and finds
+// the folder again when it runs; a skill the installed package lacks fails that step with its path. A
+// package already here at its pin is judged now: a matching copy is satisfied, a missing skill blocked.
+// The action's inputs hold the version, as a checkout skill's hold its commit.
+async function planNpmSkills({ set, names, item, root, ctx }) {
+  const pkg = set.slice(NPM.length);
+  const version = npmPin(item);
+  let modules;
+  const folder = async (fresh) => {
+    if (fresh || modules === undefined) modules = await npmGlobalRoot(ctx);
+    if (!modules) return { problem: 'npm names no folder it installs global packages into, so ' + pkg + ' cannot be found' };
+    const dir = path.join(modules, ...pkg.split('/'));
+    let have = null;
+    try { have = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')).version ?? null; } catch { have = null; }
+    return have === version ? { dir } : { problem: (have ? dir + ' holds ' + pkg + ' ' + have : pkg + ' is not installed in ' + modules) + ', not ' + version + ' as the scope pins it' };
+  };
+  const out = [];
+  for (const name of names) {
+    const locate = async (fresh = true) => {
+      const at = await folder(fresh);
+      if (at.problem) return at;
+      const source = path.join(at.dir, 'skills', name);
+      return existsSync(path.join(source, 'SKILL.md')) ? { source } : { installed: true, problem: 'no skill folder ' + source + ' (a folder holding SKILL.md) in ' + pkg + ' ' + version };
+    };
+    const target = path.join(root, name);
+    const entry = { set, name, target, npm: { pkg, version, locate }, after: ['list:npmGlobals:' + item], inputs: { set, skill: name, version } };
+    const now = await locate(false);
+    if (now.installed) { out.push({ ...entry, block: { status: 'unsupported', code: 'skill-missing', reason: now.problem } }); continue; }
+    let content = null;
+    if (now.source) { try { content = folderDigest(now.source); } catch { content = null; } }
+    const state = stateOf(target);
+    out.push({ ...entry, state, content, satisfied: content !== null && state === content.sha256 });
+  }
+  return out;
+}
 
-// The receipt a load returns for each skill of its scope.
-export const skillReceipt = (s, status) => ({ set: s.set, name: s.name, commit: s.commit ?? null, files: s.inputs.files ?? null, bytes: s.inputs.bytes ?? null, sha256: s.inputs.sha256 ?? null, status });
+// How a skill action reads in a preview.
+export const describeSkill = (i) => 'skill ' + i.set + '/' + i.skill + (i.sha256 ? ' at ' + (i.commit ? i.commit.slice(0, 12) : 'no commit') + ', ' + i.files + ' files, ' + i.bytes + ' bytes' : i.version ? ' at ' + i.version : '');
+
+// The receipt a load returns for each skill of its scope; an npm: set's names the package version where a
+// checkout's names its commit, and its files, bytes and sha256 once the folder was read (null before).
+export function skillReceipt(s, status) {
+  if (!s.npm) return { set: s.set, name: s.name, commit: s.commit ?? null, files: s.inputs.files ?? null, bytes: s.inputs.bytes ?? null, sha256: s.inputs.sha256 ?? null, status };
+  const c = s.copied ?? s.content ?? null;
+  return { set: s.set, name: s.name, version: s.npm.version, files: c?.count ?? null, bytes: c?.bytes ?? null, sha256: c?.sha256 ?? null, status };
+}
 
 // A link entry alone is removed; whatever it points at stays (scripts/link-skills.mjs removeLinkEntry).
 function removeLink(link) {
@@ -242,33 +305,47 @@ function moveFolder(from, to) {
 // place: the folder there before moves to rollback/<runId> under the state root, and a link there is
 // removed with what it pointed at recorded. The journal holds an intent before the swap and a receipt
 // after it, as owned file writes do; the intent names dir where theirs names file.
+// An npm: skill's folder is found and read when its copy runs, after the npm step of the same load, and
+// what was copied is kept on its entry (copied) for the receipt.
 export function skillCopiesAdapter({ entries, journal, stateRoot, runId }) {
   return {
     async observe(keys) { return Object.fromEntries(keys.map((k) => [k, entries.has(k) ? stateOf(entries.get(k).target) : null])); },
     async apply(action) {
       const key = action.resourceKeys.find((k) => entries.has(k));
       const e = entries.get(key);
+      let { source, list } = e;
+      let want = e.inputs.sha256;
+      let content = null;
+      if (e.npm) {
+        const found = await e.npm.locate();
+        if (found.problem) return { status: 'failed', summary: found.problem };
+        try { content = folderDigest(found.source); } catch (err) { return { status: 'failed', summary: err.message }; }
+        ({ source } = found);
+        list = content.files;
+        want = content.sha256;
+      }
       const staging = path.join(path.dirname(path.dirname(e.target)), 'skill-copy-staging.local');
       const staged = path.join(staging, e.name + '-' + randomUUID());
       try {
-        for (const f of e.list) {
+        for (const f of list) {
           const to = path.join(staged, ...f.path.split('/'));
           mkdirSync(path.dirname(to), { recursive: true });
-          copyFileSync(path.join(e.source, ...f.path.split('/')), to);
+          copyFileSync(path.join(source, ...f.path.split('/')), to);
         }
         mkdirSync(staged, { recursive: true });
         const copied = folderDigest(staged);
-        if (copied.sha256 !== e.inputs.sha256) return { status: 'failed', summary: e.source + ' changed after the plan was made; plan the load again' };
+        if (copied.sha256 !== want) return { status: 'failed', summary: source + ' changed after the plan was made; plan the load again' };
         const before = stateOf(e.target);
         const link = before === 'link' ? linkTarget(e.target) : null;
         const copy = before === null || link ? null : path.join(stateRoot, 'rollback', runId, sha256(key));
-        journal.operation({ type: 'intent', runId, actionId: action.actionId, resourceKey: key, dir: e.target, before, after: e.inputs.sha256, copy, ...(link ? { link } : {}) });
+        journal.operation({ type: 'intent', runId, actionId: action.actionId, resourceKey: key, dir: e.target, before, after: want, copy, ...(link ? { link } : {}) });
         mkdirSync(path.dirname(e.target), { recursive: true });
         if (link) removeLink(e.target);
         else if (copy) moveFolder(e.target, copy);
         try { renameSync(staged, e.target); }
         catch (err) { if (copy) moveFolder(copy, e.target); else if (link) symlinkSync(link, e.target, 'junction'); throw err; }
-        journal.operation({ type: 'receipt', runId, actionId: action.actionId, resourceKey: key, status: 'changed', after: e.inputs.sha256 });
+        journal.operation({ type: 'receipt', runId, actionId: action.actionId, resourceKey: key, status: 'changed', after: want });
+        if (content) e.copied = { count: content.count, bytes: content.bytes, sha256: content.sha256 };
         return { status: 'changed', summary: 'copied ' + describeSkill(e.inputs).slice(6) + ' to ' + e.target, changedResources: [key], rollbackCapability: 'reversible' };
       } finally {
         rmSync(staged, { recursive: true, force: true });

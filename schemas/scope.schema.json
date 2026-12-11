@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agenv:scope",
   "title": "agenv load scope",
-  "$comment": "scopes/<name>.json in a profile data root: what agenv load --scope <name> restores and nothing else (docs/SCOPES.md). tools are ids the profile pins under tools; skills maps the folder name of a skill source's checkout (a folder skillLinks.discover finds under its roots, or the checkout of a listed skillLinks source) to skill folders under it; files are repo paths of the profile's files or dirs entries; lists maps a list key of src/lists.mjs to items spelled as that list spells them. At least one of them names something.",
+  "$comment": "scopes/<name>.json in a profile data root: what agenv load --scope <name> restores and nothing else (docs/SCOPES.md). tools are ids the profile pins under tools; skills maps the folder name of a skill source's checkout (a folder skillLinks.discover finds under its roots, or the checkout of a listed skillLinks source), or npm:<package> for the skills/ folder of an npm package the scope's npmGlobals installs, to skill folders under it; files are repo paths of the profile's files or dirs entries; lists maps a list key of src/lists.mjs to items spelled as that list spells them. At least one of them names something.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -21,7 +21,14 @@
     "skills": {
       "type": "object",
       "propertyNames": {
-        "$ref": "#/$defs/folder"
+        "anyOf": [
+          {
+            "$ref": "#/$defs/folder"
+          },
+          {
+            "$ref": "#/$defs/npmSet"
+          }
+        ]
       },
       "additionalProperties": {
         "type": "array",
@@ -115,6 +122,11 @@
     "folder": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "npmSet": {
+      "type": "string",
+      "maxLength": 218,
+      "pattern": "^npm:(@[a-z0-9~-][a-z0-9._~-]*/)?[a-z0-9~-][a-z0-9._~-]*$"
     }
   }
 }
