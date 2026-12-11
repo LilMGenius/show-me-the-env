@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.116.4",
+      "tag": "v0.116.4",
+      "at": "2026-12-11T14:00:51+09:00",
+      "through": "2077d8836b2d8634b59569ec177c103fe5e6de9e",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "logs",
+          "subject": "a log day was Seoul's whatever zone the profile named",
+          "breaking": false,
+          "sha": "2077d8836b2d8634b59569ec177c103fe5e6de9e"
+        }
+      ]
+    },
+    {
       "version": "0.116.3",
       "tag": "v0.116.3",
       "at": "2026-12-11T13:23:38+09:00",

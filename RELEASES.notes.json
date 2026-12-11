@@ -1,6 +1,43 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.116.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "logs",
+          "subject": "a log day was Seoul's whatever zone the profile named",
+          "breaking": false,
+          "bullets": [
+            "The UI server and a load now name their log files by the day in the profile's snapshotTags.timeZone, the zone its snapshot tags are named in, and in this machine's zone when no profile names one",
+            "dayIn and profileZone in src/profile-tags.mjs own that day and zone; agenv ui, agenv desktop and agenv load pass the profile's zone, and scripts/ui-logs.mjs defaults to the same day (--data-root, else AGENV_DATA_ROOT)",
+            "The Seoul-only seoulDay export and its test are gone; a day-boundary test in two zones replaces it"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "logs",
+          "subject": "a log day was Seoul's whatever zone the profile named",
+          "breaking": false,
+          "bullets": [
+            "The UI server and a load named their log files by the Seoul day, so a profile in another zone filed a request or a load step under the wrong date",
+            "New tests give a server, agenv ui, applyLoad and agenv load two zones 25 hours apart; a log that ignores its zone fails one of them at any hour"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "product",
+          "subject": "the product direction and its rules had no owner here",
+          "breaking": false,
+          "bullets": [
+            "docs/PRODUCT.md owns who the product serves first, the journeys and when each is done, the action and distribution rules, the speed and verification records, profile trust signals, contribution routing, support order and growth",
+            "AGENTS.md gains its owner row and the README its source-of-truth line; llms-full.txt is regenerated",
+            "The roadmap points to it, each milestone names the distribution it opens, a telemetry count needs consent and no star target is set",
+            "Work row 17 rechecks install and PATH routes and LazyCodex contributions and compares ECC and gstack; row 18 records programs kept running on Windows as done (founder ruling 2026-12-05), test/keep-running.test.mjs passing at 7255d40d94b6"
+          ]
+        }
+      ]
+    },
     "0.116.3": {
       "commits": [
         {
