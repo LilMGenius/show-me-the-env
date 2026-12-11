@@ -36,9 +36,10 @@ a { color: var(--ink); text-underline-offset: 3px; }
 .sub { color: var(--ink-3); font-size: var(--t1); margin-top: var(--s1); }
 .plain { list-style: none; padding: 0; }
 .plain li { padding: 2px 0; }
-/* Prose stops at 70 characters a line, the measure a reader keeps. */
-.note { margin: var(--s3) 0; padding: var(--s3); border: 1px solid var(--rule-2); border-radius: var(--r2); background: var(--sheet); max-width: 70ch; }
-.fold-body p, .cannot p, .lone p { max-width: 70ch; }
+/* Prose stops near 70 characters a line, the measure a reader keeps: 60 widths of the digit 0 hold
+   about 70 letters of the system sans. */
+.note { margin: var(--s3) 0; padding: var(--s3); border: 1px solid var(--rule-2); border-radius: var(--r2); background: var(--sheet); max-width: 60ch; }
+.fold-body p, .cannot p, .lone p { max-width: 60ch; }
 .lone { max-width: 40rem; margin: 15vh auto; padding: 0 var(--s4); display: grid; gap: var(--s3); }
 .fade { animation: fade 120ms ease-out; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
@@ -91,7 +92,7 @@ main { max-width: 1360px; margin: 0 auto; padding: var(--s6) var(--s5); }
 .pick input:checked { border-color: var(--ink); background: var(--ink); box-shadow: inset 0 0 0 5px var(--sheet); }
 .pick input:disabled { border-style: dashed; }
 .pick .mono { font-size: var(--t2); }
-.pick .why { grid-column: 2; max-width: 70ch; padding-bottom: var(--s2); color: var(--ink-3); font-size: var(--t1); }
+.pick .why { grid-column: 2; max-width: 60ch; padding-bottom: var(--s2); color: var(--ink-3); font-size: var(--t1); }
 .pick.refused, .pick.refused label { cursor: default; color: var(--ink-3); }
 .seg { display: inline-flex; flex-wrap: wrap; gap: 1px; background: var(--rule-2); border: 1px solid var(--rule-2); border-radius: var(--r2); }
 .seg button { border: 0; border-radius: 0; min-height: calc(var(--target) - 2px); }
@@ -131,7 +132,7 @@ main { max-width: 1360px; margin: 0 auto; padding: var(--s6) var(--s5); }
 .digest-full { display: flex; flex-wrap: wrap; gap: 0 var(--s2); }
 .approve { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); margin-top: var(--s4); }
 .confirm { width: 100%; padding: var(--s3) 0 0; border-top: 1px solid var(--rule-2); }
-.confirm p { max-width: 70ch; }
+.confirm p { max-width: 60ch; }
 .actions { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s3); }
 .receipt, .failure { margin: var(--s3) 0; padding: var(--s3) 0; border-top: 1px solid var(--rule-2); border-bottom: 1px solid var(--rule-2); }
 .cannot { margin: var(--s3) 0; }
