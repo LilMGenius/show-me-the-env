@@ -25,6 +25,7 @@ function Row({ row, outside }) {
         {outside ? <span class="badge">{row.why}</span> : <b>{row.change}</b>}
         {outside && row.change && <span class="dim"> {row.change}</span>}
         {row.detail && <span class="detail"> {row.detail}</span>}
+        {row.note && <span class="note-line"> {row.note}</span>}
         {row.here && <span class="here">here: {row.here}</span>}
       </td>
     </tr>

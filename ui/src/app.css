@@ -85,6 +85,7 @@ main { max-width: 1360px; margin: 0 auto; padding: var(--s6) var(--s5); }
 .rows td.res { font-family: var(--mono); font-size: var(--t1); overflow-wrap: anywhere; width: 45%; }
 .rows .detail { font-family: var(--mono); font-size: var(--t1); color: var(--ink-2); overflow-wrap: anywhere; }
 .rows .here { display: block; color: var(--ink-3); font-size: var(--t1); }
+.rows .note-line { color: var(--ink-2); }
 .rows tr.out td { color: var(--ink-3); }
 .badge { display: inline-block; padding: 0 var(--s2); border: 1px dashed var(--rule-2); border-radius: var(--r1); font-size: var(--t1); background: var(--sheet); color: var(--ink-2); }
 .badge.state { border-style: solid; }

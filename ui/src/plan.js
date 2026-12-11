@@ -1,5 +1,6 @@
 // A plan as the ledger draws it. rows are the lines its digest covers that will run; outside are the
-// lines it reports and leaves out, each with the engine's reason. undrawn names any part of the
+// lines it reports and leaves out, each with the engine's reason. A row's detail is a value (a pin,
+// a list entry, an archive file) and its note is the engine's prose. undrawn names any part of the
 // digest's object this screen has no row for: such a plan offers no approval, only the plan the CLI
 // prints, since a person must not approve a line they were never shown.
 import { loadKind, OPERATION, OUTSIDE, REQUIRES, toolHere } from "./vocab.js"
@@ -24,11 +25,11 @@ export function savePlan(report) {
     ]),
   ]
   const outside = [
-    ...(pv.listsSkipped ?? []).map((s) => ({ kind: "list", resource: s.key, why: OUTSIDE.skipped, detail: s.reason })),
-    ...pv.authRequirements.map((a) => ({ kind: a.adapterId === "gpg" ? "key" : "file", resource: a.repo, why: OUTSIDE.login, detail: "sign in on the target machine" })),
-    ...pv.conflicts.map((c) => ({ kind: "file", resource: c.repo, why: OUTSIDE.conflict, detail: c.reason })),
-    ...pv.refused.map((r) => ({ kind: "file", resource: r.repo, why: OUTSIDE.refused, detail: r.reason })),
-    ...pv.failures.map((f) => ({ kind: "file", resource: f.repo, why: OUTSIDE.failed, detail: f.reason })),
+    ...(pv.listsSkipped ?? []).map((s) => ({ kind: "list", resource: s.key, why: OUTSIDE.skipped, note: s.reason })),
+    ...pv.authRequirements.map((a) => ({ kind: a.adapterId === "gpg" ? "key" : "file", resource: a.repo, why: OUTSIDE.login, note: "sign in on the target machine" })),
+    ...pv.conflicts.map((c) => ({ kind: "file", resource: c.repo, why: OUTSIDE.conflict, note: c.reason })),
+    ...pv.refused.map((r) => ({ kind: "file", resource: r.repo, why: OUTSIDE.refused, note: r.reason })),
+    ...pv.failures.map((f) => ({ kind: "file", resource: f.repo, why: OUTSIDE.failed, note: f.reason })),
   ]
   return finish(report, pv.digest, rows, [], outside, extra(pv, SAVE_KEYS))
 }
@@ -40,14 +41,13 @@ export function loadPlan(report, doctor) {
   const row = (a) => {
     const kind = loadKind(a.adapterId)
     const here = kind === "tool" ? toolHere(tools.get(a.adapterId), failures.get(a.adapterId)) : null
-    const detail = [REQUIRES[a.requires], a.archive ? "from " + a.archive.file : null].filter(Boolean).join(", ")
-    return { kind, resource: a.target, change: OPERATION[a.operation] ?? a.operation, detail: detail || undefined, here }
+    return { kind, resource: a.target, change: OPERATION[a.operation] ?? a.operation, detail: a.archive ? "from " + a.archive.file : undefined, note: REQUIRES[a.requires], here }
   }
   const rows = plan.actions.filter((a) => !a.blocked).map(row)
-  const blocked = plan.actions.filter((a) => a.blocked).map((a) => ({ ...row(a), why: OUTSIDE.blocked, detail: a.blocked.reason }))
+  const blocked = plan.actions.filter((a) => a.blocked).map((a) => ({ ...row(a), why: OUTSIDE.blocked, note: a.blocked.reason }))
   const notes = [
     ...(report.lists ?? []).filter((l) => l.skipped?.length).map((l) => ({ kind: "list", resource: l.key, why: OUTSIDE.left, detail: l.skipped.join(", ") })),
-    ...(report.derived ?? []).map((d) => ({ kind: "file", resource: d.repo, why: OUTSIDE.derived, detail: d.owner + " makes it again on this machine" })),
+    ...(report.derived ?? []).map((d) => ({ kind: "file", resource: d.repo, why: OUTSIDE.derived, note: d.owner + " makes it again on this machine" })),
   ]
   const undrawn = [...extra(plan, LOAD_KEYS), ...new Set(plan.actions.flatMap((a) => extra(a, ACTION_KEYS)))]
   return finish(report, plan.digest, rows, blocked, notes, undrawn)
