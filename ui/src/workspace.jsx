@@ -43,7 +43,8 @@ export function Workspace({ session, status, stopped }) {
   const settle = (d, gen, next) => { if (generation.current[d] === gen) setReads((r) => ({ ...r, [d]: keep(r[d], next) })) }
 
   const pathOf = (d, s) => DIRECTIONS[d].read + (d === "load" && s ? "?scope=" + encodeURIComponent(s) : "")
-  const readOne = (d, s = scope) => read(pathOf(d, s)).then((report) => ({ phase: "done", report, at: new Date() }), (error) => ({ phase: "failed", error, at: new Date() }))
+  // Each read keeps the scope it was made for.
+  const readOne = (d, s = scope) => read(pathOf(d, s)).then((report) => ({ phase: "done", report, at: new Date(), scope: s ?? null }), (error) => ({ phase: "failed", error, at: new Date(), scope: s ?? null }))
   const readAll = async (withStatus) => {
     const gens = { save: ++generation.current.save, load: ++generation.current.load }
     setReads((r) => ({ save: { ...r.save, phase: "reading" }, load: { ...r.load, phase: "reading" } }))
@@ -60,7 +61,10 @@ export function Workspace({ session, status, stopped }) {
   }
 
   const choose = (d) => { setDir(d); setOutcome(null) }
-  const current = reads[dir]
+  // A load plan counts only for the scope it was read for: while another scope's plan is read, nothing
+  // of the earlier one is drawn, counted or offered for approval.
+  const shown = (d) => (d === "load" && reads.load.scope !== (scope ?? null) ? { phase: "reading" } : reads[d])
+  const current = shown(dir)
   const unknown = unknownOf(status, DIRECTIONS[dir].what, current)
   const plan = unknown ? null : model(dir, current.report, doctor)
 
@@ -76,7 +80,7 @@ export function Workspace({ session, status, stopped }) {
       setApplying(false)
       if (e instanceof ApiError && e.kind === "stale" && e.body) {
         generation.current[dir]++
-        setReads((r) => ({ ...r, [dir]: { phase: "done", report: e.body, at: new Date() } }))
+        setReads((r) => ({ ...r, [dir]: { phase: "done", report: e.body, at: new Date(), scope: scope ?? null } }))
         setOutcome({ kind: "stale", dir, digest: shown, at: new Date() })
       } else {
         // A failed apply may have written some steps, so the plan is read again under the failure.
@@ -91,7 +95,7 @@ export function Workspace({ session, status, stopped }) {
       <Ledger
         session={session}
         doctor={doctor}
-        directions={Object.entries(DIRECTIONS).map(([id, d]) => ({ id, label: d.label, count: unknownOf(status, d.what, reads[id]) ? undefined : model(id, reads[id].report, doctor)?.covered }))}
+        directions={Object.entries(DIRECTIONS).map(([id, d]) => ({ id, label: d.label, count: unknownOf(status, d.what, shown(id)) ? undefined : model(id, shown(id).report, doctor)?.covered }))}
         dir={dir}
         what={DIRECTIONS[dir].what}
         read={current}
