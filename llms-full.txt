@@ -223,6 +223,10 @@ The PC window comes with route 2: a candidate folder also holds `win-x64/agenv-d
 
 Whichever route you choose, `agenv doctor` then reports what the machine has, and `agenv init` lists the prerequisites a profile needs. Prerequisites such as Git, Node or PowerShell are installed by `agenv load` as planned actions only when a selected tool needs them, never by these install steps.
 
+## Routes that are not agenv
+
+Only the routes above install agenv. Another package name such as `npx agenv`, a Windows package manager (winget, scoop, choco), a raw download script and the GitHub releases page fetch someone else's program or nothing, so none is tried, even when the person suggests it; one attempt already counts as using it. Without Node 22 or newer, the remaining routes need a release-candidate folder or `.tgz` the person was given, or a checkout of a repository they can read. When none is on the machine, stop and ask for one, or run on a machine that already has agenv.
+
 ---
 
 Source: [Product contract](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md)
@@ -1098,7 +1102,7 @@ Goal: a real agenv gap or adapter change reaches its owners in a form they can a
 
 ## 0. Engine
 
-Run `agenv --help`. If it fails, the only source for getting agenv is the [install reference](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md). Its first route is the npm package `show-me-the-env` (`npx show-me-the-env <command>` with Node 22 or newer). Never try another package name such as `npx agenv`, winget/scoop/choco, a raw download script, or a GitHub releases page, even if the person suggests them; they fetch someone else's package or nothing, and an attempt counts. Without Node 22 or newer, the other routes need a release-candidate folder or `.tgz` the person was given, or a checkout of a repository they can read. If none is on the machine, stop and ask for one (or suggest running on a machine that already has agenv). Still leave them a useful result: the finding as structured facts (adapter id, OS, operation, kind, which QA receipts and tested commit to bring) and the exact `agenv contribute ...` command you will run once agenv is present, noting that doctor runs first and the draft will need their approval before anything is sent.
+Follow [Find the engine](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md#find-the-engine) and get agenv only by a route the install reference names, never by one of the [routes that are not agenv](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md#routes-that-are-not-agenv). When no route is available, still leave them a useful result: the finding as structured facts (adapter id, OS, operation, kind, which QA receipts and tested commit to bring) and the exact `agenv contribute ...` command you will run once agenv is present, noting that doctor runs first and the draft will need their approval before anything is sent.
 
 ## 1. Triage with doctor first
 
