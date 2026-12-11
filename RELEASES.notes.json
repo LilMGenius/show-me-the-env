@@ -1,6 +1,32 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.115.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "node",
+          "subject": "a Linux image without xz could not unpack node",
+          "breaking": false,
+          "bullets": [
+            "The Linux node route downloads the .tar.gz nodejs.org publishes beside the .tar.xz and unpacks it with tar -xzf, which needs no xz program",
+            "Its digests for 24.22.1 and 26.15.0 are the .tar.gz lines of each release's SHASUMS256.txt, read 2026-12-11",
+            "macOS keeps the .tar.xz, which its tar reads itself",
+            "Measured 2026-12-11: a lab VM image had no xz, so a scoped load's node 26.15.0 unpack failed and codex and opencodex, which wait on it, never installed"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "node",
+          "subject": "a Linux image without xz could not unpack node",
+          "breaking": false,
+          "bullets": [
+            "The node plans now expect the .tar.gz nodejs.org publishes on Linux, unpacked with tar -xzf, and the .tar.xz on macOS",
+            "A lab VM image had no xz program on 2026-12-11, so a scoped load's tar -xJf of node 26.15.0 failed and codex and opencodex never installed"
+          ]
+        }
+      ]
+    },
     "0.115.0": {
       "commits": [
         {

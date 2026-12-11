@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.115.1",
+      "tag": "v0.115.1",
+      "at": "2026-12-11T11:54:18+09:00",
+      "through": "4f587734357450878eb9743a63c258bf7637d18a",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "node",
+          "subject": "a Linux image without xz could not unpack node",
+          "breaking": false,
+          "sha": "4f587734357450878eb9743a63c258bf7637d18a"
+        }
+      ]
+    },
+    {
       "version": "0.115.0",
       "tag": "v0.115.0",
       "at": "2026-12-11T11:38:25+09:00",
