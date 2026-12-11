@@ -12,6 +12,13 @@ import { startUiServer } from "./server.mjs"
 
 export const DIST = path.join(APPLICATION_ROOT, "ui", "dist")
 
+// The one start agenv ui and agenv desktop share: this machine's engine behind the built page, with
+// the request log in the state folder. null when the build is missing.
+export async function serveUi(values, m) {
+  if (!existsSync(path.join(DIST, "index.html"))) return null
+  return startUiServer({ engine: createEngine(values, m), distDir: DIST, logDir: path.join(m.stateRoot, "logs", "ui"), timeZone: profileZone(sessionDataRoot(values, m)) })
+}
+
 // The OS's own URL handler; rundll32 keeps the fragment, which start and explorer can drop.
 function opener(platform, url, env) {
   if (platform === "win32") return [path.join(env.SystemRoot ?? "C:\\Windows", "System32", "rundll32.exe"), ["url.dll,FileProtocolHandler", url]]
@@ -29,8 +36,8 @@ function openBrowser(platform, url, env) {
 }
 
 export async function ui(values, m, { out = process.stdout, stop } = {}) {
-  if (!existsSync(path.join(DIST, "index.html"))) return { status: "failed", exitCode: EXIT.failure, lines: ["the UI build is missing at " + DIST] }
-  const server = await startUiServer({ engine: createEngine(values, m), distDir: DIST, logDir: path.join(m.stateRoot, "logs", "ui"), timeZone: profileZone(sessionDataRoot(values, m)) })
+  const server = await serveUi(values, m)
+  if (!server) return { status: "failed", exitCode: EXIT.failure, lines: ["the UI build is missing at " + DIST] }
   const plain = server.url.split("#")[0]
   let shown = plain
   if (values["no-open"]) shown = server.url

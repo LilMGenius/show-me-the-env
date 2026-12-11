@@ -1,6 +1,6 @@
-// The local UI server (task 37): serves the built web UI and a JSON API over the same engine the
-// CLI uses, on 127.0.0.1 only. The contract follows the loopback checklist in the plan's UI
-// research: an OS-assigned port, a per-launch secret delivered in the URL fragment and required
+// The local UI server: serves the built web UI and a JSON API over the same engine the CLI uses,
+// on 127.0.0.1 only. The contract is a loopback checklist: an OS-assigned port, a per-launch
+// secret delivered in the URL fragment and required
 // as a bearer token on every API call, the exact Host on every request, the exact Origin on every
 // change, no CORS, reads that change nothing, and changes bound to the digest the engine computed
 // for its preview (the engine itself refuses any other digest). Each request writes one JSON line
@@ -23,7 +23,7 @@ const SECURITY = { "Content-Security-Policy": CSP, "X-Frame-Options": "DENY", "X
 // change takes exactly the keys its route declares, every value checked, and answers 409 when the
 // engine reports its digest stale, with the engine's current preview so the page can show it.
 const PROFILE = /^[a-z0-9][a-z0-9-]{0,63}$/
-const READS = { "/api/status": "status", "/api/recommendations": "recommendations", "/api/save/preview": "savePreview", "/api/load/plan": "loadPlan", "/api/journal": "journal", "/api/catalog": "catalog", "/api/adopt/plan": "adoptPlan", "/api/contributions": "contributions" }
+const READS = { "/api/status": "status", "/api/recommendations": "recommendations", "/api/save/preview": "savePreview", "/api/load/plan": "loadPlan", "/api/journal": "journal", "/api/tags": "tags", "/api/catalog": "catalog", "/api/adopt/plan": "adoptPlan", "/api/contributions": "contributions" }
 const TAKES_PROFILE = new Set(["/api/adopt/plan"])
 const digestOnly = { digest: (v) => typeof v === "string" && DIGEST.test(v) }
 const profileDigest = { profile: (v) => typeof v === "string" && PROFILE.test(v), ...digestOnly }

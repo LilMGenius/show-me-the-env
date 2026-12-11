@@ -2,27 +2,52 @@
 // flags, so a button and its CLI command share one plan, one digest and one result. Reads never
 // pass --approve; a change passes the digest the page was shown, and the command refuses it unless
 // it equals the digest of the preview it computes now.
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync, realpathSync } from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import { doctor } from "../commands/doctor.mjs"
 import { init } from "../commands/init.mjs"
 import { load } from "../commands/load.mjs"
 import { save } from "../commands/save.mjs"
+import { tags } from "../commands/tags.mjs"
 import { adopt, follow } from "../commands/adopt.mjs"
 import { catalogView } from "../commands/catalog.mjs"
+import { APPLICATION_ROOT } from "../commands/context.mjs"
 import { builtinRegistry, loadSupport } from "../inventory.mjs"
 import { CATALOG_ROOT, CatalogError, loadCatalog } from "../profiles/catalog.mjs"
 import { followStatus, readAdoption } from "../profiles/follow.mjs"
+import { snapshotDefaults } from "../snapshot.mjs"
 import { contribute } from "../commands/contribute.mjs"
 import { listDrafts, readDraft } from "../contribute.mjs"
 
+// What the header shows, fixed when agenv ui starts: this machine, the profile the commands read
+// (--data-root, else AGENV_DATA_ROOT, as profileRoot picks it) and whether it is the snapshot
+// repository a save without --data-root commits into, the state folder, secrets and the version.
 // The profile a window works on: --data-root, else AGENV_DATA_ROOT, else none chosen.
-export const sessionDataRoot = (values, m) => (values["data-root"] ? path.resolve(values["data-root"]) : m.env.AGENV_DATA_ROOT ? path.resolve(m.env.AGENV_DATA_ROOT) : null)
+export const sessionDataRoot = (values, m) => {
+  const chosen = values["data-root"] ?? m.env.AGENV_DATA_ROOT
+  return chosen ? path.resolve(chosen) : null
+}
+
+function sessionFacts(values, m) {
+  const dataRoot = sessionDataRoot(values, m)
+  const snapshotRoot = snapshotDefaults(m.home).localPath
+  const real = (p) => (existsSync(p) ? realpathSync(p) : p)
+  return {
+    machine: os.hostname(),
+    dataRoot,
+    snapshotRoot,
+    isSnapshot: dataRoot !== null && real(dataRoot) === real(snapshotRoot),
+    stateRoot: m.stateRoot,
+    includeSecrets: Boolean(values["include-secrets"]),
+    platform: m.platform,
+    version: JSON.parse(readFileSync(path.join(APPLICATION_ROOT, "package.json"), "utf8")).version,
+  }
+}
 
 export function createEngine(values, m) {
   const base = { "data-root": values["data-root"], "state-root": values["state-root"], "include-secrets": values["include-secrets"], jobs: values.jobs }
-  const dataRoot = sessionDataRoot(values, m)
-  const session = { dataRoot, includeSecrets: Boolean(values["include-secrets"]), platform: m.platform }
+  const session = sessionFacts(values, m)
   // An error the command reports with an exit code (no profile, an unusable profile) is a state the
   // page shows, exactly as bin/agenv.mjs prints it; anything else is a server failure.
   const guarded = async (fn) => {
@@ -32,13 +57,16 @@ export function createEngine(values, m) {
     }
   }
   return {
-    status: () => guarded(async () => ({ ...(await doctor({ "data-root": base["data-root"] }, m)), session })),
+    // The session rides on every status answer, so the header holds even when doctor cannot run.
+    status: async () => ({ ...(await guarded(() => doctor({ "data-root": base["data-root"] }, m))), session }),
     // init without a data root only reads; with one it would create a profile.
     recommendations: () => guarded(() => init({}, m)),
     savePreview: () => guarded(() => save(base, m)),
     saveApply: ({ digest }) => guarded(() => save({ ...base, approve: digest }, m)),
     loadPlan: () => guarded(() => load(base, m)),
     loadApply: ({ digest }) => guarded(() => load({ ...base, approve: digest }, m)),
+    // agenv tags list: the profile repository's save tags, where each lives and what retention deletes.
+    tags: () => guarded(() => tags({ "data-root": base["data-root"] }, { ...m, args: ["list"] })),
     catalog: () => guarded(async () => {
       try {
         const root = m.catalogRoot ?? CATALOG_ROOT

@@ -1,6 +1,6 @@
-// The loopback contract of the local UI server (task 37, .omo research ui-stack checklist): every
-// request must name the exact host, every API call the per-launch secret, every change the exact
-// origin and the digest the engine computed; anything else is refused and changes nothing.
+// The loopback contract of the local UI server: every request must name the exact host, every API
+// call the per-launch secret, every change the exact origin and the digest the engine computed;
+// anything else is refused and changes nothing.
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import http from "node:http"
@@ -38,6 +38,7 @@ function fakeEngine() {
     loadPlan: rec("loadPlan", { status: "needs-consent", plan: { digest, actions: [] } }),
     loadApply: rec("loadApply", ({ digest: d }) => (d === digest ? { status: "changed", results: [] } : { status: "needs-consent", stale: true, plan: { digest } })),
     journal: rec("journal", { runs: [] }),
+    tags: rec("tags", { status: "satisfied", tags: [], retention: { prune: [], nextSave: [] }, others: [] }),
     catalog: rec("catalog", { status: "satisfied", entries: [] }),
     adoptPlan: rec("adoptPlan", { status: "needs-consent", plan: { digest, actions: [] } }),
     adoptApply: rec("adoptApply", ({ digest: d }) => (d === digest ? { status: "changed" } : { status: "needs-consent", plan: { digest } })),
@@ -218,11 +219,20 @@ describe("no CORS and side-effect-free reads", () => {
 
   test("every read route calls only read operations", async () => {
     const before = mutations().length
-    for (const p of ["/api/status", "/api/recommendations", "/api/save/preview", "/api/load/plan", "/api/journal", "/api/catalog", "/api/adopt/plan?profile=sample-setup"]) {
+    for (const p of ["/api/status", "/api/recommendations", "/api/save/preview", "/api/load/plan", "/api/journal", "/api/tags", "/api/catalog", "/api/adopt/plan?profile=sample-setup"]) {
       const r = await send(server.port, { path: p, headers: auth() })
       assert.equal(r.status, 200, p)
     }
     assert.equal(mutations().length, before)
+  })
+
+  test("the profile tags are a read: the secret is required, a query and a POST are refused", async () => {
+    assert.equal((await send(server.port, { path: "/api/tags" })).status, 401)
+    assert.equal((await send(server.port, { path: "/api/tags?commit=HEAD", headers: auth() })).status, 400)
+    assert.equal((await post("/api/tags", { digest: engine.digest })).status, 405)
+    const before = engine.calls.length
+    assert.equal((await send(server.port, { path: "/api/tags", headers: auth() })).status, 200)
+    assert.deepEqual(engine.calls.slice(before).map((c) => c.name), ["tags"])
   })
 
   test("POST on a read route is refused", async () => {
