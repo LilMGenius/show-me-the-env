@@ -67,7 +67,7 @@ button.small { font-size: var(--t1); }
 .wordmark { font: 700 var(--t2)/1 var(--mono); }
 .facts { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); }
 .facts div { display: flex; gap: var(--s2); align-items: baseline; min-width: 0; }
-.facts dt { color: var(--ink-3); }
+.facts dt { flex: none; color: var(--ink-3); }
 .shape { display: inline-block; width: 9px; height: 9px; margin-right: var(--s2); background: var(--ink); border-radius: 1px; }
 .banner { margin: 0; padding: var(--s3) var(--s5); background: var(--ink); color: var(--paper); }
 .banner code { color: var(--paper); }
