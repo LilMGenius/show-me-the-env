@@ -151,6 +151,11 @@ test('a load takes each matching archive from its file, with the same digest, an
   for (const id of ['archived', 'bundled']) assert.deepEqual(readFileSync(path.join(w.installRoot, id, 'v1.0.0', id + '.tar')), ARCHIVES[id]);
   const again = await w.agenv({});
   assert.equal(again.exitCode, 0, 'a second load has nothing to do: ' + again.lines.join('\n'));
+  // A bake script runs the same command again on a machine that already holds the tools: the files go unused, said once each.
+  const repeat = await w.agenv({ 'tool-archive': flags });
+  assert.equal(repeat.exitCode, 0, 'the same load with its archives has nothing to do: ' + repeat.lines.join('\n'));
+  for (const id of ['archived', 'bundled']) assert.ok(repeat.lines.some((l) => l.includes(files[id]) && l.includes('not used')), id + "'s file is named as not used: " + repeat.lines.join('\n'));
+  assert.deepEqual(w.requests, [], 'no request left the machine');
 });
 
 test('a file whose sha256 is not the digest agenv carries exits 2 naming both, and changes nothing', async (t) => {
@@ -167,12 +172,11 @@ test('a file whose sha256 is not the digest agenv carries exits 2 naming both, a
   w.untouched();
 });
 
-test('a tool with no planned install, a route without a carried digest, a missing file and a malformed value each exit 2', async (t) => {
+test('a tool the load does not plan, a route without a carried digest, a missing file and a malformed value each exit 2', async (t) => {
   const w = world(t, ['archived', 'present', 'fetched', 'packaged']);
   const file = w.file('archive.tar', ARCHIVES.archived);
   const absent = path.join(w.root, 'absent.tar');
   const cases = [
-    ['present=' + file, /no install or update of present/],
     ['elsewhere=' + file, /no install or update of elsewhere/],
     ['fetched=' + file, /invented checksum feed/],
     ['packaged=' + file, /invented package manager/],
@@ -188,6 +192,16 @@ test('a tool with no planned install, a route without a carried digest, a missin
     assert.match(text, /--tool-archive/, value);
     assert.match(text, why, value);
   }
+  w.untouched();
+});
+
+test('an archive for a tool already at its pinned version is not used and changes nothing', async (t) => {
+  const w = world(t, ['present']);
+  const file = w.file('present-1.0.0.tar', ARCHIVES.archived);
+  const r = await w.agenv({ 'tool-archive': ['present=' + file] });
+  const text = r.lines.join('\n');
+  assert.equal(r.exitCode, 0, text);
+  assert.ok(r.lines.some((l) => l.startsWith('--tool-archive present=') && l.includes(file) && l.includes('not used')), text);
   w.untouched();
 });
 
