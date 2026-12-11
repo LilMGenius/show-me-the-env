@@ -1,0 +1,88 @@
+// Checkouts under a skillLinks.discover root, a gh on PATH that answers the GitHub reads, and a profile, for the skill discovery
+// tests and their dry-run evidence. Every owner, repository and skill is invented, and no call reaches GitHub.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const ROOT = path.resolve(import.meta.dirname, '..', '..');
+export const LINKER = path.join(ROOT, 'scripts', 'link-skills.mjs');
+export const RUNNER_SKILLS = path.join(ROOT, 'scripts', 'runner-skills.mjs');
+
+export const github = (owner, name) => 'https://github.com/' + owner + '/' + name + '.git';
+const git = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore', windowsHide: true });
+
+// A git checkout at <root>/<folder> with an origin, a skill folder holding SKILL.md for each name (a/b nests it), a commit, and
+// origin/main at that commit so the runner task can plan it.
+export function checkout(root, folder, { origin, skills = [] } = {}) {
+  const dir = path.join(root, folder);
+  mkdirSync(dir, { recursive: true });
+  for (const s of skills) addSkill(dir, s);
+  writeFileSync(path.join(dir, 'README.md'), folder + '\n');
+  git(dir, 'init', '-q');
+  if (origin) git(dir, 'remote', 'add', 'origin', origin);
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'fixture');
+  git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  return dir;
+}
+
+export function addSkill(dir, skill) {
+  const folder = path.join(dir, 'skills', ...skill.split('/'));
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(path.join(folder, 'SKILL.md'), '---\nname: ' + path.basename(folder) + '\ndescription: an invented skill\n---\n');
+  return folder;
+}
+
+export const setOrigin = (dir, url) => git(dir, 'remote', 'set-url', 'origin', url);
+
+// gh api repos/<owner>/<repo> answers from gh-repos.json beside it ({ "owner/repo": { archived, fork } }, matched without case) and
+// fails as GitHub's 404 for any other repository; FAKE_GH_FAIL fails every call, and FAKE_GH_LOG collects each call's arguments.
+const GH = String.raw`
+const fs = require('fs'); const path = require('path');
+const a = process.argv.slice(2);
+if (process.env.FAKE_GH_LOG) fs.appendFileSync(process.env.FAKE_GH_LOG, JSON.stringify(a) + '\n');
+if (process.env.FAKE_GH_FAIL) { console.error('error connecting to api.github.com'); process.exit(1); }
+const repos = JSON.parse(fs.readFileSync(path.join(__dirname, 'gh-repos.json'), 'utf8'));
+const m = a[0] === 'api' && /^repos\/([^/]+)\/([^/]+)$/.exec(a[1] || '');
+const key = m && Object.keys(repos).find((k) => k.toLowerCase() === (m[1] + '/' + m[2]).toLowerCase());
+if (!key) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
+console.log(JSON.stringify({ full_name: key, archived: Boolean(repos[key].archived), fork: Boolean(repos[key].fork) }));
+`;
+
+export function fakeGh(bin, repos) {
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, 'gh-repos.json'), JSON.stringify(repos));
+  writeFileSync(path.join(bin, 'gh.cjs'), GH);
+  if (process.platform === 'win32') writeFileSync(path.join(bin, 'gh.cmd'), '@"' + process.execPath + '" "%~dp0gh.cjs" %*\r\n');
+  else { writeFileSync(path.join(bin, 'gh'), '#!/usr/bin/env node\n' + GH); chmodSync(path.join(bin, 'gh'), 0o755); }
+}
+
+// A home holding a Desktop root, a bin folder first on PATH with the fake gh, and a profile folder; git variables a hook exported are
+// left out so no fixture writes into the checkout running the tests.
+export function discoveryWorld(t) {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'agenv-skill-discovery-')));
+  t?.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = path.join(root, 'home');
+  const desktop = path.join(home, 'Desktop');
+  const bin = path.join(root, 'bin');
+  const dataRoot = path.join(root, 'profile');
+  for (const d of [desktop, bin, dataRoot]) mkdirSync(d, { recursive: true });
+  fakeGh(bin, {});
+  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^PATH$/i.test(k) && !k.startsWith('GIT_') && !/^AGENV_DATA_ROOT$/i.test(k)));
+  const env = { ...base, PATH: bin + path.delimiter + (process.env.PATH ?? process.env.Path ?? ''), HOME: home, USERPROFILE: home };
+  const targets = [path.join(home, '.agents', 'skills'), path.join(home, '.claude', 'skills')];
+  const status = path.join(root, 'state', 'skill-links.status.json');
+  const w = {
+    root, home, desktop, bin, dataRoot, env, targets, statusFile: status,
+    gh: (repos) => fakeGh(bin, repos),
+    profile: (skillLinks, rest = {}) => writeFileSync(path.join(dataRoot, 'manifest.json'), JSON.stringify({ ...rest, skillLinks }, null, 2)),
+    // The profile-mode pass of link-skills over this world's profile, writing its status beside the world.
+    pass: (args = [], extra = {}) => spawnSync(process.execPath, [LINKER, '--data-root', dataRoot, '--status', status, ...args], { encoding: 'utf8', windowsHide: true, env: { ...env, ...extra }, timeout: 120_000 }),
+    status: () => JSON.parse(readFileSync(status, 'utf8')),
+    // Where a skill name resolves in each agent skill folder, null where it does not.
+    resolved: (name) => targets.map((t) => { try { return realpathSync.native(path.join(t, name)); } catch { return null; } }),
+    real: (p) => realpathSync.native(p),
+  };
+  return w;
+}
