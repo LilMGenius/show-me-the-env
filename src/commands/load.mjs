@@ -12,7 +12,7 @@ import { EXIT } from '../schema.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
 import { checkScope, describeSkill, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
 import { heldKeys, signingAdapter } from '../signing.mjs';
-import { archiveFor, archiveValues, checkToolArchives, parseToolArchives, placeToolArchives } from '../tool-archive.mjs';
+import { archiveFor, archiveValues, checkToolArchives, parseToolArchives, placeToolArchives, unusedLines } from '../tool-archive.mjs';
 import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, jobs, knownTools, profileRoot, UsageError } from './context.mjs';
 
 export async function load(values, m) {
@@ -42,7 +42,7 @@ export async function load(values, m) {
   const inventory = select.length ? await inspect({ registry, select, ctx }) : null;
   const toolPlan = (profile.tools ?? []).length ? await planTools({ registry, profile, inventory, ctx, ...(scope ? { scope: new Set(scope.tools) } : {}) }) : [];
   // Each --tool-archive file is checked against the digest its planned download carries before anything is written.
-  const checked = await checkToolArchives(archives, toolPlan);
+  const checked = await checkToolArchives(archives, toolPlan, select);
   const signing = profile.signingKeys && includeSecrets ? await heldKeys({ keys: profile.signingKeys.keys, env: m.env, platform: m.platform }) : null;
   const installing = new Set(toolPlan.filter((t) => t.operation && t.operation !== 'configure').map((t) => t.id));
   // The product's desktop launchers this machine lacks; what its agenv installed before is read from the
@@ -65,7 +65,7 @@ export async function load(values, m) {
   const report = { plan: { digest: planned.digest, actions }, lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}), ...scopeReport(planStatus) };
   const derivedLines = planned.derived.map((d) => 'not copied: ' + d.repo + ', which ' + d.owner + ' makes again on this machine');
   const scopeLines = scope ? ['scope ' + scope.name + ' (' + scope.file + '): ' + scope.tools.length + ' tools, ' + scope.files.length + ' files, ' + [...scopedLists.values()].reduce((n, s) => n + s.size, 0) + ' list items, ' + skills.length + ' skills (' + skills.filter((s) => s.satisfied).length + ' already copied here)'] : [];
-  const listLines = [...scopeLines, ...derivedLines, ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];
+  const listLines = [...scopeLines, ...derivedLines, ...unusedLines(checked), ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];
   if (!actions.length) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, 'nothing to load; this machine already matches the ' + (scope ? 'scope ' + scope.name : 'profile')] };
   const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.archive ? ' with its archive from ' + a.archive.file : '') + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : ''))];
   const next = approveCommand('load', { ...values, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'include-secrets', 'jobs', 'tool-archive'], planned.digest);

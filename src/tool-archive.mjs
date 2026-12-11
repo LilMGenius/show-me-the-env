@@ -38,14 +38,18 @@ export const archiveValues = (archives) => archives.map((a) => a.tool + '=' + a.
 
 // Each file against the tool plan planTools (src/lifecycle.mjs) made: the tool's install or update
 // must be planned and not blocked, its route must plan a download with a digest it carries, and the
-// file's sha256 must equal that digest.
-export async function checkToolArchives(archives, toolPlan) {
+// file's sha256 must equal that digest. A tool this load covers (loaded: the ids of the profile's or
+// the scope's tools) with no install or update planned is already at its pin, as on a machine a bake
+// script loads again, so its file is marked unused and never placed; a tool the load does not cover
+// is a refusal.
+export async function checkToolArchives(archives, toolPlan, loaded = []) {
   const checked = [];
   for (const a of archives) {
     let sha256;
     try { sha256 = await hashFile(a.file); }
     catch (e) { throw new ArchiveError(flag(a) + ': cannot read ' + a.file + ': ' + e.message); }
     const entry = toolPlan.find((t) => t.id === a.tool && OPERATIONS.includes(t.operation));
+    if (!entry && loaded.includes(a.tool)) { checked.push({ ...a, sha256, unused: true }); continue; }
     if (!entry) throw new ArchiveError(flag(a) + ': this load plans no install or update of ' + a.tool + ', so nothing would take ' + a.file + ' (sha256 ' + sha256 + ')');
     const what = 'the ' + entry.operation + ' of ' + a.tool + (entry.version ? ' ' + entry.version : '');
     const pf = entry.preflight ?? {};
@@ -64,16 +68,19 @@ export async function checkToolArchives(archives, toolPlan) {
 
 // The archive a planned action takes from a file, for its preview line and its --json entry.
 export function archiveFor(checked, action) {
-  const a = checked.find((c) => c.tool === action.adapterId && c.operation === action.operation);
+  const a = checked.find((c) => !c.unused && c.tool === action.adapterId && c.operation === action.operation);
   return a ? { file: a.file, sha256: a.sha256, url: a.url } : null;
 }
+
+// One line per file no action takes, since its tool is already at its pinned version here.
+export const unusedLines = (checked) => checked.filter((c) => c.unused).map((c) => flag(c) + ': ' + c.tool + ' is already at its pinned version here, so ' + c.file + ' is not used');
 
 // Puts each checked file in the download cache under its digest, through a copy hashed again
 // before it takes that name, so a file that changed since the check is never used: that is a
 // change since the plan (exit 4), and a copy that cannot be made is a failed step (exit 5).
 export async function placeToolArchives(checked, ctx) {
   const dir = downloadCache(ctx);
-  for (const a of checked) {
+  for (const a of checked.filter((c) => !c.unused)) {
     const temp = path.join(dir, '.archive-' + randomUUID());
     let got;
     try {

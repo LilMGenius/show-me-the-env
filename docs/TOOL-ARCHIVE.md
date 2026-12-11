@@ -6,10 +6,12 @@ The file is checked against the sha256 agenv itself carries for that download: t
 
 On the approve run the file is copied into the download cache under its digest and hashed again there, and [`src/download.mjs`](../src/download.mjs) hashes a cache hit once more before use, so the step makes no request. A file that changed after the check exits 4 before any action runs, and nothing enters the cache.
 
+A tool the load holds at its pinned version already, as on a machine a bake script loads again, plans no install, so its file is not used: the load says so in one line naming the file and goes on as it would without the flag.
+
 `agenv load` exits 2, naming the flag and the file, before anything is applied and before the journal opens, when:
 
 - the value is not `<tool>=<file>`;
 - the file is missing or unreadable;
 - the file's sha256 differs from the digest agenv carries, and both digests are named;
-- the load plans no install or update of that tool, or that action is blocked, and its reason is named;
+- the load does not plan that tool at all, or its install or update is blocked, and its reason is named;
 - the action's route downloads nothing, or reads the digest of what it downloads from the network when it runs, so agenv carries none; the route is named.
