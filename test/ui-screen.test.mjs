@@ -15,7 +15,7 @@ const exe = findBrowser()
 const skip = exe ? false : "no Chrome or Edge on this machine to drive the screen"
 const DIGEST = "3f9a1c0e" + "7".repeat(56)
 const NEWER = "6c04e1b2" + "8".repeat(56)
-const session = { machine: "sample-desk", dataRoot: "/profiles/sample", snapshotRoot: "/home/sample/.agenv", isSnapshot: false, stateRoot: "/state/sample", includeSecrets: false, platform: "linux", version: "0.0.0" }
+const session = { machine: "sample-desk", dataRoot: "/profiles/sample", snapshotRoot: "/profiles/snapshot", isSnapshot: false, stateRoot: "/state/sample", includeSecrets: false, platform: "linux", version: "0.0.0" }
 const empty = { changes: [], pinChanges: [], listChanges: [], listsSkipped: [], authRequirements: [], conflicts: [], refused: [], failures: [] }
 const preview = (digest, parts) => ({ status: "needs-consent", preview: { digest, ...empty, ...parts }, next: ["agenv", "save", "--data-root", "/profiles/sample", "--approve", digest], lines: ["update configs/sample.json", "to write these changes run: agenv save --approve " + digest] })
 const matching = { status: "satisfied", preview: { digest: "0".repeat(64), ...empty }, lines: ["nothing to save; the profile matches this machine"] }
