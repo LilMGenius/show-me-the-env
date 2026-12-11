@@ -1,6 +1,6 @@
-// Profile tags: an approved save tags the commit it makes in the profile repository with the second it was made
-// (YYYYMMDD-HHMMSS in the profile's time zone), pushes the tag beside the commit, and keeps only the newest
-// snapshotTags.keep tags of that shape, locally and on origin. Every repository here is a temporary profile
+// Profile tags: agenv tags names a profile repository's commits by the second each was made (YYYYMMDD-HHMMSS in the
+// profile's time zone) and keeps only the newest snapshotTags.keep tags of that shape, locally and on origin; an
+// approved save commits and pushes and leaves every tag as it found it. Every repository here is a temporary profile
 // repository with a temporary bare remote; no real profile is read or written.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,46 +63,35 @@ async function approvedSave(w) {
   return done;
 }
 
-test('an approved save tags its commit with the second it was made in the profile zone and pushes the tag', { timeout: 120_000 }, async (t) => {
+// The push of the profile repository tags its commits, whoever made them, so a save only commits and pushes: it puts
+// no tag on its commit, deletes none however many there are, and lets git date its commit.
+test('an approved save commits and pushes, tags nothing and deletes no tag', { timeout: 120_000 }, async (t) => {
   const w = world(t);
+  assert.equal((await w.cli('tags')).json.keep, 30, 'a profile that names no keep keeps 30');
+  // More tags than that, of both shapes, as earlier runs would have left them.
+  const days = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'));
+  w.seed([...days.map((d) => '202612' + d + '-120000'), ...days.map((d) => 'v26.12' + d + '.120000')]);
+  const before = { here: w.localTags(), there: w.remoteTags() };
+  assert.equal(before.there.length, 62);
+  // A clock far from now: a save that still chose its commit second would date the commit in 2001.
+  w.m.now = () => Date.UTC(2001, 0, 1);
+  const started = Math.floor(Date.now() / 1000);
   const done = await approvedSave(w);
   const head = w.git(w.dir, ['rev-parse', 'HEAD']);
   assert.equal(done.pushed?.commit, head);
-  assert.equal(done.pushed?.tag, NAME);
-  assert.deepEqual(w.localTags(), [NAME]);
-  assert.deepEqual(w.remoteTags(), [NAME], 'the tag went where the commit went');
-  assert.equal(w.git(w.dir, ['rev-parse', NAME + '^{commit}']), head);
-  assert.equal(w.git(w.dir, ['--git-dir', w.remote, 'rev-parse', NAME + '^{commit}']), head);
-  assert.equal(w.git(w.dir, ['log', '-1', '--format=%ct']), String(CLOCK / 1000), 'the name is the commit time');
-  assert.ok(done.lines.some((l) => l.includes(NAME)), done.lines.join('\n'));
-});
-
-test('a second save in the same second is dated and tagged one second later, and a save with no commit makes no tag', { timeout: 120_000 }, async (t) => {
-  const w = world(t);
-  await approvedSave(w);
-  w.live('{"theme":"light"}\n');
-  const second = await approvedSave(w);
-  assert.equal(second.pushed?.tag, '20261210-150204');
-  assert.deepEqual(w.localTags(), [NAME, '20261210-150204']);
-  assert.deepEqual(w.remoteTags(), [NAME, '20261210-150204']);
-  assert.equal(w.git(w.dir, ['log', '-1', '--format=%ct']), String(CLOCK / 1000 + 1));
-  // Nothing changed since the last commit: no commit lands, so no tag is made.
+  assert.equal(w.git(w.dir, ['--git-dir', w.remote, 'rev-parse', 'main']), head, 'the commit reached origin');
+  assert.equal(w.git(w.dir, ['tag', '--points-at', head]), '', 'the commit carries no tag');
+  assert.deepEqual(w.localTags(), before.here, 'no tag was added or deleted here');
+  assert.deepEqual(w.remoteTags(), before.there, 'no tag was added or deleted on origin');
+  assert.equal(done.pushed.tag, undefined);
+  assert.equal(done.pushed.pruned, undefined);
+  assert.ok(!done.lines.some((l) => /\btag/.test(l)), done.lines.join('\n'));
+  const made = Number(w.git(w.dir, ['log', '-1', '--format=%ct']));
+  assert.ok(made >= started && made <= Math.ceil(Date.now() / 1000), 'committed at ' + made + ', the time git stamped');
+  // Nothing changed since: no commit lands and still no tag is made.
   const unchanged = await publishSnapshot(w.dir, w.m, ['configs/example/settings.json']);
-  assert.equal(unchanged.tag ?? null, null);
-  assert.deepEqual(w.localTags(), [NAME, '20261210-150204']);
-});
-
-test('with the default keep of 30 the 31st tag a save makes leaves 30 and the oldest is gone locally and on the remote', { timeout: 120_000 }, async (t) => {
-  const w = world(t);
-  assert.equal((await w.cli('tags')).json.keep, 30, 'a profile that names no keep keeps 30');
-  const old = Array.from({ length: 30 }, (_, i) => '202611' + String(i + 1).padStart(2, '0') + '-120000');
-  w.seed(old);
-  assert.equal(w.remoteTags().length, 30);
-  const done = await approvedSave(w);
-  assert.deepEqual(done.pushed?.pruned, ['20261101-120000']);
-  const expected = [...old.slice(1), NAME].sort();
-  assert.deepEqual(w.localTags(), expected);
-  assert.deepEqual(w.remoteTags(), expected);
+  assert.equal(unchanged.commit, head);
+  assert.deepEqual(w.localTags(), before.here);
 });
 
 test('keep 3 from the profile config: the listing names what retention deletes, prune asks first, and other tags are never touched', { timeout: 120_000 }, async (t) => {
@@ -117,9 +106,10 @@ test('keep 3 from the profile config: the listing names what retention deletes, 
   assert.deepEqual(list.json.tags.map((x) => x.name), [...ours].reverse(), 'only tags of the pattern, newest first');
   assert.ok(list.json.tags.every((x) => x.local && x.remote && /^[0-9a-f]{40}$/.test(x.commit) && x.date), JSON.stringify(list.json.tags));
   assert.deepEqual(list.json.retention.prune, ['20261101-120000'], 'beyond the newest 3 now');
-  assert.deepEqual(list.json.retention.nextSave, ['20261102-120000', '20261101-120000'], 'what the next save, which adds one tag, deletes');
+  assert.deepEqual(list.json.retention.nextSave, [], 'a save deletes no tag');
   const text = await main(['tags', '--data-root', w.dir], w.env);
   assert.match(text.text, /20261101-120000/);
+  assert.doesNotMatch(text.text, /next save/);
 
   const preview = await w.cli('tags', 'prune');
   assert.equal(preview.exit, 3, preview.note);
@@ -132,26 +122,23 @@ test('keep 3 from the profile config: the listing names what retention deletes, 
   assert.deepEqual(w.localTags().filter((n) => PATTERN.test(n)), kept);
   assert.deepEqual(w.remoteTags().filter((n) => PATTERN.test(n)), kept);
   assert.equal((await w.cli('tags', 'prune')).exit, 0, 'nothing left to prune');
-
-  await approvedSave(w);
-  assert.deepEqual(w.localTags().filter((n) => PATTERN.test(n)), ['20261103-120000', '20261104-120000', NAME]);
-  assert.deepEqual(w.remoteTags().filter((n) => PATTERN.test(n)), ['20261103-120000', '20261104-120000', NAME]);
   for (const where of [w.localTags(), w.remoteTags()]) for (const o of others) assert.ok(where.includes(o), o + ' was touched');
 });
 
-test('an invalid keep or time zone exits 2 naming the key, before anything is written', { timeout: 120_000 }, async (t) => {
+test('an invalid keep or time zone exits 2 naming the key, and a save names no tag so the zone does not stop it', { timeout: 120_000 }, async (t) => {
   for (const keep of [0, -1, 2.5, '30', null]) {
     const w = world(t, { snapshotTags: { keep, timeZone: ZONE } });
     const r = await w.cli('tags');
     assert.equal(r.exit, 2, JSON.stringify(keep) + ': ' + r.note);
     assert.match(r.note, /snapshotTags[./]keep/);
-    await assert.rejects(save({}, w.m), (e) => e.exitCode === 2 && /snapshotTags[./]keep/.test(e.message), 'save stops at the preview');
+    await assert.rejects(save({}, w.m), (e) => e.exitCode === 2 && /snapshotTags[./]keep/.test(e.message), 'the profile schema stops the preview');
   }
   const w = world(t, { snapshotTags: { keep: 30, timeZone: 'Nowhere/Invented' } });
   const r = await w.cli('tags');
   assert.equal(r.exit, 2, r.note);
   assert.match(r.note, /snapshotTags\.timeZone/);
-  await assert.rejects(save({}, w.m), (e) => e.exitCode === 2 && /snapshotTags\.timeZone/.test(e.message));
+  const preview = await save({}, w.m);
+  assert.equal(preview.exitCode, 3, preview.lines?.join('\n'));
   assert.deepEqual(w.localTags(), []);
 });
 
