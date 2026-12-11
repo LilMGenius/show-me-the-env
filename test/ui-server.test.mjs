@@ -40,7 +40,7 @@ function fakeEngine() {
     loadApply: rec("loadApply", ({ digest: d }) => (d === digest ? { status: "changed", results: [] } : { status: "needs-consent", stale: true, plan: { digest } })),
     loadScopes: rec("loadScopes", { status: "satisfied", scopes: [{ name: "build-image" }, { name: "broken", error: "scopes/broken.json is not JSON" }] }),
     journal: rec("journal", { runs: [] }),
-    tags: rec("tags", { status: "satisfied", tags: [], retention: { prune: [], nextSave: [] }, others: [] }),
+    tags: rec("tags", { status: "satisfied", tags: [], retention: { prune: [], nextSync: [] }, others: [] }),
     tagsCreatePlan: rec("tagsCreatePlan", { status: "needs-consent", preview: { digest, name: "20261211-101500" } }),
     tagsCreateApply: rec("tagsCreateApply", ({ digest: d }) => (d === digest ? { status: "changed", tag: { name: "20261211-101500" } } : { status: "needs-consent", preview: { digest } })),
     tagsPrunePlan: rec("tagsPrunePlan", { status: "needs-consent", preview: { digest, delete: [] } }),

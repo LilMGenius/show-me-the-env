@@ -149,7 +149,7 @@ test('keep 3 from the profile config: the listing names what retention deletes b
   assert.deepEqual(list.json.tags.map((x) => x.name), [...ours].reverse(), 'only tags of the shape, newest first by semver order');
   assert.ok(list.json.tags.every((x) => x.local && x.remote && /^[0-9a-f]{40}$/.test(x.commit) && x.date), JSON.stringify(list.json.tags));
   assert.deepEqual(list.json.retention.prune, ['v27.101.0', 'v26.1231.235959'], 'beyond the newest 3 now');
-  assert.deepEqual(list.json.retention.nextSave, [], 'a save deletes no tag');
+  assert.deepEqual(list.json.retention.nextSync, ['v27.101.0', 'v26.1231.235959'], 'every tag on HEAD, so the next sync tags nothing and deletes what prune deletes');
   assert.deepEqual(list.json.others, [...others].sort());
   const text = await main(['tags', '--data-root', w.dir], w.env);
   assert.match(text.text, /v26\.1231\.235959/);

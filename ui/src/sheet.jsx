@@ -26,7 +26,7 @@ function Digest({ plan, label }) {
 // What happens once the digest is approved, from what the engine reported about this plan.
 function after(dir, plan, session) {
   if (dir === "load") return ["apply " + plural(plan.covered - plan.blocked, "step", "steps") + " on this machine; the journal in " + session.stateRoot + " records the run and keeps copies of the files it replaces"]
-  if (plan.snapshot) return ["write the files into " + plan.snapshot.dataRoot, "commit, push to " + plan.snapshot.repository + " (" + plan.snapshot.visibility + ") and tag the commit"]
+  if (plan.snapshot) return ["write the files into " + plan.snapshot.dataRoot, "commit and push to " + plan.snapshot.repository + " (" + plan.snapshot.visibility + ")"]
   return ["write the files into " + session.dataRoot + "; nothing is committed or pushed"]
 }
 
@@ -49,7 +49,7 @@ function Receipt({ dir, outcome }) {
   const ref = useArrival()
   const r = outcome.result
   const step = (x) => (x.status === "changed" ? "" : stateWord(x.status) + ": ") + (x.summary ?? x.operation)
-  const lines = dir === "save" ? [...(r.written ?? []).map((w) => "wrote " + w), ...(r.pushed ? ["commit " + r.pushed.commit.slice(0, 12) + (r.pushed.tag ? ", tag " + r.pushed.tag : "") + ", pushed"] : [])] : (r.results ?? []).map(step)
+  const lines = dir === "save" ? [...(r.written ?? []).map((w) => "wrote " + w), ...(r.pushed ? ["commit " + r.pushed.commit.slice(0, 12) + ", pushed"] : [])] : (r.results ?? []).map(step)
   return (
     <div class="receipt fade" role="status" tabIndex={-1} ref={ref}>
       <div class="seal-row"><Seal state="receipt" digest={outcome.digest} /><p><strong>{dir === "save" ? "Saved" : "Loaded"}</strong> <span class="mono">{outcome.digest.slice(0, 8)}</span></p></div>

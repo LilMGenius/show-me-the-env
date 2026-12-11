@@ -70,9 +70,9 @@ export function createEngine(values, m) {
     loadApply: ({ digest, scope }) => guarded(() => load({ ...base, ...(scope === undefined ? {} : { scope }), approve: digest }, m)),
     // The scopes a load may be limited to, each checked as agenv load --scope checks it.
     loadScopes: () => guarded(() => loadScopes(base, m)),
-    // agenv tags list: the profile repository's save tags, where each lives and what retention deletes.
-    // create (at the profile's HEAD, as agenv tags create without --commit) and prune each preview with
-    // a digest and act only on that digest, as save does.
+    // agenv tags list: the profile repository's commit tags, where each lives, what prune deletes and what
+    // the next sync tags, renames and deletes. create (at the profile's HEAD, as agenv tags create without
+    // --commit) and prune each preview with a digest and act only on that digest, as save does.
     tags: () => guarded(() => tags({ "data-root": base["data-root"] }, { ...m, args: ["list"] })),
     tagsCreatePlan: () => guarded(() => tags({ "data-root": base["data-root"] }, { ...m, args: ["create"] })),
     tagsCreateApply: ({ digest }) => guarded(() => tags({ "data-root": base["data-root"], approve: digest }, { ...m, args: ["create"] })),

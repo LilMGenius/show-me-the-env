@@ -1,12 +1,24 @@
-// Time as the profile and this machine keep it: the profile repository's save tags (agenv tags list,
-// with create at HEAD and prune through their preview and digest) and the runs the journal recorded
-// here, newest first.
+// Time as the profile and this machine keep it: the profile repository's commit tags, which its push
+// workflow makes with agenv tags sync (agenv tags list, with create at HEAD and prune through their
+// preview and digest), and the runs the journal recorded here, newest first.
 import { useState } from "preact/hooks"
 import { ApiError, apply, read } from "./api.js"
 import { CliLine, Confirm, Fold, Outcome, Reading, stamp, Unread, useRead } from "./ui.jsx"
 import { plural } from "./vocab.js"
 
 const where = (t) => (t.remote === null ? "here" : t.local && t.remote ? "here and on origin" : t.local ? "here only" : "on origin only")
+
+// What agenv tags sync would do from this checkout, as tags list plans it, or the engine's sentence for why
+// that is not known.
+function NextSync({ sync, blocked }) {
+  if (!sync) return blocked ? <div class="sub-block"><p class="dim">{blocked[0].toUpperCase() + blocked.slice(1)}.</p></div> : null
+  const lines = [
+    ...(sync.create.length ? ["The next sync tags " + sync.create.map((c) => c.name + " on " + c.commit.slice(0, 12)).join(", ") + "."] : []),
+    ...(sync.rename.length ? ["The next sync renames " + sync.rename.map((r) => r.from + " to " + r.to).join(", ") + "."] : []),
+    ...(sync.delete.length ? ["The next sync deletes " + sync.delete.map((d) => d.name).join(", ") + "."] : []),
+  ]
+  return <div class="sub-block"><ul class="plain dim">{(lines.length ? lines : ["The next sync changes no tag."]).map((l) => <li key={l}>{l}</li>)}</ul></div>
+}
 
 // One tag change as agenv tags create or prune previews it: its lines, then one approval of its digest.
 // A preview that changed since it was shown comes back in its place, and nothing changes.
@@ -35,12 +47,12 @@ function TagChange({ kind, label, onDone }) {
 
 function Tags({ data, onChanged }) {
   if (data.status !== "satisfied") return <Unread what="The profile tags" body={data} />
-  const mark = (name) => (data.retention.prune.includes(name) ? "deleted by prune and the next save" : data.retention.nextSave.includes(name) ? "deleted by the next save" : null)
+  const mark = (name) => (data.retention.prune.includes(name) ? "deleted by prune and the next sync" : data.retention.nextSync?.includes(name) ? "deleted by the next sync" : null)
   const tags = [...data.tags].reverse()
   return (
     <>
-      <p class="dim">Keeps the newest {data.keep}, named in {data.timeZone}{data.origin ? ", origin " + data.origin : ", no origin remote"}.</p>
-      {tags.length === 0 && <p>No save tags yet. A save into the snapshot repository makes the first.</p>}
+      <p class="dim">Keeps the newest {data.keep}{data.timeZoneFrom === "profile" ? ", named in " + data.timeZone : ""}{data.origin ? ", origin " + data.origin : ", no origin remote"}.</p>
+      {tags.length === 0 && <p>No profile tags yet. The profile repository's tag workflow tags each pushed commit (agenv tags sync).</p>}
       {tags.length > 0 && (
         <ol class="rail">{tags.map((t) => (
           <li key={t.name} class={mark(t.name) ? "prune" : undefined}>
@@ -50,6 +62,7 @@ function Tags({ data, onChanged }) {
         ))}</ol>
       )}
       {data.others.length > 0 && <p class="dim">{plural(data.others.length, "other tag is", "other tags are")} never touched: {data.others.join(", ")}.</p>}
+      <NextSync sync={data.sync} blocked={data.syncBlocked} />
       <TagChange kind="create" label="Preview a tag for the profile's HEAD" onDone={onChanged} />
       <TagChange kind="prune" label="Preview pruning old tags" onDone={onChanged} />
       <p class="dim">To tag another commit, run it in a terminal; it prints the same preview and digest:</p>

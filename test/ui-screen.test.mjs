@@ -222,7 +222,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
     await t.test("a tag for the profile's HEAD is created only through its preview and digest", async () => {
       const TAGD = "5a5a5a5a" + "9".repeat(56)
       let sent = null
-      answers.tags = { status: "satisfied", dataRoot: "/profiles/sample", origin: null, keep: 30, timeZone: "UTC", tags: [{ name: "20261210-090000", commit: "a".repeat(40), local: true, remote: null }], retention: { prune: [], nextSave: [] }, others: [] }
+      answers.tags = { status: "satisfied", dataRoot: "/profiles/sample", origin: null, keep: 30, timeZone: "UTC", tags: [{ name: "20261210-090000", commit: "a".repeat(40), local: true, remote: null }], retention: { prune: [], nextSync: [] }, others: [] }
       answers.tagsCreatePlan = { status: "needs-consent", preview: { name: "20261211-101500", commit: "b".repeat(40), digest: TAGD }, lines: ["tag bbbbbbbbbbbb 20261211-101500 here", "to create it run: agenv tags create --approve " + TAGD] }
       answers.tagsCreateApply = (arg) => { sent = arg; return { status: "changed", lines: ["tagged bbbbbbbbbbbb 20261211-101500 here"] } }
       await open()
@@ -450,7 +450,7 @@ test("a receipt ends the confirm step and offers no approval of the digest it ap
 // runs agenv tags sync, which tags each pushed commit and keeps the newest snapshotTags.keep, and a save only
 // commits and pushes. The screen draws agenv tags list as src/commands/tags.mjs answers it; every tag, commit
 // and repository name here is invented.
-const tagsList = (parts) => ({ status: "satisfied", dataRoot: "/profiles/sample", origin: "https://example.invalid/sample-profile.git", keep: 3, timeZone: "Asia/Seoul", timeZoneFrom: "profile", tags: [], retention: { prune: [], nextSync: [], nextSave: [] }, sync: { create: [], rename: [], delete: [] }, old: [], others: [], lines: [], ...parts })
+const tagsList = (parts) => ({ status: "satisfied", dataRoot: "/profiles/sample", origin: "https://example.invalid/sample-profile.git", keep: 3, timeZone: "Asia/Seoul", timeZoneFrom: "profile", tags: [], retention: { prune: [], nextSync: [] }, sync: { create: [], rename: [], delete: [] }, old: [], others: [], lines: [], ...parts })
 const tag = (name, c) => ({ name, commit: c.repeat(40), date: "2026-12-09T12:00:00+09:00", local: true, remote: true })
 const tagFold = (b) => b.evaluate("document.querySelector('#history')?.innerText ?? ''")
 
@@ -466,7 +466,7 @@ test("the profile tags as agenv tags list reports them", { skip }, async (t) => 
     await t.test("a tag the next sync deletes is marked so, beside what the next sync tags and deletes", async () => {
       answers.tags = tagsList({
         tags: [tag("v26.1211.93000", "c"), tag("v26.1210.180000", "b"), tag("v26.1209.120000", "a")],
-        retention: { prune: [], nextSync: ["v26.1209.120000"], nextSave: [] },
+        retention: { prune: [], nextSync: ["v26.1209.120000"] },
         sync: { create: [{ name: "v26.1211.101500", commit: "d".repeat(40), date: "2026-12-11T10:15:00+09:00", local: true, remote: true }], rename: [], delete: [{ name: "v26.1209.120000", commit: "a".repeat(40), local: true, remote: true }] },
       })
       await openTags("v26.1209.120000")
@@ -480,7 +480,7 @@ test("the profile tags as agenv tags list reports them", { skip }, async (t) => 
 
     await t.test("a next sync that cannot be known says why, and marks no tag", async () => {
       const why = "what the next sync does is not known: it names no tag until the profile sets snapshotTags.timeZone"
-      answers.tags = tagsList({ timeZone: "UTC", timeZoneFrom: "machine", tags: [tag("v26.1209.120000", "a")], retention: { prune: [], nextSync: null, nextSave: [] }, sync: null, syncBlocked: why })
+      answers.tags = tagsList({ timeZone: "UTC", timeZoneFrom: "machine", tags: [tag("v26.1209.120000", "a")], retention: { prune: [], nextSync: null }, sync: null, syncBlocked: why })
       await openTags("v26.1209.120000")
       const fold = await tagFold(b)
       assert.ok(fold.includes("What the next sync does is not known: it names no tag until the profile sets snapshotTags.timeZone."), fold)

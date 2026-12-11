@@ -71,9 +71,7 @@ async function list(m, dataRoot, settings) {
     ...(view.old.length ? [view.old.length + ' tag(s) of the old YYYYMMDD-HHMMSS shape, which only sync touches: ' + view.old.join(', ')] : []),
     ...(view.others.length ? [view.others.length + ' other tag(s) are never touched: ' + view.others.join(', ')] : []),
   ];
-  // A save deletes no tag, so nextSave, which the screen reads, stays empty.
-  const retained = { prune: view.retention.prune, nextSync, nextSave: [] };
-  return { status: 'satisfied', exitCode: EXIT.ok, dataRoot, origin: view.origin, keep: settings.keep, timeZone: settings.timeZone, timeZoneFrom: settings.zoneFrom, tags: view.tags, retention: retained, sync: next, ...(blocked ? { syncBlocked: blocked } : {}), old: view.old, others: view.others, lines };
+  return { status: 'satisfied', exitCode: EXIT.ok, dataRoot, origin: view.origin, keep: settings.keep, timeZone: settings.timeZone, timeZoneFrom: settings.zoneFrom, tags: view.tags, retention: { prune: view.retention.prune, nextSync }, sync: next, ...(blocked ? { syncBlocked: blocked } : {}), old: view.old, others: view.others, lines };
 }
 
 // The push workflow's command: the preview of syncPlan, applied only with its digest.
