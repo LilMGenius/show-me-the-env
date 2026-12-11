@@ -57,8 +57,10 @@ export function createEngine(values, m) {
     }
   }
   return {
-    // The session rides on every status answer, so the header holds even when doctor cannot run.
-    status: async () => ({ ...(await guarded(() => doctor({ "data-root": base["data-root"] }, m))), session }),
+    // The facts agenv ui started with, answered at once and apart from doctor, so the header stands
+    // before doctor's slower answer and holds even when doctor cannot run.
+    session: async () => ({ status: "satisfied", session }),
+    status: () => guarded(() => doctor({ "data-root": base["data-root"] }, m)),
     // init without a data root only reads; with one it would create a profile.
     recommendations: () => guarded(() => init({}, m)),
     savePreview: () => guarded(() => save(base, m)),

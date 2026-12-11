@@ -21,6 +21,7 @@ const skip = exe ? false : "no Chrome or Edge on this machine to drive the scree
 let answer = null
 const session = { machine: "sample-desk", dataRoot: "/profiles/sample", snapshotRoot: "/profiles/snapshot", isSnapshot: false, stateRoot: "/state/sample", includeSecrets: false, platform: "linux", version: "0.0.0" }
 const engine = {
+  session: async () => ({ status: "satisfied", session }),
   status: async () => ({ status: "satisfied", inventory: { tools: [] }, session }),
   savePreview: async () => answer,
   loadPlan: async () => ({ status: "satisfied", plan: { digest: "c".repeat(64), actions: [] }, lines: [] }),

@@ -25,14 +25,15 @@ export function NoSession({ ended = false, line = "agenv ui" }) {
   )
 }
 
-// While the facts are read, the same rows stand with the word reading, so the page below them does not
-// move when they arrive; the header is busy until then.
-function Header({ status }) {
-  const s = status.data?.session
-  if (!s && status.phase === "failed") return (
+// The facts agenv ui started with, read on their own and at once. While they are read, the same rows
+// stand with the word reading, so the page below them does not move when they arrive; the header is
+// busy until then.
+function Header({ facts }) {
+  const s = facts.data?.session
+  if (!s && facts.phase === "failed") return (
     <header class="bar">
       <span class="wordmark">agenv</span>
-      <span>The session facts could not be read: {status.error.message}</span>
+      <span>The session facts could not be read: {facts.error.message}</span>
     </header>
   )
   const fact = (value) => (s ? value() : <span class="dim">reading</span>)
@@ -54,17 +55,18 @@ function reopen(s) {
 }
 
 export function App() {
+  const facts = useRead("/api/session")
   const status = useRead("/api/status")
   const [lost, setLost] = useState(null)
   useEffect(() => onConnection((kind) => setLost((l) => l ?? { kind, at: new Date() })), [])
-  const machine = status.data?.session?.machine
+  const session = facts.data?.session ?? null
+  const machine = session?.machine
   useEffect(() => { if (machine) document.title = machine + " against the profile · agenv" }, [machine])
-  const session = status.data?.session ?? null
   if (lost?.kind === "ended") return <NoSession ended line={reopen(session)} />
   return (
     <div class={lost ? "shell stopped" : "shell"}>
       <a class="skip" href="#ledger-title">Skip to the ledger</a>
-      <Header status={status} />
+      <Header facts={facts} />
       {lost && <p class="banner" role="alert">agenv ui stopped at {clock(lost.at)}. What was read before stays below and can no longer be approved. Start it again: <code>{reopen(session)}</code></p>}
       <main id="main" inert={lost ? true : undefined}>
         <Workspace session={session} status={status} stopped={Boolean(lost)} />

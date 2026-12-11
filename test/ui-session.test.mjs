@@ -26,6 +26,7 @@ function fakeEngine() {
   const answer = (name, value) => async () => { calls.push(name); return value }
   return {
     calls,
+    session: answer("session", { status: "satisfied", session }),
     status: answer("status", { status: "satisfied", inventory: { tools: [] }, signing: { status: "available" }, pending: [], problems: [], session }),
     savePreview: answer("savePreview", { status: "needs-consent", preview: { digest: DIGEST, changes: [{ path: "configs/sample.json", before: "a".repeat(64), after: "b".repeat(64) }], ...none }, lines: [] }),
     loadPlan: answer("loadPlan", { status: "needs-consent", plan: { digest: DIGEST, actions: [{ actionId: "l1", adapterId: "files", operation: "configure", target: "configs/sample.json", requires: "none" }] }, lines: [] }),

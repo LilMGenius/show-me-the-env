@@ -47,7 +47,7 @@ When a command or flag is added to the help or a screen or route is added, its r
 
 | Command or flag | What it does | In the browser screen | Screen or route |
 | --- | --- | --- | --- |
-| `--data-root <dir>` | The profile checkout | partly | chosen when `agenv ui` starts and shown in the header, with whether it is the snapshot repository; the screen cannot pick another |
+| `--data-root <dir>` | The profile checkout | partly | chosen when `agenv ui` starts and shown in the header (`GET /api/session`), with whether it is the snapshot repository; the screen cannot pick another |
 | `--state-root <dir>` | Where agenv keeps this machine's journal and rollback copies | partly | chosen when `agenv ui` starts and shown in the header; Profile tags and runs reads its journal (`GET /api/journal`) |
 | `--approve <digest>` | Applies the exact preview or plan the previous run printed | yes | the approval after the ledger's last line and every confirm under Profile tags and runs, Following profiles and Upkeep send the digest they showed (`POST /api/save/apply`, `/api/load/apply`, `/api/tags/create/apply`, `/api/tags/prune/apply`, `/api/adopt/apply`, `/api/follow/apply`, `/api/contribute/send`) |
 | `--jobs <1-16>` | How many independent changes load runs at once | partly | chosen when `agenv ui` starts; a load approved on the screen uses it |

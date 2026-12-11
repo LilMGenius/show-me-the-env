@@ -19,6 +19,7 @@ const session = { machine: "sample-desk", dataRoot: "/profiles/sample", snapshot
 const files = Array.from({ length: ROWS }, (_, i) => "configs/sample/part-" + String(i + 1).padStart(3, "0") + ".json")
 const none = { pinChanges: [], listChanges: [], listsSkipped: [], authRequirements: [], conflicts: [], refused: [], failures: [] }
 const engine = {
+  session: async () => ({ status: "satisfied", session }),
   status: async () => ({ status: "satisfied", inventory: { tools: [] }, signing: { status: "available" }, pending: [], problems: [], session }),
   savePreview: async () => ({ status: "needs-consent", preview: { digest: DIGEST, changes: files.map((p) => ({ path: p, before: "a".repeat(64), after: "b".repeat(64) })), ...none }, next: ["agenv", "save", "--approve", DIGEST], lines: ["to write these changes run: agenv save --approve " + DIGEST] }),
   loadPlan: async () => ({ status: "needs-consent", plan: { digest: DIGEST, actions: files.map((p, i) => ({ actionId: "a" + i, adapterId: "files", operation: "configure", target: p, requires: "none" })) }, next: ["agenv", "load", "--approve", DIGEST], lines: ["to apply this plan run: agenv load --approve " + DIGEST] }),

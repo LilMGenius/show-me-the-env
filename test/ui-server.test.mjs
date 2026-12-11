@@ -31,6 +31,7 @@ function fakeEngine() {
   return {
     calls,
     digest,
+    session: rec("session", { status: "satisfied", session: { machine: "sample-desk" } }),
     status: rec("status", { status: "satisfied", tools: [] }),
     recommendations: rec("recommendations", { recommendations: [] }),
     savePreview: rec("savePreview", { status: "needs-consent", preview: { digest, changes: [] } }),
@@ -224,7 +225,7 @@ describe("no CORS and side-effect-free reads", () => {
 
   test("every read route calls only read operations", async () => {
     const before = mutations().length
-    for (const p of ["/api/status", "/api/recommendations", "/api/save/preview", "/api/load/plan", "/api/load/scopes", "/api/journal", "/api/tags", "/api/tags/create/plan", "/api/tags/prune/plan", "/api/catalog", "/api/adopt/plan?profile=sample-setup"]) {
+    for (const p of ["/api/session", "/api/status", "/api/recommendations", "/api/save/preview", "/api/load/plan", "/api/load/scopes", "/api/journal", "/api/tags", "/api/tags/create/plan", "/api/tags/prune/plan", "/api/catalog", "/api/adopt/plan?profile=sample-setup"]) {
       const r = await send(server.port, { path: p, headers: auth() })
       assert.equal(r.status, 200, p)
     }
