@@ -1,4 +1,4 @@
-// Release numbering for a DaedalGames repository (canonical copy: LilMSkills repokit assets/release): on every push to main the commits since the last release decide the next semver, and the release is written
+// Release numbering for a DaedalGames repository (canonical copy: moatwheel repokit assets/release): on every push to main the commits since the last release decide the next semver, and the release is written
 // as one entry of RELEASES.json, the single record the Docs Changelog and the GitHub Release notes are made from.
 //
 // Ported from daedal-games tools/release.mjs (the same rule, the same selftest cases, its base-finding for a rewritten main): Conventional

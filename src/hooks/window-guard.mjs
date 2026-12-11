@@ -4,7 +4,7 @@
 // Win32_ProcessStartup carries ShowWindow 0, Start-Process shows one unless it passes -WindowStyle Hidden or -NoNewWindow,
 // and a node one-liner that detaches a child without windowsHide gives that child a console of its own (measured
 // 2026-12-10: an agent restarted two sheet servers with a hand-typed Invoke-CimMethod and two Windows Terminal windows
-// stayed on the founder's screen). Scripts in a repository are checked by LilMSkills repokit scripts/windowless.mjs and
+// stayed on the founder's screen). Scripts in a repository are checked by moatwheel repokit scripts/windowless.mjs and
 // scheduled tasks by scripts/verify.ps1; a command typed by hand reaches neither, so this hook reads it before it runs.
 // A line carrying "windowed: <reason>" is a window someone asked for and passes. When the hook cannot read its input or
 // fails on it, it still refuses raw text that names a launch and lets everything else through: refusing every command

@@ -1,4 +1,4 @@
-# Release versioning for a DaedalGames repository (canonical copy: LilMSkills repokit assets/release): on every push to main, tools/release/release.mjs reads the commits since the last release and decides the next
+# Release versioning for a DaedalGames repository (canonical copy: moatwheel repokit assets/release): on every push to main, tools/release/release.mjs reads the commits since the last release and decides the next
 # semver by Conventional Commits (feat minor, fix and perf patch, breaking minor below 1.0; docs, test, refactor, chore, ci, build and style alone
 # make no release). A release is one GitHub-signed chore(release): v<version> commit by the company bot Daedal Ping that writes package.json and
 # RELEASES.json (the one record the Docs Changelog is made from), then the tag v<version> and a GitHub Release whose notes come from the commit subjects.

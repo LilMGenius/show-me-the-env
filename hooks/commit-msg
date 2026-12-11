@@ -77,7 +77,7 @@ fi
 # compared with the last 50 commits it descends from, bot-authored commits left out on both sides, since a scheduled job
 # (a daily ledger) repeats its subject by design. 50: across daedal-games' 4,170 non-release commits every repeat under a
 # person's name but two sat within 25 commits of its twin, the nearest repeat that was not a mistake (a nightly record) sat
-# 173 apart, and the last 500 commits of daedal-games, LilMSkills and paperthin hold no other hit.
+# 173 apart, and the last 500 commits of daedal-games, moatwheel and paperthin hold no other hit.
 recent=50
 from=''
 if [ -n "${COMMIT_MSG_REV+set}" ]; then
