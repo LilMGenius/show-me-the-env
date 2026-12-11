@@ -4798,7 +4798,7 @@
           "subject": "a plugin from a private marketplace failed on a new PC",
           "breaking": false,
           "bullets": [
-            "A Claude plugin whose marketplace settings.json names on a private GitHub repository is planned as a person's step, sign in to GitHub and load again, since Claude Code cannot clone it before that (measured on the clean guest: openflirt@openflirt failed as not found, and LilMGenius/openflirt answers 404 without a sign-in)"
+            "A Claude plugin whose marketplace settings.json names on a private GitHub repository is planned as a person's step, sign in to GitHub and load again, since Claude Code cannot clone it before that (measured on the clean guest: a plugin from a private marketplace failed as not found, and its repository answers 404 without a sign-in)"
           ]
         }
       ]
