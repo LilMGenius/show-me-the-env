@@ -11,7 +11,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Which files the package may carry | [`packaging/allowlist.json`](./packaging/allowlist.json), enforced by `scripts/package-check.mjs` |
 | Restore, snapshot and verification procedure, failure gates, platform coverage | [`docs/CONTRACT.md`](./docs/CONTRACT.md) |
 | The `keepRunning` list: the tasks load registers, what save adds, the live check | [`docs/KEEP-RUNNING.md`](./docs/KEEP-RUNNING.md) |
-| Profile tags: when a save tags its commit, retention, the `snapshotTags` keys and `agenv tags` | [`docs/TAGS.md`](./docs/TAGS.md) |
+| Profile tags: the push workflow that tags every commit (`templates/tag-commits.yml`), tag names, retention, the `snapshotTags` keys and `agenv tags` | [`docs/TAGS.md`](./docs/TAGS.md) |
 | What a scope names for `agenv load --scope`, what it never restores, its skill copies and receipt | [`docs/SCOPES.md`](./docs/SCOPES.md) |
 | `agenv load --tool-archive`: the digest a brought file is checked against and its exit 2 cases | [`docs/TOOL-ARCHIVE.md`](./docs/TOOL-ARCHIVE.md) |
 | Repository kit, desktop launcher links, omo shims and Codex hook timing | [`docs/MAINTENANCE.md`](./docs/MAINTENANCE.md) |

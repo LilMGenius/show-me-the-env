@@ -74,7 +74,7 @@ agenv ui --data-root ~/my-env
 | `init` | Report prerequisites or start a profile with selected tools. |
 | `save` | Preview and save selected parts of this machine into a profile. |
 | `load` | Preview profile changes, then restore settings and install missing pinned tools after approval. |
-| `tags` | List the profile repository's save tags, tag a chosen commit, or delete the tags beyond the kept number. |
+| `tags` | List the profile repository's commit tags, tag the commits a push brought (its push workflow runs this), tag a chosen commit, or delete the tags beyond the kept number. |
 | `catalog` | List the example profiles, what they install and what they require. |
 | `adopt` | Preview and adopt a catalog profile. |
 | `follow` | Check a profile you follow for a new revision. |
@@ -109,7 +109,7 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 - A contribution draft stays local until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
 - The UI listens only on 127.0.0.1 and requires a per-launch secret; requests from other origins are refused (`node scripts/qa.mjs --case desktop-ui`).
 - Without a root flag or `AGENV_DATA_ROOT`, `save` uses the [default snapshot repository](docs/CONTRACT.md#snapshot-boundary) (`~/.agenv` by default). An approved save there can commit and push; `save --create` can create the private repository even before a save preview exists.
-- That commit is tagged `YYYYMMDD-HHMMSS` and the tag pushed with it. Only the newest 30 such tags are kept, here and on the remote, unless the profile sets another number ([profile tags](docs/TAGS.md), `node --test test/profile-tags.test.mjs`).
+- A save puts no tag on that commit. The profile repository's push workflow tags every commit, whoever made it, as `v<YY>.<MMDD>.<HHMMSS>`, and keeps only the newest 30 such tags, here and on the remote, unless the profile sets another number ([profile tags](docs/TAGS.md), `node --test test/profile-tags.test.mjs`).
 - Not every command has a digest: `init --data-root` writes a new manifest, and the write modes of `ignored`, `machine`, `run` and `hooks` act without digest approval. Check the linked guides and use the read-only command or mode first where available.
 
 ## Plugin hooks on Windows

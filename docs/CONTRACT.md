@@ -68,7 +68,7 @@ Snapshot defaults (repository name, provider fallback, local checkout, visibilit
 
 ### Profile tags
 
-An approved save into the snapshot repository tags the commit it makes `YYYYMMDD-HHMMSS` and keeps only the newest `snapshotTags.keep` such tags; [TAGS.md](TAGS.md) owns the rules, the keys and `agenv tags`.
+Every commit on a profile repository's default branch gets a `v<YY>.<MMDD>.<HHMMSS>` tag from its push: a workflow in the profile repository runs `agenv tags sync`, which also keeps only the newest `snapshotTags.keep` such tags. `agenv save` commits and pushes only. [TAGS.md](TAGS.md) owns the rules, the keys, the workflow and `agenv tags`.
 
 ## Verification
 

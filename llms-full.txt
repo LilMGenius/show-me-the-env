@@ -82,7 +82,7 @@ agenv ui --data-root ~/my-env
 | `init` | Report prerequisites or start a profile with selected tools. |
 | `save` | Preview and save selected parts of this machine into a profile. |
 | `load` | Preview profile changes, then restore settings and install missing pinned tools after approval. |
-| `tags` | List the profile repository's save tags, tag a chosen commit, or delete the tags beyond the kept number. |
+| `tags` | List the profile repository's commit tags, tag the commits a push brought (its push workflow runs this), tag a chosen commit, or delete the tags beyond the kept number. |
 | `catalog` | List the example profiles, what they install and what they require. |
 | `adopt` | Preview and adopt a catalog profile. |
 | `follow` | Check a profile you follow for a new revision. |
@@ -117,7 +117,7 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 - A contribution draft stays local until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
 - The UI listens only on 127.0.0.1 and requires a per-launch secret; requests from other origins are refused (`node scripts/qa.mjs --case desktop-ui`).
 - Without a root flag or `AGENV_DATA_ROOT`, `save` uses the [default snapshot repository](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md#snapshot-boundary) (`~/.agenv` by default). An approved save there can commit and push; `save --create` can create the private repository even before a save preview exists.
-- That commit is tagged `YYYYMMDD-HHMMSS` and the tag pushed with it. Only the newest 30 such tags are kept, here and on the remote, unless the profile sets another number ([profile tags](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TAGS.md), `node --test test/profile-tags.test.mjs`).
+- A save puts no tag on that commit. The profile repository's push workflow tags every commit, whoever made it, as `v<YY>.<MMDD>.<HHMMSS>`, and keeps only the newest 30 such tags, here and on the remote, unless the profile sets another number ([profile tags](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TAGS.md), `node --test test/profile-tags.test.mjs`).
 - Not every command has a digest: `init --data-root` writes a new manifest, and the write modes of `ignored`, `machine`, `run` and `hooks` act without digest approval. Check the linked guides and use the read-only command or mode first where available.
 
 ## Plugin hooks on Windows
@@ -297,7 +297,7 @@ Snapshot defaults (repository name, provider fallback, local checkout, visibilit
 
 ### Profile tags
 
-An approved save into the snapshot repository tags the commit it makes `YYYYMMDD-HHMMSS` and keeps only the newest `snapshotTags.keep` such tags; [TAGS.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TAGS.md) owns the rules, the keys and `agenv tags`.
+Every commit on a profile repository's default branch gets a `v<YY>.<MMDD>.<HHMMSS>` tag from its push: a workflow in the profile repository runs `agenv tags sync`, which also keeps only the newest `snapshotTags.keep` such tags. `agenv save` commits and pushes only. [TAGS.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TAGS.md) owns the rules, the keys, the workflow and `agenv tags`.
 
 ## Verification
 
@@ -766,7 +766,7 @@ metadata:
 ## Engine behavior you cannot guess
 
 - **Without a data root, an approved save commits and pushes by itself.** With neither `--data-root` nor `AGENV_DATA_ROOT`, save uses the snapshot repository from the product manifest's `snapshotDefaults` (the JSON then has a `snapshot` block) and, on approve, commits with its own message and pushes to `origin main`. Its printed approve command then has no `--data-root` and the digest is the same either way, so pasting it pushes. Pass `--data-root <dir>` on every save call, preview and approve; with it agenv never commits or pushes.
-- **That commit is also tagged, and old tags go.** It gets a `YYYYMMDD-HHMMSS` tag pushed with it, and the oldest tags of that shape beyond the profile's `snapshotTags.keep` (default 30) are deleted here and on `origin`. Report the tag and every deleted tag from the result (`pushed.tag`, `pushed.pruned`); `agenv tags` lists them.
+- **Save commits and pushes only; the push tags.** A save puts no tag on its commit and deletes none. The profile repository's push workflow tags every commit, a save's among them, and keeps the newest `snapshotTags.keep` (default 30) ([profile tags](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/TAGS.md)); `agenv tags` lists them. Report the commit and the push, and no tag.
 - **`--create` writes at once, even without `--approve`:** a checkout, profile manifest, `.gitignore`, git repo and a GitHub repository via `gh` (visibility from `snapshotDefaults`). The engine's "no snapshot repository … run agenv save --create" error is not permission; use it only after the person agrees to all of that, visibility included.
 - **`--data-root` accepts the agenv application checkout** (a `manifest.json` with `command`, `snapshotDefaults`, `profileLayout`; a `package.json` named `show-me-the-env`) and says "nothing to save". Never use it as the profile; a real profile's `manifest.json` lists `files`, `dirs`, `tools`. Reading the product manifest for `snapshotDefaults` is fine.
 - **Secrets are saved only into a private GitHub repository.** An `--include-secrets` preview that would write `secrets/` asks `gh` for the visibility of the data root's `origin`; no repo, no or non-GitHub remote, public or internal, or `gh` unable to answer all refuse, and the refusal blocks the whole save, ordinary changes included (exit 5). The options are the person's: save without secrets and sign in again after restore, or give the profile a private GitHub `origin` themselves and preview again. Never add remotes or create repositories for them.
@@ -1297,7 +1297,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Which files the package may carry | [`packaging/allowlist.json`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/packaging/allowlist.json), enforced by `scripts/package-check.mjs` |
 | Restore, snapshot and verification procedure, failure gates, platform coverage | [`docs/CONTRACT.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md) |
 | The `keepRunning` list: the tasks load registers, what save adds, the live check | [`docs/KEEP-RUNNING.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/KEEP-RUNNING.md) |
-| Profile tags: when a save tags its commit, retention, the `snapshotTags` keys and `agenv tags` | [`docs/TAGS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TAGS.md) |
+| Profile tags: the push workflow that tags every commit (`templates/tag-commits.yml`), tag names, retention, the `snapshotTags` keys and `agenv tags` | [`docs/TAGS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TAGS.md) |
 | What a scope names for `agenv load --scope`, what it never restores, its skill copies and receipt | [`docs/SCOPES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SCOPES.md) |
 | `agenv load --tool-archive`: the digest a brought file is checked against and its exit 2 cases | [`docs/TOOL-ARCHIVE.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TOOL-ARCHIVE.md) |
 | Repository kit, desktop launcher links, omo shims and Codex hook timing | [`docs/MAINTENANCE.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MAINTENANCE.md) |

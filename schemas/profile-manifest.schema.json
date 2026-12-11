@@ -105,7 +105,7 @@
       }
     },
     "snapshotTags": {
-      "$comment": "The YYYYMMDD-HHMMSS tags an approved save puts on its commit in the profile repository (docs/CONTRACT.md, Profile tags): keep is how many of the newest are kept, default 30; timeZone the IANA zone the names are written in, default the zone of the machine that saves.",
+      "$comment": "The v<YY>.<MMDD>.<HHMMSS> tags the profile repository's push puts on every commit through agenv tags sync (docs/TAGS.md): keep is how many of the newest are kept, default 30; timeZone the IANA zone the names are written in, which naming requires (log days fall back to the machine's zone).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
