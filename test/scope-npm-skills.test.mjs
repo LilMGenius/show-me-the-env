@@ -127,6 +127,7 @@ test('a scope naming npm:<package> copies the skills that package ships after it
   const targets = preview.plan.actions.map((a) => a.adapterId + ' ' + a.target);
   assert.ok(targets.includes('lists npmGlobals ' + ITEM + ' at ' + w.ownRoot), "the npm global goes into agenv's own node: " + targets.join(' | '));
   for (const name of ['sketch', 'palette']) assert.ok(targets.includes('skill-copies skill ' + SET + '/' + name + ' at 3.1.0'), name + ': ' + targets.join(' | '));
+  assert.equal(targets.some((x) => x.includes('other-cli')), false, 'an npm global the scope does not name is not planned');
   // The copies wait for the npm step, which waits for node.
   const at = (pattern) => targets.findIndex((x) => pattern.test(x));
   assert.ok(at(/^node /) < at(/^lists npmGlobals /) && at(/^lists npmGlobals /) < at(/^skill-copies .*sketch/) && at(/^lists npmGlobals /) < at(/^skill-copies .*palette/), targets.join(' | '));

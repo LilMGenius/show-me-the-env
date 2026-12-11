@@ -234,6 +234,12 @@ test('a missing, unparsable or empty scope, or one naming what the profile lacks
 
 test('a scope plans only the list items it names, spelled as the list spells them', async (t) => {
   const w = await world(t);
+  // On Linux and macOS a scoped npm global goes into agenv's own node, so this scope, which does not name
+  // node, exits 2 there; test/scope-npm-skills.test.mjs plans a scope's npm globals with node beside them.
+  if (process.platform !== 'win32') {
+    await assert.rejects(w.agenv({ scope: 'lists' }), usage(/names npmGlobals example-cli@1\.0\.0 without node/));
+    return;
+  }
   const r = await w.agenv({ scope: 'lists' });
   assert.deepEqual(what(r.plan.actions), ['lists install npmGlobals example-cli@1.0.0']);
   assert.deepEqual(r.lists.map((l) => l.key), ['npmGlobals']);
