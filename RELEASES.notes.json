@@ -1,6 +1,39 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.116.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a machine image ran the vendor's node and codex, not the pins",
+          "breaking": false,
+          "bullets": [
+            "On Linux and macOS a scoped node is agenv's own copy in ~/.local/share/agenv/tools/node/v<pin>, present only when its bin/node reports the pin; the tarball route and its pathAdd are kept",
+            "A scoped npm tool (codex, opencodex, every npm-global adapter) is installed by that node's npm with --prefix naming its folder and its bin first on the child's PATH, and counts only when that prefix's bin/<command> reports the pin",
+            "Copies found elsewhere on PATH are read and reported, never changed, and no longer block a scoped tool as a foreign install or satisfy it at the pin",
+            "A scope naming an npm tool without node exits 2 before anything is planned",
+            "After --approve a fresh login launch is read for each copy the run installed, and another copy winning there is a warning that never fails the load",
+            "The plan line and the action's own input name the copy's path; Windows, other routes and unscoped loads plan as before, to the digest",
+            "src/own-copy.mjs owns the rule; route() carries npmPackage, runSteps takes ctx.run, and load takes m.registry and m.ctx, so a test plays a Linux machine on any host",
+            "docs/SCOPES.md states the rule, and the contract, README and load skill point to it"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "load",
+          "subject": "a scoped tool counted a vendor copy on PATH as its own",
+          "breaking": false,
+          "bullets": [
+            "test/load-scope-own.test.mjs plays a Linux machine image on any host: each program is a JSON file a run stub plays, with the vendor's node 20 at /usr/bin and its codex at /usr/local/bin",
+            "A scope naming node, codex and opencodex must install all three as agenv's own copies at their pins, codex and opencodex with the own node's npm into its prefix",
+            "The vendor copies must stay byte for byte as they were, be reported with their versions, and never block or satisfy a scoped tool",
+            "A scope naming an npm tool without node must exit 2, and Windows and an unscoped load must plan as before, the latter to the base digest",
+            "Red on the base commit: 5 of 6 fail; the unscoped digest test passes there"
+          ]
+        }
+      ]
+    },
     "0.116.1": {
       "commits": [
         {

@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.116.2",
+      "tag": "v0.116.2",
+      "at": "2026-12-11T12:42:52+09:00",
+      "through": "0c30ae4c96072dab400d23ba0ee4dbf332546636",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a machine image ran the vendor's node and codex, not the pins",
+          "breaking": false,
+          "sha": "0c30ae4c96072dab400d23ba0ee4dbf332546636"
+        }
+      ]
+    },
+    {
       "version": "0.116.1",
       "tag": "v0.116.1",
       "at": "2026-12-11T12:37:36+09:00",
