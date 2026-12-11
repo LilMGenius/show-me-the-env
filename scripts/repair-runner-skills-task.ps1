@@ -36,8 +36,8 @@ $log = Expand-Token $spec.log $manifest
 $conhost = Join-Path $env:WINDIR 'System32\conhost.exe'
 $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
 $runnerArgs = @($hosts | ForEach-Object { '--host ' + (ConvertTo-PowerShellLiteral $_) }) + ('--root ' + (ConvertTo-PowerShellLiteral $runners.root))
-foreach ($name in 'exclude', 'plugins') {
-    $flag = if ($name -eq 'plugins') { '--plugin ' } else { '--exclude ' }
+foreach ($name in 'exclude', 'plugins', 'install') {
+    $flag = switch ($name) { 'plugins' { '--plugin ' } 'install' { '--install ' } default { '--exclude ' } }
     $runnerArgs += @($runners.PSObject.Properties.Match($name) | Select-Object -ExpandProperty Value | Where-Object { $_ } | ForEach-Object { $flag + (ConvertTo-PowerShellLiteral $_) })
 }
 $sources = @(Get-SkillLinkSources $manifest)

@@ -33,6 +33,29 @@ test('a dry run plans every profile source at its origin/main, leaves an exclude
   assert.match(r.stdout, /dry run: would sync 3 skills to runner-a/);
 });
 
+test('an install names a planned source and a script its commit holds, and the dry run lists it', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-runner-skills-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, 'harness');
+  mkdirSync(path.join(repo, 'skills', 'head'), { recursive: true });
+  mkdirSync(path.join(repo, 'scripts'), { recursive: true });
+  writeFileSync(path.join(repo, 'skills', 'head', 'SKILL.md'), '---\nname: head\n---\n');
+  writeFileSync(path.join(repo, 'scripts', 'install.mjs'), 'console.log("installed");\n');
+  git(repo, 'init', '-q'); git(repo, 'add', '.');
+  git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'harness');
+  git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const other = checkout(root, 'other', ['one']);
+  const base = ['--host', 'runner-a', '--root', 'C:/runner', '--source', path.join(repo, 'skills'), '--source', other, '--dry-run'];
+  const ok = run([...base, '--install', 'harness=scripts/install.mjs']);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /\| installs harness:scripts\/install\.mjs/);
+  assert.doesNotMatch(run(base).stdout, /installs/, 'no install, no install step');
+  for (const spec of ['missing=scripts/install.mjs', 'harness=scripts/absent.mjs', 'harness=../install.mjs', 'harness', 'other=scripts/install.mjs']) {
+    const bad = run([...base, '--install', spec]);
+    assert.equal(bad.status, 2, spec + ': ' + bad.stdout);
+  }
+});
+
 test('a checkout with no origin/main, a missing host or root and a malformed plugin are usage errors', (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-runner-skills-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

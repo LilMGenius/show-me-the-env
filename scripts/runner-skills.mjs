@@ -4,9 +4,13 @@
 // skills folder and plugin manifest) and linked with link-skills into the runner user's ~/.agents/skills and ~/.claude/skills, the same
 // junctions the skill-links task keeps on this machine. Codex plugin skills a runner session names come from this machine's plugin
 // cache, newest version, copied by plugin and version and linked beside them. A folder an earlier hand copy left under a source skill's
-// name is moved aside whole, never deleted, since link-skills refuses to displace what it did not create.
+// name is moved aside whole, never deleted, since link-skills refuses to displace what it did not create. A source named with
+// --install <source>=<script> installs more than skills (hooks, an instruction file a host loads): it also gets a full worktree at
+// <root>/install/<source> on the same commit, and its script runs there with node after the links, so every runner keeps that
+// install at the source's origin/main; the script's exit 0 is the pass.
 //   node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources]
-//                                  [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--data-root <profile>] [--dry-run]
+//                                  [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]...
+//                                  [--data-root <profile>] [--dry-run]
 // Without either source flag, read the profile's skillLinks.sources. --dry-run prints the plan and touches no runner.
 // Exit 0 when every host links every expected skill, 1 when one does not, 2 on a usage error.
 import { spawnSync } from 'node:child_process';
@@ -16,10 +20,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-const USAGE = 'usage: node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources] [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--data-root <profile>] [--dry-run]';
+const USAGE = 'usage: node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources] [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]... [--data-root <profile>] [--dry-run]';
 let values;
 try {
-  ({ values } = parseArgs({ options: { host: { type: 'string', multiple: true }, root: { type: 'string' }, source: { type: 'string', multiple: true }, 'no-sources': { type: 'boolean' }, exclude: { type: 'string', multiple: true }, plugin: { type: 'string', multiple: true }, 'data-root': { type: 'string' }, 'dry-run': { type: 'boolean' } } }));
+  ({ values } = parseArgs({ options: { host: { type: 'string', multiple: true }, root: { type: 'string' }, source: { type: 'string', multiple: true }, 'no-sources': { type: 'boolean' }, exclude: { type: 'string', multiple: true }, plugin: { type: 'string', multiple: true }, install: { type: 'string', multiple: true }, 'data-root': { type: 'string' }, 'dry-run': { type: 'boolean' } } }));
   if (values.source && values['no-sources']) throw new Error('--source and --no-sources are mutually exclusive');
 } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
 const hosts = values.host ?? [], root = values.root?.replaceAll('\\', '/');
@@ -50,6 +54,15 @@ const plan = sources.map(({ repo, sub }) => {
 });
 const unready = plan.filter((p) => !p.sha);
 if (unready.length) { console.error('no origin/main in ' + unready.map((p) => p.repo).join(', ') + '; fetch it first'); process.exit(2); }
+// Each install: a planned source by its checkout's name and a script path inside it that the planned commit holds.
+const installs = (values.install ?? []).map((spec) => {
+  const [name, script, ...rest] = spec.split('=');
+  const source = plan.find((p) => p.name === name);
+  if (rest.length || !name || !script || !/^[\w.-]+$/.test(name) || !/^[\w./-]+\.m?js$/.test(script) || script.split('/').includes('..')) { console.error('--install takes <source>=<script>, got ' + spec + '\n' + USAGE); process.exit(2); }
+  if (!source) { console.error('--install names ' + name + ', which is no planned source\n' + USAGE); process.exit(2); }
+  if (git(['-C', source.repo, 'cat-file', '-e', source.sha + ':' + script]).status !== 0) { console.error('--install: ' + name + '@' + source.sha.slice(0, 9) + ' holds no ' + script); process.exit(2); }
+  return { name, script };
+});
 const cache = path.join(os.homedir(), '.codex', 'plugins', 'cache');
 const dirs = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { return []; } };
 const plugins = (values.plugin ?? []).map((spec) => {
@@ -64,7 +77,7 @@ const plugins = (values.plugin ?? []).map((spec) => {
 });
 const expected = [...new Set([...plan.flatMap((p) => p.skills), ...plugins.filter((p) => !p.missing).map((p) => p.skill)])].sort();
 const say = (...a) => console.log(new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }) + ' ' + a.join(' '));
-say('sources', plan.map((p) => p.name + '@' + p.sha.slice(0, 9) + ' ' + p.skills.length).join(', ') + ' | plugins', plugins.map((p) => p.plugin + ':' + p.skill + (p.missing ? ' (not in the plugin cache here)' : '@' + p.version)).join(', ') || 'none');
+say('sources', plan.map((p) => p.name + '@' + p.sha.slice(0, 9) + ' ' + p.skills.length).join(', ') + ' | plugins', (plugins.map((p) => p.plugin + ':' + p.skill + (p.missing ? ' (not in the plugin cache here)' : '@' + p.version)).join(', ') || 'none') + (installs.length ? ' | installs ' + installs.map((i) => i.name + ':' + i.script).join(', ') : ''));
 if (values['dry-run']) { say('dry run: would sync', expected.length, 'skills to', hosts.join(', ')); process.exit(plugins.some((p) => p.missing) ? 1 : 0); }
 
 // The ssh and scp this machine's git uses, so the runner aliases in ~/.ssh/config resolve the same way for all three.
@@ -91,6 +104,13 @@ for (const host of hosts) {
     const names = plan.flatMap((p) => p.skills).map((n) => "'" + n + "'").join(',');
     say(host, 'aside', clean(ps(host, "$names = @(" + names + "); $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'; foreach ($r in @('.agents','.claude')) { foreach ($n in $names) { $p = Join-Path $HOME ($r + '/skills/' + $n); $i = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; if ($i -and -not $i.LinkType) { New-Item -ItemType Directory -Force '" + root + "/skill-src/_replaced' | Out-Null; $to = '" + root + "/skill-src/_replaced/' + $r + '-' + $n + '-' + $stamp; Move-Item -LiteralPath $p -Destination $to; 'moved ' + $p + ' to ' + $to } } }").stdout).replace(/\r?\n/g, ' | ') || 'nothing in the way');
     say(host, 'link', clean(ps(host, "node '" + root + "/bin/link-skills.mjs' " + plan.map((p) => "--source '" + root + '/skill-src/' + p.name + '/' + p.sub + "'").join(' ') + " --link-mode junction --prune --apply > '" + root + "/skill-src/link-skills.log' 2>&1; 'exit ' + $LASTEXITCODE; Get-Content '" + root + "/skill-src/link-skills.log' -Tail 3").stdout).replace(/\r?\n/g, ' | '));
+    for (const { name, script } of installs) {
+      const wt = root + '/install/' + name;
+      const res = clean(ps(host, "if (-not (Test-Path '" + wt + "/.git')) { git -c core.symlinks=true --git-dir='" + root + '/' + name + ".git' worktree add -q --detach --force '" + wt + "' refs/skills/main 2>&1 | Out-Null }; git -C '" + wt + "' -c core.symlinks=true checkout -q --detach --force refs/skills/main 2>&1 | Out-Null; $o = @(node '" + wt + '/' + script + "' 2>&1 | ForEach-Object { [string]$_ }); 'exit ' + $LASTEXITCODE + ' at ' + (git -C '" + wt + "' rev-parse --short HEAD) + ' | ' + ($o | Select-Object -Last 1)").stdout).replace(/\r?\n/g, ' | ');
+      const ok = /^exit 0 /.test(res);
+      say(host, (ok ? 'PASS' : 'FAIL') + ' install ' + name, res);
+      if (!ok) failed++;
+    }
   }
   for (const p of plugins.filter((x) => !x.missing)) {
     const dest = root + '/skill-src/_plugins/' + p.plugin + '-' + p.version;
