@@ -389,3 +389,21 @@ test("the direction keys hold their place when doctor answers", { skip }, async 
     assert.ok(Math.abs(after - before) <= 2, "the direction keys moved " + Math.round(after - before) + " px when doctor answered")
   })
 })
+
+// The ledger's rows hold their place when the scope list answers after the plan (visual-qa round 3,
+// G6): the list grew from its reading line to every scope above rows already drawn.
+test("the ledger's rows hold their place when the scope list answers late", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers }) => {
+    const held = gate()
+    answers.loadScopes = () => held.p.then(() => ({ status: "satisfied", scopes: [{ name: "build-image" }, { name: "docs-only" }, { name: "lab-image" }] }))
+    answers.loadPlan = { status: "needs-consent", plan: { digest: "5e6f7a8b" + "2".repeat(56), actions: [{ actionId: "a1", adapterId: "files", operation: "configure", target: "configs/late/scopes.json", requires: "none" }] }, lines: [] }
+    await open()
+    assert.ok(await b.waitFor("document.querySelector('#ledger .seg button .n') && document.querySelector('#ledger').getAttribute('aria-busy') !== 'true'"))
+    await new Promise((r) => setTimeout(r, 300))
+    const before = await b.evaluate("document.querySelector('#ledger table.rows')?.getBoundingClientRect().top ?? null")
+    held.open()
+    assert.ok(await b.waitFor("document.querySelectorAll('#ledger input[type=radio]').length === 4 && document.querySelector('#ledger table.rows')"), await ledger(b))
+    const after = await b.evaluate("document.querySelector('#ledger table.rows').getBoundingClientRect().top")
+    assert.ok(before === null || Math.abs(after - before) <= 2, "the rows moved " + Math.round(after - (before ?? after)) + " px when the scope list answered")
+  })
+})
