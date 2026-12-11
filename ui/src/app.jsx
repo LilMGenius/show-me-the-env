@@ -203,11 +203,24 @@ function Outcome({ result }) {
 
 const changeKind = (c) => (c.after === null ? "Remove" : c.before === null ? "Add" : "Update")
 
+// A save approval names a digest taken over the files, the tool pins and every list entry its
+// preview holds (src/save.mjs), so each is drawn and counted on the button; an object entry (a
+// keepRunning program) is shown whole, since the digest covers all of it. A preview key this screen
+// does not draw would be approved unseen, so then no button is offered, only the plan the CLI prints.
+const SAVE_DRAWN = new Set(["digest", "changes", "pinChanges", "listChanges", "listsSkipped", "authRequirements", "conflicts", "refused", "failures"])
+const entryText = (v) => (v !== null && typeof v === "object" ? JSON.stringify(v) : String(v))
+function savePlan(pv) {
+  const entries = pv.listChanges.flatMap((l) => [...l.removed.map((v) => ({ key: l.key, kind: "Remove", text: entryText(v) })), ...l.added.map((v) => ({ key: l.key, kind: "Add", text: entryText(v) }))])
+  const undrawn = Object.keys(pv).filter((k) => !SAVE_DRAWN.has(k) && pv[k] != null && !(Array.isArray(pv[k]) && pv[k].length === 0))
+  return { entries, count: pv.changes.length + pv.pinChanges.length + entries.length, undrawn }
+}
+
 function Save({ session }) {
   const p = useRead("/api/save/preview")
   const [result, setResult] = useState(null)
   const d = p.data
   const pv = d?.preview
+  const plan = pv ? savePlan(pv) : null
   const issues = pv ? [...pv.authRequirements.map((a) => ["Sign in on the other machine", a.repo, "not saved"]), ...pv.conflicts.map((c) => ["Conflict", c.repo, c.reason]), ...pv.refused.map((r) => ["Refused", r.repo, r.reason]), ...pv.failures.map((f) => ["Failed", f.repo, f.reason])] : []
   return (
     <Loading state={p}>
@@ -221,9 +234,29 @@ function Save({ session }) {
               <tbody>{pv.changes.map((c) => <tr key={c.path}><td><span class={"chip " + (changeKind(c) === "Remove" ? "bad" : "neutral")}>{changeKind(c)}</span></td><td class="mono path">{c.path}</td></tr>)}</tbody>
             </table></div></section>
           )}
-          {pv.listChanges.length > 0 && <section aria-labelledby="lists"><h2 id="lists">Lists</h2><ul class="list">{pv.listChanges.map((l) => <li key={l.key}><span class="mono">{l.key}</span>: {l.added.length} added, {l.removed.length} removed</li>)}</ul></section>}
+          {pv.pinChanges.length > 0 && (
+            <section aria-labelledby="pins"><h2 id="pins">Tool versions</h2><div class="scroll"><table>
+              <thead><tr><th scope="col">Tool</th><th scope="col">Pinned now</th><th scope="col">Pinned after saving</th></tr></thead>
+              <tbody>{pv.pinChanges.map((t) => <tr key={t.id}><th scope="row" class="mono">{t.id}</th><td class="mono">{t.from}</td><td class="mono">{t.to}</td></tr>)}</tbody>
+            </table></div></section>
+          )}
+          {(plan.entries.length > 0 || pv.listsSkipped.length > 0) && (
+            <section aria-labelledby="lists"><h2 id="lists">Lists</h2>
+              {plan.entries.length > 0 && <div class="scroll"><table>
+                <thead><tr><th scope="col">Change</th><th scope="col">List</th><th scope="col">Entry</th></tr></thead>
+                <tbody>{plan.entries.map((e, i) => <tr key={i}><td><span class={"chip " + (e.kind === "Remove" ? "bad" : "neutral")}>{e.kind}</span></td><td class="mono">{e.key}</td><td class="mono path">{e.text}</td></tr>)}</tbody>
+              </table></div>}
+              {pv.listsSkipped.length > 0 && <ul class="list">{pv.listsSkipped.map((s) => <li key={s.key}><span class="mono">{s.key}</span> left as it is: {s.reason}</li>)}</ul>}
+            </section>
+          )}
           {issues.length > 0 && <section aria-labelledby="issues"><h2 id="issues">Not saved</h2><ul class="list">{issues.map(([k, what, why]) => <li key={k + what}><strong>{k}</strong> <span class="mono">{what}</span>: {why}</li>)}</ul></section>}
-          {d.status === "needs-consent" && <Consent count={pv.changes.length + pv.listChanges.length} noun="change" verb="Save" doing="Saving" where={<>to <span class="mono">{session?.dataRoot ?? "the profile"}</span></>} digest={pv.digest} path="/api/save/apply" onDone={(r) => { setResult(r); p.reload() }} onStale={(body) => p.replace(body)} />}
+          {d.status === "needs-consent" && plan.undrawn.length > 0 && (
+            <div class="note warn" role="status">
+              <p>This save holds a kind of change this window cannot show, so it cannot be approved here. Below is the plan as <code>agenv save</code> prints it; its last line is the command that approves it.</p>
+              <pre class="draft">{(d.lines ?? []).join("\n")}</pre>
+            </div>
+          )}
+          {d.status === "needs-consent" && plan.undrawn.length === 0 && <Consent count={plan.count} noun="change" verb="Save" doing="Saving" where={<>to <span class="mono">{session?.dataRoot ?? "the profile"}</span></>} digest={pv.digest} path="/api/save/apply" onDone={(r) => { setResult(r); p.reload() }} onStale={(body) => p.replace(body)} />}
         </>
       )}
       <Outcome result={result} />
