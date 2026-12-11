@@ -9,6 +9,7 @@ import os from "node:os"
 import path from "node:path"
 import { after, before, describe, test } from "node:test"
 import { seoulDay, startUiServer } from "../src/ui/server.mjs"
+import { ui } from "../src/ui/command.mjs"
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), "agenv-ui-"))
 const dist = path.join(tmp, "dist")
@@ -289,6 +290,44 @@ describe("server log", () => {
   test("Seoul day turns at 15:00 UTC", () => {
     assert.equal(seoulDay(new Date("2026-11-03T14:59:59Z")), "2026-11-03")
     assert.equal(seoulDay(new Date("2026-11-03T15:00:00Z")), "2026-11-04")
+  })
+
+  // The log day is the profile's (snapshotTags.timeZone), else this machine's. Two zones 25 hours
+  // apart never share a date, so a log that ignored its zone fails one of them at any hour.
+  const ZONES = ["Pacific/Kiritimati", "Pacific/Pago_Pago"]
+  const dayIn = (zone) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
+
+  test("each server names its log file by the day in the zone it was given", async () => {
+    for (const zone of ZONES) {
+      const dir = path.join(tmp, "logs-zone-" + zone.split("/")[1])
+      const s = await startUiServer({ engine: fakeEngine(), distDir: dist, logDir: dir, timeZone: zone })
+      try {
+        await send(s.port, { path: "/" })
+        assert.deepEqual(readdirSync(dir), ["ui-" + dayIn(zone) + ".jsonl"], zone)
+      } finally { await s.close() }
+    }
+  })
+
+  test("agenv ui writes its log in the zone its profile names", async () => {
+    for (const zone of ZONES) {
+      const root = mkdtempSync(path.join(tmp, "profile-"))
+      writeFileSync(path.join(root, "manifest.json"), JSON.stringify({ snapshotTags: { timeZone: zone } }))
+      const stateRoot = path.join(root, "state")
+      let release
+      const stop = new Promise((resolve) => { release = resolve })
+      let printed = ""
+      const running = ui({ "data-root": root, "no-open": true }, { stateRoot, env: {}, platform: process.platform, home: root }, { out: { write: (s) => { printed += s } }, stop })
+      let port = null
+      for (let i = 0; i < 200 && !port; i++) {
+        port = Number(printed.match(/127\.0\.0\.1:(\d+)/)?.[1]) || null
+        if (!port) await new Promise((resolve) => setTimeout(resolve, 25))
+      }
+      assert.ok(port, "agenv ui printed no address: " + printed)
+      await send(port, { path: "/" })
+      release()
+      await running
+      assert.deepEqual(readdirSync(path.join(stateRoot, "logs", "ui")), ["ui-" + dayIn(zone) + ".jsonl"], zone)
+    }
   })
 })
 

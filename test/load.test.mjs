@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import os from 'node:os';
 import path from 'node:path';
 import { applyLoad, planLoad, LoadError } from '../src/load.mjs';
+import { load } from '../src/commands/load.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { rollback } from '../src/rollback.mjs';
 import { loadSupport } from '../src/inventory.mjs';
@@ -186,6 +187,34 @@ test('a load logs each action start and end with its duration under the state ro
   const lines = readFileSync(path.join(dir, file), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(lines.filter((l) => l.type === 'end').map((l) => [l.runId, l.adapterId, l.status, typeof l.durationMs]), r.results.map(() => [r.runId, 'files', 'changed', 'number']));
   assert.equal(lines.filter((l) => l.type === 'start').length, r.results.length);
+});
+
+// The log day is the profile's (snapshotTags.timeZone), else this machine's. Two zones 25 hours apart
+// never share a date, so a log that ignored its zone fails one of them at any hour.
+const ZONES = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'];
+const dayIn = (zone) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+test('a load names its log file by the day in the zone it is given', async (t) => {
+  for (const zone of ZONES) {
+    const w = world(t);
+    const planned = plan(w);
+    await applyLoad({ planned, approval: planned.digest, stateRoot: w.stateRoot, journal: w.journal, timeZone: zone });
+    assert.deepEqual(readdirSync(path.join(w.stateRoot, 'logs')), ['load-' + dayIn(zone) + '.jsonl'], zone);
+  }
+});
+
+test('agenv load writes its log in the zone its profile names', async (t) => {
+  for (const zone of ZONES) {
+    const w = world(t);
+    writeFileSync(path.join(w.dataRoot, 'manifest.json'), JSON.stringify({ ...profile, tools: [], snapshotTags: { timeZone: zone } }));
+    const env = { ...process.env, HOME: w.home, USERPROFILE: w.home };
+    delete env.AGENV_DATA_ROOT;
+    const m = { home: w.home, stateRoot: w.stateRoot, platform: process.platform, arch: process.arch, env, journal: () => w.journal };
+    const preview = await load({ 'data-root': w.dataRoot }, m);
+    const r = await load({ 'data-root': w.dataRoot, approve: preview.plan.digest }, m);
+    assert.equal(r.exitCode, 0, (r.lines ?? []).join('\n'));
+    assert.deepEqual(readdirSync(path.join(w.stateRoot, 'logs')), ['load-' + dayIn(zone) + '.jsonl'], zone);
+  }
 });
 
 test('drift after the plan is a conflict and the drifted file is kept', async (t) => {
