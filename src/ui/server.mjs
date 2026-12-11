@@ -1,12 +1,15 @@
 // The local UI server: serves the built web UI and a JSON API over the same engine the CLI uses,
 // on 127.0.0.1 only. The contract is a loopback checklist: an OS-assigned port, a per-launch
-// secret delivered in the URL fragment and required
-// as a bearer token on every API call, the exact Host on every request, the exact Origin on every
-// change, no CORS, reads that change nothing, and changes bound to the digest the engine computed
-// for its preview (the engine itself refuses any other digest). Each request writes one JSON line
-// to a log file outside git, one per day in the profile's zone (timeZone): route, method, status,
-// duration, outcome and error cause, never a body, a query or the secret. A process of the same OS
-// user can still read this one's memory or the browser's; that is outside what a loopback server can defend.
+// secret delivered in the URL fragment and required as a bearer token on every API call, the exact
+// Host on every request, the exact Origin on every change, no CORS, reads that change nothing, and
+// changes bound to the digest the engine computed for its preview (the engine itself refuses any
+// other digest). The page keeps the secret in its tab's sessionStorage for this origin, so a reload
+// keeps the session; a server started again has a new secret and answers 401 to the kept one. Each
+// request writes one JSON line to a log file outside git, one per day in the profile's zone
+// (timeZone): route, method, status, duration, outcome and error cause, never a body, a query or the
+// secret. A script running on this origin could read the tab's sessionStorage; the page loads no
+// script but its own (script-src 'self'). A process of the same OS user can still read this one's
+// memory or the browser's; that is outside what a loopback server can defend.
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs"
 import http from "node:http"

@@ -1,12 +1,22 @@
 // Every call carries the launch secret as a bearer token; the browser adds the page's Origin to
-// each POST, which the server requires. The secret lives in this module only, never in storage.
+// each POST, which the server requires. agenv ui opens the page with the secret in its #token=
+// fragment. The page reads it once, keeps it in this tab's sessionStorage, so a reload on this PC
+// keeps the session, and removes it from the address bar. Nothing else holds it: no localStorage, no
+// cookie, no address after that first read. A 401 (agenv ui started again with a new secret) drops it.
+const KEPT = "agenv-ui-token"
 let token = null
 
 export function takeToken() {
   const m = location.hash.match(/^#token=([A-Za-z0-9_-]{43})$/)
-  token = m ? m[1] : null
+  if (m) sessionStorage.setItem(KEPT, m[1])
   history.replaceState(null, "", location.pathname)
+  token = sessionStorage.getItem(KEPT)
   return token !== null
+}
+
+function forget() {
+  token = null
+  sessionStorage.removeItem(KEPT)
 }
 
 // How a call ends without an answer: the server stopped (offline), the session ended (401), the
@@ -34,7 +44,7 @@ async function call(path, init = {}) {
   let body
   try { body = await res.json() } catch { throw new ApiError("server", "The server answered " + res.status + " with a body that is not JSON.") }
   if (res.ok) return body
-  if (res.status === 401) { lost("ended"); throw new ApiError("session", "This window's session has ended.", body) }
+  if (res.status === 401) { forget(); lost("ended"); throw new ApiError("session", "This window's session has ended.", body) }
   if (res.status === 409) throw new ApiError("stale", "The plan changed since it was shown. Nothing was written.", body)
   if (res.status === 422) throw new ApiError("failed", said(body, res.status), body)
   throw new ApiError(res.status >= 500 ? "server" : "refused", said(body, res.status), body)

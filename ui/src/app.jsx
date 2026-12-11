@@ -6,15 +6,19 @@ import { onConnection } from "./api.js"
 import { Following } from "./following.jsx"
 import { Machines, ThisMachine } from "./machine.jsx"
 import { History } from "./history.jsx"
-import { clock, useRead } from "./ui.jsx"
+import { CliLine, clock, useRead } from "./ui.jsx"
 import { Upkeep } from "./upkeep.jsx"
 import { Workspace } from "./workspace.jsx"
 
-export function NoSession() {
+// No session: the page opened without a token, or the server refused the one this tab kept, as it does
+// once agenv ui has started again. line is the command that opens a new one, with this window's flags
+// when they were read.
+export function NoSession({ ended = false, line = "agenv ui" }) {
   return (
     <main class="lone">
       <h1>agenv</h1>
-      <p>This window has no session. Run <code>agenv ui</code> to open a new one.</p>
+      <p role={ended ? "alert" : undefined}>{ended ? "This window's session has ended." : "This window has no session."} Run this to open a new one:</p>
+      <CliLine line={line} name="the agenv ui command" />
     </main>
   )
 }
@@ -50,8 +54,8 @@ export function App() {
   useEffect(() => onConnection((kind) => setLost((l) => l ?? { kind, at: new Date() })), [])
   const machine = status.data?.session?.machine
   useEffect(() => { if (machine) document.title = machine + " against the profile · agenv" }, [machine])
-  if (lost?.kind === "ended") return <main class="lone"><h1>agenv</h1><p role="alert">This window's session has ended. Run <code>agenv ui</code> to open a new one.</p></main>
   const session = status.data?.session ?? null
+  if (lost?.kind === "ended") return <NoSession ended line={reopen(session)} />
   return (
     <div class={lost ? "shell stopped" : "shell"}>
       <a class="skip" href="#ledger-title">Skip to the ledger</a>

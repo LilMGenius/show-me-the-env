@@ -294,8 +294,10 @@ export async function happy(ctx) {
     const again = await cli(ctx, s, "contribute", "--adapter", "git", "--os", "linux", "--operation", "uninstall", "--kind", "gap", "--summary", "uninstall has no route")
     ctx.check("withdrawn-through-window-stays-withdrawn", Boolean(withdrawn) && again.exit === 4, { exit: again.exit })
 
-    await b.goto(srv.origin + "/")
-    ctx.check("reload-without-secret-has-no-session", Boolean(await b.waitFor("document.body.innerText.includes('has no session')")), null)
+    await b.reload()
+    const reloaded = await ready(b)
+    const kept = await b.evaluate("({ href: location.href, lone: Boolean(document.querySelector('main.lone')), local: localStorage.length, cookie: document.cookie })")
+    ctx.check("reload-keeps-the-session", Boolean(reloaded) && !kept.lone && kept.href === srv.origin + "/" && kept.local === 0 && kept.cookie === "", { ...kept, href: kept.href.replace(srv.secret, "<secret>") })
     ctx.check("no-page-errors-or-policy-violations", b.events.length === 0, b.events.slice(0, 5).map((e) => e.params?.entry?.text ?? e.params?.exceptionDetails?.text ?? e.method))
     ctx.check("captures-recorded", shots.length >= WIDTHS.length * 3, { dir: ctx.params.shots ? dir : "<temp>", shots: shots.map((x) => ({ view: x.view, width: x.width, image: [x.width === undefined ? null : x.width, x.height], bytes: x.bytes, file: path.basename(x.file) })) })
   })
