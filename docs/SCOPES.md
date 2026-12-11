@@ -63,4 +63,4 @@ find . -type f ! -path './.git/*' -print0 | xargs -0 sha256sum | sed -E 's|^([0-
 
 Each copy's journal intent names `dir` (the target folder) where a file write's names `file`, with `before` (`null`, `link` or the replaced folder's sha256), `after`, `copy` (the rollback folder) and `link` (what a replaced link pointed at).
 
-The browser screen (`agenv ui`) loads whole profiles only; a scope is a command-line option today.
+The browser screen (`agenv ui`) lists the profile's scopes in its Load direction beside Whole profile, one chosen at a time, each read and checked as `--scope <name>` reads and checks it (`listScopes` in [`src/scope.mjs`](../src/scope.mjs)). A scope that fails shows the sentence `--scope` exits 2 with and cannot be chosen; a chosen one plans and approves what `agenv load --scope <name>` plans and approves, to the digest.

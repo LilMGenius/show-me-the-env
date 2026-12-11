@@ -28,7 +28,7 @@ const SECURITY = { "Content-Security-Policy": CSP, "X-Frame-Options": "DENY", "X
 // preview so the page can show it.
 const PROFILE = /^[a-z0-9][a-z0-9-]{0,63}$/
 const SCOPE = /^[a-z0-9][a-z0-9-]{0,63}$/
-const READS = { "/api/status": "status", "/api/recommendations": "recommendations", "/api/save/preview": "savePreview", "/api/load/plan": "loadPlan", "/api/journal": "journal", "/api/tags": "tags", "/api/tags/create/plan": "tagsCreatePlan", "/api/tags/prune/plan": "tagsPrunePlan", "/api/catalog": "catalog", "/api/adopt/plan": "adoptPlan", "/api/contributions": "contributions" }
+const READS = { "/api/status": "status", "/api/recommendations": "recommendations", "/api/save/preview": "savePreview", "/api/load/plan": "loadPlan", "/api/load/scopes": "loadScopes", "/api/journal": "journal", "/api/tags": "tags", "/api/tags/create/plan": "tagsCreatePlan", "/api/tags/prune/plan": "tagsPrunePlan", "/api/catalog": "catalog", "/api/adopt/plan": "adoptPlan", "/api/contributions": "contributions" }
 const QUERIES = { "/api/adopt/plan": { key: "profile", test: PROFILE, required: true }, "/api/load/plan": { key: "scope", test: SCOPE, required: false } }
 const digestOnly = { digest: (v) => typeof v === "string" && DIGEST.test(v) }
 const profileDigest = { profile: (v) => typeof v === "string" && PROFILE.test(v), ...digestOnly }

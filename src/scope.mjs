@@ -277,3 +277,23 @@ export function skillCopiesAdapter({ entries, journal, stateRoot, runId }) {
     },
   };
 }
+
+// The scopes a profile holds, as agenv ui offers them: the name of each scopes/*.json in the data root,
+// read with readScope and checked with checkScope against the profile in ctx, the context a load checks
+// it in. One that fails carries the engine's sentence, the one agenv load --scope <name> exits 2 with,
+// and cannot be loaded. A profile with no scopes folder holds none.
+export function listScopes({ dataRoot, profile, ctx }) {
+  const dir = path.join(dataRoot, SCOPES_DIR);
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
+  const names = entries.filter((e) => !e.isDirectory() && e.name.endsWith('.json')).map((e) => e.name.slice(0, -'.json'.length)).sort();
+  return names.map((name) => {
+    try {
+      checkScope(readScope({ dataRoot, name, profile }), profile, ctx);
+      return { name };
+    } catch (e) {
+      if (!(e instanceof ScopeError)) throw e;
+      return { name, error: e.message };
+    }
+  });
+}

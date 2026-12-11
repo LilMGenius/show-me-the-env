@@ -7,7 +7,7 @@ import os from "node:os"
 import path from "node:path"
 import { doctor } from "../commands/doctor.mjs"
 import { init } from "../commands/init.mjs"
-import { load } from "../commands/load.mjs"
+import { load, loadScopes } from "../commands/load.mjs"
 import { save } from "../commands/save.mjs"
 import { tags } from "../commands/tags.mjs"
 import { adopt, follow } from "../commands/adopt.mjs"
@@ -66,6 +66,8 @@ export function createEngine(values, m) {
     // A scope limits the plan and its approval alike, as agenv load --scope does.
     loadPlan: (scope) => guarded(() => load(scope === undefined ? base : { ...base, scope }, m)),
     loadApply: ({ digest, scope }) => guarded(() => load({ ...base, ...(scope === undefined ? {} : { scope }), approve: digest }, m)),
+    // The scopes a load may be limited to, each checked as agenv load --scope checks it.
+    loadScopes: () => guarded(() => loadScopes(base, m)),
     // agenv tags list: the profile repository's save tags, where each lives and what retention deletes.
     // create (at the profile's HEAD, as agenv tags create without --commit) and prune each preview with
     // a digest and act only on that digest, as save does.

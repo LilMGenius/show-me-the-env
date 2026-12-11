@@ -9,6 +9,7 @@ import { ApiError, apply, read } from "./api.js"
 import { Ledger } from "./ledger.jsx"
 import { engineSentence, loadPlan, savePlan } from "./plan.js"
 import { Approval, Sheet } from "./sheet.jsx"
+import { useRead } from "./ui.jsx"
 
 const DIRECTIONS = {
   save: { read: "/api/save/preview", apply: "/api/save/apply", label: "Save to profile", what: "the save preview" },
@@ -33,6 +34,7 @@ export function Workspace({ session, status, stopped }) {
   const doctor = status.data
   const [dir, setDir] = useState("load")
   const [scope, setScope] = useState(null)
+  const scopes = useRead("/api/load/scopes")
   const [reads, setReads] = useState({ save: { phase: "reading" }, load: { phase: "reading" } })
   const [outcome, setOutcome] = useState(null)
   const [applying, setApplying] = useState(false)
@@ -45,7 +47,7 @@ export function Workspace({ session, status, stopped }) {
   const readAll = async (withStatus) => {
     const gens = { save: ++generation.current.save, load: ++generation.current.load }
     setReads((r) => ({ save: { ...r.save, phase: "reading" }, load: { ...r.load, phase: "reading" } }))
-    if (withStatus) status.reload()
+    if (withStatus) { status.reload(); scopes.reload() }
     await Promise.all(["save", "load"].map((d) => readOne(d).then((next) => settle(d, gens[d], next))))
   }
   useEffect(() => { readAll() }, [])
@@ -99,6 +101,7 @@ export function Workspace({ session, status, stopped }) {
         onChoose={choose}
         locked={applying}
         scope={dir === "load" ? scope : undefined}
+        scopes={scopes}
         onScope={scopeTo}
         onReadAgain={() => { setOutcome(null); readAll(true) }}
         stale={outcome?.kind === "stale" && outcome.dir === dir ? outcome : null}

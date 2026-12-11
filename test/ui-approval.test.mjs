@@ -22,6 +22,7 @@ const engine = {
   status: async () => ({ status: "satisfied", inventory: { tools: [] }, signing: { status: "available" }, pending: [], problems: [], session }),
   savePreview: async () => ({ status: "needs-consent", preview: { digest: DIGEST, changes: files.map((p) => ({ path: p, before: "a".repeat(64), after: "b".repeat(64) })), ...none }, next: ["agenv", "save", "--approve", DIGEST], lines: ["to write these changes run: agenv save --approve " + DIGEST] }),
   loadPlan: async () => ({ status: "needs-consent", plan: { digest: DIGEST, actions: files.map((p, i) => ({ actionId: "a" + i, adapterId: "files", operation: "configure", target: p, requires: "none" })) }, next: ["agenv", "load", "--approve", DIGEST], lines: ["to apply this plan run: agenv load --approve " + DIGEST] }),
+  loadScopes: async () => ({ status: "satisfied", scopes: [] }),
 }
 
 // Where the approval and the ledger's last line sit, in viewport pixels. Directly after means nothing

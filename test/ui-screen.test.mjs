@@ -35,6 +35,7 @@ function fakeEngine() {
     tagsCreatePlan: { status: "satisfied", lines: ["already tagged"] },
     tagsCreateApply: { status: "changed", lines: [] },
     loadApply: { status: "changed", results: [] },
+    loadScopes: { status: "satisfied", scopes: [] },
     catalog: { status: "satisfied", entries: [] },
     recommendations: { recommendations: [] },
     contributions: { drafts: [] },
@@ -71,7 +72,8 @@ async function withScreen(t, body) {
 
 const ledger = (b) => b.evaluate("document.querySelector('#ledger')?.innerText ?? ''")
 const sheet = (b) => b.evaluate("document.querySelector('.plan')?.innerText ?? ''")
-const settled = (b) => b.waitFor("document.querySelector('#ledger') && document.querySelector('#ledger').getAttribute('aria-busy') !== 'true' && !document.querySelector('#ledger [role=status]')?.textContent.startsWith('Reading')")
+// Settled: the ledger drew its plan and the header the session facts, which the banner's start line reads.
+const settled = (b) => b.waitFor("document.querySelector('#ledger') && document.querySelector('#ledger').getAttribute('aria-busy') !== 'true' && !document.querySelector('#ledger [role=status]')?.textContent.startsWith('Reading') && document.querySelector('.facts')")
 const click = (b, name) => b.evaluate("(() => { const el = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === " + JSON.stringify(name) + "); if (!el || el.disabled) return false; el.click(); return true })()")
 // The plan's approval, which follows the ledger's last line.
 const approve = (b) => b.evaluate("(() => { const el = [...document.querySelectorAll('#ledger .approve button')].find((x) => /^Approve [0-9a-f]{8}$/.test(x.textContent.trim())); el?.click(); return el?.textContent.trim() ?? null })()")
@@ -242,11 +244,11 @@ test("the first screen in each of its states", { skip }, async (t) => {
         ? { status: "needs-consent", plan: { digest: SCOPED, actions: [{ actionId: "s1", adapterId: "files", operation: "configure", target: "configs/shell/prompt.toml", requires: "none" }] }, next: ["agenv", "load", "--scope", "build-image", "--approve", SCOPED], lines: ["to apply this plan run: agenv load --scope build-image --approve " + SCOPED] }
         : { status: "satisfied", plan: { digest: "c".repeat(64), actions: [] }, lines: [] })
       answers.loadApply = (arg) => { sent = arg; return { status: "changed", results: [{ actionId: "s1", operation: "configure", status: "changed", summary: "wrote configs/shell/prompt.toml" }] } }
+      answers.loadScopes = { status: "satisfied", scopes: [{ name: "build-image" }] }
       await open()
       await settled(b)
-      await b.evaluate("[...document.querySelectorAll('#ledger .seg button')].find((x) => x.textContent.startsWith('Load from profile')).click(), true")
-      await b.waitFor("document.querySelector('#ledger input[name=scope]')")
-      await b.evaluate("(() => { const i = document.querySelector('#ledger input[name=scope]'); i.value = 'build-image'; i.form.requestSubmit(); return true })()")
+      await b.waitFor("document.querySelector('#ledger input[type=radio][value=build-image]')")
+      await b.evaluate("document.querySelector('#ledger input[type=radio][value=build-image]').click(), true")
       assert.ok(await b.waitFor("document.querySelector('#ledger').innerText.includes('configs/shell/prompt.toml') && document.querySelector('#ledger').innerText.includes('Limited to scope build-image')"), await ledger(b))
       assert.match(await sheet(b), /agenv load --scope build-image/)
       await approve(b)

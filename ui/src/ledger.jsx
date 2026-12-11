@@ -83,7 +83,7 @@ function Body({ what, read, plan, unknown, stale, dir }) {
   )
 }
 
-export function Ledger({ session, doctor, directions, dir, what, read, plan, unknown, reading, locked, onChoose, scope, onScope, onReadAgain, stale, approval }) {
+export function Ledger({ session, doctor, directions, dir, what, read, plan, unknown, reading, locked, onChoose, scope, scopes, onScope, onReadAgain, stale, approval }) {
   const title = (session ? session.machine : "This machine") + " against the profile"
   const waited = useElapsed(reading)
   return (
@@ -95,7 +95,7 @@ export function Ledger({ session, doctor, directions, dir, what, read, plan, unk
         <button type="button" class="quiet" onClick={onReadAgain} disabled={locked}>Read again</button>
       </div>
       {waited >= 30 && <p class="sub" role="status">Still reading after {waited} s. The engine may be waiting on a program it started; Read again starts the read over.</p>}
-      {scope !== undefined && <Scope scope={scope} onScope={onScope} locked={locked} />}
+      {scope !== undefined && <Scope scope={scope} scopes={scopes} onScope={onScope} locked={locked} />}
       {scope && <p class="sub">Limited to scope <span class="mono">{scope}</span>: only what scopes/{scope}.json names.</p>}
       <div class={reading && read.report ? "fade dimmed" : "fade"} key={dir}>
         <Body what={what} read={read} plan={plan} unknown={unknown} stale={stale} dir={dir} />
@@ -104,16 +104,28 @@ export function Ledger({ session, doctor, directions, dir, what, read, plan, unk
     </section>
   )
 }
-// A load limited to one scope of the profile: the name is the CLI's --scope value, checked by the
-// engine; Whole profile reads the plan without it.
-function Scope({ scope, onScope, locked }) {
-  const submit = (e) => { e.preventDefault(); const name = new FormData(e.currentTarget).get("scope").trim(); if (name) onScope(name) }
+// A load limited to one scope of the profile, as agenv load --scope <name> takes one name: each
+// scopes/*.json the engine found, checked as a load checks it, or the whole profile, one at a time.
+// A scope that fails its check shows the engine's sentence and cannot be chosen.
+function Scope({ scope, scopes, onScope, locked }) {
+  const answer = scopes.data
+  const unread = scopes.phase === "failed" ? scopes.error.message : answer?.status === "unavailable" ? engineSentence(answer) : null
+  const listed = answer?.scopes ?? []
+  if (!unread && answer && listed.length === 0) return <p class="sub">This profile has no scopes in scopes/, so a load covers the whole profile.</p>
   return (
-    <form class="scope" onSubmit={submit}>
-      <label>Scope <input name="scope" type="text" autocomplete="off" spellcheck={false} placeholder="name in scopes/" defaultValue={scope ?? ""} /></label>
-      <button type="submit" disabled={locked}>Read the scope's plan</button>
-      {scope && <button type="button" disabled={locked} onClick={() => onScope(null)}>Read the whole profile</button>}
-    </form>
+    <fieldset class="scope" disabled={locked}>
+      <legend>Scope</legend>
+      <label class="pick"><input type="radio" name="scope" value="" checked={!scope} onChange={() => onScope(null)} /><span>Whole profile</span></label>
+      {listed.map((s, i) => (
+        <label key={s.name} class={s.error ? "pick refused" : "pick"}>
+          <input type="radio" name="scope" value={s.name} checked={scope === s.name} disabled={Boolean(s.error)} aria-describedby={s.error ? "scope-why-" + i : undefined} onChange={() => onScope(s.name)} />
+          <span class="mono">{s.name}</span>
+          {s.error && <span class="why" id={"scope-why-" + i}>{s.error}</span>}
+        </label>
+      ))}
+      {scopes.phase === "reading" && !answer && <p class="dim" role="status">Reading the profile's scopes.</p>}
+      {unread && <p class="note" role="alert">The profile's scopes could not be read: {unread}</p>}
+    </fieldset>
   )
 }
 

@@ -13,10 +13,32 @@ import { EXIT } from '../schema.mjs';
 import { launchesOf, ownCopies, readCopies } from '../own-copy.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
 import { tagSettings } from '../profile-tags.mjs';
-import { checkScope, describeSkill, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
+import { checkScope, describeSkill, listScopes, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
 import { heldKeys, signingAdapter } from '../signing.mjs';
 import { archiveFor, archiveValues, checkToolArchives, parseToolArchives, placeToolArchives, unusedLines } from '../tool-archive.mjs';
 import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, jobs, knownTools, profileRoot, UsageError } from './context.mjs';
+
+// What a load reads a profile with. m.registry and m.ctx stand in for the shipped adapters and for the
+// programs, downloads, fresh launches and PATH writes a load starts (ctx.run, fetchImpl, cacheDir,
+// freshLaunch, addToPath), in tests, and m.toolCtx for the network and the download cache a
+// --tool-archive test plays. listCtx is the context the manifest lists (npm globals, plugins,
+// extensions, PATH and the rest) and a scope are checked in: what each owner program reports is
+// compared with the profile, and only a missing entry is planned.
+async function loadContext(whole, dataRoot, m) {
+  const registry = m.registry ?? (await builtinRegistry());
+  const ctx = { ...m.ctx, env: m.env, platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot, ...m.toolCtx };
+  const cpaHome = cliProxyApiHome(whole, m.home, m.platform);
+  const listCtx = { ...ctx, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, ownedPackages: toolOwnedPackages(whole, registry, ctx) };
+  return { registry, ctx, cpaHome, listCtx };
+}
+
+// The profile's scopes as agenv ui offers them, each read and checked as --scope <name> would be
+// (listScopes in src/scope.mjs). It reads only.
+export async function loadScopes(values, m) {
+  const { dataRoot, profile } = profileRoot(values, m.env);
+  const { listCtx } = await loadContext(profile, dataRoot, m);
+  return { status: 'satisfied', scopes: listScopes({ dataRoot, profile, ctx: listCtx }) };
+}
 
 export async function load(values, m) {
   const parallel = jobs(values);
@@ -24,16 +46,8 @@ export async function load(values, m) {
   const { dataRoot, profile: whole } = profileRoot(values, m.env);
   // The load log is filed by the day in the profile's zone, the one its snapshot tags are named in.
   const { timeZone } = tagSettings(whole);
-  // m.registry and m.ctx stand in for the shipped adapters and for the programs, downloads, fresh launches
-  // and PATH writes a load starts (ctx.run, fetchImpl, cacheDir, freshLaunch, addToPath), in tests, and
-  // m.toolCtx for the network and the download cache a --tool-archive test plays.
-  const registry = m.registry ?? (await builtinRegistry());
-  const ctx = { ...m.ctx, env: m.env, platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot, ...m.toolCtx };
+  const { registry, ctx, cpaHome, listCtx } = await loadContext(whole, dataRoot, m);
   const includeSecrets = Boolean(values['include-secrets']);
-  const cpaHome = cliProxyApiHome(whole, m.home, m.platform);
-  // The manifest lists (npm globals, plugins, extensions, PATH and the rest): what each owner
-  // program reports is compared with the profile, and only a missing entry is planned.
-  const listCtx = { ...ctx, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, ownedPackages: toolOwnedPackages(whole, registry, ctx) };
   // A scope is read and checked whole before anything is planned; under it the tool and file planners
   // see only the tools and files it names, and no secrets, held records or signing keys. On Linux and
   // macOS its node and npm tools are planned through their own copies' adapters.
