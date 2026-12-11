@@ -2,15 +2,15 @@
 // digest a person approves. A plan with a line this screen cannot draw offers no approval, only the
 // plan as the CLI prints it; a receipt or a failure replaces the approval with the engine's answer.
 import { commandLine } from "./plan.js"
-import { CliLine, clock, Confirm } from "./ui.jsx"
+import { CliLine, clock, Confirm, Fold } from "./ui.jsx"
 import { plural, stateWord } from "./vocab.js"
 
 const VERB = { save: ["Save", "change", "changes"], load: ["Load", "step", "steps"] }
 const groupsOf = (digest) => digest.match(/.{1,8}/g) ?? []
 
 function Seal({ state, digest }) {
-  const mark = { preview: "····", stale: digest.slice(0, 4), failed: "×", receipt: digest.slice(0, 4) }[state]
-  return <span class={"seal " + state} aria-hidden="true">{mark}</span>
+  const mark = { preview: "····", failed: "×", receipt: digest.slice(0, 4) }[state]
+  return <span class={"seal is-" + state} aria-hidden="true">{mark}</span>
 }
 
 function Digest({ plan, label }) {
@@ -31,9 +31,7 @@ function after(dir, plan, session) {
 
 function Details({ dir, plan, session }) {
   return (
-    <details class="fold inner">
-      <summary><span class="fold-title">Plan details</span></summary>
-      <div class="fold-body">
+    <Fold id="plan-details" title="Plan details" inner>
         <h3>Digest</h3>
         <p class="digest-full mono">{groupsOf(plan.digest).map((g, i) => <span key={i} class={i === 0 ? "first" : undefined}>{g}</span>)}</p>
         {plan.next && <><h3>Same plan in a terminal</h3><CliLine line={commandLine(plan.next)} name={"the agenv " + dir + " approval"} /></>}
@@ -42,14 +40,14 @@ function Details({ dir, plan, session }) {
         <pre class="lines">{plan.lines.join("\n")}</pre>
         <h3>The engine's answer</h3>
         <pre class="lines">{JSON.stringify(plan.report, null, 2)}</pre>
-      </div>
-    </details>
+    </Fold>
   )
 }
 
 function Receipt({ dir, outcome }) {
   const r = outcome.result
-  const lines = dir === "save" ? [...(r.written ?? []).map((w) => "wrote " + w), ...(r.pushed ? ["commit " + r.pushed.commit.slice(0, 12) + (r.pushed.tag ? ", tag " + r.pushed.tag : "") + ", pushed"] : [])] : (r.results ?? []).map((x) => x.status + " " + (x.summary ?? x.operation))
+  const step = (x) => (x.status === "changed" ? "" : stateWord(x.status) + ": ") + (x.summary ?? x.operation)
+  const lines = dir === "save" ? [...(r.written ?? []).map((w) => "wrote " + w), ...(r.pushed ? ["commit " + r.pushed.commit.slice(0, 12) + (r.pushed.tag ? ", tag " + r.pushed.tag : "") + ", pushed"] : [])] : (r.results ?? []).map(step)
   return (
     <div class="receipt fade" role="status">
       <div class="seal-row"><Seal state="receipt" digest={outcome.digest} /><p><strong>{dir === "save" ? "Saved" : "Loaded"}</strong> <span class="mono">{outcome.digest.slice(0, 8)}</span></p></div>

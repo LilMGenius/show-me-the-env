@@ -38,12 +38,12 @@ export function Reading({ what, state, children }) {
   return children(state.data)
 }
 
-// A section closed by default; its reads start the first time it opens.
-export function Fold({ id, title, summary, onOpen, children }) {
+// A section closed by default; nothing inside it is drawn or read before it first opens.
+export function Fold({ id, title, summary, onOpen, inner = false, children }) {
   const [opened, setOpened] = useState(false)
   const toggle = (e) => { if (e.currentTarget.open && !opened) { setOpened(true); onOpen?.() } }
   return (
-    <details class="fold" id={id} onToggle={toggle}>
+    <details class={inner ? "fold inner" : "fold"} id={id} onToggle={toggle}>
       <summary><span class="fold-title">{title}</span>{summary && <span class="dim fold-sum">{summary}</span>}</summary>
       <div class="fold-body">{opened ? children : null}</div>
     </details>
