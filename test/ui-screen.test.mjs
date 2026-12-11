@@ -287,3 +287,26 @@ test("the first open selects Load and draws the load plan", { skip }, async (t) 
     assert.ok(await b.evaluate(approval("Approve 1d2e3f40")), "the load plan's approval is missing")
   })
 })
+
+// A confirm step belongs to the plan it was opened on (visual-qa review of 2026-12-11): checking another
+// scope reads another plan, so an open confirm step must close rather than send the new plan's digest.
+test("checking another scope drops an open confirm step", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers, calls }) => {
+    const WHOLE = "aaaa1111" + "3".repeat(56), SCOPED = "bbbb2222" + "4".repeat(56)
+    const action = (target) => ({ actionId: target, adapterId: "files", operation: "configure", target, requires: "none" })
+    answers.loadScopes = { status: "satisfied", scopes: [{ name: "build-image" }] }
+    answers.loadPlan = (scope) => (scope === "build-image"
+      ? { status: "needs-consent", plan: { digest: SCOPED, actions: [action("configs/shell/prompt.toml")] }, lines: [] }
+      : { status: "needs-consent", plan: { digest: WHOLE, actions: [action("configs/shell/prompt.toml"), action("configs/editor/settings.json")] }, lines: [] })
+    await open()
+    await settled(b)
+    assert.equal(await approve(b), "Approve aaaa1111")
+    assert.ok(await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000), "the confirm step did not open")
+    await b.evaluate("document.querySelector('#ledger input[type=radio][value=build-image]').click(), true")
+    assert.ok(await b.waitFor("document.querySelector('#ledger').innerText.includes('Limited to scope build-image')"))
+    await settled(b)
+    assert.equal(await b.evaluate("Boolean(document.querySelector('.confirm'))"), false, "the confirm step opened on the whole profile stayed open on the scope's plan")
+    assert.ok(await b.evaluate(approval("Approve bbbb2222")), "the scope's plan has no approval of its own")
+    assert.ok(!calls.includes("loadApply"))
+  })
+})
