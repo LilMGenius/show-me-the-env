@@ -1,6 +1,56 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.113.0": {
+      "commits": [
+        {
+          "type": "docs",
+          "scope": "roadmap",
+          "subject": "the commands the browser screen lacked were unlisted",
+          "breaking": false,
+          "bullets": [
+            "docs/UI-GAPS.md lists every command and flag of the help against the screens and routes of agenv ui: 14 yes, 7 partly, 81 no",
+            "The roadmap carries browser screen parity as next work, and AGENTS.md names the gap list's owner",
+            "llms-full.txt regenerated"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "tags",
+          "subject": "a profile save left no dated tag to build an image from",
+          "breaking": false,
+          "bullets": [
+            "publishSnapshot dates the commit a save makes by the clock, tags it YYYYMMDD-HHMMSS in the profile zone and pushes the tag after the branch",
+            "A second save in the same second is dated and tagged one second later; a save that commits nothing makes no tag",
+            "Only the newest snapshotTags.keep tags of the pattern stay here and on origin, 30 by default from snapshotDefaults.tagKeep; other tags are never touched",
+            "Agenv tags lists the tags, the kept number and what retention deletes next; tags create and tags prune act only with --approve <digest>",
+            "snapshotTags.keep and snapshotTags.timeZone live in the profile manifest, checked by its schema and covered in src/lists.mjs",
+            "docs/CONTRACT.md, README.md, the save skill and the help describe the tags; llms-full.txt regenerated"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "tags",
+          "subject": "a save left its profile commit without a dated tag",
+          "breaking": false,
+          "bullets": [
+            "Red on the base: an approved save into a temporary profile repository with a bare remote made no YYYYMMDD-HHMMSS tag",
+            "A second save in the same second, the 31st tag under the default keep of 30, keep 3 from the profile and tags outside the pattern are pinned",
+            "Agenv tags list, create and prune with their digests, and an invalid snapshotTags.keep or timeZone exiting 2, are pinned through the CLI entry"
+          ]
+        },
+        {
+          "type": "ci",
+          "scope": "repokit",
+          "subject": "vendored copies still named the retired workshop",
+          "breaking": false,
+          "bullets": [
+            "The repokit copies name moatwheel where they named LilMSkills, byte-equal to the canonical assets at moatwheel c6517cd",
+            "Every other LilMSkills name, skill call and link names moatwheel, where the workshop's skills merged with their history on 2026-12-11"
+          ]
+        }
+      ]
+    },
     "0.112.8": {
       "commits": [
         {
