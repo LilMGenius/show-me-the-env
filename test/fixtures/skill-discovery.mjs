@@ -12,12 +12,13 @@ export const RUNNER_SKILLS = path.join(ROOT, 'scripts', 'runner-skills.mjs');
 export const github = (owner, name) => 'https://github.com/' + owner + '/' + name + '.git';
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore', windowsHide: true });
 
-// A git checkout at <root>/<folder> with an origin, a skill folder holding SKILL.md for each name (a/b nests it), a commit, and
-// origin/main at that commit so the runner task can plan it.
-export function checkout(root, folder, { origin, skills = [] } = {}) {
+// A git checkout at <root>/<folder> with an origin, a skill folder holding SKILL.md for each name (a/b nests it), each plugin addPlugin
+// writes, a commit, and origin/main at that commit so the runner task can plan it.
+export function checkout(root, folder, { origin, skills = [], plugins = [] } = {}) {
   const dir = path.join(root, folder);
   mkdirSync(dir, { recursive: true });
   for (const s of skills) addSkill(dir, s);
+  for (const p of plugins) addPlugin(dir, p);
   writeFileSync(path.join(dir, 'README.md'), folder + '\n');
   git(dir, 'init', '-q');
   if (origin) git(dir, 'remote', 'add', 'origin', origin);
@@ -32,6 +33,35 @@ export function addSkill(dir, skill) {
   mkdirSync(folder, { recursive: true });
   writeFileSync(path.join(folder, 'SKILL.md'), '---\nname: ' + path.basename(folder) + '\ndescription: an invented skill\n---\n');
   return folder;
+}
+
+// A plugin at <dir>/<at> ('.' for the checkout itself) with a skill folder for each name under its skills folder: skills/, or the
+// folder its Codex manifest (.codex-plugin/plugin.json) names as "skills" when skillsField is given. When exported, the checkout's
+// marketplace file names it the way a repository publishes a plugin: Codex's .agents/plugins/marketplace.json with the source as a
+// path, or as { source: 'local', path } when form is 'local', or Claude Code's .claude-plugin/marketplace.json with a path. A plugin
+// not exported is a tree no marketplace names, such as an imported upstream copy.
+export function addPlugin(dir, { at, skills = [], skillsField, market = 'codex', form = 'path', exported = true }) {
+  const name = path.basename(path.resolve(dir, at));
+  const skillsDir = path.resolve(dir, at, skillsField ?? 'skills');
+  for (const s of skills) {
+    const folder = path.join(skillsDir, ...s.split('/'));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path.join(folder, 'SKILL.md'), '---\nname: ' + path.basename(folder) + '\ndescription: an invented skill\n---\n');
+  }
+  if (skillsField) {
+    mkdirSync(path.resolve(dir, at, '.codex-plugin'), { recursive: true });
+    writeFileSync(path.resolve(dir, at, '.codex-plugin', 'plugin.json'), JSON.stringify({ name, skills: skillsField }, null, 2));
+  }
+  if (exported) {
+    const file = path.join(dir, ...(market === 'claude' ? ['.claude-plugin', 'marketplace.json'] : ['.agents', 'plugins', 'marketplace.json']));
+    let doc = { name: 'example-market', plugins: [] };
+    try { doc = JSON.parse(readFileSync(file, 'utf8')); } catch { /* the first plugin this marketplace names */ }
+    const source = at === '.' ? './' : './' + at;
+    doc.plugins.push({ name, source: form === 'local' ? { source: 'local', path: source } : source });
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(doc, null, 2));
+  }
+  return skillsDir;
 }
 
 export const setOrigin = (dir, url) => git(dir, 'remote', 'set-url', 'origin', url);

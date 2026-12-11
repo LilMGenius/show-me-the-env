@@ -1,7 +1,8 @@
 // skillLinks.discover replaces the hand-written skillLinks.sources: a checkout under one of the profile's roots whose origin is a
-// GitHub repository of one of its owners, which GitHub reports neither archived nor a fork, and whose skills/ folder holds a skill,
-// is linked by the next pass with no line naming it. These tests replay the two misses the hand-written list made (a module split
-// out of a checkout, a checkout renamed in place), each skip and alert, a GitHub read that fails, a profile still listing its
+// GitHub repository of one of its owners, which GitHub reports neither archived nor a fork, and which ships a skill (in its skills/
+// folder or in a plugin its marketplace file exports) is linked by the next pass with no line naming it. These tests replay the two
+// misses the hand-written list made (a module split out of a checkout, a checkout renamed in place) and the one discovery made when a
+// repository's skills sat only in its exported plugin, each skip and alert, a GitHub read that fails, a profile still listing its
 // sources, the status the pass writes and its one-line check, and every caller reading the same discovery: agenv load's skillLinks
 // list, the runner task, a scope and the skill link task's registration. Every owner, repository and skill is invented, and a fake
 // gh on PATH answers each GitHub read.
@@ -225,6 +226,71 @@ test("a scope's skill set names the folder that serves a discovered repository a
   assert.deepEqual(planned.map((s) => [s.set, s.name, s.source]), [['kit-dev', 'kit-skill', path.join(dev, 'skills', 'kit-skill')]]);
   assert.throws(() => checkScope({ ...scope, skills: { kit: ['kit-skill'] } }, profile, ctx), /kit/, 'the folder prefer passes over is no skill set');
   assert.equal(existsSync(log), false, 'resolving a scope never calls GitHub');
+});
+
+test('a repository whose skills ship only in the plugin its marketplace exports is linked, and a tree no marketplace exports is not', (t) => {
+  const w = discoveryWorld(t);
+  const flow = checkout(w.desktop, 'flow-kit', { origin: github('ExampleOrg', 'flow-kit'), plugins: [
+    { at: 'plugins/flow-kit', skills: ['flow-run', 'code-search'] },
+    { at: 'plugins/upstream', skills: ['code-search', 'page-check'], exported: false },
+  ] });
+  const both = checkout(w.desktop, 'both-kit', { origin: github('ExampleOrg', 'both-kit'), skills: ['both-root'], plugins: [
+    { at: '.', market: 'claude' },
+    { at: 'plugins/extra', skills: ['both-extra'], skillsField: './bundled/', form: 'local' },
+  ] });
+  w.gh({ 'ExampleOrg/flow-kit': {}, 'ExampleOrg/both-kit': {} });
+  w.profile({ discover: { roots, owners: ['ExampleOrg'] } });
+  const r = w.pass(['--apply']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const kit = path.join(flow, 'plugins', 'flow-kit', 'skills');
+  assert.deepEqual(w.resolved('flow-run'), w.targets.map(() => w.real(path.join(kit, 'flow-run'))));
+  assert.deepEqual(w.resolved('code-search'), w.targets.map(() => w.real(path.join(kit, 'code-search'))), 'the exported plugin serves a name the imported tree also holds, with no collision');
+  assert.deepEqual(w.resolved('page-check'), [null, null], 'a tree no marketplace exports ships nothing');
+  assert.deepEqual(w.resolved('both-root'), w.targets.map(() => w.real(path.join(both, 'skills', 'both-root'))), 'a plugin at the checkout itself is its skills/ folder, counted once');
+  assert.deepEqual(w.resolved('both-extra'), w.targets.map(() => w.real(path.join(both, 'plugins', 'extra', 'bundled', 'both-extra'))), 'the skills folder a plugin manifest names');
+  const status = w.status();
+  assert.deepEqual(status.linked.map((l) => [l.repository, l.skills, l.sources.map((s) => path.relative(l.checkout, s).replaceAll('\\', '/'))]), [
+    ['ExampleOrg/both-kit', 2, ['skills', 'plugins/extra/bundled']],
+    ['ExampleOrg/flow-kit', 2, ['plugins/flow-kit/skills']],
+  ]);
+  assert.deepEqual(status.alerts, []);
+  const check = spawnSync(process.execPath, [LINKER, '--status-check', w.statusFile], { encoding: 'utf8', windowsHide: true, env: w.env });
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+  assert.match(check.stdout, /2 repositories linked \(4 skills\), 0 excluded/);
+});
+
+test("a scope's skill set reaches every skill its repository ships, its exported plugin's included", async (t) => {
+  const w = discoveryWorld(t);
+  const both = checkout(w.desktop, 'both-kit', { origin: github('ExampleOrg', 'both-kit'), skills: ['both-root'], plugins: [{ at: 'plugins/extra', skills: ['both-extra'] }] });
+  const flow = checkout(w.desktop, 'flow-kit', { origin: github('ExampleOrg', 'flow-kit'), plugins: [{ at: 'plugins/flow-kit', skills: ['flow-run'] }] });
+  const { checkScope, planSkills } = await import('../src/scope.mjs');
+  const profile = { skillLinks: { discover: { roots, owners: ['ExampleOrg'] } } };
+  const ctx = { home: w.home, platform: process.platform, env: { ...w.env, FAKE_GH_FAIL: '1' } };
+  const scope = { file: 'scopes/image.json', tools: [], skills: { 'both-kit': ['both-root', 'both-extra'], 'flow-kit': ['flow-run'] }, files: [], lists: {} };
+  checkScope(scope, profile, ctx);
+  const planned = await planSkills({ scope, profile, ctx });
+  assert.deepEqual(planned.map((s) => [s.set, s.name, s.source ?? s.block?.reason]), [
+    ['both-kit', 'both-root', path.join(both, 'skills', 'both-root')],
+    ['both-kit', 'both-extra', path.join(both, 'plugins', 'extra', 'skills', 'both-extra')],
+    ['flow-kit', 'flow-run', path.join(flow, 'plugins', 'flow-kit', 'skills', 'flow-run')],
+  ]);
+});
+
+test('the runner task leaves a skill name a --plugin copy supplies to that copy and links the rest of each source', (t) => {
+  const w = discoveryWorld(t);
+  checkout(w.desktop, 'flow-kit', { origin: github('ExampleOrg', 'flow-kit'), plugins: [{ at: 'plugins/flow-kit', skills: ['flow-run', 'debug-loop'] }] });
+  checkout(w.desktop, 'kit', { origin: github('ExampleOrg', 'kit'), skills: ['kit-make', 'code-search'] });
+  w.gh({ 'ExampleOrg/flow-kit': {}, 'ExampleOrg/kit': {} });
+  const copy = path.join(w.home, '.codex', 'plugins', 'cache', 'example-market', 'helper', '1.0.0', 'skills', 'code-search');
+  mkdirSync(copy, { recursive: true });
+  writeFileSync(path.join(copy, 'SKILL.md'), '---\nname: code-search\ndescription: an invented skill\n---\n');
+  w.profile({ discover: { roots, owners: ['ExampleOrg'] }, runners: { hosts: ['runner-a'], root: 'C:/runner', exclude: [] } });
+  const r = spawnSync(process.execPath, [RUNNER_SKILLS, '--host', 'runner-a', '--root', 'C:/runner', '--data-root', w.dataRoot, '--dry-run', '--plugin', 'helper/code-search'], { encoding: 'utf8', windowsHide: true, env: w.env });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /sources flow-kit@[0-9a-f]{9} 2, kit@[0-9a-f]{9} 2 \| plugins helper:code-search@1\.0\.0/);
+  assert.match(r.stdout, /left to the plugin copy on every runner, which --plugin supplies: code-search\r?\n/);
+  assert.doesNotMatch(r.stdout, /shipped by two sources/);
+  assert.match(r.stdout, /dry run: would sync 4 skills to runner-a/);
 });
 
 // The repair scripts against a scheduler stub that records what they register, as test/task-guards.test.mjs runs them.
