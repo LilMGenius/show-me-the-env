@@ -2,6 +2,84 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.118.0",
+      "tag": "v0.118.0",
+      "at": "2026-12-11T15:57:33+09:00",
+      "through": "20c62196c5c8365d6742e004fe702648c7c90465",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a long path or run id widened every section past a phone",
+          "breaking": false,
+          "sha": "20c62196c5c8365d6742e004fe702648c7c90465"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the direction keys fell to 42 px on phones after a height match",
+          "breaking": false,
+          "sha": "698f82b80ec95fa0beb23df648130c44bf2e93c2"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "an open confirm step followed the ledger to the other direction",
+          "breaking": false,
+          "sha": "320cd10058714eda010e917323843de7fe7980a9"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a reason beside its badge overlapped the badge when it wrapped",
+          "breaking": false,
+          "sha": "0dd4957fb4035b879dec0c07658448b16af32ca2"
+        },
+        {
+          "type": "feat",
+          "scope": "ui",
+          "subject": "a load limited to one scope of the profile needed a terminal",
+          "breaking": false,
+          "sha": "26b0668fd0e8830e81502e16ac6abf836399e700"
+        },
+        {
+          "type": "feat",
+          "scope": "ui",
+          "subject": "tags create and prune ran only from a terminal",
+          "breaking": false,
+          "sha": "4d0aa060585b71e232d386c4b10c1c23278ab639"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the review sweep found spills and a short target on phones",
+          "breaking": false,
+          "sha": "d73ff6c81fbcc4728014fb3447a847a77875de11"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the ledger set the engine's reasons in the value typeface",
+          "breaking": false,
+          "sha": "3ce9b1deb4c42867b7403d5ff57c0016de50e952"
+        },
+        {
+          "type": "feat",
+          "scope": "ui",
+          "subject": "the screen split the difference over tabs it never fully drew",
+          "breaking": false,
+          "sha": "d1060443ab93e2c013fffb77e30578d700646030"
+        },
+        {
+          "type": "feat",
+          "scope": "ui",
+          "subject": "the screen had no route for tags and no facts for its header",
+          "breaking": false,
+          "sha": "153d2637456589912d9b2fec7d2a11beec0cd699"
+        }
+      ]
+    },
+    {
       "version": "0.117.0",
       "tag": "v0.117.0",
       "at": "2026-12-11T15:41:18+09:00",

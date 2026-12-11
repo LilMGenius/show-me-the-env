@@ -1,6 +1,164 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.118.0": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a long path or run id widened every section past a phone",
+          "breaking": false,
+          "bullets": [
+            "With every section open on a 320 px screen the page was 459 px wide: a run id and a state path the sections show had no break point, and the sections' grid column grew to the widest of them",
+            "Text now breaks anywhere when it must (paths, run ids, digests), and the sections' column is minmax(0, 1fr)",
+            "desktop-ui happy, which opens every section and sweeps 320 to 1920 px, passes again; ui/dist is rebuilt with the locked vite"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the direction keys fell to 42 px on phones after a height match",
+          "breaking": false,
+          "bullets": [
+            "On phones the direction keys keep the 44 px target; the 2 px trim that lines them up with Read again applies on wider screens only",
+            "ui/dist is rebuilt with the locked vite"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "an open confirm step followed the ledger to the other direction",
+          "breaking": false,
+          "bullets": [
+            "The plan sheet is keyed by direction, so a confirm step or a running apply never shows on the other plan; directions, Read again and the scope keys wait while an apply runs",
+            "Read again stays available while a read is out and the newest read wins; after 30 s the ledger says it is still reading",
+            "A failed apply reads the plan again, marks the sheet Failed and says what to do next; the receipt, the failure and the stale note take focus when they appear",
+            "Withdrawing a draft, stopping a follow and pruning tags each go through a confirm step with an outline key that says what cannot be undone; the follow policy waits while it is sent",
+            "Visual review: a phone reads one type step larger as the design sheet does; resource keys and group heads use body size; rows align on their baseline; the plan sheet no longer scrolls inside the page; nested boxes became rules; prose keeps a 46em measure; phone tables label their cells; the reading line keeps full contrast and holds its space; the stopped page is no longer dimmed; the window title names the machine; seal marks the digest in Plan details only when it can be approved",
+            "The screen test covers switching direction with a confirm step open and the failure's badge, focus and second read; the desktop-ui case confirms the withdraw and the stop",
+            "ui/dist is rebuilt with the locked vite"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "ui",
+          "subject": "the vocabulary exported two tables only it reads",
+          "breaking": false,
+          "bullets": [
+            "STATE and KINDS stay inside vocab.js; components read them through stateWord, count and groupTitle",
+            "ui/dist is rebuilt with the locked vite"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a reason beside its badge overlapped the badge when it wrapped",
+          "breaking": false,
+          "bullets": [
+            "The engine's note on a ledger row takes its own line under the badge or the change, which the rendered lint measured overlapping at 1280 px",
+            "ui/dist is rebuilt with the locked vite"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "ui",
+          "subject": "a load limited to one scope of the profile needed a terminal",
+          "breaking": false,
+          "bullets": [
+            "GET /api/load/plan takes one optional ?scope=<name>, checked like the CLI's scope names, and POST /api/load/apply takes the same scope beside the digest, so the plan and its approval are agenv load --scope's own",
+            "The ledger's Load from profile direction has a Scope field and a Whole profile key; the plan sheet names the scope in its command and its question",
+            "The server test covers the query and body shapes; the screen test reads and approves a scoped plan",
+            "docs/UI-GAPS.md marks load --scope yes: 18 yes, 8 partly, 77 no",
+            "ui/dist is rebuilt with the locked vite"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "ui",
+          "subject": "tags create and prune ran only from a terminal",
+          "breaking": false,
+          "bullets": [
+            "GET /api/tags/create/plan and /api/tags/prune/plan answer agenv tags create (at the profile's HEAD) and agenv tags prune without --approve; POST /api/tags/create/apply and /api/tags/prune/apply take exactly the digest the screen showed, and a stale one is a 409",
+            "Profile tags and runs previews each change, shows its lines, and approves its digest through the same confirm step; a commit other than HEAD keeps its command line",
+            "The server test covers both routes' envelope; the screen test creates a tag only through its preview and digest",
+            "docs/UI-GAPS.md marks tags prune yes and tags create partly: 17 yes, 8 partly, 78 no",
+            "ui/dist is rebuilt with the locked vite"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the review sweep found spills and a short target on phones",
+          "breaking": false,
+          "bullets": [
+            "Plan details draws nothing until it first opens, as the other sections do, so its hidden copy control no longer measured as spilling out of its frame",
+            "The skip link takes the 44 px phone target; long button labels wrap inside their frame at 320 px; the column heads a phone layout cannot use are not drawn",
+            "A load receipt names a step by the engine's summary and a step that did not change by the vocabulary's word",
+            "The seal's state classes no longer share a name with the receipt and failure blocks",
+            "ui/dist is rebuilt with the locked vite"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the ledger set the engine's reasons in the value typeface",
+          "breaking": false,
+          "bullets": [
+            "A row's detail is a value (a pin, a list entry, an archive file) in monospace; the engine's prose (why a line stays out, a consent a step asks for) is a note in the body typeface",
+            "ui/dist is rebuilt with the locked vite"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "the screen tests named a home path the openness check refuses",
+          "breaking": false,
+          "bullets": [
+            "The invented snapshot folder in both browser tests is now /profiles/snapshot, so verify's home path check passes"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "ui",
+          "subject": "UI-GAPS still described seven screens the rebuild removed",
+          "breaking": false,
+          "bullets": [
+            "Each row now says what the one-page screen does: the ledger and its approval for save and load, and the five sections that open from it",
+            "Agenv tags list and --version became yes, since the screen reads the tags and shows the version",
+            "--tool-archive, which agenv --help prints, gets its own row; the count is 103 rows, 16 yes, 7 partly and 80 no",
+            "Rows the screen answers with a command line stay no and say so"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "ui",
+          "subject": "the screen split the difference over tabs it never fully drew",
+          "breaking": false,
+          "bullets": [
+            "ui/src is rewritten from v0: the first view is the ledger of what differs between this machine and the profile, for Save to profile or Load from profile with each direction's count, beside a plan sheet whose one approval names the digest's first 8 characters",
+            "Every line the digest covers is drawn, grouped by kind and counted; lines a plan leaves out show the engine's reason; a plan holding a kind the screen cannot draw offers no approval, only the lines the CLI prints",
+            "The approval keeps its confirm step: focus moves to the question, Cancel returns it, a 409 replaces the ledger and writes nothing, a 422 shows the engine's lines as a failure, and a receipt lists the written files, commit, tag and push or the load's steps and run",
+            "This machine, Profile tags and runs, Following profiles, Upkeep and Machines start closed and read only when opened; commands without a digest show their command line with a copy control",
+            "Paper, ink and seal tokens with system fonts, type 12/14/17.5/22, light and dark; engine words become screen words in vocab.js only",
+            "A stopped server keeps the last read dimmed under one banner; an ended session says so once",
+            "ui/dist is rebuilt with the locked vite: JS 48.0 KB (16.7 KB gzip) and CSS 10.0 KB (2.8 KB gzip) in one chunk",
+            "test/ui-screen.test.mjs drives the first screen's states in a real browser; test/ui-save-plan.test.mjs keeps its three behaviours through the plan sheet; the desktop-ui case follows the new labels and keeps its four planted defects"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "ui",
+          "subject": "the screen had no route for tags and no facts for its header",
+          "breaking": false,
+          "bullets": [
+            "GET /api/tags answers agenv tags list through the same command function, behind the read envelope (secret, exact Host, GET only, no query); the server test covers it",
+            "The status answer carries this machine's name, the profile and whether it is the snapshot repository, the state folder, secrets and the agenv version, and keeps them when doctor cannot run",
+            "Agenv ui and agenv desktop start the server through one serveUi",
+            "The server and its test no longer cite a plan outside the repository"
+          ]
+        }
+      ]
+    },
     "0.117.0": {
       "commits": [
         {
