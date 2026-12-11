@@ -3,20 +3,26 @@
 // fragment. The page reads it once, keeps it in this tab's sessionStorage, so a reload on this PC
 // keeps the session, and removes it from the address bar. Nothing else holds it: no localStorage, no
 // cookie, no address after that first read. A 401 (agenv ui started again with a new secret) drops it.
+// A browser that blocks site data refuses every storage call; the token then lives in this page only,
+// and a reload finds no session.
 const KEPT = "agenv-ui-token"
 let token = null
 
+function stored(use) {
+  try { return use(sessionStorage) } catch (e) { if (e instanceof DOMException) return null; throw e }
+}
+
 export function takeToken() {
   const m = location.hash.match(/^#token=([A-Za-z0-9_-]{43})$/)
-  if (m) sessionStorage.setItem(KEPT, m[1])
   history.replaceState(null, "", location.pathname)
-  token = sessionStorage.getItem(KEPT)
+  if (m) stored((s) => s.setItem(KEPT, m[1]))
+  token = m ? m[1] : stored((s) => s.getItem(KEPT))
   return token !== null
 }
 
 function forget() {
   token = null
-  sessionStorage.removeItem(KEPT)
+  stored((s) => s.removeItem(KEPT))
 }
 
 // How a call ends without an answer: the server stopped (offline), the session ended (401), the
