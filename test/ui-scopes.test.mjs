@@ -48,7 +48,9 @@ function cli(w, ...args) {
   return { exit: r.status, json: JSON.parse(r.status === 2 ? r.stderr : r.stdout) }
 }
 
-const radios = (b) => b.evaluate("[...document.querySelectorAll('#ledger input[type=radio][name=scope]')].map((i) => ({ value: i.value, checked: i.checked, disabled: i.disabled, label: i.closest('label')?.innerText.trim() ?? '', why: i.getAttribute('aria-describedby') ? document.getElementById(i.getAttribute('aria-describedby'))?.textContent.trim() ?? null : null }))")
+// Each radio: its value, state, its label's text (the name a screen reader reads), what its row shows,
+// and the description it points at.
+const radios = (b) => b.evaluate("[...document.querySelectorAll('#ledger input[type=radio][name=scope]')].map((i) => ({ value: i.value, checked: i.checked, disabled: i.disabled, label: i.labels[0]?.innerText.trim() ?? '', row: i.closest('.pick')?.innerText.trim() ?? '', why: i.getAttribute('aria-describedby') ? document.getElementById(i.getAttribute('aria-describedby'))?.textContent.trim() ?? null : null }))")
 const settled = (b) => b.waitFor("document.querySelector('#ledger') && document.querySelector('#ledger').getAttribute('aria-busy') !== 'true' && !document.querySelector('#ledger [role=status]')?.textContent.startsWith('Reading') && document.querySelector('.plan h2')?.textContent === 'Load plan'", 60_000)
 const rowsShown = (b) => b.evaluate("[...document.querySelectorAll('#ledger table.rows td.res')].map((x) => x.textContent)")
 const digestShown = async (b) => {
@@ -81,7 +83,8 @@ test("the Load direction lists the profile's scopes and loads the one checked as
     const gone = listed.find((r) => r.value === "gone")
     assert.equal(gone.disabled, true, "a scope that fails its check can be checked")
     assert.equal(gone.why, refused.json.error, "the reason is not the engine's sentence")
-    assert.ok(gone.label.includes(refused.json.error), "the reason is not shown beside the scope")
+    assert.ok(gone.row.includes(refused.json.error), "the reason is not shown beside the scope")
+    assert.equal(gone.label, "gone", "the radio's name carries more than the scope's name")
     const before = asked.length
     await b.evaluate("document.querySelector('#ledger input[type=radio][value=gone]').click(), true")
     await new Promise((r) => setTimeout(r, 300))
