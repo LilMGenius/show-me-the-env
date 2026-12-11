@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.117.0",
+      "tag": "v0.117.0",
+      "at": "2026-12-11T15:41:18+09:00",
+      "through": "a75a8ab620c8cd9d6581c89b951e20d7dce2e14c",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "skills",
+          "subject": "new checkouts reached no agent until a list named them",
+          "breaking": false,
+          "sha": "a75a8ab620c8cd9d6581c89b951e20d7dce2e14c"
+        }
+      ]
+    },
+    {
       "version": "0.116.5",
       "tag": "v0.116.5",
       "at": "2026-12-11T14:46:50+09:00",

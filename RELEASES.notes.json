@@ -1,6 +1,35 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.117.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "skills",
+          "subject": "new checkouts reached no agent until a list named them",
+          "breaking": false,
+          "bullets": [
+            "scripts/skill-sources.mjs decides the skill sources for every caller from skillLinks.discover (roots, owners, prefer): a checkout under a root whose origin is an owner's GitHub repository, neither archived nor a fork by gh api, with a skill in skills/ and no exclusion",
+            "link-skills.mjs --data-root is the pass the agenv-skill-links task runs: it links, prunes dangling links under the roots, writes --status and exits 1 on an alert; --status-check reads that status in one line",
+            "A skill two sources ship, checkouts of one repository with none preferred, a GitHub state that cannot be read, an exclusion without a reason and a skill that could not link are alerts, and every other skill still links",
+            "runner-skills, agenv load's skillLinks list, scopes (without GitHub) and verify read the same discovery; both task scripts install skill-sources.mjs beside their runners and bake no source into the command line",
+            "A profile that still lists skillLinks.sources links and registers exactly as before; the profile schema takes discover and refuses a profile naming both",
+            "unlisted-skill-checkouts.mjs and its test are deleted, verify runs the pass without --apply in their place, and messages that said to add a checkout to skillLinks.sources say what to do now"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "skills",
+          "subject": "skill link sources were a list that missed new checkouts",
+          "breaking": false,
+          "bullets": [
+            "Replay the two misses of 2026-12-11 with invented checkouts: a module split out of a checkout and a checkout renamed in place, each linked with no profile line naming it",
+            "Cover each skip and alert, a GitHub read that fails, a profile that still lists its sources, the status and its one-line check, agenv load's skillLinks list, the runner task, a scope and the task registration",
+            "A fake gh on PATH answers every GitHub read, so no test reaches GitHub"
+          ]
+        }
+      ]
+    },
     "0.116.5": {
       "commits": [
         {
