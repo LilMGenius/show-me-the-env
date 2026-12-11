@@ -71,6 +71,16 @@ export function checkCommits(revArgs) {
   return { checked: shas.length, failures };
 }
 
+// Runner session files the tree at head still tracks at its root. The commit check reads only what a pushed commit adds, so a
+// report landed before the hook, or past it on a clone whose hook copy was older, stayed at the root and every later runner
+// clone refused to start (moatwheel 8a6a9964 and show-me-the-env 1178f86, 2026-12-07); a push to such a tree fails until the
+// files are removed.
+export function trackedSessionFiles(head) {
+  const r = git('-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', head, '--', 'out', 'STATUS.md');
+  if (r.status !== 0) throw new Error('git ls-tree ' + head + ' failed: ' + r.stderr.trim());
+  return r.stdout.split('\n').filter(Boolean);
+}
+
 // A pull request lands by a fast-forward push of its head, so the subject it lands under is the one its head commit
 // carries: exactly "<title> (#<number>)". That subject also passes the form check, since a title can push it past 72
 // characters. Returns the reasons it fails, empty when it lands as titled.
@@ -166,8 +176,11 @@ function main(argv) {
   if (!revArgs) { console.error('usage: commit-range.mjs <range> | --pr <base> <head> | --pr-head <sha> <number> <title> | --push <before> <sha> | --message <file> | --selftest'); return 2; }
   const { checked, failures } = checkCommits(revArgs);
   for (const f of failures) console.log('FAIL ' + f.sha.slice(0, 12) + '\n' + f.why.replace(/^/gm, '  '));
+  const head = mode === '--pr' || mode === '--push' ? b : (mode.split('..')[1] || 'HEAD');
+  const tracked = trackedSessionFiles(head);
+  if (tracked.length) console.log('FAIL the tree at ' + head.slice(0, 12) + ' tracks runner session files at the repository root\n' + tracked.map((f) => '  ' + f).join('\n') + '\n  remove them with git rm; a runner writes STATUS.md and out/ beside its clone');
   console.log('checked ' + checked + ' commit' + (checked === 1 ? '' : 's') + ', ' + failures.length + ' failed');
-  return failures.length ? 1 : 0;
+  return failures.length || tracked.length ? 1 : 0;
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === import.meta.filename) process.exitCode = main(process.argv.slice(2));
