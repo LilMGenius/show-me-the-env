@@ -117,13 +117,13 @@ function Scope({ scope, scopes, onScope, locked }) {
   return (
     <fieldset class="scope" disabled={locked}>
       <legend>Scope</legend>
-      <label class="pick"><input type="radio" name="scope" value="" checked={!scope} onChange={() => onScope(null)} /><span>Whole profile</span></label>
+      <div class="pick"><input id="scope-whole" type="radio" name="scope" value="" checked={!scope} onChange={() => onScope(null)} /><label for="scope-whole">Whole profile</label></div>
       {listed.map((s, i) => (
-        <label key={s.name} class={s.error ? "pick refused" : "pick"}>
-          <input type="radio" name="scope" value={s.name} checked={scope === s.name} disabled={Boolean(s.error)} aria-describedby={s.error ? "scope-why-" + i : undefined} onChange={() => onScope(s.name)} />
-          <span class="mono">{s.name}</span>
+        <div key={s.name} class={s.error ? "pick refused" : "pick"}>
+          <input id={"scope-" + i} type="radio" name="scope" value={s.name} checked={scope === s.name} disabled={Boolean(s.error)} aria-describedby={s.error ? "scope-why-" + i : undefined} onChange={() => onScope(s.name)} />
+          <label for={"scope-" + i} class="mono">{s.name}</label>
           {s.error && <span class="why" id={"scope-why-" + i}>{s.error}</span>}
-        </label>
+        </div>
       ))}
       {scopes.phase === "reading" && !answer && <p class="dim" role="status">Reading the profile's scopes.</p>}
       {unread && <p class="note" role="alert">The profile's scopes could not be read: {unread}</p>}
