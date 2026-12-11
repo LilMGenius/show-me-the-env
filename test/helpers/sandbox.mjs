@@ -8,8 +8,10 @@ import path from 'node:path';
 
 const NAMES = ['HOME', 'USERPROFILE', 'LOCALAPPDATA', 'TEMP', 'TMP', 'TMPDIR'];
 
-export function sandboxHome(t, extra = {}) {
-  const home = mkdtempSync(path.join(os.tmpdir(), 'agenv-sandbox-'));
+// parent defaults to this process's temp folder; a test that needs the fake home inside the profile's own temp folder names it,
+// since a launcher can point TEMP somewhere else (a runner session's own tmp) and the guards read the profile's folder too.
+export function sandboxHome(t, extra = {}, parent = os.tmpdir()) {
+  const home = mkdtempSync(path.join(parent, 'agenv-sandbox-'));
   const tmp = path.join(home, 'AppData', 'Local', 'Temp');
   mkdirSync(tmp, { recursive: true });
   const saved = Object.fromEntries([...NAMES, ...Object.keys(extra)].map((k) => [k, process.env[k]]));
