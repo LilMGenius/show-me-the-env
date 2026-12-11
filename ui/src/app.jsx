@@ -48,13 +48,15 @@ export function App() {
   const status = useRead("/api/status")
   const [lost, setLost] = useState(null)
   useEffect(() => onConnection((kind) => setLost((l) => l ?? { kind, at: new Date() })), [])
+  const machine = status.data?.session?.machine
+  useEffect(() => { if (machine) document.title = machine + " against the profile · agenv" }, [machine])
   if (lost?.kind === "ended") return <main class="lone"><h1>agenv</h1><p role="alert">This window's session has ended. Run <code>agenv ui</code> to open a new one.</p></main>
   const session = status.data?.session ?? null
   return (
     <div class={lost ? "shell stopped" : "shell"}>
       <a class="skip" href="#ledger-title">Skip to the ledger</a>
       <Header status={status} />
-      {lost && <p class="banner" role="alert">agenv ui stopped at {clock(lost.at)}. What was read before stays below, dimmed. Start it again: <code>{reopen(session)}</code></p>}
+      {lost && <p class="banner" role="alert">agenv ui stopped at {clock(lost.at)}. What was read before stays below and can no longer be approved. Start it again: <code>{reopen(session)}</code></p>}
       <main id="main" inert={lost ? true : undefined}>
         <Workspace session={session} status={status} stopped={Boolean(lost)} />
         <div class="more">

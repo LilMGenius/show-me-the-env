@@ -3,7 +3,7 @@
 // An approval sends the digest the sheet shows; a plan that changed since (409) replaces the ledger
 // and writes nothing, and a failure (422) shows the engine's own lines. A load may name a scope of
 // the profile, as agenv load --scope does; its plan and its approval both carry it.
-import { useEffect, useState } from "preact/hooks"
+import { useEffect, useRef, useState } from "preact/hooks"
 import { ApiError, apply, read } from "./api.js"
 import { Ledger } from "./ledger.jsx"
 import { engineSentence, loadPlan, savePlan } from "./plan.js"
@@ -34,22 +34,26 @@ export function Workspace({ session, status, stopped }) {
   const [scope, setScope] = useState(null)
   const [reads, setReads] = useState({ save: { phase: "reading" }, load: { phase: "reading" } })
   const [outcome, setOutcome] = useState(null)
+  const [applying, setApplying] = useState(false)
+  // Each direction's latest read wins: Read again may start over while a slow read is still out.
+  const generation = useRef({ save: 0, load: 0 })
+  const settle = (d, gen, next) => { if (generation.current[d] === gen) setReads((r) => ({ ...r, [d]: keep(r[d], next) })) }
 
   const pathOf = (d, s) => DIRECTIONS[d].read + (d === "load" && s ? "?scope=" + encodeURIComponent(s) : "")
   const readOne = (d, s = scope) => read(pathOf(d, s)).then((report) => ({ phase: "done", report, at: new Date() }), (error) => ({ phase: "failed", error, at: new Date() }))
   const readAll = async (withStatus) => {
+    const gens = { save: ++generation.current.save, load: ++generation.current.load }
     setReads((r) => ({ save: { ...r.save, phase: "reading" }, load: { ...r.load, phase: "reading" } }))
     if (withStatus) status.reload()
-    const [save, load] = await Promise.all([readOne("save"), readOne("load")])
-    setReads((r) => ({ save: keep(r.save, save), load: keep(r.load, load) }))
+    await Promise.all(["save", "load"].map((d) => readOne(d).then((next) => settle(d, gens[d], next))))
   }
   useEffect(() => { readAll() }, [])
   const scopeTo = async (s) => {
     setScope(s)
     setOutcome(null)
+    const gen = ++generation.current.load
     setReads((r) => ({ ...r, load: { ...r.load, phase: "reading" } }))
-    const load = await readOne("load", s)
-    setReads((r) => ({ ...r, load: keep(r.load, load) }))
+    settle("load", gen, await readOne("load", s))
   }
 
   const choose = (d) => { setDir(d); setOutcome(null) }
@@ -59,15 +63,23 @@ export function Workspace({ session, status, stopped }) {
 
   const approve = async () => {
     const shown = plan.digest
+    setApplying(true)
     try {
       const result = await apply(DIRECTIONS[dir].apply, dir === "load" && scope ? { digest: shown, scope } : { digest: shown })
       setOutcome({ kind: "receipt", dir, result, digest: shown })
+      setApplying(false)
       await readAll(true)
     } catch (e) {
+      setApplying(false)
       if (e instanceof ApiError && e.kind === "stale" && e.body) {
+        generation.current[dir]++
         setReads((r) => ({ ...r, [dir]: { phase: "done", report: e.body, at: new Date() } }))
         setOutcome({ kind: "stale", dir, digest: shown, at: new Date() })
-      } else setOutcome({ kind: "failed", dir, error: e, result: e.body, digest: shown })
+      } else {
+        // A failed apply may have written some steps, so the plan is read again under the failure.
+        setOutcome({ kind: "failed", dir, error: e, result: e.body, digest: shown })
+        if (e.kind !== "offline") await readAll(true)
+      }
     }
   }
 
@@ -84,12 +96,13 @@ export function Workspace({ session, status, stopped }) {
         unknown={unknown}
         reading={reads.save.phase === "reading" || reads.load.phase === "reading"}
         onChoose={choose}
+        locked={applying}
         scope={dir === "load" ? scope : undefined}
         onScope={scopeTo}
         onReadAgain={() => { setOutcome(null); readAll(true) }}
         stale={outcome?.kind === "stale" && outcome.dir === dir ? outcome : null}
       />
-      <Sheet session={session} dir={dir} scope={dir === "load" ? scope : null} read={current} plan={plan} outcome={outcome?.dir === dir ? outcome : null} stopped={stopped} onApprove={approve} />
+      <Sheet key={dir} session={session} dir={dir} scope={dir === "load" ? scope : null} read={current} plan={plan} outcome={outcome?.dir === dir ? outcome : null} stopped={stopped} onApprove={approve} />
     </div>
   )
 }

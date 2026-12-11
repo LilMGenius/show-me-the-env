@@ -63,29 +63,51 @@ export function CliLine({ line, name }) {
   )
 }
 
+// Seconds since active turned true, counted while it stays true; 0 otherwise.
+export function useElapsed(active) {
+  const [seconds, setSeconds] = useState(0)
+  useEffect(() => {
+    setSeconds(0)
+    if (!active) return undefined
+    const started = Date.now()
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000)
+    return () => clearInterval(timer)
+  }, [active])
+  return seconds
+}
+
+// A block that takes focus when it appears, so a keyboard or screen reader lands on the result.
+export function useArrival() {
+  const ref = useRef(null)
+  useEffect(() => { ref.current?.focus() }, [])
+  return ref
+}
+
 // The step between pressing an action and running it: focus moves to the question, Cancel returns it
 // to the action, and the action runs only from the confirm key. run returns a promise; while it
-// runs both keys stay in place and are disabled.
-export function Confirm({ action, question, confirm, note, run, disabled = false }) {
+// runs both keys stay in place and are disabled, and the time it has taken is shown. A destructive
+// action is drawn as an outline, apart from the filled approval.
+export function Confirm({ action, question, confirm, note, run, disabled = false, destructive = false }) {
   const [step, setStep] = useState("idle")
   const questionRef = useRef(null)
   const actionRef = useRef(null)
+  const seconds = useElapsed(step === "busy")
   useEffect(() => { if (step === "confirm") questionRef.current?.focus() }, [step])
   const cancel = () => { setStep("idle"); requestAnimationFrame(() => actionRef.current?.focus()) }
   const go = async () => {
     setStep("busy")
     try { await run() } finally { setStep("idle") }
   }
-  if (step === "idle") return <button type="button" class="primary" ref={actionRef} disabled={disabled} onClick={() => setStep("confirm")}>{action}</button>
+  if (step === "idle") return <button type="button" class={destructive ? undefined : "primary"} ref={actionRef} disabled={disabled} onClick={() => setStep("confirm")}>{action}</button>
   return (
     <div class="confirm" role="group" aria-label={question}>
       <p class="confirm-q" tabIndex={-1} ref={questionRef}><strong>{question}</strong></p>
       {note && <p class="dim">{note}</p>}
       <div class="actions">
         <button type="button" onClick={cancel} disabled={step === "busy"}>Cancel</button>
-        <button type="button" class="primary" onClick={go} disabled={step === "busy"} aria-busy={step === "busy" ? "true" : undefined}>{confirm}</button>
+        <button type="button" class={destructive ? "danger" : "primary"} onClick={go} disabled={step === "busy"} aria-busy={step === "busy" ? "true" : undefined}>{confirm}</button>
       </div>
-      {step === "busy" && <p class="dim" role="status">Running. This takes as long as the same command takes in a terminal.</p>}
+      {step === "busy" && <p class="dim" role="status">Running{seconds ? " for " + seconds + " s" : ""}. This takes as long as the same command takes in a terminal.</p>}
     </div>
   )
 }

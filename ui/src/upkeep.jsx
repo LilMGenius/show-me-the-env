@@ -27,7 +27,7 @@ function Draft({ item, onChanged }) {
           {d.kind === "issue"
             ? <Confirm action={"Send " + d.preview.slice(0, 8)} question={"Send this issue to " + d.target + " through your gh sign-in?"} confirm="Send the issue" run={send} />
             : <CliLine line={"agenv contribute --send " + item.id + " --approve " + d.preview + " --head <branch>"} name={"the send of " + item.id} />}
-          <button type="button" onClick={withdraw}>Withdraw {d.title}</button>
+          <Confirm action={"Withdraw " + d.title} question={"Withdraw " + d.title + "? A withdrawn draft is never sent, and agenv contribute never drafts it again."} confirm="Withdraw the draft" run={withdraw} destructive />
         </div>
       )}
       <Outcome result={result} />

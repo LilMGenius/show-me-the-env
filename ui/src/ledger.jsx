@@ -2,14 +2,14 @@
 // the lines it leaves out with the engine's reason. Nothing is folded away: every line the digest
 // covers is on the screen before the sheet beside it can approve it.
 import { groups, engineSentence } from "./plan.js"
-import { clock } from "./ui.jsx"
+import { clock, useArrival, useElapsed } from "./ui.jsx"
 import { count, groupTitle, KIND_ORDER, plural, signingWord } from "./vocab.js"
 
-function Direction({ directions, dir, onChoose }) {
+function Direction({ directions, dir, onChoose, locked }) {
   return (
     <div class="seg" role="group" aria-label="Direction">
       {directions.map((d) => (
-        <button key={d.id} type="button" aria-pressed={d.id === dir ? "true" : "false"} onClick={() => onChoose(d.id)}>
+        <button key={d.id} type="button" aria-pressed={d.id === dir ? "true" : "false"} disabled={locked} onClick={() => onChoose(d.id)}>
           {d.label}{d.count !== undefined && <span class="n">{d.count}</span>}
         </button>
       ))}
@@ -63,14 +63,19 @@ function machineLine(doctor) {
 
 const summary = (plan) => groups(plan.rows, KIND_ORDER).map(([kind, rows]) => count(rows.length, kind)).join(", ")
 
+function StaleNote({ stale, digest }) {
+  const ref = useArrival()
+  return <p class="note" role="status" tabIndex={-1} ref={ref}>The plan changed after {clock(stale.at)}: nothing was written. This is the plan as it reads now, digest <span class="mono">{digest.slice(0, 8)}</span>.</p>
+}
+
 function Body({ what, read, plan, unknown, stale, dir }) {
-  if (!read.report && read.phase === "reading") return <p class="dim" role="status">Reading {what} and this machine. The ledger appears when the read finishes.</p>
+  if (!read.report && read.phase === "reading") return <p class="reading-hold" role="status">Reading {what} and this machine. The ledger appears when the read finishes.</p>
   const why = unknown ?? (plan ? null : what + " could not be read: " + (engineSentence(read.report) ?? "the engine sent no plan"))
   if (why) return <p class="note" role="alert">{why[0].toUpperCase() + why.slice(1).replace(/\.$/, "")}. Nothing is counted as matching; Read again tries once more.</p>
   const matches = plan.status === "satisfied"
   return (
     <>
-      {stale && <p class="note" role="status">The plan changed after {clock(stale.at)}: nothing was written. This is the plan as it reads now, digest <span class="mono">{plan.digest.slice(0, 8)}</span>.</p>}
+      {stale && <StaleNote stale={stale} digest={plan.digest} />}
       {matches && <p class="matches" role="status">{dir === "save" ? "Nothing to save: the profile matches this machine." : "Nothing to load: this machine matches the profile."} Read {clock(read.at)}.</p>}
       {!matches && plan.rows.length > 0 && <p class="sub">{summary(plan)} to {dir === "save" ? "write into the profile" : "apply on this machine"}.</p>}
       {(plan.rows.length > 0 || plan.outside.length > 0) && <Rows plan={plan} />}
@@ -78,19 +83,21 @@ function Body({ what, read, plan, unknown, stale, dir }) {
   )
 }
 
-export function Ledger({ session, doctor, directions, dir, what, read, plan, unknown, reading, onChoose, scope, onScope, onReadAgain, stale }) {
+export function Ledger({ session, doctor, directions, dir, what, read, plan, unknown, reading, locked, onChoose, scope, onScope, onReadAgain, stale }) {
   const title = (session ? session.machine : "This machine") + " against the profile"
+  const waited = useElapsed(reading)
   return (
     <section class="ledger" id="ledger" aria-labelledby="ledger-title" aria-busy={reading ? "true" : undefined}>
       <h1 id="ledger-title" tabIndex={-1}><span class="path">{title}</span></h1>
       <p class="sub">{read.at ? "Read " + clock(read.at) : "Reading"}{machineLine(doctor) ? ", " + machineLine(doctor) : ""}</p>
       <div class="controls">
-        <Direction directions={directions} dir={dir} onChoose={onChoose} />
-        <button type="button" class="quiet" onClick={onReadAgain} disabled={reading}>Read again</button>
+        <Direction directions={directions} dir={dir} onChoose={onChoose} locked={locked} />
+        <button type="button" class="quiet" onClick={onReadAgain} disabled={locked}>Read again</button>
       </div>
-      {scope !== undefined && <Scope scope={scope} onScope={onScope} />}
+      {waited >= 30 && <p class="sub" role="status">Still reading after {waited} s. The engine may be waiting on a program it started; Read again starts the read over.</p>}
+      {scope !== undefined && <Scope scope={scope} onScope={onScope} locked={locked} />}
       {scope && <p class="sub">Limited to scope <span class="mono">{scope}</span>: only what scopes/{scope}.json names.</p>}
-      <div class={reading ? "fade dimmed" : "fade"} key={dir}>
+      <div class={reading && read.report ? "fade dimmed" : "fade"} key={dir}>
         <Body what={what} read={read} plan={plan} unknown={unknown} stale={stale} dir={dir} />
       </div>
     </section>
@@ -98,13 +105,13 @@ export function Ledger({ session, doctor, directions, dir, what, read, plan, unk
 }
 // A load limited to one scope of the profile: the name is the CLI's --scope value, checked by the
 // engine; Whole profile reads the plan without it.
-function Scope({ scope, onScope }) {
+function Scope({ scope, onScope, locked }) {
   const submit = (e) => { e.preventDefault(); const name = new FormData(e.currentTarget).get("scope").trim(); if (name) onScope(name) }
   return (
     <form class="scope" onSubmit={submit}>
       <label>Scope <input name="scope" type="text" autocomplete="off" spellcheck={false} placeholder="name in scopes/" defaultValue={scope ?? ""} /></label>
-      <button type="submit">Read the scope's plan</button>
-      {scope && <button type="button" onClick={() => onScope(null)}>Whole profile</button>}
+      <button type="submit" disabled={locked}>Read the scope's plan</button>
+      {scope && <button type="button" disabled={locked} onClick={() => onScope(null)}>Read the whole profile</button>}
     </form>
   )
 }

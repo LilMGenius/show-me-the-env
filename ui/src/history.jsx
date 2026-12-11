@@ -25,7 +25,7 @@ function TagChange({ kind, label, onDone }) {
       {plan && (
         <>
           <pre class="lines">{(plan.lines ?? []).join("\n")}</pre>
-          {plan.status === "needs-consent" && digest && <Confirm action={(kind === "create" ? "Approve the tag " : "Approve pruning ") + digest.slice(0, 8)} question={(kind === "create" ? "Create this tag" : "Delete these tags") + ", digest " + digest.slice(0, 8) + "?"} confirm={kind === "create" ? "Create the tag" : "Delete the tags"} run={run} />}
+          {plan.status === "needs-consent" && digest && <Confirm action={(kind === "create" ? "Approve the tag " : "Approve pruning ") + digest.slice(0, 8)} question={(kind === "create" ? "Create this tag" : "Delete these tags here and on origin; a deleted tag is gone") + ", digest " + digest.slice(0, 8) + "?"} confirm={kind === "create" ? "Create the tag" : "Delete the tags"} run={run} destructive={kind === "prune"} />}
         </>
       )}
       <Outcome result={result} />
@@ -66,7 +66,7 @@ function Runs({ data }) {
     <table class="list-table">
       <thead><tr><th scope="col">Run</th><th scope="col">Started</th><th scope="col">Written</th><th scope="col">Finished</th><th scope="col">Rolled back</th></tr></thead>
       <tbody>{data.runs.map((r) => (
-        <tr key={r.runId}><th scope="row" class="mono">{r.runId}</th><td>{when(r.startedAt)}</td><td>{r.writes}</td><td>{r.completed}</td><td>{r.rolledBack}{r.conflicts ? " (" + r.conflicts + " kept)" : ""}</td></tr>
+        <tr key={r.runId}><th scope="row" class="mono">{r.runId}</th><td data-label="Started">{when(r.startedAt)}</td><td data-label="Written">{r.writes}</td><td data-label="Finished">{r.completed}</td><td data-label="Rolled back">{r.rolledBack}{r.conflicts ? " (" + r.conflicts + " kept)" : ""}</td></tr>
       ))}</tbody>
     </table>
   )

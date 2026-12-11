@@ -140,13 +140,32 @@ test("the first screen in each of its states", { skip }, async (t) => {
       answers.saveApply = { status: "failed", lines: ["sample failure: the disk is full"] }
       await open()
       await settled(b)
+      const reads = calls.filter((c) => c === "savePreview").length
       await approve(b)
       await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
       await click(b, "Save 1 change")
       assert.ok(await b.waitFor("document.querySelector('.failure')?.innerText.includes('sample failure: the disk is full')"), await sheet(b))
       assert.match(await sheet(b), /The save failed/)
       assert.equal(await b.evaluate("Boolean(document.querySelector('.receipt'))"), false)
+      assert.equal(await b.evaluate("document.querySelector('.plan .badge.state')?.textContent"), "Failed")
+      assert.ok(await b.waitFor("document.activeElement?.classList.contains('failure')", 5000), "focus did not move to the failure")
+      const deadline = Date.now() + 5000
+      while (calls.filter((c) => c === "savePreview").length <= reads && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50))
+      assert.ok(calls.filter((c) => c === "savePreview").length > reads, "the plan was not read again after the failure")
       answers.saveApply = fakeEngine().answers.saveApply
+    })
+
+    await t.test("a confirm step belongs to its own plan: switching direction drops it", async () => {
+      answers.loadPlan = { status: "needs-consent", plan: { digest: "7c1e2a90" + "2".repeat(56), actions: [{ actionId: "l1", adapterId: "files", operation: "configure", target: "configs/sample.json", requires: "none" }] }, lines: [] }
+      await open()
+      await settled(b)
+      await approve(b)
+      await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
+      await b.evaluate("[...document.querySelectorAll('#ledger .seg button')].find((x) => x.textContent.startsWith('Load from profile')).click(), true")
+      assert.ok(await b.waitFor("document.querySelector('.plan h2')?.textContent === 'Load plan'"))
+      assert.equal(await b.evaluate("Boolean(document.querySelector('.plan .confirm'))"), false, "the save confirm step followed into the load plan")
+      assert.ok(await b.evaluate("[...document.querySelectorAll('.plan button')].some((x) => x.textContent === 'Approve 7c1e2a90')"))
+      answers.loadPlan = fakeEngine().answers.loadPlan
     })
 
     await t.test("receipt: the written files, commit, tag and push the engine returned, then the new plan", async () => {

@@ -2,7 +2,7 @@
 // digest a person approves. A plan with a line this screen cannot draw offers no approval, only the
 // plan as the CLI prints it; a receipt or a failure replaces the approval with the engine's answer.
 import { commandLine } from "./plan.js"
-import { CliLine, clock, Confirm, Fold } from "./ui.jsx"
+import { CliLine, clock, Confirm, Fold, useArrival } from "./ui.jsx"
 import { plural, stateWord } from "./vocab.js"
 
 const VERB = { save: ["Save", "change", "changes"], load: ["Load", "step", "steps"] }
@@ -33,7 +33,7 @@ function Details({ dir, plan, session }) {
   return (
     <Fold id="plan-details" title="Plan details" inner>
         <h3>Digest</h3>
-        <p class="digest-full mono">{groupsOf(plan.digest).map((g, i) => <span key={i} class={i === 0 ? "first" : undefined}>{g}</span>)}</p>
+        <p class="digest-full mono">{groupsOf(plan.digest).map((g, i) => <span key={i} class={i === 0 && plan.approvable ? "first" : undefined}>{g}</span>)}</p>
         {plan.next && <><h3>Same plan in a terminal</h3><CliLine line={commandLine(plan.next)} name={"the agenv " + dir + " approval"} /></>}
         {plan.approvable && <><h3>After approval</h3><ul class="plain">{after(dir, plan, session).map((l) => <li key={l}>{l}</li>)}</ul></>}
         <h3>What the CLI prints</h3>
@@ -45,39 +45,42 @@ function Details({ dir, plan, session }) {
 }
 
 function Receipt({ dir, outcome }) {
+  const ref = useArrival()
   const r = outcome.result
   const step = (x) => (x.status === "changed" ? "" : stateWord(x.status) + ": ") + (x.summary ?? x.operation)
   const lines = dir === "save" ? [...(r.written ?? []).map((w) => "wrote " + w), ...(r.pushed ? ["commit " + r.pushed.commit.slice(0, 12) + (r.pushed.tag ? ", tag " + r.pushed.tag : "") + ", pushed"] : [])] : (r.results ?? []).map(step)
   return (
-    <div class="receipt fade" role="status">
+    <div class="receipt fade" role="status" tabIndex={-1} ref={ref}>
       <div class="seal-row"><Seal state="receipt" digest={outcome.digest} /><p><strong>{dir === "save" ? "Saved" : "Loaded"}</strong> <span class="mono">{outcome.digest.slice(0, 8)}</span></p></div>
       <ul class="plain">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
-      {r.runId && <p class="dim">Run <span class="mono">{r.runId}</span>. Copies of the files it replaced are under rollback in the state folder.</p>}
+      {r.runId && <p class="dim">Run <span class="mono nowrap">{r.runId}</span>. Copies of the files it replaced are under rollback in the state folder.</p>}
     </div>
   )
 }
 
 function Failure({ dir, outcome }) {
+  const ref = useArrival()
   const r = outcome.result
   const written = (r?.results ?? []).filter((x) => x.status === "changed").length
   return (
-    <div class="failure fade" role="alert">
+    <div class="failure fade" role="alert" tabIndex={-1} ref={ref}>
       <div class="seal-row"><Seal state="failed" digest={outcome.digest} /><p><strong>{dir === "save" ? "The save failed" : "The load failed"}</strong></p></div>
       <p>{outcome.error.message}</p>
       {r?.results && <p class="dim">{plural(written, "step was", "steps were")} written before it stopped{r.runId ? "; run " + r.runId + " keeps copies of what they replaced" : ""}.</p>}
+      <p class="dim">The plan below was read again after the failure; approve it once the cause is fixed.</p>
     </div>
   )
 }
 
 export function Sheet({ session, dir, scope, read, plan, outcome, stopped, onApprove }) {
   const [Verb, one, many] = VERB[dir]
-  const state = outcome?.kind === "receipt" ? outcome.result.status : plan ? plan.status : read.phase === "reading" ? null : "unavailable"
+  const state = outcome?.kind === "receipt" ? outcome.result.status : outcome?.kind === "failed" ? "failed" : plan ? plan.status : read.phase === "reading" ? null : "unavailable"
   const body = () => {
     if (!plan) return <p class="dim">{read.phase === "reading" ? "The approval appears when the read finishes." : "No plan to approve: it could not be read."}</p>
     if (plan.status === "satisfied") return <p class="dim">Nothing to approve.</p>
     if (plan.undrawn.length) return (
       <div class="cannot">
-        <p><strong>Cannot approve here.</strong> This plan holds a kind of change this screen cannot draw ({plan.undrawn.join(", ")}), so here it is as agenv {dir} prints it. Its last line is the command that approves it.</p>
+        <p><strong>Cannot approve here.</strong> This plan holds a kind of change this screen cannot draw, so here it is as agenv {dir} prints it. Its last line is the command that approves it.</p>
         <pre class="lines">{plan.lines.join("\n")}</pre>
       </div>
     )

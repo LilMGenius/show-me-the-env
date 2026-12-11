@@ -69,18 +69,22 @@ function Update({ id, check, onDone }) {
 function Follow({ e, onChanged }) {
   const [check, setCheck] = useState(null)
   const [result, setResult] = useState(null)
-  const post = (path, body, keep) => apply(path, body).then((r) => { if (keep) setCheck(r); else { setResult(null); onChanged() } }, setResult)
+  const [busy, setBusy] = useState(false)
+  const post = (path, body, keep) => {
+    setBusy(true)
+    return apply(path, body).then((r) => { if (keep) setCheck(r); else { setResult(null); onChanged() } }, setResult).finally(() => setBusy(false))
+  }
   const policy = e.adoption.policy
   return (
     <>
       <div class="seg" role="group" aria-label={"Follow policy of " + e.id}>
         {Object.entries(POLICY).map(([value, label]) => (
-          <button key={value} type="button" aria-pressed={value === policy ? "true" : "false"} onClick={() => value !== policy && post("/api/follow/settings", { profile: e.id, policy: value })}>{label}</button>
+          <button key={value} type="button" aria-pressed={value === policy ? "true" : "false"} disabled={busy} onClick={() => value !== policy && post("/api/follow/settings", { profile: e.id, policy: value })}>{label}</button>
         ))}
       </div>
       <div class="row-actions">
-        <button type="button" onClick={() => post("/api/follow/check", { profile: e.id }, true)}>Check {e.id} for an update</button>
-        <button type="button" onClick={() => post("/api/follow/settings", { profile: e.id, stop: true })}>Stop following {e.id}</button>
+        <button type="button" disabled={busy} onClick={() => post("/api/follow/check", { profile: e.id }, true)}>Check {e.id} for an update</button>
+        <Confirm action={"Stop following " + e.id} question={"Stop following " + e.id + "? No later revision is applied; what it installed stays."} confirm="Stop following" run={() => post("/api/follow/settings", { profile: e.id, stop: true })} destructive />
       </div>
       <p class="dim">Under {POLICY["compatible-auto"].toLowerCase()}, a check applies an update that asks for nothing new without showing it first.</p>
       <Outcome result={result} />
@@ -96,7 +100,7 @@ function Entry({ e, onChanged }) {
       <div class="entry-head"><h3 id={"p-" + e.id} class="mono">{e.id}</h3><span class="badge state">{statusOf(e)}</span></div>
       <p>{e.intendedWorkflow}</p>
       <p class="dim">by {e.creator}, {e.license}, {e.platforms.join(", ")}{e.runsHere ? "" : " (not this machine)"}; asks for {e.permissions.length ? e.permissions.join(", ") : "nothing"}; {plural(e.tools.length, "tool", "tools")}{e.tools.length ? ": " + e.tools.map((t) => t.id + " " + t.version).join(", ") : ""}</p>
-      {!e.adoption && e.runsHere && <button type="button" aria-expanded={open ? "true" : "false"} onClick={() => setOpen(!open)}>Review adopting {e.id}</button>}
+      {!e.adoption && e.runsHere && <button type="button" class="toggle" aria-expanded={open ? "true" : "false"} onClick={() => setOpen(!open)}>Review adopting {e.id}</button>}
       {!e.adoption && open && <Adopt id={e.id} onDone={onChanged} />}
       {e.adoption?.following && <Follow e={e} onChanged={onChanged} />}
     </li>

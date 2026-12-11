@@ -11,7 +11,7 @@ function Tools({ doctor }) {
     <table class="list-table">
       <thead><tr><th scope="col">Tool</th><th scope="col">Here</th><th scope="col">Location</th></tr></thead>
       <tbody>{tools.map((t) => (
-        <tr key={t.id}><th scope="row" class="mono">{t.id}</th><td class="state">{toolHere(t, failures.get(t.id))}</td><td class="path mono">{t.route?.realPath ?? ""}</td></tr>
+        <tr key={t.id}><th scope="row" class="mono">{t.id}</th><td class="state" data-label="Here">{toolHere(t, failures.get(t.id))}</td><td class="path mono" data-label="Location">{t.route?.realPath ?? ""}</td></tr>
       ))}</tbody>
     </table>
   )
