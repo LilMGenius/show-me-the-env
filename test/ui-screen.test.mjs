@@ -407,3 +407,17 @@ test("the ledger's rows hold their place when the scope list answers late", { sk
     assert.ok(before === null || Math.abs(after - before) <= 2, "the rows moved " + Math.round(after - (before ?? after)) + " px when the scope list answered")
   })
 })
+
+// A scope checked after the server stopped shows that its plan could not be read (visual-qa round 3,
+// H12), not a read that never ends: the plan read before was for another scope.
+test("a scope checked after the server stopped says its plan could not be read", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers, server }) => {
+    answers.loadScopes = { status: "satisfied", scopes: [{ name: "build-image" }] }
+    await open()
+    await settled(b)
+    await server.close()
+    await b.evaluate("document.querySelector('#ledger input[type=radio][value=build-image]').click(), true")
+    assert.ok(await b.waitFor("document.querySelector('.banner')?.innerText.includes('agenv ui stopped at')"), await b.evaluate("document.body.innerText"))
+    assert.ok(await b.waitFor("document.querySelector('#ledger').innerText.includes('could not be read')", 5000), "the ledger reads forever: " + (await ledger(b)))
+  })
+})
