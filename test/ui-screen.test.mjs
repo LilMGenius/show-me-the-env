@@ -262,3 +262,18 @@ test("stopped: with the server gone the page says so once and keeps the last rea
     assert.ok((await ledger(b)).includes("configs/sample.json"), "the last read is gone")
   })
 })
+
+// The first open selects Load (founder ruling of 2026-12-11, ruling 4): a person opening the screen
+// on a machine is first asked what the profile would bring onto it.
+test("the first open selects Load and draws the load plan", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers }) => {
+    answers.loadPlan = { status: "needs-consent", plan: { digest: "1d2e3f40" + "6".repeat(56), actions: [{ actionId: "f1", adapterId: "files", operation: "configure", target: "configs/first/open.json", requires: "none" }] }, lines: [] }
+    await open()
+    await settled(b)
+    assert.match(await b.evaluate("document.querySelector('#ledger [aria-pressed=true]')?.textContent ?? ''"), /^Load from profile/)
+    assert.equal(await b.evaluate("document.querySelector('.plan h2')?.textContent"), "Load plan")
+    assert.match(await ledger(b), /configs\/first\/open\.json\s+set up/)
+    assert.ok(!(await ledger(b)).includes("configs/sample.json"), "the ledger draws the save preview")
+    assert.ok(await b.evaluate(approval("Approve 1d2e3f40")), "the load plan's approval is missing")
+  })
+})
