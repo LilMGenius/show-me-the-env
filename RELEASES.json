@@ -2,6 +2,154 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.120.0",
+      "tag": "v0.120.0",
+      "at": "2026-12-11T19:57:58+09:00",
+      "through": "51ce5e5f540397d4dae62cf7f23d36d35f81c1fc",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "prose lines still ran to 82 characters on a desktop",
+          "breaking": false,
+          "sha": "51ce5e5f540397d4dae62cf7f23d36d35f81c1fc"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the confirm step ran on until the plan was read again",
+          "breaking": false,
+          "sha": "8e3825b0c5bee91a30fbdea0122ec765948052fa"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a scope checked after the server stopped read forever",
+          "breaking": false,
+          "sha": "85fbd300a990954df783b71dd5088fd9d9c644e2"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "rows drawn before the scope list arrived dropped by its height",
+          "breaking": false,
+          "sha": "cda09dda23e6c3efbcd86b42c5b950c8ad2a72fc"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the direction keys moved down when doctor answered on phones",
+          "breaking": false,
+          "sha": "405dab5004717b290cc39ee5fcd547bfde7eca32"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a header label broke inside its word beside a long value",
+          "breaking": false,
+          "sha": "ccd8473722c8fb0d69a7e615fbd70f83cf27dde8"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "This machine drew nothing while doctor was still reading",
+          "breaking": false,
+          "sha": "4f27f29261bfdbc447e07992d8d4915cda380ead"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the header waited on doctor and long paths moved the ledger",
+          "breaking": false,
+          "sha": "91c4253c787e0f5f3244db23a82ae3dc0362094c"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the second review found doubled rules and long lines of prose",
+          "breaking": false,
+          "sha": "de7e0662486580f18e6e02f8db82018a20a1a95f"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a refused scope's radio read its reason twice, rows sat still",
+          "breaking": false,
+          "sha": "4d2f747e88bfb60fdd6e0450a1a1757d45383360"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the last plan stayed approvable while a scope's plan was read",
+          "breaking": false,
+          "sha": "cbbd7f55fd63dc6be003c377a0e0c3eaee01b607"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the ledger jumped when the session facts arrived after it",
+          "breaking": false,
+          "sha": "03a7f3f886e28e899b927da38d45f5ea05f8af09"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a browser that blocks storage drew a blank page with the token",
+          "breaking": false,
+          "sha": "33d4a2ee4db7e8b921e2402f53cfb48d716f1506"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a confirm step stayed open on another scope's plan",
+          "breaking": false,
+          "sha": "4b674a8d9a1a0ba09611c5fa7d7dd054229b23aa"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a refused scope and the chosen direction were hard to see",
+          "breaking": false,
+          "sha": "07151e81985c6e2e2a9eb5f846118977ef1505b6"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the review sweep found scope radios under the pointer floor",
+          "breaking": false,
+          "sha": "4a395330597054a853f978084930b6a873adc19e"
+        },
+        {
+          "type": "feat",
+          "scope": "ui",
+          "subject": "a scope had to be typed by name instead of picked from a list",
+          "breaking": false,
+          "sha": "17d51e4a9419a1b4ec31e1745f099ba9c1e73a29"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the screen opened on the save preview instead of the load plan",
+          "breaking": false,
+          "sha": "d98e5c95f87aef48cd6dd9148c9548dd4afc504b"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a reload of the screen ended its session on the same PC",
+          "breaking": false,
+          "sha": "76d4d8a77901acc6802f5766c70c77021cf1d660"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the approval stood above the ledger lines it covered",
+          "breaking": false,
+          "sha": "30265edecf6af49483d325d5c5f24f8df73f976e"
+        }
+      ]
+    },
+    {
       "version": "0.119.1",
       "tag": "v0.119.1",
       "at": "2026-12-11T19:29:32+09:00",

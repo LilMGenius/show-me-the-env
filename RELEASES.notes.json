@@ -1,6 +1,397 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.120.0": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "prose lines still ran to 82 characters on a desktop",
+          "breaking": false,
+          "bullets": [
+            "The measure on notes, the confirm step's sentences, a refused scope's reason and the no-session sentence is 60ch, about 70 letters of the system sans; 70ch let a line run to 82",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the confirm step ran on until the plan was read again",
+          "breaking": false,
+          "bullets": [
+            "The step that sends a digest now ends when the engine answers it; the plan is read again behind the receipt instead of inside the step, so Running and the disabled keys go with the answer",
+            "While that read runs, the digest the receipt applied is neither offered for approval nor shown in the sheet as not approved; the new plan takes its place when the read lands",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a scope checked after the server stopped read forever",
+          "breaking": false,
+          "bullets": [
+            "With the server gone, the last plan read stays on screen only when it was read for the scope now checked; a plan for another scope gives way to the read's own failure, so the ledger says the scope's plan could not be read beside the banner",
+            "Only a load read carries a scope; a save read has none, so it is kept as before",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "rows drawn before the scope list arrived dropped by its height",
+          "breaking": false,
+          "bullets": [
+            "The Load ledger keeps its reading line until the first read of the scope list settles, so its rows appear once, below the full list, and never move when the list arrives late",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held that a receipt ends the step that sent it",
+          "breaking": false,
+          "bullets": [
+            "With the reread after an approval held, the test requires the confirm step gone, no unapproved digest in the sheet and no Approve for the applied digest once the receipt shows, then the new plan once the read lands",
+            "Fails today: the confirm step keeps running until the plan is read again, and the sheet shows the applied digest as not approved under its own receipt"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held what a scope checked offline shows",
+          "breaking": false,
+          "bullets": [
+            "The test stops the server, checks a scope and requires the banner and, in the ledger, the note that the scope's plan could not be read",
+            "Fails today: the plan read before was for the whole profile, so the ledger keeps saying it is reading, for good"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held the rows still when the scope list answers late",
+          "breaking": false,
+          "bullets": [
+            "With the scope list's read held, the test lets the plan draw, then releases the list of three scopes and requires the ledger's rows to stay within 2 px, or to have waited for the list",
+            "Fails today: the rows are drawn under one reading line and drop by the height of the list when it arrives"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the direction keys moved down when doctor answered on phones",
+          "breaking": false,
+          "bullets": [
+            "The line under the ledger's title says it is reading this machine until doctor answers, and on phones it keeps two lines' room, the length doctor's facts take there, so the keys, the scope list and the rows hold their place",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a header label broke inside its word beside a long value",
+          "breaking": false,
+          "bullets": [
+            "The labels of the header's facts no longer shrink, so Machine, Profile, State and Secrets stay whole at 320 px and only the value beside them wraps",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held the direction keys still when doctor answers",
+          "breaking": false,
+          "bullets": [
+            "At 390 px the test holds doctor's answer until the ledger has drawn, then requires the direction keys to stay within 2 px when the line under the title gains doctor's facts",
+            "Fails today: that line grows to a second line and pushes the keys, the scope list and the rows down 23 px"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held a header label whole beside a long machine name",
+          "breaking": false,
+          "bullets": [
+            "At 320 px with a long invented machine name, every label of the header's facts must stay on one line",
+            "Fails today: Machine breaks inside its word, since the label shrinks with its value"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "This machine drew nothing while doctor was still reading",
+          "breaking": false,
+          "bullets": [
+            "With the session facts read apart from doctor, the page and its sections stand before doctor answers; This machine opened in that time drew an empty body. It now says it is reading this machine until doctor answers or fails",
+            "The desktop-ui failure variant found it: its missing-tool check read the section before doctor answered and saw no row; it now fails only its planted checks again",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the header waited on doctor and long paths moved the ledger",
+          "breaking": false,
+          "bullets": [
+            "GET /api/session answers the facts agenv ui started with at once, with the envelope every read has; doctor's status answer no longer carries them, so the header stands before doctor's slower answer",
+            "The header and the window title read the session facts from that route; the ledger no longer moves when doctor answers, even with paths that wrap on a phone",
+            "The server and screen tests' fake engines answer the new read; UI-GAPS names the route",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held the ledger still for profile paths that wrap",
+          "breaking": false,
+          "bullets": [
+            "The test now gives the session profile, state and snapshot paths long enough to wrap at 390 px, holds doctor's answer, and requires the ledger to stay within 2 px when doctor answers and the header to show the profile path",
+            "The fake engine answers the session facts on their own, as a read separate from doctor",
+            "Fails today: the facts ride on doctor's answer, so the header grows by the wrapped paths when it lands and the ledger moves 230 px"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the second review found doubled rules and long lines of prose",
+          "breaking": false,
+          "bullets": [
+            "On phones a group's heading drew its own darker rule and its row a lighter one 8 px below; the heading row now carries the one darker rule",
+            "Notes, the confirm step's sentences, a refused scope's reason and the no-session sentence stop at 70 characters a line instead of 46em, which ran to 99",
+            "The sheet says the approval follows the ledger's last line, which reads true whether the sheet stands beside the ledger or below it",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a refused scope's radio read its reason twice, rows sat still",
+          "breaking": false,
+          "bullets": [
+            "Each scope row is the radio and a label holding the scope's name alone, so a screen reader names the radio by the scope and reads the engine's sentence once, as its description; the sentence stays on screen in the row",
+            "The label fills its row, a full target high, and the sentence takes its own row below, so a refused scope keeps the same spacing as the others",
+            "A row shows hover on its ring and a wash while pressed, which the drawn radio had lost",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the last plan stayed approvable while a scope's plan was read",
+          "breaking": false,
+          "bullets": [
+            "Each load read keeps the scope it was made for, and the ledger, the direction count, the sheet and the approval use it only for that scope; while another scope's plan is read the ledger says it is reading and nothing is offered",
+            "Before, the whole profile's Approve stayed live after a scope was checked and asked about its steps under the new scope; the engine refused the old digest, but the question was false",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held that a scope's plan is approved only once read",
+          "breaking": false,
+          "bullets": [
+            "With the scope's read held, the test checks the scope and requires no Approve in the ledger and no whole-profile count in the sheet until the scope's own plan arrives with its own Approve",
+            "Fails today: the whole profile's Approve stays live during the read, and pressing it would ask about three steps under the scope and send the old digest"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held a refused scope's name apart from its reason",
+          "breaking": false,
+          "bullets": [
+            "The scope list test now reads each radio's label, the name a screen reader gives it, and requires the refused one to be named by its scope alone while the engine's sentence stays its description and stays on screen in its row",
+            "Fails today: the sentence sits inside the label, so the radio's name repeats its description"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the ledger jumped when the session facts arrived after it",
+          "breaking": false,
+          "bullets": [
+            "While the session facts are read, the header draws the same four facts with the word reading and is marked busy, instead of one sentence that later grew into five lines",
+            "On phones each fact takes its own line under the wordmark, so the header keeps its height from reading to read; the ledger at 390 px no longer moves 80 px",
+            "The screen tests and the desktop-ui case wait for the header to stop being busy where they read the facts",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held the ledger still when the session facts arrive",
+          "breaking": false,
+          "bullets": [
+            "At 390 px the test holds the status read until the ledger has drawn, then lets the session facts in and requires the ledger to stay within 2 px of where it was",
+            "Fails today: the header grows from one line to five and pushes the ledger down 80 px"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a browser that blocks storage drew a blank page with the token",
+          "breaking": false,
+          "bullets": [
+            "The page now clears the address bar before it touches storage, and a storage call the browser refuses keeps the token in the page only, as before this unit; a reload there finds no session and says so",
+            "Only the browser's own refusal (a DOMException) is taken this way; any other error still stops the page",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a confirm step stayed open on another scope's plan",
+          "breaking": false,
+          "bullets": [
+            "The approval's confirm step is keyed to the digest and scope it was opened on, so checking another scope closes it at once, and a read that brings another digest closes it too; the new plan shows its own Approve",
+            "Before, the open step followed the scope switch and its confirm key would have sent the scope's digest, which no Approve press had named",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held the screen open in a browser that blocks storage",
+          "breaking": false,
+          "bullets": [
+            "A browser whose every sessionStorage call throws, as one blocking site data does, opens the screen from its address: the ledger must read, the address bar must lose the token, and a reload must show the no-session screen",
+            "The browser helper gains beforeLoad(), a script every document of the page runs first",
+            "Fails today: takeToken throws before it clears the address or draws anything, so the page stays blank with the token in the address bar"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held that a scope switch closes an open confirm step",
+          "breaking": false,
+          "bullets": [
+            "A fake engine answers a whole-profile plan and a scoped one; the test opens the confirm step on the whole profile, checks the scope and requires the confirm step gone, the scope's own approval drawn and nothing applied",
+            "Fails today: the confirm step stays open and its confirm key would send the scope's digest, which no Approve press named"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a refused scope and the chosen direction were hard to see",
+          "breaking": false,
+          "bullets": [
+            "The scope radios are drawn from the palette: an ink ring, a filled dot when checked, and a dashed ring for a refused scope, which the native radio drew at 1.5:1 in light and like the others in dark",
+            "The chosen direction gets a deeper wash and a check before its label; both keys keep the check's slot, so neither changes width when the choice moves, and on phones their side padding is one step smaller",
+            "The no-session screen is titled No session, or Session ended after a 401, and says agenv ui was started again; the page title follows it",
+            "A refusal under a scope and the confirm step's sentences stop at 46em, as other notes do; a failed apply says its plan's approval is at the end of the ledger",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the review sweep found scope radios under the pointer floor",
+          "breaking": false,
+          "bullets": [
+            "The uiux sweep at 320, 390 and 1440 measured each scope radio at 16 by 16 px, under the 24 px floor of WCAG 2.5.8; it is now 24 px, and its whole row, a target high, stays its label",
+            "A profile the engine cannot read no longer prints its sentence twice: the scope list stays away and the ledger's own note gives the load plan's reason, which is the same failure",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "ui",
+          "subject": "a scope had to be typed by name instead of picked from a list",
+          "breaking": false,
+          "bullets": [
+            "listScopes, added at the end of src/scope.mjs, names each scopes/*.json of the data root, read with readScope and checked with checkScope; one that fails carries the sentence agenv load --scope exits 2 with",
+            "Agenv load reads a profile in one context, now shared with loadScopes, so the list checks each scope exactly as a scoped load does; the CLI's own behaviour is unchanged",
+            "GET /api/load/scopes serves the list with the envelope every read has: the secret, the exact Host, no query and GET only",
+            "The Load direction lists the scopes as native radio inputs beside Whole profile, one at a time as --scope takes one name; a refused scope shows its sentence, linked as its description, and cannot be chosen, and a profile with none says so in one line",
+            "Checking a scope reads the plan limited to it, which the sheet names as agenv load --scope <name>; Read again reads the list again",
+            "The screen tests wait for the header's session facts before stopping the server, since the start line the banner prints reads them",
+            "UI-GAPS and SCOPES describe the list; ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held that a scope is picked from the profile's list",
+          "breaking": false,
+          "bullets": [
+            "The real engine over an invented profile with two scopes, one naming a file the profile does not hold and a note that is no scope: the Load direction must list the three scope files beside Whole profile as radio inputs, one checked at a time",
+            "The refused scope must show the sentence agenv load --scope gives in a terminal and stay unchecked with no plan read; checking a scope must draw the plan and digest agenv load --scope <name> previews, and Whole profile the unscoped one",
+            "The server test reads the list from GET /api/load/scopes with the same envelope as every read: the secret is required, a query and a POST are refused, and only the engine's list runs",
+            "Fails today: the screen offers a typed name field and the server has no such route"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the screen opened on the save preview instead of the load plan",
+          "breaking": false,
+          "bullets": [
+            "The first open selects Load from profile, so the ledger and its approval show what the profile would bring onto this machine; Save to profile stays one click away with its count",
+            "The screen tests and the save-plan tests choose Save to profile where they drive the save preview; UI-GAPS names the direction the screen opens on",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held that the first screen opens on the load plan",
+          "breaking": false,
+          "bullets": [
+            "A real browser opens the screen over a fake engine whose load plan sets up one file: the selected direction must be Load from profile, the sheet the Load plan, and the ledger and its approval the load plan's",
+            "Fails today: the first screen selects Save to profile and draws the save preview"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "a reload of the screen ended its session on the same PC",
+          "breaking": false,
+          "bullets": [
+            "The page reads the #token= fragment once, keeps the token in its tab's sessionStorage and removes it from the address bar; a reload takes it from there. Nothing else holds it: no localStorage, no cookie, no address after the first read",
+            "A 401, which a server started again with a new secret answers, clears the kept token and shows the no-session screen with the agenv ui line, with this window's flags when they were read, and its copy control",
+            "The server keeps its envelope; its header now says where the page keeps the secret and the one threat left, a script on this origin, which script-src 'self' keeps out",
+            "The desktop-ui QA case checks that a reload keeps the session instead of losing it",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held a session across a reload of the screen",
+          "breaking": false,
+          "bullets": [
+            "A real browser opens the screen with its token, then reloads it: the ledger must read again with no no-session screen, the address bar must hold no token, and the token must sit in the tab's sessionStorage only, never localStorage or a cookie",
+            "A second case puts a local front door before the server, starts the server again with a new secret behind it and reloads: the 401 must show the no-session screen with the agenv ui line and leave sessionStorage empty, and the new server must run nothing",
+            "The browser helper gains reload(), the browser's own reload of the current address",
+            "Fails today: the token lives in the page's memory only, so nothing is kept"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the approval stood above the ledger lines it covered",
+          "breaking": false,
+          "bullets": [
+            "The Approve button and its confirm step now follow the ledger's last line inside the ledger, so a person passes every line before reaching it at every width; a short ledger shows it right below its rows",
+            "The plan sheet keeps what the digest covers, the digest and the plan details, and says the approval is at the end of the ledger",
+            "A plan with a line the screen cannot draw, or one that cannot run, still draws no button; the pin and list rows of a save are unchanged",
+            "The screen tests look for the approval after the ledger's rows; UI-GAPS describes the new place",
+            "ui/dist is rebuilt from the sources with the locked vite 8.3.5"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ui",
+          "subject": "nothing held the approval below a long ledger's last line",
+          "breaking": false,
+          "bullets": [
+            "A real browser draws a 250-line save plan at 1440x900 and 390x844 from a fake engine and measures where the Approve button lands",
+            "At first paint the button must sit below the last ledger line and outside the viewport, with no heading between them; scrolled to the end it is in view and enabled, and its confirm step also follows the last line",
+            "Fails today: the button sits in the plan sheet at the top, under the Save plan heading"
+          ]
+        }
+      ]
+    },
     "0.119.1": {
       "commits": [
         {
