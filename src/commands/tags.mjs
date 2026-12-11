@@ -1,6 +1,7 @@
 // agenv tags: the v<YY>.<MMDD>.<HHMMSS> tags on the commits of the profile repository (src/profile-tags.mjs, which
-// owns which commits get tags, their names and the retention). sync tags every commit no tag reaches yet and keeps
-// the newest snapshotTags.keep; the profile repository's push workflow runs it, and a save tags nothing. list, the
+// owns which commits get tags, their names and the retention). sync tags every commit no tag reaches yet, renames
+// the tags of the old YYYYMMDD-HHMMSS shape and keeps the newest snapshotTags.keep; the profile repository's push
+// workflow runs it, and a save tags nothing. list, the
 // default, shows each tag with its commit, date and where it lives, the kept number and zone, and what prune and the
 // next sync delete, and changes nothing. create tags a chosen commit by hand (the one a machine image will be built
 // from) and prune deletes the tags beyond the kept number. sync, create and prune each print a preview and its digest
@@ -8,7 +9,7 @@
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { digest } from '../canonical.mjs';
-import { allNames, applyTags, gitAt, isoIn, isShallow, listTags, nameFor, namingZone, readTags, retention, syncPlan, tagsOn, tagSettings } from '../profile-tags.mjs';
+import { allNames, applyTags, gitAt, isOldTag, isoIn, isShallow, listTags, nameFor, namingZone, readTags, renamed, retention, syncPlan, tagsOn, tagSettings } from '../profile-tags.mjs';
 import { EXIT } from '../schema.mjs';
 import { snapshotDefaults } from '../snapshot.mjs';
 import { approveCommand, profileRoot, UsageError } from './context.mjs';
@@ -66,12 +67,13 @@ async function list(m, dataRoot, settings) {
     ...(state.unreachable ? ['origin could not be reached; only the tags here are listed'] : []),
     ...(view.tags.length ? view.tags.map((t) => t.name + '  ' + short(t.commit) + '  ' + (t.date ?? 'date unknown, commit not fetched') + '  ' + where(t) + mark(t.name)) : ['no profile tags yet']),
     'prune deletes now: ' + (view.retention.prune.join(', ') || 'nothing'),
-    ...(next ? ['the next sync tags: ' + (next.create.map((c) => short(c.commit) + ' ' + c.name).join(', ') || 'nothing'), 'the next sync deletes: ' + (nextSync.join(', ') || 'nothing')] : [blocked]),
+    ...(next ? ['the next sync tags: ' + (next.create.map((c) => short(c.commit) + ' ' + c.name).join(', ') || 'nothing'), ...(next.rename.length ? ['the next sync renames: ' + next.rename.map((r) => r.from + ' to ' + r.to).join(', ')] : []), 'the next sync deletes: ' + (nextSync.join(', ') || 'nothing')] : [blocked]),
+    ...(view.old.length ? [view.old.length + ' tag(s) of the old YYYYMMDD-HHMMSS shape, which only sync touches: ' + view.old.join(', ')] : []),
     ...(view.others.length ? [view.others.length + ' other tag(s) are never touched: ' + view.others.join(', ')] : []),
   ];
   // A save deletes no tag, so nextSave, which the screen reads, stays empty.
   const retained = { prune: view.retention.prune, nextSync, nextSave: [] };
-  return { status: 'satisfied', exitCode: EXIT.ok, dataRoot, origin: view.origin, keep: settings.keep, timeZone: settings.timeZone, timeZoneFrom: settings.zoneFrom, tags: view.tags, retention: retained, sync: next, ...(blocked ? { syncBlocked: blocked } : {}), others: view.others, lines };
+  return { status: 'satisfied', exitCode: EXIT.ok, dataRoot, origin: view.origin, keep: settings.keep, timeZone: settings.timeZone, timeZoneFrom: settings.zoneFrom, tags: view.tags, retention: retained, sync: next, ...(blocked ? { syncBlocked: blocked } : {}), old: view.old, others: view.others, lines };
 }
 
 // The push workflow's command: the preview of syncPlan, applied only with its digest.
@@ -80,19 +82,21 @@ async function sync(values, m, dataRoot, settings) {
   const state = await readTags(dataRoot, m.env);
   const plan = await syncPlan(dataRoot, m.env, settings, zone, state);
   const base = { dataRoot, origin: state.origin, keep: settings.keep, timeZone: zone };
-  if (!plan.create.length && !plan.delete.length) return { status: 'satisfied', exitCode: EXIT.ok, ...base, lines: ['nothing to sync: a tag reaches every commit HEAD reaches, and at most the newest ' + settings.keep + ' are kept (snapshotTags.keep)'] };
-  const preview = { create: plan.create, delete: plan.delete };
-  preview.digest = digest({ action: 'tags-sync', dataRoot, keep: settings.keep, timeZone: zone, create: plan.create, delete: plan.delete });
+  if (!plan.create.length && !plan.rename.length && !plan.delete.length) return { status: 'satisfied', exitCode: EXIT.ok, ...base, lines: ['nothing to sync: a tag reaches every commit HEAD reaches, and at most the newest ' + settings.keep + ' are kept (snapshotTags.keep)'] };
+  const preview = { create: plan.create, rename: plan.rename, delete: plan.delete };
+  preview.digest = digest({ action: 'tags-sync', dataRoot, keep: settings.keep, timeZone: zone, ...preview });
+  const why = (d) => (isOldTag(d.name) ? ': the old shape, and ' + renamed(d.name) + ' would be beyond the newest ' + settings.keep : ': beyond the newest ' + settings.keep);
   const lines = [
     ...plan.create.map((c) => 'tag ' + short(c.commit) + ' (made ' + c.date + ') ' + c.name + places(c)),
-    ...plan.delete.map((d) => 'delete tag ' + d.name + ' (' + short(d.commit) + ')' + places(d) + ': beyond the newest ' + settings.keep),
+    ...plan.rename.map((r) => 'rename tag ' + r.from + ' (' + short(r.commit) + ') to ' + r.to + places(r)),
+    ...plan.delete.map((d) => 'delete tag ' + d.name + ' (' + short(d.commit) + ')' + places(d) + why(d)),
   ];
   const next = approveCommand(['tags', 'sync'], values, ['data-root'], preview.digest);
   if (values.approve !== preview.digest) return consent(values, base, preview, next, lines, 'apply it');
-  await applyTags(dataRoot, m.env, state, { place: plan.create, drop: plan.delete.map((d) => d.name) });
+  await applyTags(dataRoot, m.env, state, { place: [...plan.create, ...plan.rename.map((r) => ({ name: r.to, commit: r.commit }))], drop: [...plan.rename.map((r) => r.from), ...plan.delete.map((d) => d.name)] });
   return {
-    status: 'changed', exitCode: EXIT.ok, ...base, tagged: plan.create.map((c) => ({ name: c.name, commit: c.commit })), deleted: plan.delete.map((d) => d.name),
-    lines: [...plan.create.map((c) => 'tagged ' + short(c.commit) + ' ' + c.name + places(c)), ...plan.delete.map((d) => 'deleted tag ' + d.name + places(d))],
+    status: 'changed', exitCode: EXIT.ok, ...base, tagged: plan.create.map((c) => ({ name: c.name, commit: c.commit })), renamed: plan.rename.map((r) => ({ from: r.from, to: r.to, commit: r.commit })), deleted: plan.delete.map((d) => d.name),
+    lines: [...plan.create.map((c) => 'tagged ' + short(c.commit) + ' ' + c.name + places(c)), ...plan.rename.map((r) => 'renamed tag ' + r.from + ' to ' + r.to + places(r)), ...plan.delete.map((d) => 'deleted tag ' + d.name + places(d))],
   };
 }
 

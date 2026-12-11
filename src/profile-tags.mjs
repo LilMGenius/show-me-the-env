@@ -89,10 +89,27 @@ function later(name) {
 // The name a commit made at seconds takes: its own second in the zone, or the next second whose name no tag in
 // taken holds, so names stay unique and a commit named after another one made in the same second gets the later name.
 export function nameFor(seconds, timeZone, taken) {
-  let name = tagName(seconds, timeZone);
+  return free(tagName(seconds, timeZone), taken);
+}
+
+function free(name, taken) {
   while (taken.has(name)) name = later(name);
   return name;
 }
+
+// The shape saves tagged their commits with before the push tagged every commit: YYYYMMDD-HHMMSS, the second written
+// in the zone the save ran in. renamed gives the same wall time in the new shape (20261211-121157 is v26.1211.121157),
+// or null for a name of any other shape or one that is no real date and time. Only sync touches these names.
+const OLD = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/;
+export function renamed(name) {
+  const m = OLD.exec(name);
+  if (!m) return null;
+  const [year, month, day, hour, minute, second] = m.slice(1).map(Number);
+  const t = { year, month, day, hour, minute, second };
+  return real(t) ? nameOf(t) : null;
+}
+
+export const isOldTag = (name) => renamed(name) !== null;
 
 // The zone's offset from UTC at that second, as git writes it (+0900, -1000).
 export function zoneOffset(seconds, timeZone) {
@@ -188,9 +205,10 @@ export async function listTags(dir, env, settings, { optionalRemote = false } = 
     if (seconds === null && there) { const r = await git(['show', '-s', '--format=%ct', there], { allowFail: true }); seconds = r.ok ? Number(r.out.trim()) : null; }
     tags.push({ name, commit: here?.commit ?? there, date: seconds === null ? null : isoIn(seconds, settings.timeZone), local: Boolean(here), remote: state.remote ? Boolean(there) : null, ...(here && there && here.commit !== there ? { remoteCommit: there } : {}) });
   }
-  const others = allNames(state).filter((n) => !isTag(n)).sort();
+  const old = allNames(state).filter(isOldTag).sort();
+  const others = allNames(state).filter((n) => !isTag(n) && !isOldTag(n)).sort();
   const { prune } = retention(tags.map((t) => t.name), settings.keep);
-  return { origin: state.origin, tags, others, retention: { prune }, state };
+  return { origin: state.origin, tags, old, others, retention: { prune }, state };
 }
 
 // A shallow clone ends its history before the commits its tags reach, so every commit in it would look untagged.
@@ -199,21 +217,31 @@ export async function isShallow(dir, env) {
   return (await git(['rev-parse', '--is-shallow-repository'])).out.trim() === 'true';
 }
 
-// What a sync does. create: the commits reachable from HEAD that no tag of the shape reaches yet (git rev-list HEAD
-// --not <each tagged commit>), the newest keep of them at most, named oldest first by nameFor, so two commits made
-// in one second get names one second apart in commit order. delete: then only the newest keep tags of the shape by
-// semver order stay, counted here and on origin together, and the others go from both; a new name that would
-// itself fall beyond them is not made, so the next sync plans nothing for it again.
+// What a sync does. rename: each tag of the old shape becomes the name its digits give on the same commit (the next
+// free second when another commit holds that name, or the tag of the shape the commit already carries), and the old
+// name goes. create: the commits reachable from HEAD that no tag of either shape reaches yet (git rev-list HEAD --not
+// <each tagged commit>), the newest keep of them at most, named oldest first by nameFor, so two commits made in one
+// second get names one second apart in commit order. delete: then only the newest keep tags of the shape by semver
+// order stay, counted here and on origin together, and the others go from both; a new name that would itself fall
+// beyond them is not made, so an old name whose new one would is deleted, and the next sync plans nothing again.
 export async function syncPlan(dir, env, settings, timeZone, state) {
   if (await isShallow(dir, env)) throw new TagError(dir + ' is a shallow clone, so its history stops before the commits its tags reach; fetch the whole history (git fetch --unshallow, or actions/checkout with fetch-depth: 0) and sync again', 2);
   const git = await gitAt(dir, env);
   const head = await git(['rev-parse', '--verify', '-q', 'HEAD^{commit}'], { allowFail: true });
   const ours = allNames(state).filter(isTag);
+  const olds = allNames(state).filter(isOldTag).sort();
   const taken = new Set(allNames(state));
+  let rename = [];
+  for (const from of olds) {
+    const commit = commitOf(state, from);
+    const to = tagsOn(state, commit)[0] ?? rename.find((r) => r.commit === commit)?.to ?? free(renamed(from), taken);
+    taken.add(to);
+    rename.push({ from, to, commit, local: state.local.has(from), remote: Boolean(state.remote?.has(from)) });
+  }
   let create = [];
   if (head.ok) {
     // A tagged commit this checkout lacks cannot be one HEAD reaches, so --ignore-missing leaves it out.
-    const reached = [...new Set(ours.map((n) => commitOf(state, n)))];
+    const reached = [...new Set([...ours, ...olds].map((n) => commitOf(state, n)))];
     const out = lines((await git(['rev-list', '--topo-order', '--max-count=' + settings.keep, '--format=%ct', '--ignore-missing', head.out.trim(), '--not', ...reached])).out);
     const untagged = [];
     for (let i = 0; i < out.length; i += 2) untagged.push({ commit: out[i].replace(/^commit /, ''), seconds: Number(out[i + 1]) });
@@ -223,10 +251,12 @@ export async function syncPlan(dir, env, settings, timeZone, state) {
       create.push({ name, commit, date: isoIn(seconds, timeZone), local: true, remote: Boolean(state.remote) });
     }
   }
-  const { kept, prune } = retention([...ours, ...create.map((c) => c.name)], settings.keep);
+  const { kept, prune } = retention([...ours, ...rename.map((r) => r.to), ...create.map((c) => c.name)], settings.keep);
   create = create.filter((c) => kept.includes(c.name));
   const drop = prune.filter((n) => ours.includes(n)).map((name) => ({ name, commit: commitOf(state, name), local: state.local.has(name), remote: Boolean(state.remote?.has(name)) }));
-  return { create, delete: drop };
+  for (const r of rename.filter((r) => !kept.includes(r.to))) drop.push({ name: r.from, commit: r.commit, local: r.local, remote: r.remote });
+  rename = rename.filter((r) => kept.includes(r.to));
+  return { create, rename, delete: drop };
 }
 
 // Makes tag changes: each of place, a name and its commit, put wherever it is missing, and each name in drop
