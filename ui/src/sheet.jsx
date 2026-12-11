@@ -74,7 +74,8 @@ function Failure({ dir, outcome }) {
 }
 
 // The one approval of a plan, drawn after the ledger's last line so a person passes every line before
-// reaching it; a plan the screen cannot approve draws none.
+// reaching it; a plan the screen cannot approve draws none. Its confirm step belongs to the plan and
+// scope it was opened on, so choosing another scope, or a read that brings another digest, closes it.
 export function Approval({ session, dir, scope, read, plan, stopped, onApprove }) {
   if (!plan?.approvable) return null
   const [Verb, one, many] = VERB[dir]
@@ -82,6 +83,7 @@ export function Approval({ session, dir, scope, read, plan, stopped, onApprove }
   return (
     <div class="approve">
       <Confirm
+        key={plan.digest + ":" + (scope ?? "")}
         action={"Approve " + plan.digest.slice(0, 8)}
         question={Verb + " " + plural(runs, one, many) + (dir === "save" ? " into " + (plan.snapshot?.dataRoot ?? session?.dataRoot) : " onto this machine") + (scope ? ", scope " + scope : "") + "?"}
         confirm={Verb + " " + plural(runs, one, many)}
