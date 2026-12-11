@@ -421,3 +421,26 @@ test("a scope checked after the server stopped says its plan could not be read",
     assert.ok(await b.waitFor("document.querySelector('#ledger').innerText.includes('could not be read')", 5000), "the ledger reads forever: " + (await ledger(b)))
   })
 })
+
+// Once the engine answers an approval, the step that sent it ends and the applied digest is not offered
+// again (visual-qa round 3, H13), while the plan is read again behind the receipt.
+test("a receipt ends the confirm step and offers no approval of the digest it applied", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers }) => {
+    const held = gate()
+    answers.saveApply = () => { answers.savePreview = () => held.p.then(() => matching); return { status: "changed", written: ["configs/sample.json"] } }
+    await open("Save to profile")
+    await settled(b)
+    await approve(b)
+    await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
+    await click(b, "Save 1 change")
+    assert.ok(await b.waitFor("document.querySelector('.receipt')"), await sheet(b))
+    await new Promise((r) => setTimeout(r, 300))
+    assert.equal(await b.evaluate("Boolean(document.querySelector('.confirm'))"), false, "the confirm step still runs after the receipt: " + (await ledger(b)))
+    assert.ok(!(await sheet(b)).includes("Digest, not approved"), "the sheet offers the applied digest again: " + (await sheet(b)))
+    assert.equal(await b.evaluate(approval("Approve 3f9a1c0e")), false, "the applied digest has an Approve again")
+    held.open()
+    assert.ok(await b.waitFor("document.querySelector('#ledger').innerText.includes('Nothing to save')"), await ledger(b))
+    answers.saveApply = fakeEngine().answers.saveApply
+    answers.savePreview = differs
+  })
+})
