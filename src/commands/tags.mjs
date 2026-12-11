@@ -1,23 +1,26 @@
-// agenv tags: the v<YY>.<MMDD>.<HHMMSS> tags on the commits of the profile repository (src/profile-tags.mjs); a
-// save tags nothing. list, the default, shows each tag with its commit, date and where it lives, the kept
-// number and zone and what the retention deletes, and changes nothing. create tags a chosen commit (the one a
-// machine image will be built from) and prune deletes the tags beyond the kept number; each prints a preview and
-// its digest and acts only when --approve names that digest, as save and load do.
+// agenv tags: the v<YY>.<MMDD>.<HHMMSS> tags on the commits of the profile repository (src/profile-tags.mjs, which
+// owns which commits get tags, their names and the retention). sync tags every commit no tag reaches yet and keeps
+// the newest snapshotTags.keep; the profile repository's push workflow runs it, and a save tags nothing. list, the
+// default, shows each tag with its commit, date and where it lives, the kept number and zone, and what prune and the
+// next sync delete, and changes nothing. create tags a chosen commit by hand (the one a machine image will be built
+// from) and prune deletes the tags beyond the kept number. sync, create and prune each print a preview and its digest
+// and act only when --approve names that digest, as save and load do.
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { digest } from '../canonical.mjs';
-import { allNames, dropTags, gitAt, isoIn, listTags, nameFor, namingZone, placeTag, readTags, retention, tagsOn, tagSettings } from '../profile-tags.mjs';
+import { allNames, applyTags, gitAt, isoIn, isShallow, listTags, nameFor, namingZone, readTags, retention, syncPlan, tagsOn, tagSettings } from '../profile-tags.mjs';
 import { EXIT } from '../schema.mjs';
 import { snapshotDefaults } from '../snapshot.mjs';
 import { approveCommand, profileRoot, UsageError } from './context.mjs';
 
-const WORDS = ['list', 'create', 'prune'];
+const WORDS = ['list', 'sync', 'create', 'prune'];
 const short = (sha) => (sha ? sha.slice(0, 12) : '-');
 const where = (t) => (t.remote === null ? 'here' : t.local && t.remote ? 'here and on origin' : t.local ? 'here only' : 'on origin only');
+const places = (t) => (t.local ? ' here' : '') + (t.local && t.remote ? ' and' : '') + (t.remote ? ' on origin' : '');
 
 export async function tags(values, m) {
   const [word = 'list', ...extra] = m.args ?? [];
-  if (!WORDS.includes(word) || extra.length) throw new UsageError('agenv tags takes list (the default), create [--commit <rev>] or prune, not: ' + [word, ...extra].join(' '));
+  if (!WORDS.includes(word) || extra.length) throw new UsageError('agenv tags takes list (the default), sync, create [--commit <rev>] or prune, not: ' + [word, ...extra].join(' '));
   if (values.commit !== undefined && word !== 'create') throw new UsageError('--commit belongs to agenv tags create');
   if (values.approve !== undefined && word === 'list') throw new UsageError('agenv tags list changes nothing, so it takes no --approve');
   // Like save: --data-root or AGENV_DATA_ROOT, else the snapshot repository save commits into.
@@ -25,6 +28,7 @@ export async function tags(values, m) {
   const { dataRoot, profile } = profileRoot(named ? values : { ...values, 'data-root': snapshotRoot(m) }, m.env);
   const settings = tagSettings(profile, path.join(dataRoot, 'manifest.json'));
   await mustBeRepository(dataRoot, m.env);
+  if (word === 'sync') return sync(values, m, dataRoot, settings);
   if (word === 'create') return create(values, m, dataRoot, settings);
   if (word === 'prune') return prune(values, m, dataRoot, settings);
   return list(m, dataRoot, settings);
@@ -49,15 +53,47 @@ function settingLines(dataRoot, origin, settings) {
 
 async function list(m, dataRoot, settings) {
   const { state, ...view } = await listTags(dataRoot, m.env, settings, { optionalRemote: true });
-  const mark = (name) => (view.retention.prune.includes(name) ? '  deleted by prune' : '');
+  // What a sync would do from this checkout now, when it can be known.
+  const blocked = settings.zoneFrom !== 'profile' ? 'what the next sync does is not known: it names no tag until the profile sets snapshotTags.timeZone'
+    : state.unreachable ? 'what the next sync does is not known: origin could not be reached'
+    : (await isShallow(dataRoot, m.env)) ? 'what the next sync does is not known: this checkout is a shallow clone, and sync needs the whole history'
+    : null;
+  const next = blocked ? null : await syncPlan(dataRoot, m.env, settings, settings.timeZone, state);
+  const nextSync = next ? next.delete.map((d) => d.name) : null;
+  const mark = (name) => (view.retention.prune.includes(name) ? '  deleted by prune and the next sync' : nextSync?.includes(name) ? '  deleted by the next sync' : '');
   const lines = [
     ...settingLines(dataRoot, view.origin, settings),
     ...(state.unreachable ? ['origin could not be reached; only the tags here are listed'] : []),
     ...(view.tags.length ? view.tags.map((t) => t.name + '  ' + short(t.commit) + '  ' + (t.date ?? 'date unknown, commit not fetched') + '  ' + where(t) + mark(t.name)) : ['no profile tags yet']),
     'prune deletes now: ' + (view.retention.prune.join(', ') || 'nothing'),
+    ...(next ? ['the next sync tags: ' + (next.create.map((c) => short(c.commit) + ' ' + c.name).join(', ') || 'nothing'), 'the next sync deletes: ' + (nextSync.join(', ') || 'nothing')] : [blocked]),
     ...(view.others.length ? [view.others.length + ' other tag(s) are never touched: ' + view.others.join(', ')] : []),
   ];
-  return { status: 'satisfied', exitCode: EXIT.ok, dataRoot, origin: view.origin, keep: settings.keep, timeZone: settings.timeZone, timeZoneFrom: settings.zoneFrom, tags: view.tags, retention: view.retention, others: view.others, lines };
+  // A save deletes no tag, so nextSave, which the screen reads, stays empty.
+  const retained = { prune: view.retention.prune, nextSync, nextSave: [] };
+  return { status: 'satisfied', exitCode: EXIT.ok, dataRoot, origin: view.origin, keep: settings.keep, timeZone: settings.timeZone, timeZoneFrom: settings.zoneFrom, tags: view.tags, retention: retained, sync: next, ...(blocked ? { syncBlocked: blocked } : {}), others: view.others, lines };
+}
+
+// The push workflow's command: the preview of syncPlan, applied only with its digest.
+async function sync(values, m, dataRoot, settings) {
+  const zone = namingZone(settings, path.join(dataRoot, 'manifest.json'));
+  const state = await readTags(dataRoot, m.env);
+  const plan = await syncPlan(dataRoot, m.env, settings, zone, state);
+  const base = { dataRoot, origin: state.origin, keep: settings.keep, timeZone: zone };
+  if (!plan.create.length && !plan.delete.length) return { status: 'satisfied', exitCode: EXIT.ok, ...base, lines: ['nothing to sync: a tag reaches every commit HEAD reaches, and at most the newest ' + settings.keep + ' are kept (snapshotTags.keep)'] };
+  const preview = { create: plan.create, delete: plan.delete };
+  preview.digest = digest({ action: 'tags-sync', dataRoot, keep: settings.keep, timeZone: zone, create: plan.create, delete: plan.delete });
+  const lines = [
+    ...plan.create.map((c) => 'tag ' + short(c.commit) + ' (made ' + c.date + ') ' + c.name + places(c)),
+    ...plan.delete.map((d) => 'delete tag ' + d.name + ' (' + short(d.commit) + ')' + places(d) + ': beyond the newest ' + settings.keep),
+  ];
+  const next = approveCommand(['tags', 'sync'], values, ['data-root'], preview.digest);
+  if (values.approve !== preview.digest) return consent(values, base, preview, next, lines, 'apply it');
+  await applyTags(dataRoot, m.env, state, { place: plan.create, drop: plan.delete.map((d) => d.name) });
+  return {
+    status: 'changed', exitCode: EXIT.ok, ...base, tagged: plan.create.map((c) => ({ name: c.name, commit: c.commit })), deleted: plan.delete.map((d) => d.name),
+    lines: [...plan.create.map((c) => 'tagged ' + short(c.commit) + ' ' + c.name + places(c)), ...plan.delete.map((d) => 'deleted tag ' + d.name + places(d))],
+  };
 }
 
 async function create(values, m, dataRoot, settings) {
@@ -78,13 +114,13 @@ async function create(values, m, dataRoot, settings) {
   const addRemote = Boolean(state.remote) && !state.remote.has(name);
   if (!addLocal && !addRemote) return { status: 'satisfied', exitCode: EXIT.ok, ...base, tag: { name, commit }, lines: [short(commit) + ' is already tagged ' + name + (state.remote ? ' here and on origin' : '')] };
   const after = retention([...allNames(state), name], settings.keep).prune;
-  const preview = { name, commit, date: isoIn(seconds, settings.timeZone), local: addLocal, remote: addRemote, prunedAfter: after };
+  const preview = { name, commit, date: isoIn(seconds, zone), local: addLocal, remote: addRemote, prunedAfter: after };
   preview.digest = digest({ action: 'tags-create', dataRoot, name, commit, local: addLocal, remote: addRemote });
-  const lines = ['tag ' + short(commit) + ' (made ' + preview.date + ') ' + name + (addLocal ? ' here' : '') + (addLocal && addRemote ? ' and' : '') + (addRemote ? ' on origin' : ''), ...(after.length ? ['beyond the newest ' + settings.keep + ', prune would then delete: ' + after.join(', ')] : [])];
+  const lines = ['tag ' + short(commit) + ' (made ' + preview.date + ') ' + name + places({ local: addLocal, remote: addRemote }), ...(after.length ? ['beyond the newest ' + settings.keep + ', prune and the next sync would then delete: ' + after.join(', ')] : [])];
   const next = approveCommand(['tags', 'create'], { ...values, commit }, ['data-root', 'commit'], preview.digest);
   if (values.approve !== preview.digest) return consent(values, base, preview, next, lines, 'create it');
-  await placeTag(dataRoot, m.env, state, name, commit);
-  return { status: 'changed', exitCode: EXIT.ok, ...base, tag: { name, commit }, lines: ['tagged ' + short(commit) + ' ' + name + (addLocal ? ' here' : '') + (addLocal && addRemote ? ' and' : '') + (addRemote ? ' on origin' : '')] };
+  await applyTags(dataRoot, m.env, state, { place: [{ name, commit }] });
+  return { status: 'changed', exitCode: EXIT.ok, ...base, tag: { name, commit }, lines: ['tagged ' + short(commit) + ' ' + name + places({ local: addLocal, remote: addRemote })] };
 }
 
 async function prune(values, m, dataRoot, settings) {
@@ -94,11 +130,11 @@ async function prune(values, m, dataRoot, settings) {
   if (!drop.length) return { status: 'satisfied', exitCode: EXIT.ok, ...base, lines: ['nothing to prune: ' + view.tags.length + ' profile tag(s), the newest ' + settings.keep + ' are kept'] };
   const preview = { delete: drop };
   preview.digest = digest({ action: 'tags-prune', dataRoot, keep: settings.keep, delete: drop });
-  const lines = drop.map((t) => 'delete tag ' + t.name + ' (' + short(t.commit) + ')' + (t.local ? ' here' : '') + (t.local && t.remote ? ' and' : '') + (t.remote ? ' on origin' : ''));
+  const lines = drop.map((t) => 'delete tag ' + t.name + ' (' + short(t.commit) + ')' + places(t));
   const next = approveCommand(['tags', 'prune'], values, ['data-root'], preview.digest);
   if (values.approve !== preview.digest) return consent(values, base, preview, next, [...lines, 'the newest ' + settings.keep + ' are kept (snapshotTags.keep)'], 'delete them');
-  await dropTags(dataRoot, m.env, state, drop.map((t) => t.name));
-  return { status: 'changed', exitCode: EXIT.ok, ...base, deleted: drop.map((t) => t.name), lines: drop.map((t) => 'deleted tag ' + t.name + (t.local ? ' here' : '') + (t.local && t.remote ? ' and' : '') + (t.remote ? ' on origin' : '')) };
+  await applyTags(dataRoot, m.env, state, { drop: drop.map((t) => t.name) });
+  return { status: 'changed', exitCode: EXIT.ok, ...base, deleted: drop.map((t) => t.name), lines: drop.map((t) => 'deleted tag ' + t.name + places(t)) };
 }
 
 // A preview, or an --approve whose digest is not this preview's: nothing changes and the exact command to approve is printed.

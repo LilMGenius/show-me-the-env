@@ -1,10 +1,12 @@
-// Profile tags. agenv tags names a commit of the profile repository by the second it was made, written as a semver
-// version v<YY>.<MMDD>.<HHMMSS> in the profile's snapshotTags.timeZone, and puts the tag here and on origin, so a
-// machine image can later restore from the commit one tag names; a save tags nothing. Only the newest
-// snapshotTags.keep tags of that shape are kept, locally and on origin, newest by semver order, which is time
-// order; a tag of any other name is never touched. Both keys live in the profile manifest, so every machine that
-// tags one profile keeps the same number and writes names in the same zone (docs/CONTRACT.md, Profile tags); the
-// kept number a profile does not name is the product manifest's snapshotDefaults.tagKeep.
+// Profile tags. Every commit of the profile repository's branch gets a tag named for the second it was made,
+// written as a semver version v<YY>.<MMDD>.<HHMMSS> in the profile's snapshotTags.timeZone, so a machine image can
+// later restore from the commit one tag names. agenv tags sync places them, and the profile repository runs it on
+// every push (docs/TAGS.md), so a commit is tagged alike whoever made it: a save, the ignored-file sync, a person by
+// hand or on the web. Only the newest snapshotTags.keep tags of that shape are kept, locally and on origin, newest
+// by semver order, which is time order; a tag of any other name is never touched. This module owns which commits
+// get tags, their names and the retention; sync, create and prune only call it. Both keys live in the profile
+// manifest, so every run keeps the same number and writes names in the same zone; the kept number a profile does
+// not name is the product manifest's snapshotDefaults.tagKeep.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { APPLICATION_ROOT } from './commands/context.mjs';
@@ -134,7 +136,7 @@ export async function gitAt(dir, env) {
   try { git = await findGit(env); } catch (e) { throw new TagError(e.message + ' Profile tags need git.', 5); }
   return async (args, { allowFail = false } = {}) => {
     const r = await gitIn(git, dir, args, env);
-    if (!r.ok && !allowFail) throw new TagError('git ' + args.find((a) => !a.startsWith('-') && !a.includes('=')) + ' failed in ' + dir + ': ' + (r.err.trim().slice(-300) || 'no output'), 5);
+    if (!r.ok && !allowFail) throw new TagError('git ' + args.find((a) => !a.startsWith('-') && !a.includes('=')) + ' failed in ' + dir + ': ' + (r.err.trim().slice(-2000) || 'no output'), 5);
     return r;
   };
 }
@@ -168,6 +170,9 @@ export async function readTags(dir, env, { optionalRemote = false } = {}) {
 // Every tag name here or on origin.
 export const allNames = (state) => [...new Set([...state.local.keys(), ...(state.remote?.keys() ?? [])])];
 
+// The commit a name points at, here or else on origin.
+const commitOf = (state, name) => state.local.get(name)?.commit ?? state.remote?.get(name) ?? null;
+
 // The tags of the shape on commit, here or on origin, newest first.
 export const tagsOn = (state, commit) => newestFirst(allNames(state).filter((n) => state.local.get(n)?.commit === commit || state.remote?.get(n) === commit));
 
@@ -184,24 +189,64 @@ export async function listTags(dir, env, settings, { optionalRemote = false } = 
     tags.push({ name, commit: here?.commit ?? there, date: seconds === null ? null : isoIn(seconds, settings.timeZone), local: Boolean(here), remote: state.remote ? Boolean(there) : null, ...(here && there && here.commit !== there ? { remoteCommit: there } : {}) });
   }
   const others = allNames(state).filter((n) => !isTag(n)).sort();
-  // A save deletes no tag, so nextSave, which the screen reads, is empty.
   const { prune } = retention(tags.map((t) => t.name), settings.keep);
-  return { origin: state.origin, tags, others, retention: { prune, nextSave: [] }, state };
+  return { origin: state.origin, tags, others, retention: { prune }, state };
 }
 
-// Puts name on commit where it is missing: the local tag (never signed, so no key is asked for) and origin's.
-export async function placeTag(dir, env, state, name, commit) {
+// A shallow clone ends its history before the commits its tags reach, so every commit in it would look untagged.
+export async function isShallow(dir, env) {
   const git = await gitAt(dir, env);
-  if (!state.local.has(name)) { await git(['-c', 'tag.gpgSign=false', 'tag', name, commit]); state.local.set(name, { commit, seconds: null }); }
-  if (state.remote && !state.remote.has(name)) { await git(['push', '-q', 'origin', 'refs/tags/' + name + ':refs/tags/' + name]); state.remote.set(name, commit); }
+  return (await git(['rev-parse', '--is-shallow-repository'])).out.trim() === 'true';
 }
 
-// Deletes these tags wherever they are, locally and on origin.
-export async function dropTags(dir, env, state, names) {
+// What a sync does. create: the commits reachable from HEAD that no tag of the shape reaches yet (git rev-list HEAD
+// --not <each tagged commit>), the newest keep of them at most, named oldest first by nameFor, so two commits made
+// in one second get names one second apart in commit order. delete: then only the newest keep tags of the shape by
+// semver order stay, counted here and on origin together, and the others go from both; a new name that would
+// itself fall beyond them is not made, so the next sync plans nothing for it again.
+export async function syncPlan(dir, env, settings, timeZone, state) {
+  if (await isShallow(dir, env)) throw new TagError(dir + ' is a shallow clone, so its history stops before the commits its tags reach; fetch the whole history (git fetch --unshallow, or actions/checkout with fetch-depth: 0) and sync again', 2);
   const git = await gitAt(dir, env);
-  const here = names.filter((n) => state.local.has(n));
+  const head = await git(['rev-parse', '--verify', '-q', 'HEAD^{commit}'], { allowFail: true });
+  const ours = allNames(state).filter(isTag);
+  const taken = new Set(allNames(state));
+  let create = [];
+  if (head.ok) {
+    // A tagged commit this checkout lacks cannot be one HEAD reaches, so --ignore-missing leaves it out.
+    const reached = [...new Set(ours.map((n) => commitOf(state, n)))];
+    const out = lines((await git(['rev-list', '--topo-order', '--max-count=' + settings.keep, '--format=%ct', '--ignore-missing', head.out.trim(), '--not', ...reached])).out);
+    const untagged = [];
+    for (let i = 0; i < out.length; i += 2) untagged.push({ commit: out[i].replace(/^commit /, ''), seconds: Number(out[i + 1]) });
+    for (const { commit, seconds } of untagged.reverse()) {
+      const name = nameFor(seconds, timeZone, taken);
+      taken.add(name);
+      create.push({ name, commit, date: isoIn(seconds, timeZone), local: true, remote: Boolean(state.remote) });
+    }
+  }
+  const { kept, prune } = retention([...ours, ...create.map((c) => c.name)], settings.keep);
+  create = create.filter((c) => kept.includes(c.name));
+  const drop = prune.filter((n) => ours.includes(n)).map((name) => ({ name, commit: commitOf(state, name), local: state.local.has(name), remote: Boolean(state.remote?.has(name)) }));
+  return { create, delete: drop };
+}
+
+// Makes tag changes: each of place, a name and its commit, put wherever it is missing, and each name in drop
+// deleted wherever it is. origin changes first, in one atomic push, so a push origin refuses changes nothing there
+// or here and the next run plans the same changes again; the tags here follow. Tags are lightweight and never
+// signed, so no key is asked for.
+export async function applyTags(dir, env, state, { place = [], drop = [] }) {
+  const git = await gitAt(dir, env);
+  if (state.remote) {
+    const refspecs = [...place.filter((p) => !state.remote.has(p.name)).map((p) => p.commit + ':refs/tags/' + p.name), ...drop.filter((n) => state.remote.has(n)).map((n) => ':refs/tags/' + n)];
+    if (refspecs.length) await git(['push', '-q', '--atomic', 'origin', ...refspecs]);
+    for (const p of place) state.remote.set(p.name, p.commit);
+    for (const n of drop) state.remote.delete(n);
+  }
+  for (const p of place.filter((p) => !state.local.has(p.name))) {
+    await git(['-c', 'tag.gpgSign=false', 'tag', p.name, p.commit]);
+    state.local.set(p.name, { commit: p.commit, seconds: null });
+  }
+  const here = drop.filter((n) => state.local.has(n));
   if (here.length) await git(['tag', '-d', ...here]);
-  const there = state.remote ? names.filter((n) => state.remote.has(n)) : [];
-  if (there.length) await git(['push', '-q', 'origin', ...there.map((n) => ':refs/tags/' + n)]);
+  for (const n of here) state.local.delete(n);
 }
 

@@ -2,7 +2,7 @@
 
 Every agenv feature is meant to be operable from the browser screen (`agenv ui`, and the same screen in `agenv desktop`) as well as from the CLI. This list is the gap: each command and flag `agenv --help` prints (`bin/agenv.mjs`), with the subcommands each command's own usage names, against the screen in [`ui/src/`](../ui/src/) and the routes in [`src/ui/server.mjs`](../src/ui/server.mjs). Yes means the screen does what the CLI does; partly means it does part of it, or the value is fixed when `agenv ui` starts and cannot be changed on the screen; no means only the CLI does it, even where the screen shows the command line that does. The [roadmap](./ROADMAP.md#work) carries the work that closes it.
 
-The screen is one page. Its first view is the ledger of what differs between this machine and the profile, in the direction chosen (Save to profile or Load from profile), with the plan sheet that holds its one approval. Five sections open from it with one click: This machine, Profile tags and runs, Following profiles, Upkeep and Machines. Of 103 rows, 18 are yes, 8 partly and 77 no (31 commands and subcommands, 72 flags).
+The screen is one page. Its first view is the ledger of what differs between this machine and the profile, in the direction chosen (Save to profile or Load from profile), with the plan sheet that holds its one approval. Five sections open from it with one click: This machine, Profile tags and runs, Following profiles, Upkeep and Machines. Of 104 rows, 18 are yes, 8 partly and 78 no (32 commands and subcommands, 72 flags).
 
 When a command or flag is added to the help or a screen or route is added, its row changes in the same commit.
 
@@ -15,6 +15,7 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `load` | Previews what this machine lacks from the profile; `--approve` applies it | yes | The ledger, Load from profile, and the plan sheet's approval (`GET /api/load/plan`, `POST /api/load/apply`) |
 | `load --scope <name>` | Restores only what a named scope in the profile lists | yes | The ledger, Load from profile, Scope (`GET /api/load/plan?scope=<name>`, `POST /api/load/apply` with the scope) |
 | `tags` (`tags list`) | Lists the profile repository's `YYYYMMDD-HHMMSS` tags with commit, date and place, the kept number and zone, and what retention deletes next | yes | Profile tags and runs (`GET /api/tags`) |
+| `tags sync` | Tags every commit the profile's HEAD reaches that no tag reaches yet and keeps the newest `snapshotTags.keep`, here and on `origin`, after a preview and its digest; the profile repository's push workflow runs it | no | none |
 | `tags create` | Tags a chosen profile commit with the second it was made, after a preview and its digest | partly | Profile tags and runs previews and approves a tag for the profile's HEAD (`GET /api/tags/create/plan`, `POST /api/tags/create/apply`); another commit needs `--commit` in a terminal |
 | `tags prune` | Deletes the profile tags beyond `snapshotTags.keep`, here and on `origin`, after a preview and its digest | yes | Profile tags and runs (`GET /api/tags/prune/plan`, `POST /api/tags/prune/apply`) |
 | `doctor` | Reports tools, orphaned installers, commit signing and pending saves; changes nothing | yes | This machine (`GET /api/status`), and the line under the ledger's title |
