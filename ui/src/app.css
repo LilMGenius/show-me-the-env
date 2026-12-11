@@ -167,7 +167,7 @@ main { max-width: 1360px; margin: 0 auto; padding: var(--s6) var(--s5); }
   .rows .group th { padding: var(--s4) 0 var(--s1); }
   .rows td.res { width: auto; }
   .seg { display: flex; width: 100%; }
-  .seg button { flex: 1 1 auto; }
+  .seg button { flex: 1 1 auto; min-height: var(--target); }
   .approve { align-items: stretch; }
   .actions { flex-direction: column-reverse; }
   .list-table, .list-table tbody, .list-table tr, .list-table td, .list-table th { display: block; }
