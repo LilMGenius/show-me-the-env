@@ -140,3 +140,23 @@ case "$subject" in
     fi
     ;;
 esac
+# A runner session writes STATUS.md and out/ beside the clone it works in, so a landing that re-signs its commit carried them
+# to the root of main, and every later session cloned another session's report and refused to start (a closed repository on
+# 2026-12-05; moatwheel 8a6a9964 and show-me-the-env 1178f86 on 2026-12-07, five runner units failing every pass). A commit
+# that adds either at the repository root fails, read from the staged index or from COMMIT_MSG_REV as the docs check is.
+if [ -n "${COMMIT_MSG_REV+set}" ]; then
+  if [ -n "$COMMIT_MSG_REV" ]; then
+    added=$(git -c core.quotePath=false show --format= --name-only --diff-filter=A --no-renames "$COMMIT_MSG_REV" -- 2>/dev/null)
+  else
+    added=''
+  fi
+else
+  added=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=A --no-renames 2>/dev/null)
+fi
+session=$(printf '%s\n' "$added" | grep -E '^(out/|STATUS\.md$)')
+if [ -n "$session" ]; then
+  echo 'commit-msg: the commit adds runner session files at the repository root'
+  printf '%s\n' "$session" | sed 's/^/  /'
+  echo '  a runner writes STATUS.md and out/ beside its clone; leave them out of the commit and keep the report in the session folder'
+  exit 1
+fi
