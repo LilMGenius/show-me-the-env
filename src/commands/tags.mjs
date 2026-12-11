@@ -1,5 +1,5 @@
-// agenv tags: the YYYYMMDD-HHMMSS tags an approved save puts on its commit in the profile repository
-// (src/profile-tags.mjs). list, the default, shows each tag with its commit, date and where it lives, the kept
+// agenv tags: the YYYYMMDD-HHMMSS tags on the commits of the profile repository (src/profile-tags.mjs); a
+// save tags nothing. list, the default, shows each tag with its commit, date and where it lives, the kept
 // number and zone and what the retention deletes, and changes nothing. create tags a chosen commit (the one a
 // machine image will be built from) and prune deletes the tags beyond the kept number; each prints a preview and
 // its digest and acts only when --approve names that digest, as save and load do.
@@ -49,13 +49,12 @@ function settingLines(dataRoot, origin, settings) {
 
 async function list(m, dataRoot, settings) {
   const { state, ...view } = await listTags(dataRoot, m.env, settings, { optionalRemote: true });
-  const mark = (name) => (view.retention.prune.includes(name) ? '  deleted by prune and the next save' : view.retention.nextSave.includes(name) ? '  deleted by the next save' : '');
+  const mark = (name) => (view.retention.prune.includes(name) ? '  deleted by prune' : '');
   const lines = [
     ...settingLines(dataRoot, view.origin, settings),
     ...(state.unreachable ? ['origin could not be reached; only the tags here are listed'] : []),
     ...(view.tags.length ? view.tags.map((t) => t.name + '  ' + short(t.commit) + '  ' + (t.date ?? 'date unknown, commit not fetched') + '  ' + where(t) + mark(t.name)) : ['no profile tags yet']),
     'prune deletes now: ' + (view.retention.prune.join(', ') || 'nothing'),
-    'the next save deletes: ' + (view.retention.nextSave.join(', ') || 'nothing'),
     ...(view.others.length ? [view.others.length + ' other tag(s) are never touched: ' + view.others.join(', ')] : []),
   ];
   return { status: 'satisfied', exitCode: EXIT.ok, dataRoot, origin: view.origin, keep: settings.keep, timeZone: settings.timeZone, timeZoneFrom: settings.zoneFrom, tags: view.tags, retention: view.retention, others: view.others, lines };
@@ -82,7 +81,7 @@ async function create(values, m, dataRoot, settings) {
   const after = retention([...allNames(state), name], settings.keep).prune;
   const preview = { name, commit, date: isoIn(seconds, settings.timeZone), local: addLocal, remote: addRemote, prunedAfter: after };
   preview.digest = digest({ action: 'tags-create', dataRoot, name, commit, local: addLocal, remote: addRemote });
-  const lines = ['tag ' + short(commit) + ' (made ' + preview.date + ') ' + name + (addLocal ? ' here' : '') + (addLocal && addRemote ? ' and' : '') + (addRemote ? ' on origin' : ''), ...(after.length ? ['beyond the newest ' + settings.keep + ', prune and the next save would then delete: ' + after.join(', ')] : [])];
+  const lines = ['tag ' + short(commit) + ' (made ' + preview.date + ') ' + name + (addLocal ? ' here' : '') + (addLocal && addRemote ? ' and' : '') + (addRemote ? ' on origin' : ''), ...(after.length ? ['beyond the newest ' + settings.keep + ', prune would then delete: ' + after.join(', ')] : [])];
   const next = approveCommand(['tags', 'create'], { ...values, commit }, ['data-root', 'commit'], preview.digest);
   if (values.approve !== preview.digest) return consent(values, base, preview, next, lines, 'create it');
   await placeTag(dataRoot, m.env, state, name, commit);

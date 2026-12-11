@@ -1,10 +1,10 @@
-// Profile tags. The commit an approved save makes in the profile repository is tagged with the second it was
-// made, YYYYMMDD-HHMMSS in the profile's time zone, and the tag is pushed wherever the commit is pushed, so a
-// machine image can later restore from the commit one tag names. Only the newest snapshotTags.keep tags of that
-// shape are kept, locally and on origin, newest by name, which is time order; a tag of any other name is never
-// touched. Both keys live in the profile manifest, so every machine that saves into one profile keeps the same
-// number and writes names in the same zone (docs/CONTRACT.md, Profile tags); the kept number a profile does not
-// name is the product manifest's snapshotDefaults.tagKeep.
+// Profile tags. agenv tags names a commit of the profile repository by the second it was made, YYYYMMDD-HHMMSS
+// in the profile's time zone, and puts the tag here and on origin, so a machine image can later restore from the
+// commit one tag names; a save tags nothing. Only the newest snapshotTags.keep tags of that shape are kept,
+// locally and on origin, newest by name, which is time order; a tag of any other name is never touched. Both keys
+// live in the profile manifest, so every machine that tags one profile keeps the same number and writes names in
+// the same zone (docs/CONTRACT.md, Profile tags); the kept number a profile does not name is the product
+// manifest's snapshotDefaults.tagKeep.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { APPLICATION_ROOT } from './commands/context.mjs';
@@ -72,11 +72,10 @@ export function profileZone(dataRoot) {
   return tagSettings(profile).timeZone;
 }
 
-// What the retention keeps and deletes among these names: prune is what it deletes now, nextSave what the next
-// save, which adds one newer tag, deletes.
+// What the retention deletes among these names now: every tag of the pattern beyond the newest keep.
 export function retention(names, keep) {
   const ours = [...new Set(names.filter((n) => TAG.test(n)))].sort().reverse();
-  return { prune: ours.slice(keep), nextSave: ours.slice(keep - 1) };
+  return { prune: ours.slice(keep) };
 }
 
 // git in dir, failing with exit 5 and the step's own words unless allowFail.
@@ -132,8 +131,9 @@ export async function listTags(dir, env, settings, { optionalRemote = false } = 
     tags.push({ name, commit: here?.commit ?? there, date: seconds === null ? null : isoIn(seconds, settings.timeZone), local: Boolean(here), remote: state.remote ? Boolean(there) : null, ...(here && there && here.commit !== there ? { remoteCommit: there } : {}) });
   }
   const others = allNames(state).filter((n) => !TAG.test(n)).sort();
-  const { prune, nextSave } = retention(tags.map((t) => t.name), settings.keep);
-  return { origin: state.origin, tags, others, retention: { prune, nextSave }, state };
+  // A save deletes no tag, so nextSave, which the screen reads, is empty.
+  const { prune } = retention(tags.map((t) => t.name), settings.keep);
+  return { origin: state.origin, tags, others, retention: { prune, nextSave: [] }, state };
 }
 
 // Puts name on commit where it is missing: the local tag (never signed, so no key is asked for) and origin's.
@@ -152,20 +152,3 @@ export async function dropTags(dir, env, state, names) {
   if (there.length) await git(['push', '-q', 'origin', ...there.map((n) => ':refs/tags/' + n)]);
 }
 
-// The date a save's commit carries: now, or the next second no tag of the pattern holds yet, so a second save
-// within one second gets its own tag one second later and names stay unique and in commit order.
-export function commitSecond(nowMs, state, timeZone) {
-  const taken = new Set(allNames(state));
-  let seconds = Math.floor(nowMs / 1000);
-  while (taken.has(tagName(seconds, timeZone))) seconds++;
-  return { seconds, name: tagName(seconds, timeZone), gitDate: '@' + seconds + ' ' + zoneOffset(seconds, timeZone) };
-}
-
-// After a save's commit landed and was pushed: tag it, push the tag, then delete what the retention no longer keeps.
-export async function tagSavedCommit(dir, env, settings, commit, name) {
-  const state = await readTags(dir, env);
-  await placeTag(dir, env, state, name, commit);
-  const { prune } = retention(allNames(state), settings.keep);
-  await dropTags(dir, env, state, prune);
-  return { tag: name, pruned: prune, keep: settings.keep };
-}

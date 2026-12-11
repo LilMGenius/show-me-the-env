@@ -7,7 +7,6 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { launchCommand, whichAll } from './adapters.mjs';
 import { builtinRegistry, inspect } from './inventory.mjs';
-import { commitSecond, readTags, tagSavedCommit, tagSettings } from './profile-tags.mjs';
 import { readProfileFiles } from './profiles/files.mjs';
 import { run } from './runtime.mjs';
 import { APPLICATION_ROOT } from './commands/context.mjs';
@@ -93,9 +92,8 @@ export async function remoteOf(dir, m) {
 // After an approved save: commit what was written and push it to S. Only the written paths, the
 // profile manifest and the ignore file (both written by --create before the first save) are
 // staged, so a file the person keeps in the checkout untracked never rides along with a save.
-// A commit that lands is dated m.now() (the clock) and tagged with that second in the profile's zone,
-// the tag pushed after the branch, and only the newest snapshotTags.keep such tags are kept
-// (src/profile-tags.mjs); a save that changed nothing commits nothing and makes no tag.
+// A save tags nothing: the push of the profile repository tags every commit it receives, a save's
+// among them (agenv tags sync, src/profile-tags.mjs).
 export async function publishSnapshot(dir, m, written) {
   const git = await tool('git', m);
   const own = ['manifest.json', ...(existsSync(path.join(dir, '.gitignore')) ? ['.gitignore'] : [])];
@@ -105,15 +103,9 @@ export async function publishSnapshot(dir, m, written) {
     if (!r.ok && !(args[0] === 'commit' && /nothing to commit/.test(r.out + r.err))) throw new SnapshotError('git-failed', 'git ' + args[0] + ' failed: ' + ((r.err || r.out).slice(-300) || 'no output, ' + (r.error ?? 'exit ' + r.exit)));
   };
   await step(['add', '-A', '--', ...new Set([...own, ...written])]);
-  const manifest = path.join(dir, 'manifest.json');
-  const settings = tagSettings(existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {}, manifest);
-  // origin is asked for its tags here only to keep the name free; a remote that cannot be reached fails the push below, as before.
-  const when = commitSecond((m.now ?? Date.now)(), await readTags(dir, m.env, { optionalRemote: true }), settings.timeZone);
-  const before = await call(git, ['rev-parse', '--verify', '-q', 'HEAD'], m, dir);
-  await step(['commit', '-q', '-m', 'chore(snapshot): save this machine', '-m', '- ' + written.length + ' path(s) saved by agenv save after preview approval'], { ...m.env, GIT_AUTHOR_DATE: when.gitDate, GIT_COMMITTER_DATE: when.gitDate });
+  await step(['commit', '-q', '-m', 'chore(snapshot): save this machine', '-m', '- ' + written.length + ' path(s) saved by agenv save after preview approval']);
   await step(['push', '-q', '-u', 'origin', 'main']);
   const head = await call(git, ['rev-parse', 'HEAD'], m, dir);
-  if (head.out === before.out) return { commit: head.out, tag: null, pruned: [] };
-  return { commit: head.out, ...(await tagSavedCommit(dir, m.env, settings, head.out, when.name)) };
+  return { commit: head.out };
 }
 

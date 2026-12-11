@@ -56,7 +56,7 @@ export const COVERAGE = Object.freeze({
   cliProxyApi: { save: excluded('settings the cli-proxy-api adapter and its service task read; the release is pinned under tools'), load: excluded('settings the cli-proxy-api adapter and its service task read; the release is pinned under tools') },
   opencodex: { save: excluded('settings the opencodex adapter reads; the package is pinned under tools'), load: excluded('settings the opencodex adapter reads; the package is pinned under tools') },
   keepRunning: { save: handled('lists: each task this list registered that the profile lacks joins it (src/platform/keep-running.mjs)'), load: handled('lists: the hidden agenv-<id> logon task, a start until its health answers, and removal of a task whose entry left') },
-  snapshotTags: { save: excluded('settings a person writes; save reads them to tag its commit and keep the newest tags (src/profile-tags.mjs), and no program on the machine holds them'), load: excluded('settings of the profile repository tags, which save and agenv tags read; nothing on the machine is restored from them') },
+  snapshotTags: { save: excluded('settings a person writes; agenv tags reads them to name and keep the profile tags (src/profile-tags.mjs), and no program on the machine holds them'), load: excluded('settings of the profile repository tags, which agenv tags reads; nothing on the machine is restored from them') },
   derived: { save: excluded('a record of what re-installs reproduce, never captured'), load: excluded('a record of what re-installs reproduce; bootstrap.ps1 step 8b (slides-grab install-runtime) has no agenv port yet') },
 });
 
