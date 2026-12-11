@@ -37,6 +37,7 @@ function fakeEngine() {
     saveApply: rec("saveApply", ({ digest: d }) => (d === digest ? { status: "changed", written: ["x"] } : { status: "needs-consent", stale: true, preview: { digest } })),
     loadPlan: rec("loadPlan", { status: "needs-consent", plan: { digest, actions: [] } }),
     loadApply: rec("loadApply", ({ digest: d }) => (d === digest ? { status: "changed", results: [] } : { status: "needs-consent", stale: true, plan: { digest } })),
+    loadScopes: rec("loadScopes", { status: "satisfied", scopes: [{ name: "build-image" }, { name: "broken", error: "scopes/broken.json is not JSON" }] }),
     journal: rec("journal", { runs: [] }),
     tags: rec("tags", { status: "satisfied", tags: [], retention: { prune: [], nextSave: [] }, others: [] }),
     tagsCreatePlan: rec("tagsCreatePlan", { status: "needs-consent", preview: { digest, name: "20261211-101500" } }),
@@ -223,7 +224,7 @@ describe("no CORS and side-effect-free reads", () => {
 
   test("every read route calls only read operations", async () => {
     const before = mutations().length
-    for (const p of ["/api/status", "/api/recommendations", "/api/save/preview", "/api/load/plan", "/api/journal", "/api/tags", "/api/tags/create/plan", "/api/tags/prune/plan", "/api/catalog", "/api/adopt/plan?profile=sample-setup"]) {
+    for (const p of ["/api/status", "/api/recommendations", "/api/save/preview", "/api/load/plan", "/api/load/scopes", "/api/journal", "/api/tags", "/api/tags/create/plan", "/api/tags/prune/plan", "/api/catalog", "/api/adopt/plan?profile=sample-setup"]) {
       const r = await send(server.port, { path: p, headers: auth() })
       assert.equal(r.status, 200, p)
     }
@@ -383,6 +384,17 @@ describe("profiles", () => {
   test("a query on any other read is refused", async () => {
     const r = await send(server.port, { path: "/api/status?profile=sample-setup", headers: auth() })
     assert.equal(r.status, 400)
+  })
+
+  test("the profile's scopes are a read: the secret is required, a query and a POST are refused", async () => {
+    assert.equal((await send(server.port, { path: "/api/load/scopes" })).status, 401)
+    assert.equal((await send(server.port, { path: "/api/load/scopes?scope=build-image", headers: auth() })).status, 400)
+    assert.equal((await post("/api/load/scopes", { digest: engine.digest })).status, 405)
+    const before = engine.calls.length
+    const r = await send(server.port, { path: "/api/load/scopes", headers: auth() })
+    assert.equal(r.status, 200)
+    assert.deepEqual(JSON.parse(r.text).scopes.map((s) => s.name), ["build-image", "broken"])
+    assert.deepEqual(engine.calls.slice(before).map((c) => c.name), ["loadScopes"])
   })
 
   test("a load plan may name one scope, and its approval carries the same scope", async () => {
