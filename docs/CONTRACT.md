@@ -40,26 +40,7 @@ The profile's `pingAdmin` section keeps the ping-admin watcher running through `
 
 ## Programs kept running
 
-The profile's `keepRunning` list names each background program the person keeps running across reboots, one object per program (`schemas/profile-manifest.schema.json`):
-
-| Field | Meaning |
-| --- | --- |
-| `id` | Lowercase words joined by hyphens; the program's task is `agenv-<id>`. |
-| `start` | The command that starts it, program first. The program is a bare name, an absolute path or a `{HOME}` path; a bare name is resolved to its absolute path when the task is written, so the logon PATH never decides it, and `{HOME}` expands like every other profile path. |
-| `health` | Optional command that exits 0 while the program answers. |
-| `ownedBy` | The service or task that already keeps the program running (a Windows service, the program's own restart task). Such an entry has no `start`: agenv never registers a second copy and only runs its `health`. |
-
-| `replaces` | Optional names of hand-made tasks the entry takes over; `agenv load` deletes each only after `agenv-<id>` is registered and its `health` answers. |
-
-A profile that keeps ima2, BrowserSkill and Tailscale up gives ima2 a `start` (one `agenv-ima2` logon task, written once) and gives `bsk` (its `agenv-bsk-daemon` task) and `tailscale` (its Windows service) an `ownedBy` and a `health`: load registers nothing for those two, and `verify.ps1 -Mode Live` prints one line for each of the three and fails the one whose `health` does not answer. A `start` entry cannot take a task name the product registers itself (`tasks.*.taskName`, `agenv-bsk-daemon`); it is refused as `entry-invalid`.
-
-On Windows `agenv load` makes each entry with a `start` the hidden current-user logon task `agenv-<id>` (`src/platform/keep-running.mjs`): `wscript.exe` runs the product launcher `launchers/keep-running.vbs`, installed where `tasks.keepRunning.launcher` names, which starts the command with no window (a `start` word therefore cannot hold a double quote). The policy is `tasks.cliProxyApi`'s: `999/PT1M` failure restart, runs and keeps running on battery, no time limit. Task Scheduler's own failure restart starts again only a task that failed to start, not one whose program exited with a code other than 0 (measured 2026-12-05 on a runner: last result 1, no restart in 160 seconds), so the launcher applies the same count and interval itself: a program that exits 0 is done, any other exit starts it again one interval later, up to the count. The task keeps the policy for a task that fails to start, and the principal is the person registering it at least privilege, so no administrator right is needed, and the description `agenv keepRunning <id>` marks it as this list's. A registration that already matches is not written again; one that differs in its action, trigger, restart, battery or time-limit settings is written over with `schtasks /Create /XML`. When `health` does not answer, load starts the task and waits up to 30 seconds for it. A task the list marked whose entry left the profile, or now names an `ownedBy` owner (a program whose own service took over), is ended, so its launcher starts the program no more, and unregistered; a program the launcher already started keeps running until it ends or the person stops it; `keepRunning: []` unregisters every one, and a profile without the key leaves them alone. No task the list did not mark is read or touched, except the ones an entry `replaces`.
-
-On macOS and Linux an entry with a `start` is reported unsupported: agenv has no tested launchd agent or systemd user unit with a failure restart for it, so the person keeps it running with their own and names that owner in `ownedBy`. An `ownedBy` entry is checked on every platform.
-
-`agenv save` keeps the declared entries as written and adds one entry for each marked `agenv-<id>` task the profile lacks, with the command its task runs and home paths written as `{HOME}`; it never makes an entry from any other scheduled task and runs no health command. `verify.ps1 -Mode Live` runs `scripts/keep-running-check.mjs`, which fails while an entry's task is missing or differs, a `health` does not answer, or a marked task outlives its entry.
-
-`agenv run --routes` holds one lock per settings file under the state root, so it can be a `keepRunning` entry and still run once: a second copy, such as the logon task beside a hand-started one, exits with code 75 before it opens a port, a tunnel or a log line, and the task's failure restart starts it again each minute until the first copy ends.
+The profile's `keepRunning` list of background programs, the tasks `agenv load` registers for it, what `agenv save` adds and how live verification checks it are owned by [KEEP-RUNNING.md](KEEP-RUNNING.md).
 
 ## Desktop launchers
 
@@ -81,22 +62,7 @@ Snapshot defaults (repository name, provider fallback, local checkout, visibilit
 
 ### Profile tags
 
-An approved save into the snapshot repository (no `--data-root` and no `AGENV_DATA_ROOT`) commits and pushes, and the commit it makes is tagged `YYYYMMDD-HHMMSS`: the second the commit was made, zero-padded, in the profile's time zone. The tag is pushed to `origin` right after the branch. A save into a named data root writes files and commits nothing, so it makes no tag; tag a commit made there by hand with `agenv tags create`. A save that changed nothing commits nothing and makes no tag. Tags are lightweight and never signed, so tagging never asks for a key. show-me-the-env's own release tags (`v0.x`) belong to this repository and are unrelated.
-
-A second save within the same second, or any save whose second already names a tag here or on `origin`, is dated one second later, and its tag with it. Every save keeps its own tag, a tag's name always equals its commit's time, and names stay in commit order.
-
-After tagging, the save keeps only the newest `snapshotTags.keep` tags whose names match `^\d{8}-\d{6}$`, newest by name, which is time order, and deletes the older ones here and on `origin`. It counts the tags here and on `origin` together, so machines that save into one profile converge on the same set. A tag with any other name (`v1`, `image-2026-12`) is never touched, which is how a person keeps one for good.
-
-| Key in the profile's `manifest.json` | Default | Meaning |
-| --- | --- | --- |
-| `snapshotTags.keep` | 30 (the product manifest's `snapshotDefaults.tagKeep`) | How many of the newest tags are kept. A whole number of at least 1; anything else stops every command that reads the profile with exit 2 naming the key. |
-| `snapshotTags.timeZone` | the zone of the machine that saves | The IANA zone names are written in, such as `UTC` or `Europe/Berlin`. A zone the runtime does not know exits 2 naming the key. |
-
-The keys live in the profile manifest rather than in a per-machine file under the state root because retention acts on the shared `origin`. Every machine that saves into a profile must keep the same number, or the one with the smallest number deletes tags the others keep, and must name tags in one zone, or the names stop sorting in time order. Set `timeZone` once machines in different zones save into one profile. Changing a key is a profile change like any other: commit it, and the next save or `agenv tags` reads it.
-
-`agenv tags` lists every tag of the pattern, newest first, with its commit, its commit time in the zone and whether it is here, on `origin` or both, then the kept number and zone, what `prune` deletes now and what the next save, which adds one tag, deletes. `agenv tags create [--commit <rev>]` tags one commit (default the profile's `HEAD`) with the second that commit was made, here and on `origin`, and prunes nothing, so a tag put on an older commit stays until the next prune or save. `agenv tags prune` deletes the tags beyond `keep`. Both print a preview with a digest and act only with `--approve <digest>`. The data root is chosen as save chooses it. Exit codes: 0 listed, done, or nothing to do; 2 an invalid key, word or commit, or a data root that is not the top of a git repository; 3 a preview awaiting approval or a digest that is not the current preview's; 4 the name is already held by another commit made in the same second; 5 a git step failed.
-
-A machine image built from a profile picks one tag and records its commit hash: retention deletes the tag once `keep` newer ones exist, while the commit stays in the profile's history.
+An approved save into the snapshot repository tags the commit it makes `YYYYMMDD-HHMMSS` and keeps only the newest `snapshotTags.keep` such tags; [TAGS.md](TAGS.md) owns the rules, the keys and `agenv tags`.
 
 ## Verification
 
