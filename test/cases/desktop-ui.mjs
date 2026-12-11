@@ -1,9 +1,9 @@
-// Task 37: the local window as a person uses it. Happy starts agenv ui on a disposable profile and
-// home, then a real headless browser loads the profile onto the home through the consent step,
-// saves a changed setting back, reads the history, and sweeps 320 to 1920 px, keeping a JPEG of each
-// view; every read must leave the profile, home and state untouched. Failure sends a change with a
-// hostile Origin and with a stale plan digest, cancels a consent step and names a missing tool: the
-// window must refuse, change nothing and show the tool as missing.
+// The local window as a person uses it. Happy starts agenv ui on a disposable profile and home, then
+// a real headless browser loads the profile onto the home through the ledger's one approval, saves a
+// changed setting back, opens the runs, the catalog and the drafts, and sweeps 320 to 1920 px,
+// keeping a JPEG of each view; every read must leave the profile, home and state untouched. Failure
+// sends a change with a hostile Origin and with a stale plan digest, cancels a confirm step and names
+// a missing tool: the window must refuse, change nothing and show the tool as missing.
 import { spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
@@ -20,7 +20,7 @@ const WIDTHS = [320, 768, 1280, 1920]
 // A catalog tool the bare PATH below (System32 on Windows, an empty directory elsewhere) cannot reach;
 // GitHub's Ubuntu runners keep gh in /usr/bin, so no system directory may stand in for it there.
 const MISSING = "gh"
-const READS = ["/api/status", "/api/recommendations", "/api/save/preview", "/api/load/plan", "/api/journal"]
+const READS = ["/api/status", "/api/recommendations", "/api/save/preview", "/api/load/plan", "/api/journal", "/api/tags"]
 const put = (root, rel, text) => { mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); writeFileSync(path.join(root, rel), text) }
 const q = (s) => JSON.stringify(s)
 
@@ -101,14 +101,25 @@ const auth = (srv) => ({ Authorization: "Bearer " + srv.secret })
 const change = (srv, route, digest, origin = srv.origin) => send(srv.port, { method: "POST", path: route, body: JSON.stringify({ digest }), headers: { ...auth(srv), "Content-Type": "application/json", ...(origin ? { Origin: origin } : {}) } })
 
 const clickButton = (b, label) => b.evaluate("(() => { const el = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === " + q(label) + "); if (!el || el.disabled) return false; el.click(); return true })()")
-const clickStarting = (b, prefix) => b.evaluate("(() => { const el = [...document.querySelectorAll('main button')].find((x) => x.textContent.trim().startsWith(" + q(prefix) + ")); if (!el) return null; el.click(); return el.textContent.trim() })()")
-const heading = (b) => b.evaluate("document.querySelector('main h1')?.textContent ?? null")
-export const ready = (b, title) => b.waitFor("document.querySelector('main h1')?.textContent === " + q(title) + " && !document.querySelector('main [role=status]')?.textContent.startsWith('Reading')")
+const clickStarting = (b, prefix) => b.evaluate("(() => { const el = [...document.querySelectorAll('main button')].find((x) => x.textContent.trim().startsWith(" + q(prefix) + ") && !x.disabled); if (!el) return null; el.click(); return el.textContent.trim() })()")
+const heading = (b) => b.evaluate("document.querySelector('#ledger h1')?.textContent ?? null")
+// The first screen is ready when the ledger has read both plans and drawn the chosen one.
+export const ready = (b) => b.waitFor("document.querySelector('#ledger') && document.querySelector('#ledger').getAttribute('aria-busy') !== 'true' && !document.querySelector('#ledger [role=status]')?.textContent.startsWith('Reading') && document.querySelector('.facts')")
 const text = (b) => b.evaluate("document.body.innerText")
+const ledgerText = (b) => b.evaluate("document.querySelector('#ledger')?.innerText ?? ''")
+const confirming = (b) => b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
+const badge = (b, id) => b.evaluate("document.querySelector('#" + id + " .badge.state')?.textContent ?? null")
 
-async function go(b, title) {
-  await clickButton(b, title)
-  return ready(b, title)
+// Chooses a direction on the ledger and waits for its plan.
+async function direction(b, label) {
+  await clickStarting(b, label)
+  return b.waitFor("document.querySelector('#ledger [aria-pressed=true]')?.textContent.startsWith(" + q(label) + ")") && ready(b)
+}
+
+// Opens a closed section by its summary and waits until its reads are drawn.
+async function openSection(b, id) {
+  await b.evaluate("(() => { const d = document.querySelector('#" + id + "'); if (!d.open) d.querySelector('summary').click(); return true })()")
+  return b.waitFor("document.querySelector('#" + id + "').open && !/Reading /.test(document.querySelector('#" + id + " .fold-body').innerText)")
 }
 
 // Found by a downstream project: no action twice on a view, and sort controls named apart.
@@ -161,8 +172,6 @@ async function publishProfile(dir, permissions) {
   writeFileSync(path.join(dir, PROFILE_ID, "profile.json"), bytes)
   writeFileSync(path.join(dir, "index.json"), JSON.stringify({ schemaVersion: 1, profiles: [indexEntry({ profile, bytes, rel: PROFILE_ID + "/profile.json", creatorApproved: true, support: loadSupport() })] }))
 }
-const chipOf = (b) => b.evaluate("document.querySelector('.profile .chip')?.textContent ?? null")
-
 async function withUi(ctx, s, body) {
   const exe = findBrowser()
   if (!exe) return ctx.inconclusive("no Chrome or Edge on this machine to drive the window")
@@ -197,27 +206,26 @@ export async function happy(ctx) {
     await b.viewport(1280, 1000)
     await b.colorScheme("light")
     await b.goto(srv.url)
-    ctx.check("machine-view-ready", Boolean(await ready(b, "This machine")), { heading: await heading(b) })
+    ctx.check("first-screen-ready", Boolean(await ready(b)), { heading: await heading(b) })
     const href = await b.evaluate("location.href")
     ctx.check("secret-cleared-from-address", href === srv.origin + "/", { href: href.replace(srv.secret, "<secret>") })
     const facts = await b.evaluate("document.querySelector('.facts')?.innerText ?? ''")
     ctx.check("privacy-state-matches-configuration", facts.includes(s.dataRoot) && /Secrets\s+not included/.test(facts), { facts: facts.replace(s.dataRoot, "<dataRoot>") })
     await b.evaluate("document.activeElement?.blur(); window.focus(); true")
     await b.key("Tab")
-    ctx.check("keyboard-reaches-skip-link-first", (await b.evaluate("document.activeElement?.textContent")) === "Skip to content", null)
-    await sweep(ctx, b, "machine", dir, shots)
-    ctx.check("machine-actions-distinct", (await viewActions(b)).duplicates.length === 0, await viewActions(b))
+    ctx.check("keyboard-reaches-skip-link-first", (await b.evaluate("document.activeElement?.textContent")) === "Skip to the ledger", null)
+    ctx.check("sections-closed-on-the-first-screen", (await b.evaluate("[...document.querySelectorAll('details')].filter((d) => d.open).length")) === 0, null)
+    await sweep(ctx, b, "first", dir, shots)
+    ctx.check("first-screen-actions-distinct", (await viewActions(b)).duplicates.length === 0, await viewActions(b))
 
-    ctx.check("load-view-ready", Boolean(await go(b, "Load")) && (await text(b)).includes("Loading would make these changes"), null)
-    const loadActions = await viewActions(b)
-    ctx.check("load-actions-distinct", loadActions.duplicates.length === 0 && loadActions.sortDuplicates.length === 0, loadActions)
+    ctx.check("load-view-ready", Boolean(await direction(b, "Load from profile")) && (await ledgerText(b)).includes("configs/tool/settings.json"), null)
     await sweep(ctx, b, "load", dir, shots)
-    const opened = await clickStarting(b, "Load 1 step")
-    const focused = await b.waitFor("document.activeElement?.id === 'confirm-title'", 5000)
-    ctx.check("consent-names-the-preview", Boolean(opened) && Boolean(focused) && /Load 1 step from .+ onto this machine\?/.test(await text(b)), { opened })
+    const opened = await clickStarting(b, "Approve ")
+    const focused = await confirming(b)
+    ctx.check("consent-names-the-preview", /^Approve [0-9a-f]{8}$/.test(opened ?? "") && Boolean(focused) && /Load 1 step onto this machine\?/.test(await text(b)), { opened })
     shots.push({ view: "load-confirm", width: 1280, ...(await b.capture(path.join(dir, "load-confirm-1280.jpg"))) })
-    await clickButton(b, "Yes, load")
-    const done = await b.waitFor("document.body.innerText.includes('Done.') && document.body.innerText.includes('Nothing to load')", 30_000)
+    await clickButton(b, "Load 1 step")
+    const done = await b.waitFor("document.querySelector('.receipt')?.innerText.includes('Loaded') && document.querySelector('#ledger').innerText.includes('Nothing to load')", 30_000)
     const settings = readFileSync(path.join(s.home, ".tool", "settings.json"), "utf8")
     ctx.check("load-applied-through-window", Boolean(done) && JSON.parse(settings).cache === path.join(s.home, ".tool", "cache").replaceAll("\\", "/"), { settings: settings.replaceAll(s.home.replaceAll("\\", "/"), "<home>") })
     shots.push({ view: "load-done", width: 1280, ...(await b.capture(path.join(dir, "load-done-1280.jpg"))) })
@@ -226,61 +234,61 @@ export async function happy(ctx) {
     ctx.check("cli-agrees-after-window-load", after.exit === 0 && after.json?.plan?.actions?.length === 0, { exit: after.exit })
 
     writeFileSync(path.join(s.home, ".tool", "settings.json"), JSON.stringify({ ...JSON.parse(settings), theme: "dark" }))
-    ctx.check("save-view-ready", Boolean(await go(b, "Save")) && Boolean(await b.waitFor("document.body.innerText.includes('Saving would make these changes')")), null)
-    ctx.check("save-actions-distinct", (await viewActions(b)).duplicates.length === 0, await viewActions(b))
+    await clickButton(b, "Read again")
+    ctx.check("save-view-ready", Boolean(await direction(b, "Save to profile")) && Boolean(await b.waitFor("document.querySelector('#ledger').innerText.includes('configs/tool/settings.json')")), null)
     await sweep(ctx, b, "save", dir, shots)
-    await clickStarting(b, "Save 1 change")
-    await b.waitFor("document.activeElement?.id === 'confirm-title'", 5000)
-    await clickButton(b, "Yes, save")
-    const saved = await b.waitFor("document.body.innerText.includes('Done.')", 30_000)
+    await clickStarting(b, "Approve ")
+    await confirming(b)
+    await clickButton(b, "Save 1 change")
+    const saved = await b.waitFor("document.querySelector('.receipt')?.innerText.includes('Saved')", 30_000)
     const profileFile = readFileSync(path.join(s.dataRoot, "configs", "tool", "settings.json"), "utf8")
     ctx.check("save-applied-through-window", Boolean(saved) && profileFile.includes('"theme":"dark"') && !profileFile.includes(s.home.replaceAll("\\", "/")), { profileFile })
 
-    ctx.check("history-lists-the-load", Boolean(await go(b, "History")) && Boolean(await b.waitFor("document.querySelectorAll('main tbody tr').length >= 1")), { rows: await b.evaluate("document.querySelectorAll('main tbody tr').length") })
+    await openSection(b, "history")
+    ctx.check("history-lists-the-load", Boolean(await b.waitFor("document.querySelectorAll('#history tbody tr').length >= 1")), { rows: await b.evaluate("document.querySelectorAll('#history tbody tr').length") })
+    ctx.check("tags-read-states-the-engine-refusal", (await b.evaluate("document.querySelector('#history').innerText")).includes("is not the top of a git repository"), null)
     shots.push({ view: "history", width: 1280, ...(await b.capture(path.join(dir, "history-1280.jpg"))) })
-    ctx.check("profiles-view-ready", Boolean(await go(b, "Profiles")) && (await chipOf(b)) === "Not adopted", { chip: await chipOf(b) })
-    await sweep(ctx, b, "profiles", dir, shots)
+    ctx.check("profiles-view-ready", Boolean(await openSection(b, "following")) && (await badge(b, "following")) === "Not adopted", { badge: await badge(b, "following") })
     await clickButton(b, "Review adopting " + PROFILE_ID)
-    await b.waitFor("[...document.querySelectorAll('main button')].some((x) => x.textContent.startsWith('Adopt '))")
-    await clickStarting(b, "Adopt ")
-    await b.waitFor("document.activeElement?.id === 'confirm-title'", 5000)
-    await clickButton(b, "Yes, adopt")
-    const adopted = await b.waitFor("document.querySelector('.profile .chip')?.textContent === 'Following, up to date'", 30_000)
+    await b.waitFor("[...document.querySelectorAll('#following button')].some((x) => x.textContent.startsWith('Adopt " + PROFILE_ID + " '))")
+    await clickStarting(b, "Adopt " + PROFILE_ID + " ")
+    await confirming(b)
+    await clickButton(b, "Adopt " + PROFILE_ID)
+    const adopted = await b.waitFor("document.querySelector('#following .badge.state')?.textContent === 'Following, up to date'", 30_000)
     const cliAdopted = await cli(ctx, s, "follow", "--profile", PROFILE_ID)
-    ctx.check("adopted-through-window", Boolean(adopted) && cliAdopted.exit === 0 && cliAdopted.json?.follow?.status === "current", { exit: cliAdopted.exit, follow: cliAdopted.json?.follow?.status, chip: await chipOf(b) })
+    ctx.check("adopted-through-window", Boolean(adopted) && cliAdopted.exit === 0 && cliAdopted.json?.follow?.status === "current", { exit: cliAdopted.exit, follow: cliAdopted.json?.follow?.status, badge: await badge(b, "following") })
     await publishProfile(s.catalogRoot, ["network", "elevate"])
-    await clickButton(b, "Refresh catalog")
-    ctx.check("update-shown", Boolean(await b.waitFor("document.querySelector('.profile .chip')?.textContent === 'Update available'")), { chip: await chipOf(b) })
+    await b.waitFor("[...document.querySelectorAll('#following button')].some((x) => x.textContent === 'Read the catalog again' && !x.disabled)")
+    await clickButton(b, "Read the catalog again")
+    ctx.check("update-shown", Boolean(await b.waitFor("document.querySelector('#following .badge.state')?.textContent === 'Update available'")), { badge: await badge(b, "following") })
     await clickButton(b, "Check " + PROFILE_ID + " for an update")
-    const asks = await b.waitFor("document.body.innerText.includes('Asks for elevate') && [...document.querySelectorAll('main button')].some((x) => x.textContent.startsWith('Update '))")
+    const asks = await b.waitFor("document.querySelector('#following').innerText.includes('asks for elevate') && [...document.querySelectorAll('#following button')].some((x) => x.textContent.startsWith('Update " + PROFILE_ID + " '))")
     ctx.check("update-asks-for-new-permission", Boolean(asks), null)
     shots.push({ view: "profiles-update", width: 1280, ...(await b.capture(path.join(dir, "profiles-update-1280.jpg"))) })
-    await clickStarting(b, "Update ")
-    await b.waitFor("document.activeElement?.id === 'confirm-title'", 5000)
-    await clickButton(b, "Yes, update")
-    const updated = await b.waitFor("document.querySelector('.profile .chip')?.textContent === 'Following, up to date'", 30_000)
+    await clickStarting(b, "Update " + PROFILE_ID + " ")
+    await confirming(b)
+    await clickButton(b, "Update " + PROFILE_ID)
+    const updated = await b.waitFor("document.querySelector('#following .badge.state')?.textContent === 'Following, up to date'", 30_000)
     const cliUpdated = await cli(ctx, s, "follow", "--profile", PROFILE_ID)
-    ctx.check("update-approved-through-window", Boolean(updated) && cliUpdated.json?.follow?.status === "current", { follow: cliUpdated.json?.follow?.status, chip: await chipOf(b) })
-    ctx.check("profiles-actions-distinct", (await viewActions(b)).duplicates.length === 0, await viewActions(b))
+    ctx.check("update-approved-through-window", Boolean(updated) && cliUpdated.json?.follow?.status === "current", { follow: cliUpdated.json?.follow?.status, badge: await badge(b, "following") })
     await clickButton(b, "Stop following " + PROFILE_ID)
-    const stopped = await b.waitFor("document.querySelector('.profile .chip')?.textContent === 'Adopted, not following'")
+    const stopped = await b.waitFor("document.querySelector('#following .badge.state')?.textContent === 'Adopted, not following'")
     const cliStopped = await cli(ctx, s, "follow", "--profile", PROFILE_ID)
     ctx.check("stop-following-through-window", Boolean(stopped) && cliStopped.json?.follow?.status === "stopped", { follow: cliStopped.json?.follow?.status })
 
     const drafted = await cli(ctx, s, "contribute", "--adapter", "git", "--os", "linux", "--operation", "uninstall", "--kind", "gap", "--summary", "uninstall has no route")
     const draftId = drafted.json?.draft?.id
-    ctx.check("contributions-view-ready", drafted.exit === 0 && Boolean(draftId) && Boolean(await go(b, "Contributions")) && Boolean(await b.waitFor("document.querySelector('pre.draft')?.textContent.includes('uninstall has no route')")), { exit: drafted.exit, id: draftId })
-    ctx.check("send-waits-for-consent", Boolean(await b.evaluate("[...document.querySelectorAll('main button')].some((x) => x.textContent === 'Send this issue…')")), null)
-    ctx.check("contributions-actions-distinct", (await viewActions(b)).duplicates.length === 0, await viewActions(b))
-    await sweep(ctx, b, "contributions", dir, shots)
+    ctx.check("contributions-view-ready", drafted.exit === 0 && Boolean(draftId) && Boolean(await openSection(b, "upkeep")) && Boolean(await b.waitFor("document.querySelector('#upkeep pre.lines')?.textContent.includes('uninstall has no route')")), { exit: drafted.exit, id: draftId })
+    ctx.check("send-waits-for-consent", Boolean(await b.evaluate("[...document.querySelectorAll('#upkeep button')].some((x) => /^Send [0-9a-f]{8}$/.test(x.textContent))")), null)
+    ctx.check("recommended-view-ready", !(await b.evaluate("document.querySelector('#upkeep').innerText")).includes("could not be read"), null)
+    await openSection(b, "this-machine")
+    await openSection(b, "machines")
+    ctx.check("open-sections-actions-distinct", (await viewActions(b)).duplicates.length === 0, await viewActions(b))
+    await sweep(ctx, b, "sections", dir, shots)
     await clickStarting(b, "Withdraw ")
-    const withdrawn = await b.waitFor("document.querySelector('.profile .chip')?.textContent === 'Withdrawn'")
+    const withdrawn = await b.waitFor("document.querySelector('#upkeep .badge.state')?.textContent === 'Withdrawn'")
     const again = await cli(ctx, s, "contribute", "--adapter", "git", "--os", "linux", "--operation", "uninstall", "--kind", "gap", "--summary", "uninstall has no route")
     ctx.check("withdrawn-through-window-stays-withdrawn", Boolean(withdrawn) && again.exit === 4, { exit: again.exit })
-
-    ctx.check("recommended-view-ready", Boolean(await go(b, "Recommended")), null)
-    ctx.check("recommended-actions-distinct", (await viewActions(b)).duplicates.length === 0, await viewActions(b))
-    shots.push({ view: "recommended", width: 1280, ...(await b.capture(path.join(dir, "recommended-1280.jpg"))) })
 
     await b.goto(srv.origin + "/")
     ctx.check("reload-without-secret-has-no-session", Boolean(await b.waitFor("document.body.innerText.includes('has no session')")), null)
@@ -311,16 +319,17 @@ export async function failure(ctx) {
 
     await b.viewport(1280, 1000)
     await b.goto(srv.url)
-    await ready(b, "This machine")
-    const chip = await b.evaluate("(() => { const row = [...document.querySelectorAll('main tbody tr')].find((r) => r.querySelector('th')?.textContent === " + q(MISSING) + "); return row ? row.querySelector('.chip')?.textContent : null })()")
-    ctx.check("missing-tool-named", chip === "Not installed", { chip })
-    ctx.check("missing-tool-shown-as-runs", chip === "Runs", { chip })
+    await ready(b)
+    await openSection(b, "this-machine")
+    const here = await b.evaluate("(() => { const row = [...document.querySelectorAll('#this-machine tbody tr')].find((r) => r.querySelector('th')?.textContent === " + q(MISSING) + "); return row ? row.querySelector('.state')?.textContent : null })()")
+    ctx.check("missing-tool-named", here === "not installed", { here })
+    ctx.check("missing-tool-shown-as-runs", String(here).startsWith("runs"), { here })
 
-    await go(b, "Load")
-    const opened = await clickStarting(b, "Load ")
-    await b.waitFor("document.activeElement?.id === 'confirm-title'", 5000)
+    await direction(b, "Load from profile")
+    const opened = await clickStarting(b, "Approve ")
+    await confirming(b)
     await clickButton(b, "Cancel")
-    const back = await b.waitFor("document.activeElement?.textContent?.startsWith('Load ')", 5000)
+    const back = await b.waitFor("document.activeElement?.textContent?.startsWith('Approve ')", 5000)
     ctx.check("cancel-returns-to-the-action", Boolean(opened) && Boolean(back), { opened })
     const applied = logLines(s).filter((l) => l.route === "/api/load/apply" && l.status === 200)
     ctx.check("cancelled-action-applied", s.trees() !== before || applied.length > 0, { applies: applied.length })

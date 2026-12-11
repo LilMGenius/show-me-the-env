@@ -211,7 +211,7 @@ async function checkScreenshot(ctx) {
       await b.viewport(1280, 800)
       await b.colorScheme("light")
       await b.goto(srv.url)
-      if (!await ready(b, "This machine")) return null
+      if (!await ready(b)) return null
       const shown = await b.waitFor(`(() => {
         const value = [...document.querySelectorAll('.facts dt')]
           .find((label) => label.textContent === 'Secrets')?.nextElementSibling?.textContent;

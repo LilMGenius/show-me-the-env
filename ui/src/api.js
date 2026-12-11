@@ -9,23 +9,35 @@ export function takeToken() {
   return token !== null
 }
 
+// How a call ends without an answer: the server stopped (offline), the session ended (401), the
+// plan changed since it was shown (409, with the current plan), the engine reported a failure (422,
+// with its answer), or the server refused or failed the request (with its sentence).
 export class ApiError extends Error {
   constructor(kind, message, body = null) { super(message); this.kind = kind; this.body = body }
 }
+
+// The two ends that hold for every request after them, told to whoever listens.
+const listeners = new Set()
+export const onConnection = (fn) => { listeners.add(fn); return () => listeners.delete(fn) }
+const lost = (kind) => { for (const fn of listeners) fn(kind) }
+
+const said = (body, status) => body?.error ?? (body?.lines?.length ? body.lines.join("; ") : "the server answered " + status)
 
 async function call(path, init = {}) {
   let res
   try {
     res = await fetch(path, { ...init, headers: { ...(init.headers ?? {}), Authorization: "Bearer " + token }, cache: "no-store" })
   } catch {
-    throw new ApiError("offline", "agenv ui is no longer running. Start it again with agenv ui.")
+    lost("stopped")
+    throw new ApiError("offline", "agenv ui is not running any more.")
   }
-  const body = await res.json().catch(() => null)
-  if (res.status === 401) throw new ApiError("session", "This window's session has ended. Start it again with agenv ui.")
-  if (res.status === 409) throw new ApiError("stale", "What you reviewed is out of date, so nothing was changed. The current preview is below; review it before you try again.", body)
-  if (res.status >= 500) throw new ApiError("server", "agenv hit an error it could not handle. Details are in the agenv ui server log.")
-  if (!res.ok && res.status !== 422) throw new ApiError("refused", body?.error ?? "The request was refused (" + res.status + ").")
-  return body
+  let body
+  try { body = await res.json() } catch { throw new ApiError("server", "The server answered " + res.status + " with a body that is not JSON.") }
+  if (res.ok) return body
+  if (res.status === 401) { lost("ended"); throw new ApiError("session", "This window's session has ended.", body) }
+  if (res.status === 409) throw new ApiError("stale", "The plan changed since it was shown. Nothing was written.", body)
+  if (res.status === 422) throw new ApiError("failed", said(body, res.status), body)
+  throw new ApiError(res.status >= 500 ? "server" : "refused", said(body, res.status), body)
 }
 
 export const read = (path) => call(path)

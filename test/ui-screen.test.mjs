@@ -1,0 +1,199 @@
+// The first screen in each of its states, as a person sees it in a real browser: reading, matches,
+// differs, unknown (doctor failed), stopped (the server gone), stale, applying, failed and receipt,
+// and every other section closed until it is opened. A fake engine answers each read and change; a
+// real headless browser loads the committed ui/dist.
+import assert from "node:assert/strict"
+import { mkdtempSync, rmSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { test } from "node:test"
+import { startUiServer } from "../src/ui/server.mjs"
+import { findBrowser, launchBrowser } from "./helpers/browser.mjs"
+import { ROOT } from "./helpers/harness.mjs"
+
+const exe = findBrowser()
+const skip = exe ? false : "no Chrome or Edge on this machine to drive the screen"
+const DIGEST = "3f9a1c0e" + "7".repeat(56)
+const NEWER = "6c04e1b2" + "8".repeat(56)
+const session = { machine: "sample-desk", dataRoot: "/profiles/sample", snapshotRoot: "/home/sample/.agenv", isSnapshot: false, stateRoot: "/state/sample", includeSecrets: false, platform: "linux", version: "0.0.0" }
+const empty = { changes: [], pinChanges: [], listChanges: [], listsSkipped: [], authRequirements: [], conflicts: [], refused: [], failures: [] }
+const preview = (digest, parts) => ({ status: "needs-consent", preview: { digest, ...empty, ...parts }, next: ["agenv", "save", "--data-root", "/profiles/sample", "--approve", digest], lines: ["update configs/sample.json", "to write these changes run: agenv save --approve " + digest] })
+const matching = { status: "satisfied", preview: { digest: "0".repeat(64), ...empty }, lines: ["nothing to save; the profile matches this machine"] }
+const differs = preview(DIGEST, { changes: [{ path: "configs/sample.json", before: "a".repeat(64), after: "b".repeat(64) }] })
+const gate = () => { let open; const p = new Promise((r) => { open = r }); return { p, open } }
+
+// Each read and change answers what the test sets; calls records every engine call by name.
+function fakeEngine() {
+  const calls = []
+  const answers = {
+    status: { status: "satisfied", inventory: { tools: [] }, signing: { status: "available" }, pending: [], problems: [], session },
+    savePreview: differs,
+    loadPlan: { status: "satisfied", plan: { digest: "c".repeat(64), actions: [] }, lines: [] },
+    saveApply: { status: "changed", written: ["configs/sample.json"] },
+    journal: { runs: [] },
+    tags: { status: "unavailable", exitCode: 2, error: "/profiles/sample is not the top of a git repository" },
+    catalog: { status: "satisfied", entries: [] },
+    recommendations: { recommendations: [] },
+    contributions: { drafts: [] },
+  }
+  const engine = Object.fromEntries(Object.keys(answers).map((name) => [name, async (arg) => { calls.push(name); const a = answers[name]; return typeof a === "function" ? a(arg) : a }]))
+  return { engine, answers, calls }
+}
+
+async function withScreen(t, body) {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "agenv-ui-screen-"))
+  const fake = fakeEngine()
+  let server = null, b = null
+  try {
+    server = await startUiServer({ engine: fake.engine, distDir: path.join(ROOT, "ui", "dist"), logDir: path.join(tmp, "logs") })
+    b = await launchBrowser({ tmp: (name) => mkdtempSync(path.join(tmp, name + "-")) }, exe)
+    let n = 0
+    const open = async () => { await b.goto(server.url.replace("/#", "/?n=" + ++n + "#")) }
+    await body({ ...fake, b, open, server })
+  } finally {
+    b?.close()
+    await server?.close()
+    // Chrome's process tree can hold its profile folder for a few seconds after it is ended.
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 })
+  }
+}
+
+const ledger = (b) => b.evaluate("document.querySelector('#ledger')?.innerText ?? ''")
+const sheet = (b) => b.evaluate("document.querySelector('.plan')?.innerText ?? ''")
+const settled = (b) => b.waitFor("document.querySelector('#ledger') && document.querySelector('#ledger').getAttribute('aria-busy') !== 'true' && !document.querySelector('#ledger [role=status]')?.textContent.startsWith('Reading')")
+const click = (b, name) => b.evaluate("(() => { const el = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === " + JSON.stringify(name) + "); if (!el || el.disabled) return false; el.click(); return true })()")
+const approve = (b) => b.evaluate("(() => { const el = [...document.querySelectorAll('.plan button')].find((x) => /^Approve [0-9a-f]{8}$/.test(x.textContent.trim())); el?.click(); return el?.textContent.trim() ?? null })()")
+
+test("the first screen in each of its states", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers, calls }) => {
+    await t.test("reading shows what it reads and no approval until the plan arrives", async () => {
+      const held = gate()
+      answers.savePreview = () => held.p.then(() => differs)
+      await open()
+      assert.ok(await b.waitFor("document.querySelector('#ledger')?.innerText.includes('Reading the save preview')"), await ledger(b))
+      assert.equal(await b.evaluate("[...document.querySelectorAll('.plan button')].some((x) => x.textContent.startsWith('Approve'))"), false)
+      held.open()
+      assert.ok(await b.waitFor("[...document.querySelectorAll('.plan button')].some((x) => x.textContent === 'Approve 3f9a1c0e')"), await sheet(b))
+      answers.savePreview = differs
+    })
+
+    await t.test("matches says so in one line with the time it was read", async () => {
+      answers.savePreview = matching
+      await open()
+      await settled(b)
+      assert.match(await ledger(b), /Nothing to save: the profile matches this machine\. Read \d\d:\d\d:\d\d\./)
+      assert.match(await sheet(b), /Nothing to approve\./)
+      answers.savePreview = differs
+    })
+
+    await t.test("differs draws the line, counts it and names the digest on the approval", async () => {
+      await open()
+      await settled(b)
+      assert.match(await ledger(b), /Files\s*1[\s\S]*configs\/sample\.json\s+update/)
+      assert.match(await sheet(b), /This digest covers 1 change\./)
+      assert.equal(await b.evaluate("document.querySelector('#ledger [aria-pressed=true]')?.textContent"), "Save to profile1")
+    })
+
+    await t.test("unknown: a doctor that could not run counts nothing as matching and offers no approval", async () => {
+      answers.status = { status: "unavailable", exitCode: 2, error: "git exited 128", lines: ["git exited 128"], session }
+      await open()
+      await settled(b)
+      assert.match(await ledger(b), /Doctor could not run: git exited 128\. Nothing is counted as matching/)
+      assert.match(await sheet(b), /No plan to approve/)
+      answers.status = fakeEngine().answers.status
+    })
+
+    await t.test("stale: a changed plan replaces the ledger and writes nothing", async () => {
+      answers.saveApply = () => preview(NEWER, { changes: [{ path: "configs/other.json", before: null, after: "d".repeat(64) }] })
+      await open()
+      await settled(b)
+      await approve(b)
+      assert.ok(await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000), "the confirm step did not take focus")
+      await click(b, "Save 1 change")
+      assert.ok(await b.waitFor("document.querySelector('#ledger').innerText.includes('nothing was written')"), await ledger(b))
+      assert.match(await ledger(b), /configs\/other\.json\s+add/)
+      assert.ok(!(await ledger(b)).includes("configs/sample.json"), "the stale line is still drawn")
+      assert.ok(await b.waitFor("[...document.querySelectorAll('.plan button')].some((x) => x.textContent === 'Approve 6c04e1b2')"), await sheet(b))
+      assert.equal(calls.filter((c) => c === "saveApply").length, 1)
+      answers.saveApply = fakeEngine().answers.saveApply
+    })
+
+    await t.test("applying keeps both keys in place, disabled, until the engine answers", async () => {
+      const held = gate()
+      answers.saveApply = () => held.p.then(() => ({ status: "changed", written: ["configs/sample.json"] }))
+      await open()
+      await settled(b)
+      await approve(b)
+      await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
+      await click(b, "Save 1 change")
+      assert.ok(await b.waitFor("document.querySelector('.confirm [aria-busy=true]')?.disabled === true"), await sheet(b))
+      assert.match(await sheet(b), /Running\./)
+      held.open()
+      assert.ok(await b.waitFor("document.querySelector('.receipt')"), await sheet(b))
+      answers.saveApply = fakeEngine().answers.saveApply
+    })
+
+    await t.test("failed: a 422 shows the engine's lines, never a success", async () => {
+      answers.saveApply = { status: "failed", lines: ["sample failure: the disk is full"] }
+      await open()
+      await settled(b)
+      await approve(b)
+      await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
+      await click(b, "Save 1 change")
+      assert.ok(await b.waitFor("document.querySelector('.failure')?.innerText.includes('sample failure: the disk is full')"), await sheet(b))
+      assert.match(await sheet(b), /The save failed/)
+      assert.equal(await b.evaluate("Boolean(document.querySelector('.receipt'))"), false)
+      answers.saveApply = fakeEngine().answers.saveApply
+    })
+
+    await t.test("receipt: the written files, commit, tag and push the engine returned, then the new plan", async () => {
+      answers.saveApply = () => { answers.savePreview = matching; return { status: "changed", written: ["configs/sample.json"], pushed: { commit: "e".repeat(40), tag: "20261211-140215", pruned: [] } } }
+      await open()
+      await settled(b)
+      await approve(b)
+      await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
+      await click(b, "Save 1 change")
+      assert.ok(await b.waitFor("document.querySelector('.receipt')?.innerText.includes('tag 20261211-140215')"), await sheet(b))
+      assert.match(await sheet(b), /Saved 3f9a1c0e[\s\S]*wrote configs\/sample\.json[\s\S]*commit eeeeeeeeeeee, tag 20261211-140215, pushed/)
+      assert.ok(await b.waitFor("document.querySelector('#ledger').innerText.includes('Nothing to save')"), await ledger(b))
+      answers.savePreview = differs
+      answers.saveApply = fakeEngine().answers.saveApply
+    })
+
+    await t.test("cancel returns focus to the approval and sends nothing", async () => {
+      await open()
+      await settled(b)
+      const before = calls.filter((c) => c === "saveApply").length
+      await approve(b)
+      await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
+      await click(b, "Cancel")
+      assert.ok(await b.waitFor("document.activeElement?.textContent === 'Approve 3f9a1c0e'", 5000))
+      assert.equal(calls.filter((c) => c === "saveApply").length, before)
+    })
+
+    await t.test("every other section is closed and unread until it is opened", async () => {
+      calls.length = 0
+      await open()
+      await settled(b)
+      assert.deepEqual(await b.evaluate("[...document.querySelectorAll('details')].filter((d) => d.open).map((d) => d.id)"), [])
+      for (const name of ["tags", "journal", "catalog", "recommendations", "contributions"]) assert.ok(!calls.includes(name), name + " was read before its section opened")
+      await b.evaluate("document.querySelector('#history > summary').click(), true")
+      assert.ok(await b.waitFor("document.querySelector('#history').innerText.includes('is not the top of a git repository')"))
+      assert.ok(calls.includes("tags") && calls.includes("journal"))
+      assert.ok(!calls.includes("catalog"))
+    })
+  })
+})
+
+test("stopped: with the server gone the page says so once and keeps the last read, dimmed", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, server }) => {
+    await open()
+    await settled(b)
+    await server.close()
+    await click(b, "Read again")
+    assert.ok(await b.waitFor("document.querySelector('.banner')?.innerText.includes('agenv ui stopped at')"), await b.evaluate("document.body.innerText"))
+    assert.match(await b.evaluate("document.querySelector('.banner').innerText"), /agenv ui --data-root \/profiles\/sample/)
+    assert.equal(await b.evaluate("document.querySelector('main').inert"), true)
+    assert.ok((await ledger(b)).includes("configs/sample.json"), "the last read is gone")
+  })
+})
