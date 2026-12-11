@@ -310,3 +310,21 @@ test("checking another scope drops an open confirm step", { skip }, async (t) =>
     assert.ok(!calls.includes("loadApply"))
   })
 })
+
+// The page below the header holds still when the session facts arrive (visual-qa G6, review of
+// 2026-12-11): at a phone width the facts take five lines, which pushed the ledger down by them.
+test("the ledger holds its place when the session facts arrive", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers }) => {
+    const held = gate()
+    const facts = answers.status
+    answers.status = () => held.p.then(() => facts)
+    await b.viewport(390, 844)
+    await open()
+    assert.ok(await b.waitFor("document.querySelector('#ledger')?.getAttribute('aria-busy') !== 'true' && document.querySelector('#ledger .matches')"), await ledger(b))
+    const before = await b.evaluate("document.querySelector('#ledger').getBoundingClientRect().top")
+    held.open()
+    assert.ok(await b.waitFor("document.querySelector('.facts')?.innerText.includes('sample-desk')"), "the session facts never arrived")
+    const after = await b.evaluate("document.querySelector('#ledger').getBoundingClientRect().top")
+    assert.ok(Math.abs(after - before) <= 2, "the ledger moved " + Math.round(after - before) + " px when the session facts arrived")
+  })
+})
