@@ -2,7 +2,7 @@
 # semver by Conventional Commits (feat minor, fix and perf patch, breaking minor below 1.0; docs, test, refactor, chore, ci, build and style alone
 # make no release). A release is one GitHub-signed chore(release): v<version> commit by the company bot Daedal Ping that writes package.json and
 # RELEASES.json (the one record the Docs Changelog is made from), then the tag v<version> and a GitHub Release whose notes come from the commit subjects.
-# Ported from daedal-games .github/workflows/release.yml (same bot, same signed createCommitOnBranch, same skip of the bot's own pushes).
+# The version commit goes through GitHub's createCommitOnBranch, which signs it.
 #
 # No loop: the bump commit is chore(release), which the tool counts as no change, and the job skips pushes by the bot itself. The bump commit does
 # not run the hosted check (the check workflow skips it) and a host that deploys from main skips its build (Vercel: vercel.json ignoreCommand), so no second production deploy runs migrations.

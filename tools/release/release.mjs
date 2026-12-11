@@ -1,11 +1,10 @@
 // Release numbering for a DaedalGames repository (canonical copy: moatwheel repokit assets/release): on every push to main the commits since the last release decide the next semver, and the release is written
 // as one entry of RELEASES.json, the single record the Docs Changelog and the GitHub Release notes are made from.
 //
-// Ported from daedal-games tools/release.mjs (the same rule, the same selftest cases, its base-finding for a rewritten main): Conventional
-// Commits with SemVer 0.y.z, feat raises minor, fix and perf raise patch, a breaking change raises minor below 1.0 and major after, and
-// docs, test, refactor, chore, ci, build and style alone make no release. What this adds: a record file (daedal-games keeps none), a
-// package.json that holds the version only (pnpm has no package-lock.json), and a base that falls back to the record when no tag is
-// reachable, so the first release works before any tag exists.
+// The rule is Conventional Commits with SemVer 0.y.z: feat raises minor, fix and perf raise patch, a breaking change raises minor below 1.0
+// and major after, and docs, test, refactor, chore, ci, build and style alone make no release. The port keeps a record file, a package.json
+// that holds the version only (pnpm has no package-lock.json), and a base it finds on a rewritten main too, falling back to the record when
+// no tag is reachable, so the first release works before any tag exists.
 //
 //   node tools/release/release.mjs            the plan as JSON: { action: release|none, base, version, level }
 //   node tools/release/release.mjs --apply    on a release: package.json version, every plugin manifest's version, one RELEASES.json entry,
