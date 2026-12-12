@@ -18,6 +18,7 @@ const HELP = [
   "  init     Start a profile in --data-root, or list missing prerequisites when none is given",
   "  save     Show what would be saved from this machine; --approve <digest> writes it",
   "  load     Show what this machine lacks from the profile; --approve <digest> applies it",
+  "  lists    Add an item to, or remove one from, a list you keep in the profile manifest; --approve <digest> writes it",
   "  tags     List the profile repository's v<YY>.<MMDD>.<HHMMSS> commit tags; sync (run by its push), create and prune show a preview, --approve <digest> applies it",
   "  doctor   Report tools, orphaned installers, commit signing and pending saves; changes nothing",
   "  catalog  List the creator profiles agenv ships, with what each installs and asks for",
@@ -82,6 +83,7 @@ const COMMANDS = new Map(Object.entries({
   init: () => import('../src/commands/init.mjs').then((m) => m.init),
   save: () => import('../src/commands/save.mjs').then((m) => m.save),
   load: () => import('../src/commands/load.mjs').then((m) => m.load),
+  lists: () => import('../src/commands/lists.mjs').then((m) => m.lists),
   tags: () => import('../src/commands/tags.mjs').then((m) => m.tags),
   doctor: () => import('../src/commands/doctor.mjs').then((m) => m.doctor),
   catalog: () => import('../src/commands/catalog.mjs').then((m) => m.catalog),
@@ -95,8 +97,8 @@ const COMMANDS = new Map(Object.entries({
   machine: () => import('../src/commands/machine.mjs').then((m) => m.machineCommand),
   ignored: () => import('../src/commands/ignored.mjs').then((m) => m.ignoredCommand),
 }));
-// Commands whose words after the command name are their own arguments (agenv run <worktree> -- <command>, agenv tags prune).
-const TAKES_ARGUMENTS = new Set(['run', 'machine', 'queue', 'tags']);
+// Commands whose words after the command name are their own arguments (agenv run <worktree> -- <command>, agenv tags prune, agenv lists add <key> <item>).
+const TAKES_ARGUMENTS = new Set(['run', 'machine', 'queue', 'tags', 'lists']);
 const RUN_OPTIONS = { host: { type: 'string' }, 'runner-root': { type: 'string' }, lanes: { type: 'string' }, repo: { type: 'string' }, commit: { type: 'string' }, holder: { type: 'string' }, install: { type: 'string', multiple: true }, 'no-install': { type: 'boolean' }, timeout: { type: 'string' }, wait: { type: 'string' }, 'system-temp': { type: 'boolean' }, show: { type: 'boolean' }, queue: { type: 'string' }, fleet: { type: 'string' }, watch: { type: 'boolean' }, shadow: { type: 'boolean' }, skip: { type: 'string' }, hold: { type: 'string' }, release: { type: 'string' }, retry: { type: 'string' }, only: { type: 'string' }, cap: { type: 'string' }, effort: { type: 'string' }, session: { type: 'string' }, runner: { type: 'string' }, prompt: { type: 'string' }, write: { type: 'boolean' }, model: { type: 'string' }, inputs: { type: 'string' }, sessions: { type: 'boolean' }, fetch: { type: 'string' }, also: { type: 'string', multiple: true }, routes: { type: 'boolean' } };
 const MACHINE_OPTIONS = { 'key-file': { type: 'string' }, 'also-allow': { type: 'string', multiple: true }, 'rule-name': { type: 'string' }, minutes: { type: 'string' }, once: { type: 'boolean' }, bind: { type: 'string' }, subnet: { type: 'string' }, port: { type: 'string' }, id: { type: 'string' }, place: { type: 'string' }, reach: { type: 'string' }, state: { type: 'string' }, register: { type: 'string' }, 'open-firewall': { type: 'boolean' }, print: { type: 'boolean' }, from: { type: 'string' }, branch: { type: 'string' }, sha: { type: 'string' }, root: { type: 'string', multiple: true }, classes: { type: 'string' }, class: { type: 'string' }, restore: { type: 'boolean' }, 'settled-before': { type: 'string' }, counts: { type: 'string' }, out: { type: 'string' } };
 const OPTIONS = { 'data-root': { type: 'string' }, 'state-root': { type: 'string' }, approve: { type: 'string' }, jobs: { type: 'string' }, scope: { type: 'string' }, select: { type: 'string' }, role: { type: 'string' }, gaps: { type: 'boolean' }, readiness: { type: 'boolean' }, profile: { type: 'string' }, policy: { type: 'string' }, keep: { type: 'string' }, stop: { type: 'boolean' }, create: { type: 'boolean' }, adapter: { type: 'string' }, os: { type: 'string' }, operation: { type: 'string' }, kind: { type: 'string' }, receipt: { type: 'string', multiple: true }, summary: { type: 'string' }, revision: { type: 'string' }, send: { type: 'string' }, withdraw: { type: 'string' }, head: { type: 'string' }, 'no-open': { type: 'boolean' }, 'include-secrets': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' } };

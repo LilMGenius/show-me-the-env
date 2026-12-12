@@ -74,6 +74,7 @@ agenv ui --data-root ~/my-env
 | `init` | Report prerequisites or start a profile with selected tools. |
 | `save` | Preview and save selected parts of this machine into a profile. |
 | `load` | Preview profile changes, then restore settings and install missing pinned tools after approval. |
+| `lists` | Preview and add or remove an npm package, PATH folder or skill source the profile keeps, or start keeping a package list that save fills; see [profile lists](docs/LISTS.md). |
 | `tags` | List the profile repository's commit tags, tag the commits a push brought (its push workflow runs this), tag a chosen commit, or delete the tags beyond the kept number. |
 | `catalog` | List the example profiles, what they install and what they require. |
 | `adopt` | Preview and adopt a catalog profile. |
