@@ -379,12 +379,14 @@ Invoke-Scope 'Npm' {
 # holds, as the Npm scope keeps every global npm package current. bun's global tree belongs to the Npm
 # scope and winget's list to the Winget scope. A list whose manager is missing, or which no command here
 # updates, fails the scope by name. A command two lists share runs once: rustup update updates every
-# toolchain together with its components.
+# toolchain together with its components. go has no command that updates every tool it installed, so each
+# goTools item is installed again at its package's latest version, which the next save pins.
 Invoke-Scope 'Packages' {
     $updates = @{
         uvTools = @{ Command = 'uv'; Apply = @('tool', 'upgrade', '--all'); Audit = @('tool', 'list', '--outdated') }
         rustupToolchains = @{ Command = 'rustup'; Apply = @('update'); Audit = @('check') }
         rustupComponents = @{ Command = 'rustup'; Apply = @('update'); Audit = @('check') }
+        goTools = @{ Command = 'go'; Each = 'install <package>@latest' }
         chocoPackages = @{ Command = 'choco'; Apply = @('upgrade', 'all', '-y'); Audit = @('outdated') }
         dotnetTools = @{ Command = 'dotnet'; Apply = @('tool', 'update', '--global', '--all'); Audit = @() }
         pnpmGlobals = @{ Command = 'pnpm'; Apply = @('update', '--global', '--latest'); Audit = @('outdated', '--global') }
@@ -405,6 +407,17 @@ Invoke-Scope 'Packages' {
         if ($u.ContainsKey('Scope')) { Write-Output ($label + ': the ' + $u.Scope + ' scope updates it'); continue }
         if ($u.ContainsKey('None')) { $failed.Add($label + ': ' + $u.None); continue }
         if (-not (Get-Command $u.Command -ErrorAction SilentlyContinue)) { $failed.Add($label + ': ' + $u.Command + ' is not on PATH'); continue }
+        if ($u.ContainsKey('Each')) {
+            Write-Output ($label + ': ' + $u.Command + ' ' + $u.Each + ' for each')
+            if ($Mode -ne 'Apply') { continue }
+            foreach ($item in @($list.Value)) {
+                $at = ([string]$item).LastIndexOf('@')
+                $package = if ($at -gt 0) { ([string]$item).Substring(0, $at) } else { [string]$item }
+                & $u.Command install ($package + '@latest')
+                if ($LASTEXITCODE -ne 0) { $failed.Add($label + ': ' + $u.Command + ' install ' + $package + '@latest exited ' + $LASTEXITCODE) }
+            }
+            continue
+        }
         Write-Output ($label + ': ' + $u.Command + ' ' + ($u.Apply -join ' '))
         $once = $u.Command + ' ' + ($u.Apply -join ' ')
         if ($ran.ContainsKey($once)) { continue }

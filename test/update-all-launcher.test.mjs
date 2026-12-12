@@ -262,6 +262,18 @@ test('rustup update runs once for the toolchains and the components it updates w
   assert.match(r.out, /packageLists\.rustupComponents \(1 listed\): rustup update/);
 });
 
+test('each go tool is installed again at its package\'s latest version', (t) => {
+  const fakes = 'function go { Record ("go " + ($args -join " ")); $global:LASTEXITCODE = 0 }';
+  const profile = { packageLists: { goTools: ['example.com/lint/cmd/lint@v1.2.0', 'example.com/fmt@v0.3.0'] } };
+  const audit = maintainRun(t, { profile, fakes, args: '-Scope Packages -Mode Audit' });
+  assert.equal(audit.status, 0, audit.out);
+  assert.deepEqual(audit.calls, []);
+  assert.match(audit.out, /packageLists\.goTools \(2 listed\): go install <package>@latest for each/);
+  const r = maintainRun(t, { profile, fakes, args: '-Scope Packages -Mode Apply' });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.calls, ['go install example.com/lint/cmd/lint@latest', 'go install example.com/fmt@latest']);
+});
+
 test('Plugins refreshes marketplaces and updates what the profile enables, leaving pinned and built-in ones', (t) => {
   const profile = {
     claudePlugins: { marketplaces: { 'market-one': 'github:example/market-one' }, enabled: ['alpha@market-one', 'beta@market-one', 'gamma@builtin'] },

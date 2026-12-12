@@ -515,6 +515,46 @@ async function readRustupComponents(ctx) {
 }
 const rustupComponentAdd = (p) => { const [toolchain, component] = p.split(' '); return ['rustup', 'component', 'add', '--toolchain', toolchain, component]; };
 
+// --- go-installed tools ---------------------------------------------------------------------------
+
+// The folder go install writes into: GOBIN, else the bin folder of GOPATH's first entry. go env prints one value per
+// line and an empty line for one that is unset.
+async function goBin(ctx) {
+  const r = await exec(ctx, ['go', 'env', 'GOBIN', 'GOPATH'], { fresh: true, timeoutMs: 60_000 });
+  if (r.missing) return { ok: false, missing: true, reason: 'go is not on PATH' };
+  if (r.status !== 'satisfied') return { ok: false, reason: r.reason };
+  const [gobin = '', gopath = ''] = String(r.text).split(/\r?\n/).map((l) => l.trim());
+  const first = gopath.split(ctx.platform === 'win32' ? ';' : ':').find(Boolean);
+  const dir = gobin || (first ? path.join(first, 'bin') : '');
+  return dir ? { ok: true, dir } : { ok: false, reason: 'go env names neither GOBIN nor GOPATH' };
+}
+
+// Every binary in that folder, as '<package path>@<module version>', which go install takes back. It reads everything
+// installed, as uv tool list does for uv, and not only declared items: go install writes only into this folder and go
+// version -m reports only the Go binaries in it, so the folder is this machine's inventory of go-installed tools and a
+// save keeps it as it keeps every package list. The package path is the main package's (path), since a module's own
+// path names a folder with no command in it when the command sits below it (golangci-lint's is .../cmd/golangci-lint);
+// the version is its module's (mod). A binary built from a local checkout reports (devel), a version go install cannot
+// fetch, and is left out with a note.
+async function readGoTools(ctx) {
+  const bin = await goBin(ctx);
+  if (!bin.ok) return bin;
+  if (!existsSync(bin.dir)) return { ok: true, have: [] };
+  const r = await exec(ctx, ['go', 'version', '-m', bin.dir], { fresh: true, timeoutMs: 120_000 });
+  if (r.status !== 'satisfied') return { ok: false, reason: r.reason };
+  const have = [];
+  const notes = [];
+  for (const block of String(r.text).split(/\r?\n(?=\S)/)) {
+    const file = /^(.*): go\S+/.exec(block)?.[1];
+    const pkg = /^\tpath\t(\S+)/m.exec(block)?.[1];
+    const version = /^\tmod\t\S+\t(\S+)/m.exec(block)?.[1];
+    if (!file || !pkg) continue;
+    if (!version || version === '(devel)') notes.push(path.basename(file) + ' is left out: it was built from a local checkout (' + pkg + ' at ' + (version ?? 'no version') + '), which go install cannot fetch');
+    else have.push(pkg + '@' + version);
+  }
+  return { ok: true, have, notes };
+}
+
 const PACKAGE_LISTS = {
   // A uv tool runs in an environment of one Python; it is saved as '<name> python=<major.minor>' from uv tool
   // list --show-python and installed on that Python, since another one may have no wheel for its native
@@ -532,6 +572,8 @@ const PACKAGE_LISTS = {
   rustupToolchains: { exe: 'rustup', read: fromCommand(['rustup', 'toolchain', 'list'], (t) => lines(t).map((l) => l.split(' ')[0])), install: (p) => ['rustup', 'toolchain', 'install', p] },
   // '<toolchain> <component>' (readRustupComponents); a component waits for its toolchain's install in the same load.
   rustupComponents: { exe: 'rustup', read: readRustupComponents, install: rustupComponentAdd, after: (p) => ['packageLists.rustupToolchains:' + p.split(' ')[0]] },
+  // '<package path>@<module version>' (readGoTools), installed at that version, so one at another version is reinstalled.
+  goTools: { exe: 'go', read: readGoTools, install: (p) => ['go', 'install', p] },
   chocoPackages: { exe: 'choco', read: fromCommand(['choco', 'list', '--limit-output'], (t) => lines(t).map((l) => l.split('|')[0]).filter((n) => n !== 'chocolatey')), install: (p) => ['choco', 'install', '-y', p] },
   dotnetTools: { exe: 'dotnet', read: fromCommand(['dotnet', 'tool', 'list', '-g'], (t) => lines(t).slice(2).map((l) => l.split(/\s+/)[0])), install: (p) => ['dotnet', 'tool', 'install', '-g', p] },
   bunGlobals: { exe: 'bun', read: fromCommand(['bun', 'pm', 'ls', '-g'], (t) => lines(t).map((l) => l.match(/^[^\w@]+\s(@?[^@\s]+)@\S+$/)?.[1]).filter(Boolean)), install: (p) => ['bun', 'add', '-g', p] },
@@ -866,7 +908,7 @@ const actionId = (list, id) => 'list:' + list + ':' + id;
 // after 26 extension installs had already found no code).
 // A package list's owner is its manager's command (rustup, uv, ...); an id ending in * matches any
 // version suffix (the .NET SDK is one winget package per major version).
-const WINGET_OWNERS = { vscode: ['Microsoft.VisualStudioCode'], gh: ['GitHub.cli'], git: ['Git.Git'], 'claude-code': ['Anthropic.ClaudeCode'], node: ['OpenJS.NodeJS', 'OpenJS.NodeJS.LTS'], rustup: ['Rustlang.Rustup'], uv: ['astral-sh.uv'], bun: ['Oven-sh.Bun'], dotnet: ['Microsoft.DotNet.SDK.*'], pnpm: ['pnpm.pnpm'], choco: ['Chocolatey.Chocolatey'], conda: ['Anaconda.Miniconda3', 'Anaconda.Anaconda3'] };
+const WINGET_OWNERS = { vscode: ['Microsoft.VisualStudioCode'], gh: ['GitHub.cli'], git: ['Git.Git'], 'claude-code': ['Anthropic.ClaudeCode'], node: ['OpenJS.NodeJS', 'OpenJS.NodeJS.LTS'], rustup: ['Rustlang.Rustup'], go: ['GoLang.Go'], uv: ['astral-sh.uv'], bun: ['Oven-sh.Bun'], dotnet: ['Microsoft.DotNet.SDK.*'], pnpm: ['pnpm.pnpm'], choco: ['Chocolatey.Chocolatey'], conda: ['Anaconda.Miniconda3', 'Anaconda.Anaconda3'] };
 const ownsId = (owner, id) => (WINGET_OWNERS[owner] ?? []).some((o) => (o.endsWith('*') ? norm(id).startsWith(norm(o.slice(0, -1))) : norm(id) === norm(o)));
 const ownerEntries = (profile, owner) => (profile.packageLists?.wingetPackages ?? []).filter((x) => ownsId(owner, x.replace(/^winget:/, ''))).map((x) => 'packageLists.wingetPackages:' + x);
 
