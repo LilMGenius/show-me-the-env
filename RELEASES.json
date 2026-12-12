@@ -2,6 +2,28 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.123.1",
+      "tag": "v0.123.1",
+      "at": "2026-12-12T14:58:09+09:00",
+      "through": "14ad89e8ab367083ddc5da559a373f8733f79a35",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "bootstrap",
+          "subject": "bootstrap.sh installed Claude Code on every machine",
+          "breaking": false,
+          "sha": "14ad89e8ab367083ddc5da559a373f8733f79a35"
+        },
+        {
+          "type": "fix",
+          "scope": "runner-skills",
+          "subject": "runners linked skills into a Claude Code folder",
+          "breaking": false,
+          "sha": "3d9fa15444865ab14929228fc717fcaad68c8dd0"
+        }
+      ]
+    },
+    {
       "version": "0.123.0",
       "tag": "v0.123.0",
       "at": "2026-12-12T04:28:37+09:00",

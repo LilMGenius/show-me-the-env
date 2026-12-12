@@ -1,6 +1,76 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.123.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "bootstrap",
+          "subject": "bootstrap.sh installed Claude Code on every machine",
+          "breaking": false,
+          "bullets": [
+            "scripts/bootstrap.sh checks node, npm, git and pwsh and hands the rest to bootstrap.ps1, as its header says; it no longer pipes the Claude Code installer into bash on any machine without claude, whatever the profile names",
+            "A profile that lists claude-code gets it from agenv load through the claude-code adapter, checked against the release manifest, and bootstrap.ps1 still prints the install line for a person who wants it",
+            "test/bootstrap-sh.test.mjs runs bootstrap.sh under bash with stand-in commands that record their arguments: it failed before the change (curl -fsSL https://claude.ai/install.sh) and passes after it"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "runner-skills",
+          "subject": "runners linked skills into a Claude Code folder",
+          "breaking": false,
+          "bullets": [
+            "scripts/runner-skills.mjs links every source and plugin skill into the runner user's ~/.agents/skills alone, passes that folder to link-skills as its one --target, moves hand copies aside and counts skills only there, and prints the folder in every run, dry runs included",
+            "Runners start Codex sessions only, so the ~/.claude/skills junctions, their check and the .claude-plugin manifest in the sparse runner checkout served a host no runner starts",
+            "docs/UPDATES.md describes the one folder and drops the rule that a runner session's own config folder links to ~/.claude/skills",
+            "Checked: the new runner-skills test failed before the change (no folder line) and the six tests pass after it; the generated PowerShell parses"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "lifecycle",
+          "subject": "a moved TEMP put the sandbox outside the real temp dir",
+          "breaking": false,
+          "bullets": [
+            "test/lifecycle.test.mjs: the sandbox that names a fake home in the real temp folder now makes that home in the profile's own AppData\\Local\\Temp, so a launcher that points TEMP at its session folder no longer turns the expected temp-path refusal into foreign-home",
+            "test/helpers/sandbox.mjs: sandboxHome takes an optional parent folder, still this process's temp folder by default",
+            "Neither PATH guard changed. Red before on a runner whose TEMP is its session tmp (foreign-home), green after: lifecycle 22 of 22, with lists 35 of 35"
+          ]
+        },
+        {
+          "type": "ci",
+          "scope": "commits",
+          "subject": "the commit checks let runner reports land at the root",
+          "breaking": false,
+          "bullets": [
+            "hooks/commit-msg and hooks/commit-range.mjs are repokit's canonical copies again: a commit that adds out/ or STATUS.md at the repository root fails, and a range check fails while the tree at its head still tracks them",
+            "The new comment keeps this public repository's wording, as 5599458 ruled, naming a closed repository by role",
+            "Checked: a planted out/ commit fails both the hook and the range check, a clean commit passes, the last three commits pass, openness check passed"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "contract",
+          "subject": "two roots did not say where beyond-state work lives",
+          "breaking": false,
+          "bullets": [
+            "docs/CONTRACT.md opening names ~/.agents/skills as the home of fault repair, outside-account audits and repository conventions",
+            "llms-full.txt regenerated with node tools/llms-doc.mjs --write"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "contribute",
+          "subject": "the skill restated install routes install.md owns",
+          "breaking": false,
+          "bullets": [
+            "skills/contribute/SKILL.md section 0 points at Find the engine and the refused routes",
+            "references/install.md holds the refused routes and the no-Node fallback in one section",
+            "llms-full.txt regenerated with node tools/llms-doc.mjs --write"
+          ]
+        }
+      ]
+    },
     "0.123.0": {
       "commits": [
         {
