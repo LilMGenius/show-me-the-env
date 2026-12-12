@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.124.1",
+      "tag": "v0.124.1",
+      "at": "2026-12-12T20:07:36+09:00",
+      "through": "f2da2d8948eb891b620456de20723dde640018b9",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "doctor",
+          "subject": "versions came from the PATH of a shell opened before update",
+          "breaking": false,
+          "sha": "e5d2012e9f6dcad9587092c4926710cc3e34ee43"
+        }
+      ]
+    },
+    {
       "version": "0.124.0",
       "tag": "v0.124.0",
       "at": "2026-12-12T16:46:45+09:00",

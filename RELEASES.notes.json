@@ -1,6 +1,46 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.124.1": {
+      "commits": [
+        {
+          "type": "refactor",
+          "scope": "scripts",
+          "subject": "common.ps1 kept helpers only the snapshot script used",
+          "breaking": false,
+          "bullets": [
+            "Read-TextFile, Write-TextFile, Get-TextBytes, Test-TextFile, ConvertTo-Portable and Set-ManifestList served only scripts/snapshot.ps1 and the old bootstrap trees; no script calls them now",
+            "scripts/manifest-list.test.ps1 and its verify.ps1 step tested Set-ManifestList alone and leave with it",
+            "test/save.test.mjs compares ConvertFrom-Portable, which verify.ps1 still reads a profile through, with the paths agenv expands from the same tokens"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "doctor",
+          "subject": "versions came from the PATH of a shell opened before update",
+          "breaking": false,
+          "bullets": [
+            "Agenv doctor looked tools up on the PATH it inherited, so a shell opened before an update showed the old release, or not installed, for a tool the update moved",
+            "On this user's own home it now reads them on the PATH a new terminal gets (freshPath in src/lifecycle.mjs: on Windows the machine and user values the registry holds), with the inherited folders it lacks after them; a disposable home, or a platform with no such PATH, keeps the inherited one",
+            "Git and gpg for the signing check are found the same way; the agenv-on-PATH check still reads the shell's own PATH, which is what a skill calling agenv sees",
+            "test/doctor-path.test.mjs: one tool at 1.0.0 on the inherited PATH and 2.0.0 on the fresh one reads 1.0.0 for a disposable home and 2.0.0 once the fresh PATH is given"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "restore",
+          "subject": "two PowerShell paths duplicated agenv save and load",
+          "breaking": false,
+          "bullets": [
+            "scripts/snapshot.ps1 and its test are gone: agenv save already read every list it reconciled, and the one rule save lacked moves into it, refusing a CLIProxyAPI config.yaml whose payload override sets max_tokens at or below the default it matches (src/profiles/cpa-output-cap.mjs, test/save-cpa-cap.test.mjs)",
+            "scripts/bootstrap.ps1 only finds the profile and Node and runs bin/agenv.mjs load; -DryRun shows the plan and exits 0 once it is made, -Approve applies it, -IncludeSecrets adds secrets and signing keys",
+            "docs/ROADMAP.md lists every PowerShell script left under scripts/ with why it stays and when it leaves, and test/roadmap-scripts.test.mjs fails a script without its row or a bootstrap.ps1 that starts anything but agenv load",
+            "What load does not plan yet (the agenv-omo-shims task, retiring agenv-quota-guard, slides-grab install-runtime) is named in the contract and the roadmap",
+            "docs/CONTRACT.md, INTERIM-PARITY.md, UPDATES.md and MAINTENANCE.md describe the one restore and capture; the package-boundary QA case reads load's plan line; llms-full.txt regenerated"
+          ]
+        }
+      ]
+    },
     "0.124.0": {
       "commits": [
         {
