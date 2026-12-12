@@ -1,6 +1,17 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.126.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "maintain",
+          "subject": "the gh token read failed the CPA update under strict mode",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.126.1": {
       "commits": [
         {

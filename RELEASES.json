@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.126.2",
+      "tag": "v0.126.2",
+      "at": "2026-12-13T04:44:35+09:00",
+      "through": "f01355636b5b67dfe2ecad812fe6b803339957a8",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "maintain",
+          "subject": "the gh token read failed the CPA update under strict mode",
+          "breaking": false,
+          "sha": "f01355636b5b67dfe2ecad812fe6b803339957a8"
+        }
+      ]
+    },
+    {
       "version": "0.126.1",
       "tag": "v0.126.1",
       "at": "2026-12-13T04:41:21+09:00",
