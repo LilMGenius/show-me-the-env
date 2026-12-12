@@ -2,6 +2,35 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.124.0",
+      "tag": "v0.124.0",
+      "at": "2026-12-12T16:46:45+09:00",
+      "through": "8a600627abc19cb1b654764e9c94cfd070c7ac45",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "lists",
+          "subject": "go-installed tools could not be saved or restored",
+          "breaking": false,
+          "sha": "f2d5226c4997e0f2c2ed9e78c44828d59be94800"
+        },
+        {
+          "type": "feat",
+          "scope": "lists",
+          "subject": "rustup components could not be saved or restored",
+          "breaking": false,
+          "sha": "ed87f0153b455054f189ee6a2962569e8a22bc8a"
+        },
+        {
+          "type": "feat",
+          "scope": "lists",
+          "subject": "a declared list item had no command to add or remove it",
+          "breaking": false,
+          "sha": "365bd0aeac361e38650d278fc6bb3097b5ab3dbd"
+        }
+      ]
+    },
+    {
       "version": "0.123.1",
       "tag": "v0.123.1",
       "at": "2026-12-12T14:58:09+09:00",

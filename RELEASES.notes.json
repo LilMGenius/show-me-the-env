@@ -1,6 +1,63 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.124.0": {
+      "commits": [
+        {
+          "type": "docs",
+          "scope": "support",
+          "subject": "the matrix still showed Go as detected only",
+          "breaking": false,
+          "bullets": [
+            "support.json: Go is full, the tools go install put in GOBIN saved and reinstalled on load at their versions (packageLists.goTools, test/go-tools.test.mjs at 7a2656e8096d); Rust (rustup) also saves and reinstalls each toolchain's components (packageLists.rustupComponents, test/rustup-components.test.mjs at e1004dd71c8d)",
+            "manifest.json profileLayout.keys names packageLists.goTools and packageLists.rustupComponents, which the support table checks every capture against",
+            "docs/SUPPORT-MATRIX.md, the README category counts, the roadmap counts and llms-full.txt regenerated with node scripts/support-table.mjs --write and node tools/llms-doc.mjs --write"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "lists",
+          "subject": "go-installed tools could not be saved or restored",
+          "breaking": false,
+          "bullets": [
+            "packageLists.goTools keeps one item per binary go install put in GOBIN, or in the bin folder of GOPATH's first entry, as <package path>@<module version>; save reads that folder with go version -m, reading everything installed as uv tool list does, and the reader says why",
+            "The item names the main package (path) and its module's version (mod), since go install takes a package path and a module's own path names no command when the command sits below it (golangci-lint's cmd/golangci-lint)",
+            "A binary built from a local checkout reports (devel), which go install cannot fetch, and is left out with a list packageLists.goTools: note",
+            "Load runs go install <package path>@<version> for each item missing or at another version, and a scope may name an item; a go installed some other way joins wingetPackages as GoLang.Go",
+            "maintain.ps1 -Scope Packages installs each go tool again at @latest, since go has no command that updates them all, and the next save pins what it installed",
+            "test/go-tools.test.mjs, red on the base where save, load, the coverage gate and scopes did not know the list, and a maintain case in test/update-all-launcher.test.mjs",
+            "docs/LISTS.md spells the item and says GOBIN reaches PATH through pathEntries, docs/SCOPES.md shows a scope naming one and docs/CONTRACT.md points there; llms-full.txt regenerated"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "lists",
+          "subject": "rustup components could not be saved or restored",
+          "breaking": false,
+          "bullets": [
+            "packageLists.rustupComponents keeps one item per toolchain and component, <toolchain> <component>; save reads every component of every toolchain rustup toolchain list names with rustup component list --installed --toolchain <t>, reading everything installed as the other package lists do, and the reader says why",
+            "The toolchain's own host is cut from each component name, so an item names the component as rustup component add takes it (stable-x86_64-pc-windows-msvc rust-analyzer); a cross target's component keeps its target, and a linked toolchain, which has no components, is passed over",
+            "Load runs rustup component add --toolchain <t> <c> for each one missing, after that toolchain's install when the same load installs it, and a scope may name an item",
+            "A rustup installed some other way joins wingetPackages once for both rustup lists, and maintain.ps1 -Scope Packages runs rustup update once for both",
+            "test/rustup-components.test.mjs, red on the base where save, load, the coverage gate and scopes did not know the list, and a maintain case in test/update-all-launcher.test.mjs",
+            "docs/LISTS.md spells the item, docs/SCOPES.md shows a scope naming one and docs/CONTRACT.md points there; llms-full.txt regenerated"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "lists",
+          "subject": "a declared list item had no command to add or remove it",
+          "breaking": false,
+          "bullets": [
+            "Agenv lists add|remove <key> <item> changes one item of npmGlobals, pathEntries or skillPackages, the lists save never adds to from the machine; with no item it starts or stops keeping a list save fills whole (packageLists.<manager>, ghExtensions, vscodeExtensions), which save reads only once the manifest names it",
+            "The preview prints each manifest.json line the change takes out and writes, and a digest that binds the file's bytes; --approve <digest> writes only that span (src/json-text.mjs), keeping key order, indentation and line ends, so an add and its remove give back the same bytes",
+            "Exit 2 for an item the list already holds or lacks, an npmGlobals item without an exact version or one a pinned tool installs, a relative pathEntries folder or one under this home, an item for a list save fills, any other key with what keeps it, and a data root that is not a profile, agenv's own product manifest included",
+            "test/lists-command.test.mjs covers round trips in two layouts (two spaces with LF, four spaces with CRLF), the preview, each refusal and a stale digest; red on the base as unknown command: lists",
+            "docs/LISTS.md owns who writes each list and agenv lists, and takes the uv spelling paragraph from docs/CONTRACT.md; README, UI-GAPS, AGENTS, the save skill and llms-full.txt name the command"
+          ]
+        }
+      ]
+    },
     "0.123.1": {
       "commits": [
         {
