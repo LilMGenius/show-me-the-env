@@ -802,7 +802,7 @@
       "evidence": [
         "test/go-tools.test.mjs"
       ],
-      "revision": "7a2656e8096d"
+      "revision": "f2d5226c4997"
     },
     {
       "name": "Rust (rustup)",
@@ -817,7 +817,7 @@
         "test/package-lists.test.mjs",
         "test/rustup-components.test.mjs"
       ],
-      "revision": "e1004dd71c8d"
+      "revision": "ed87f0153b45"
     },
     {
       "name": "pnpm",
