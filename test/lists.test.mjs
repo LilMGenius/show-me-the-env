@@ -180,13 +180,10 @@ test('save empties an MCP list whose config file the profile does not hold, and 
   assert.deepEqual(preview({ entries: [], conflicts: [], refused: [], failures: [], authRequirements: [], lists: again.values, dataRoot }).preview.listChanges, []);
 });
 
-// The sections a profile manifest may carry: the schema's, the synthetic profile's, and every
-// $manifest.<section> the PowerShell restore and snapshot read.
+// The sections a profile manifest may carry: the schema's and the synthetic profile's.
 function knownSections() {
   const keys = new Set(Object.keys(JSON.parse(readFileSync(path.join(ROOT, 'schemas', 'profile-manifest.schema.json'), 'utf8')).properties));
   for (const k of Object.keys(JSON.parse(readFileSync(path.join(ROOT, 'test', 'fixtures', 'profile', 'manifest.json'), 'utf8')))) keys.add(k);
-  // PSObject is PowerShell's own accessor on every object, never a section.
-  for (const f of ['bootstrap.ps1', 'snapshot.ps1']) for (const m of readFileSync(path.join(ROOT, 'scripts', f), 'utf8').matchAll(/\$manifest\.([A-Za-z]+)/g)) if (m[1] !== 'PSObject') keys.add(m[1]);
   return Object.fromEntries([...keys].map((k) => [k, k === 'packageLists' ? { uvTools: [], rustupToolchains: [], chocoPackages: [], dotnetTools: [], bunGlobals: [], pnpmGlobals: [], wingetPackages: [], condaEnvs: [] } : []]));
 }
 

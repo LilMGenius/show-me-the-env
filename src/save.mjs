@@ -16,6 +16,7 @@ import { digest, sha256 } from './canonical.mjs';
 import { collectRecords } from './collect.mjs';
 import { TEXT_EXTENSIONS, toPortable } from './portable.mjs';
 import { pickPaths, stripPaths } from './profiles/files.mjs';
+import { CPA_CONFIG, cpaOutputCapViolations } from './profiles/cpa-output-cap.mjs';
 import { neverSaved } from './profiles/save-policy.mjs';
 import { redactString } from './redact.mjs';
 import { writeAtomic } from './rollback.mjs';
@@ -97,6 +98,10 @@ function capture({ dataRoot, profile, home, includeSecrets = false, lists = {}, 
       const text = bytes.toString('latin1');
       if (redactString(text) !== text) { refused.push({ repo, reason: 'carries a credential or planted canary' }); return; }
     }
+    if (CPA_CONFIG.test(repo)) {
+      const low = cpaOutputCapViolations(bytes.toString('utf8'));
+      if (low.length) { refused.push({ repo, reason: low.join('; ') + '; fix the live file first' }); return; }
+    }
     entries.push({ repo, bytes, attempts: got.attempts, live, rewrite, omit, only, keyMaterial, seen: got.seen });
   };
   for (const f of profile.files ?? []) {
@@ -161,7 +166,7 @@ function setListAt(manifest, key, values) {
   for (const k of parts.slice(0, -1)) o = o[k] ??= {};
   o[parts.at(-1)] = values;
 }
-// A list compares as a set, so the order a person or snapshot.ps1 wrote is no change; a list that
+// A list compares as a set, so the order a person wrote is no change; a list that
 // changed keeps its remaining entries where they were and adds the new ones sorted at the end.
 // An entry that is an object (a keepRunning program) compares by its JSON text.
 const listKey = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v);

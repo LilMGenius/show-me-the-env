@@ -93,7 +93,7 @@ test('a planted violation of each kind turns the gate red', () => {
   const planted = [
     { claim: 'a', evidence: [], revisions: ['5dc783c915d8'] },
     { claim: 'b', evidence: ['test/gone.test.mjs'], revisions: ['5dc783c915d8'] },
-    { claim: 'c', evidence: ['scripts/snapshot.ps1', 'scripts/bootstrap.ps1'], revisions: ['5dc783c915d8'] },
+    { claim: 'c', evidence: ['scripts/bootstrap.ps1', 'scripts/maintain.ps1'], revisions: ['5dc783c915d8'] },
     { claim: 'd', evidence: ['test/save.test.mjs'], revisions: ['deadbeefdead'] },
     { claim: 'e', evidence: ['test/save.test.mjs'], revisions: [] },
     { ...ok, claim: 'f', captures: ['files:configs/gnupg/gpg-agent.conf', 'key:tasks.omoShims'] },

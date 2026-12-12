@@ -24,10 +24,11 @@ async function dataRoot(ctx, repo) {
   const bare = await ctx.run("pwsh", ["-NoProfile", "-File", path.join(repo, "scripts", "bootstrap.ps1"), "-DryRun"], { cwd: repo, env: ctx.env(), expectExit: "any", timeoutMs: 120_000 })
   ctx.check("bootstrap-refuses-without-data-root", bare.record.exit === 1 && /no profile data root/.test(bare.stdout.toString() + bare.stderr.toString()), { exit: bare.record.exit })
   const fixture = await ctx.run("pwsh", ["-NoProfile", "-File", path.join(repo, "scripts", "bootstrap.ps1"), "-DryRun", "-DataRoot", path.join(repo, "test", "fixtures", "profile")], { cwd: repo, env: ctx.env(), timeoutMs: 120_000 })
-  // The task registration line prints only on Windows, so the portable proof is the result line
-  // and the header naming the fixture as the data root.
+  // bootstrap.ps1 only runs agenv load, so the proof is load's own plan line naming the fixture
+  // as the data root; a dry run that made the plan exits 0 though the plan waits for approval.
   const said = fixture.stdout.toString()
-  ctx.check("bootstrap-dry-runs-fixture-profile", fixture.record.exit === 0 && /BOOTSTRAP OK/.test(said) && /data=\S*fixtures[\\/]profile/.test(said), { exit: fixture.record.exit, bootstrapOk: /BOOTSTRAP OK/.test(said) })
+  const planned = /to apply this plan run: agenv load --data-root \S*fixtures[\\/]profile --approve [0-9a-f]{64}/.test(said)
+  ctx.check("bootstrap-dry-runs-fixture-profile", fixture.record.exit === 0 && planned, { exit: fixture.record.exit, planned })
 }
 
 export async function happy(ctx) {

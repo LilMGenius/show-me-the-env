@@ -38,7 +38,7 @@ function Test-Check {
 }
 
 Write-Step 'Repo layout'
-foreach ($p in @('AGENTS.md', 'CLAUDE.md', 'README.md', 'manifest.json', 'support.json', 'package.json', 'package-lock.json', 'packaging/allowlist.json', 'schemas/action.schema.json', 'schemas/result.schema.json', 'schemas/profile.schema.json', 'schemas/private-save.schema.json', 'src/schema.mjs', 'src/runtime.mjs', 'src/adapters.mjs', 'src/inventory.mjs', 'src/collect.mjs', 'src/diagnostics.mjs', 'adapters/catalog.json', 'adapters/support.json', 'skills/load/SKILL.md', 'skills/save/SKILL.md', 'scripts/bootstrap.ps1', 'scripts/bootstrap.sh', 'scripts/copy-desktop-launchers.ps1', 'scripts/snapshot.ps1', 'scripts/verify.ps1', 'scripts/common.ps1', 'scripts/package-check.mjs', 'launchers/cli-proxy-api-start.cmd', 'launchers/cli-proxy-api-start.command')) {
+foreach ($p in @('AGENTS.md', 'CLAUDE.md', 'README.md', 'manifest.json', 'support.json', 'package.json', 'package-lock.json', 'packaging/allowlist.json', 'schemas/action.schema.json', 'schemas/result.schema.json', 'schemas/profile.schema.json', 'schemas/private-save.schema.json', 'src/schema.mjs', 'src/runtime.mjs', 'src/adapters.mjs', 'src/inventory.mjs', 'src/collect.mjs', 'src/diagnostics.mjs', 'adapters/catalog.json', 'adapters/support.json', 'skills/load/SKILL.md', 'skills/save/SKILL.md', 'scripts/bootstrap.ps1', 'scripts/bootstrap.sh', 'scripts/copy-desktop-launchers.ps1', 'scripts/verify.ps1', 'scripts/common.ps1', 'scripts/package-check.mjs', 'launchers/cli-proxy-api-start.cmd', 'launchers/cli-proxy-api-start.command')) {
     Test-Check (Test-Path (Join-Path $app $p)) ('exists: ' + $p)
 }
 
@@ -527,7 +527,7 @@ if ($Mode -eq 'Live') {
         $unlistedExtensions = @($haveExtensions | Where-Object { $manifest.vscodeExtensions -notcontains $_ })
         Test-Check ($missingExtensions.Count -eq 0) ('every listed VS Code extension is installed (' + @($manifest.vscodeExtensions).Count + ')')
         $missingExtensions | ForEach-Object { Write-Info ('missing: ' + $_) }
-        Test-Check ($unlistedExtensions.Count -eq 0) 'every installed VS Code extension is listed in vscodeExtensions; repair: snapshot.ps1'
+        Test-Check ($unlistedExtensions.Count -eq 0) 'every installed VS Code extension is listed in vscodeExtensions; repair: agenv save'
         $unlistedExtensions | ForEach-Object { Write-Info ('unlisted: ' + $_) }
     } else { Write-Skip 'VS Code extensions (VS Code not installed)' }
 
