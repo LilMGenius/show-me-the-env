@@ -226,30 +226,6 @@ function Get-HomeTokenMap {
     return @($map | Sort-Object { - $_.Value.Length })
 }
 
-# Config files are not all UTF-8: the opencodex service launcher and its Task
-# Scheduler XML are UTF-16LE, and rewriting them as UTF-8 silently breaks them.
-# Read/write keeps whatever encoding the file already had.
-function Read-TextFile {
-    param([string]$Path)
-    $bytes = [System.IO.File]::ReadAllBytes($Path)
-    $encoding =
-        if     ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { [System.Text.UnicodeEncoding]::new($false, $true) }
-        elseif ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) { [System.Text.UnicodeEncoding]::new($true, $true) }
-        elseif ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { [System.Text.UTF8Encoding]::new($true) }
-        else { [System.Text.UTF8Encoding]::new($false) }
-    return @{ Text = $encoding.GetString($bytes).TrimStart([char]0xFEFF); Encoding = $encoding }
-}
-
-function Write-TextFile {
-    param([string]$Path, [string]$Text, [object]$Encoding)
-    $null = Set-FileBytes -Path $Path -Bytes (Get-TextBytes -Text $Text -Encoding $Encoding)
-}
-
-function Get-TextBytes {
-    param([string]$Text, [object]$Encoding)
-    return ,[byte[]]($Encoding.GetPreamble() + $Encoding.GetBytes($Text))
-}
-
 # Every write in these scripts goes through the two functions below, which leave a
 # file alone when it already holds the bytes (global rule changeOnlyWhatChanged): a
 # rerun then changes nothing, timestamps stay put and a restore reports what it
@@ -275,7 +251,7 @@ function Set-UserEnv {
 }
 
 # Codex prints one row per plugin, "<name>@<marketplace>  installed, enabled  ...";
-# the ids installed for the signed-in account are what bootstrap and verify compare
+# the ids installed for the signed-in account are what verify compares
 # with manifest.codexPlugins.remote. Returns $null when codex is not on PATH.
 function Get-CodexInstalledPlugins {
     if (-not (Get-Command 'codex' -ErrorAction SilentlyContinue)) { return $null }
@@ -283,22 +259,7 @@ function Get-CodexInstalledPlugins {
     return ,@([regex]::Matches($list, '(?m)^(\S+@\S+)\s+installed') | ForEach-Object { $_.Groups[1].Value })
 }
 
-# Text formats we tokenize inside snapshotted directories. Anything else is
-# copied byte-for-byte.
-function Test-TextFile {
-    param([string]$Path)
-    return ([System.IO.Path]::GetExtension($Path) -in @('.json', '.jsonc', '.toml', '.yaml', '.yml', '.md', '.rules', '.cjs', '.js', '.mjs', '.ts', '.xml', '.vbs', '.cmd', '.bat', '.ps1', '.sh', '.txt', '.conf', '.ini', ''))
-}
-
-# Replace machine-specific absolute home paths with portable {{HOME*}} tokens.
-function ConvertTo-Portable {
-    param([string]$Text)
-    $sb = [System.Text.StringBuilder]::new($Text)
-    foreach ($e in Get-HomeTokenMap) { [void]$sb.Replace($e.Value, $e.Token) }
-    return $sb.ToString()
-}
-
-# Reverse of ConvertTo-Portable using this machine's home layout.
+# Turns the portable {{HOME*}} tokens a profile holds back into this machine's home paths.
 function ConvertFrom-Portable {
     param([string]$Text)
     $sb = [System.Text.StringBuilder]::new($Text)
@@ -329,34 +290,6 @@ function Test-ServicePower {
     param($Settings, $Service)
     return ($Settings.DisallowStartIfOnBatteries -eq (-not $Service.runOnBattery) -and $Settings.StopIfGoingOnBatteries -eq (-not $Service.runOnBattery) -and $Settings.ExecutionTimeLimit -eq $Service.executionTimeLimit)
 }
-# The manifest is hand-formatted, so a list is rewritten in place: only that
-# array's lines change, and a list holding the same entries is left as it is.
-function Set-ManifestList {
-    param([string]$ManifestPath, [string[]]$Path, [string[]]$Values)
-    $text = [IO.File]::ReadAllText($ManifestPath)
-    $at = 0
-    if ($Path.Count -gt 1) {
-        foreach ($parent in $Path[0..($Path.Count - 2)]) {
-            $at = $text.IndexOf('"' + $parent + '": {', $at)
-            if ($at -lt 0) { throw ('manifest key not found: ' + $parent) }
-        }
-    }
-    $match = [regex]::new('(?m)^([ \t]*)"' + [regex]::Escape($Path[-1]) + '": \[([^\]]*)\]').Match($text, $at)
-    if (-not $match.Success) { throw ('manifest list not found: ' + ($Path -join '.')) }
-    $current = @([regex]::Matches($match.Groups[2].Value, '"([^"]*)"') | ForEach-Object { $_.Groups[1].Value })
-    $wanted = @($Values | Where-Object { $_ } | Sort-Object -Unique)
-    $gone = @($current | Where-Object { $wanted -cnotcontains $_ })
-    $new = @($wanted | Where-Object { $current -cnotcontains $_ })
-    if ($gone.Count -eq 0 -and $new.Count -eq 0) { return }
-    $gone | ForEach-Object { Write-Info ('REMOVED from manifest ' + ($Path -join '.') + ': ' + $_) }
-    $new | ForEach-Object { Write-Info ('ADDED to manifest ' + ($Path -join '.') + ': ' + $_) }
-    $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
-    $indent = $match.Groups[1].Value
-    $body = if ($wanted.Count) { $nl + (($wanted | ForEach-Object { $indent + '  "' + $_ + '"' }) -join (',' + $nl)) + $nl + $indent } else { '' }
-    $text = $text.Substring(0, $match.Index) + $indent + '"' + $Path[-1] + '": [' + $body + ']' + $text.Substring($match.Index + $match.Length)
-    [IO.File]::WriteAllText($ManifestPath, $text)
-}
-
 # A command resolves to the first copy on PATH, so a global npm package whose command another install
 # answers first is a copy nothing runs: updating it reports success while the running copy stays old
 # (2026-12-06: `codex` ran the standalone installer's 0.174.0 while npm kept @openai/codex 0.169.0).
