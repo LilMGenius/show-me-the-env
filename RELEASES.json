@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.126.1",
+      "tag": "v0.126.1",
+      "at": "2026-12-13T04:41:21+09:00",
+      "through": "32d597cf7754504d7fc480951f4c3880293b3c28",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "maintain",
+          "subject": "the CPA release lookup hit the anonymous API limit",
+          "breaking": false,
+          "sha": "32d597cf7754504d7fc480951f4c3880293b3c28"
+        }
+      ]
+    },
+    {
       "version": "0.126.0",
       "tag": "v0.126.0",
       "at": "2026-12-13T01:52:44+09:00",

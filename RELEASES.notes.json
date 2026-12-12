@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.126.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "maintain",
+          "subject": "the CPA release lookup hit the anonymous API limit",
+          "breaking": false,
+          "bullets": [
+            "maintain.ps1 reads GitHub's latest-release API with GH_TOKEN, GITHUB_TOKEN or the signed-in gh token, so the update no longer stops on 403 rate limit exceeded once the address's 60 anonymous requests an hour are spent"
+          ]
+        }
+      ]
+    },
     "0.126.0": {
       "commits": [
         {
