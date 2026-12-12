@@ -42,12 +42,6 @@ if [ "$missing" = "1" ]; then
   exit 1
 fi
 
-# ---- claude code ------------------------------------------------------------
-if ! command -v claude >/dev/null 2>&1; then
-  say "[ .. ] installing Claude Code CLI"
-  curl -fsSL https://claude.ai/install.sh | bash || say "[SKIP] claude install failed; install manually"
-fi
-
 # ---- cli-proxy-api ----------------------------------------------------------
 # Only the download hint lives here, because the binary cannot be fetched for the
 # user. Creating the directory, setting the variable, and persisting PATH all run
