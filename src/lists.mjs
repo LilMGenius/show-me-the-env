@@ -820,7 +820,7 @@ export const LISTS = [
   ...Object.entries(PACKAGE_LISTS).map(([sub, m]) => ({
     key: 'packageLists.' + sub,
     // m.after: the entries of other lists an item waits for when the same load plans them.
-    items: (p) => (p.packageLists?.[sub] ?? []).map((x) => item('packageLists.' + sub, x, { ...(m.after ? { after: m.after(x) } : {}), ...(m.install ? {} : { block: { status: 'unsupported', code: 'no-installer', reason: 'a conda environment is created from its exported file, which agenv save does not write yet; run snapshot.ps1 and conda env create --file configs/conda/envs/' + x + '.yml' } }) })),
+    items: (p) => (p.packageLists?.[sub] ?? []).map((x) => item('packageLists.' + sub, x, { ...(m.after ? { after: m.after(x) } : {}), ...(m.install ? {} : { block: { status: 'unsupported', code: 'no-installer', reason: 'a conda environment is created from its exported file, which agenv save does not write yet; export it with conda env export and run conda env create --file configs/conda/envs/' + x + '.yml' } }) })),
     read: m.read,
     ...(m.saveRead ? { saveRead: m.saveRead } : {}),
     present: (e, r) => { const name = m.name ?? ((x) => x); return r.have.map((x) => norm(name(x))).includes(norm(name(e.item))); },

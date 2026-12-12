@@ -58,9 +58,9 @@ No repository star target is set. A target number needs a source, so it stays bl
 | 4 | Hourly omo shim repair task | 🔨 In progress | `scripts/omo-shims.test.ps1` only: `agenv load` registers no shim task yet | `scripts/repair-omo-shim-task.ps1` |
 | 5 | Supported-program registry rendered as the README tables, checked against the manifest | ✅ Done | `scripts/support-table.test.mjs` at 5dc783c915d8 | `support.json`, `docs/SUPPORT-MATRIX.md`, `scripts/support-table.mjs` |
 | 6 | Deterministic save, load and init: one script per skill, ssotize-local link types recorded and restored, empty-home restore test | 🔨 In progress | | `skills/save`, `skills/load`, `skills/init`, `scripts/` |
-| 7 | MCP servers and ChatGPT connectors as manifest lists; connectors are recorded and reconnected by a person | 🔨 In progress | | `manifest.json`, `scripts/snapshot.ps1` |
+| 7 | MCP servers and ChatGPT connectors as manifest lists; connectors are recorded and reconnected by a person | 🔨 In progress | | `manifest.json`, `src/lists.mjs` |
 | 8 | Local model runners (Ollama model list, `OLLAMA_*` variables, LM Studio settings) and CLI tool configs (gh and its extensions, Vercel, AWS, gcloud) | 🔨 In progress | | `support.json`, `manifest.json` |
-| 9 | Claude's `~/.claude.json` MCP block, extracted apart from its account and session state | ⏭️ Next | | `scripts/snapshot.ps1` |
+| 9 | Claude's `~/.claude.json` MCP block, extracted apart from its account and session state | ⏭️ Next | | `src/save.mjs`, `src/profiles/files.mjs` |
 | 10 | One adapter per program: detect, capture, restore and verify together, and `support.json` generated from the adapters | ⏭️ Next | | `scripts/adapters/` |
 | 11 | Chrome extension list for the working profile, and Aside settings that are not account state | ⏭️ Next | | `manifest.json` |
 | 12 | Preferences of the game engines and creative tools installed here: Unity, Unreal Engine, Godot, GameMaker, Visual Studio, Photoshop, Illustrator | ⏭️ Next | | `manifest.json` files |
@@ -70,6 +70,33 @@ No repository star target is set. A target number needs a source, so it stays bl
 | 16 | Every CLI command and flag operable from the browser screen as well; the [gap list](./UI-GAPS.md) names each one the screen lacks, profile tags and `load --scope` among them | ⏭️ Next | | `ui/src/app.jsx`, `src/ui/server.mjs`, `docs/UI-GAPS.md` |
 | 17 | Recheck each supported tool's official install and PATH route and LazyCodex's contribution contract, and compare with ECC and gstack | ⏭️ Next | | `adapters/`, `docs/PRODUCT.md` |
 | 18 | Programs such as ima2, BrowserSkill and Tailscale kept running across reboots on Windows, which agenv owns (founder ruling 2026-12-05); ima2's own always-on mode then ran only on macOS and Linux | ✅ Done | `test/keep-running.test.mjs` at 7255d40d94b6 | `src/platform/keep-running.mjs`, `docs/KEEP-RUNNING.md` |
+| 19 | Save and restore through one Node CLI: the PowerShell snapshot script is gone and `bootstrap.ps1` only runs `agenv load`; next, the omo shim task and quota guard retirement in load, CLIProxyAPI in its adapter's version folder, and the Live checks in `agenv doctor` | 🔨 In progress | `test/save-cpa-cap.test.mjs`, `test/doctor-path.test.mjs` | [PowerShell scripts that remain](#powershell-scripts-that-remain) |
+
+## PowerShell scripts that remain
+
+`agenv save` is the one capture and `agenv load` the one restore (founder approval 2026-11-25: a tool's version lives in its pin, only save writes the profile, an installer only installs). The PowerShell snapshot script left on 2026-12-12 once save refused the one thing it checked that save did not, a CLIProxyAPI output cap lowered by a payload override (`test/save-cpa-cap.test.mjs`). Each script below stays for the reason in its row and leaves when the Node path does its work; `test/roadmap-scripts.test.mjs` fails a script under `scripts/` without its row.
+
+| Script | Why it stays | Leaves when |
+| --- | --- | --- |
+| `scripts/bootstrap.ps1` | the entry a checkout's README and `bootstrap.sh` name; it only runs `agenv load` (`-DryRun`, `-Approve`, `-IncludeSecrets`) | a release drops the checkout route and `bootstrap.sh` calls `agenv load` itself |
+| `scripts/verify.ps1` | `-Mode Repo` is the CI entry point over the regression suites; `-Mode Live` holds machine checks `agenv doctor` lacks (task contracts, HTTP status, skill drift, Codex app authorization) | each Live check runs in `agenv doctor`, which already reads tool versions on the PATH a new terminal gets |
+| `scripts/common.ps1` | the helpers every script here dot-sources (data root, tokens, user environment writes, `Get-CpaOutputCapViolations`) | the last script that dot-sources it leaves |
+| `scripts/maintain.ps1` | `agenv-update-all` updates winget, npm, packages, plugins, omo shims, CLIProxyAPI and OpenCodex through it; its CLIProxyAPI scope still rewrites the pin and a versioned `CLI_PROXY_API_HOME` | CLIProxyAPI runs from the adapter's version folder, pointer and fixed shim (a restart with no live proxy connection, on the leader machine) and each update moves into its adapter's update step |
+| `scripts/repair-service.ps1` | `maintain.ps1` re-registers the CLIProxyAPI task through it after a release changes the home folder | the CLIProxyAPI home stops carrying the version, so nothing is rewritten after an update |
+| `scripts/omo-shims.ps1` | the shim audit and repair `maintain.ps1 -Scope OmoShims` and the `agenv-omo-shims` task run | the task runs the lazycodex adapter's repair operation, which already repoints dangling shims in Node |
+| `scripts/repair-omo-shim-task.ps1` | registers `agenv-omo-shims`; `agenv load` does not register it yet, so a new machine runs this once | the lazycodex adapter registers the task through schtasks as `src/platform/keep-running.mjs` does |
+| `scripts/repair-skill-links-task.ps1` | registers `agenv-skill-links`; `agenv load` runs it through the `skillLinks.tasks` list | the `skillLinks.tasks` list registers the task through schtasks itself |
+| `scripts/repair-runner-skills-task.ps1` | registers `agenv-runner-skills`; `agenv load` runs it beside the skill link task | the same move as the skill link task |
+| `scripts/repair-ignored-sync-task.ps1` | registers `agenv-ignored-sync` for the profile's `ignoredSync` runners; run by hand | `agenv ignored` registers its own task |
+| `scripts/repair-ping-admin-watch-task.ps1` | registers the ping-admin watcher task on a runner; run by hand | the watcher joins the profile's `keepRunning` list |
+| `scripts/retire-quota-guard-task.ps1` | removes the old `agenv-quota-guard` task once machinekit's guard runs; `verify.ps1 -Mode Live` fails while it remains | no machine on record still has the old task |
+| `scripts/copy-desktop-launchers.ps1` | `agenv-update-all.cmd` and `verify.ps1` call it; `agenv load` places the launchers through `src/desktop-launchers.mjs` | the launcher and verify read `src/desktop-launchers.mjs` |
+| `scripts/browser-priority.ps1` | sets below-normal priority for headless browser images, which needs a machine-wide registry write; `verify.ps1` checks it | an adapter owns that machine setting |
+| `scripts/codex-app-auth-check.ps1` | `verify.ps1 -Mode Live` reads Codex app authorization with it | `agenv doctor --readiness` reads app authorization |
+| `scripts/opencodex-startup.ps1` | `verify.ps1` and `maintain.ps1` check that Codex still reaches OpenCodex after a reboot | the opencodex adapter's verify does the check |
+| `scripts/restart-guard.ps1` | `verify.ps1` checks the Windows Update restart guard with it | the check moves into `agenv doctor` |
+
+The derived artifacts (`slides-grab install-runtime`), which the old bootstrap re-ran, are re-derived by nobody until `derived` gets a load handler.
 
 ## Memory pressure during shared work
 
