@@ -8,7 +8,9 @@
   names, hidden, from an installed copy, hourly at minute 5: five minutes after the skill link task refreshes this machine's links
   at minute 0, so each runner follows the same commits within the hour. With skillLinks.discover it passes the data root, and the
   installed script finds the sources at each run with scripts/skill-sources.mjs installed beside it; a profile that still lists
-  skillLinks.sources passes that list. -Check verifies the task and the installed copies without writing.
+  skillLinks.sources passes that list. An npm global install or update of the package brings the installed copies to its scripts
+  (scripts/task-copies.mjs, the package's postinstall), so a release reaches the task without a second repair. -Check verifies the
+  task and the installed copies without writing.
 #>
 [CmdletBinding()]
 param([switch]$Check, [string]$DataRoot)
