@@ -378,11 +378,13 @@ Invoke-Scope 'Npm' {
 # Each package list the profile keeps, through its manager's own command for every package that manager
 # holds, as the Npm scope keeps every global npm package current. bun's global tree belongs to the Npm
 # scope and winget's list to the Winget scope. A list whose manager is missing, or which no command here
-# updates, fails the scope by name.
+# updates, fails the scope by name. A command two lists share runs once: rustup update updates every
+# toolchain together with its components.
 Invoke-Scope 'Packages' {
     $updates = @{
         uvTools = @{ Command = 'uv'; Apply = @('tool', 'upgrade', '--all'); Audit = @('tool', 'list', '--outdated') }
         rustupToolchains = @{ Command = 'rustup'; Apply = @('update'); Audit = @('check') }
+        rustupComponents = @{ Command = 'rustup'; Apply = @('update'); Audit = @('check') }
         chocoPackages = @{ Command = 'choco'; Apply = @('upgrade', 'all', '-y'); Audit = @('outdated') }
         dotnetTools = @{ Command = 'dotnet'; Apply = @('tool', 'update', '--global', '--all'); Audit = @() }
         pnpmGlobals = @{ Command = 'pnpm'; Apply = @('update', '--global', '--latest'); Audit = @('outdated', '--global') }
@@ -393,6 +395,7 @@ Invoke-Scope 'Packages' {
     $lists = $manifest.PSObject.Properties['packageLists']
     if (-not $lists) { return }
     $failed = [Collections.Generic.List[string]]::new()
+    $ran = @{}
     foreach ($list in $lists.Value.PSObject.Properties) {
         $count = @($list.Value).Count
         if (-not $count) { continue }
@@ -403,6 +406,9 @@ Invoke-Scope 'Packages' {
         if ($u.ContainsKey('None')) { $failed.Add($label + ': ' + $u.None); continue }
         if (-not (Get-Command $u.Command -ErrorAction SilentlyContinue)) { $failed.Add($label + ': ' + $u.Command + ' is not on PATH'); continue }
         Write-Output ($label + ': ' + $u.Command + ' ' + ($u.Apply -join ' '))
+        $once = $u.Command + ' ' + ($u.Apply -join ' ')
+        if ($ran.ContainsKey($once)) { continue }
+        $ran[$once] = $true
         $words = @(if ($Mode -eq 'Apply') { $u.Apply } else { $u.Audit })
         if (-not $words.Count) { continue }
         & $u.Command @words

@@ -483,6 +483,38 @@ function uvInstall(p, e) {
   return ['uv', 'tool', 'install', '--from', extras.length ? spec + ' @ ' + from : from, name, ...python];
 }
 
+// --- rustup components -------------------------------------------------------------------------
+
+const rustupToolchainNames = fromCommand(['rustup', 'toolchain', 'list'], (t) => lines(t).filter((l) => !/^no installed toolchains/i.test(l)).map((l) => l.split(' ')[0]));
+// rustup names a toolchain <channel>[-<date>]-<host>, and its components carry that host in their names.
+const rustupHost = (toolchain) => /^(?:stable|beta|nightly|\d+\.\d+(?:\.\d+)?(?:-beta(?:\.\d+)?)?)(?:-\d{4}-\d{2}-\d{2})?-(.+)$/.exec(toolchain)?.[1] ?? null;
+
+// Every component of every toolchain rustup lists, as '<toolchain> <component>'. It reads everything installed, as
+// the toolchain list does, and not only declared items: a toolchain's components are this machine's own inventory,
+// put there by rustup component add or by the rustup profile the toolchain was installed with, so the machine a save
+// runs on is their source as it is for every package list, and a load adds whatever a machine whose rustup profile
+// installs fewer lacks; the ones a toolchain install brings read as there once it ran. rustup lists a component with
+// the target it is built for (rust-analyzer-x86_64-pc-windows-msvc); the toolchain's own host is cut, so the item
+// names the component as rustup component add takes it, and a cross target's (rust-std-wasm32-unknown-unknown) keeps
+// its target. A toolchain rustup toolchain link added (a local build) has no components and is passed over.
+async function readRustupComponents(ctx) {
+  const toolchains = await rustupToolchainNames(ctx);
+  if (!toolchains.ok) return toolchains;
+  const have = [];
+  for (const t of toolchains.have) {
+    const r = await exec(ctx, ['rustup', 'component', 'list', '--installed', '--toolchain', t], { fresh: true, timeoutMs: 120_000 });
+    if (r.missing) return { ok: false, missing: true, reason: 'rustup is not on PATH' };
+    if (r.status !== 'satisfied') {
+      if (/does not support components/.test(r.err + r.text)) continue;
+      return { ok: false, reason: r.reason };
+    }
+    const host = rustupHost(t);
+    for (const c of lines(r.text)) have.push(t + ' ' + (host && c.endsWith('-' + host) ? c.slice(0, -host.length - 1) : c));
+  }
+  return { ok: true, have };
+}
+const rustupComponentAdd = (p) => { const [toolchain, component] = p.split(' '); return ['rustup', 'component', 'add', '--toolchain', toolchain, component]; };
+
 const PACKAGE_LISTS = {
   // A uv tool runs in an environment of one Python; it is saved as '<name> python=<major.minor>' from uv tool
   // list --show-python and installed on that Python, since another one may have no wheel for its native
@@ -498,6 +530,8 @@ const PACKAGE_LISTS = {
   // asks no index. A tool still counts as there by its name, whatever extras it was installed with.
   uvTools: { exe: 'uv', name: (x) => uvItem(x).name, read: uvToolList, saveRead: uvToolsWithSources, install: uvInstall },
   rustupToolchains: { exe: 'rustup', read: fromCommand(['rustup', 'toolchain', 'list'], (t) => lines(t).map((l) => l.split(' ')[0])), install: (p) => ['rustup', 'toolchain', 'install', p] },
+  // '<toolchain> <component>' (readRustupComponents); a component waits for its toolchain's install in the same load.
+  rustupComponents: { exe: 'rustup', read: readRustupComponents, install: rustupComponentAdd, after: (p) => ['packageLists.rustupToolchains:' + p.split(' ')[0]] },
   chocoPackages: { exe: 'choco', read: fromCommand(['choco', 'list', '--limit-output'], (t) => lines(t).map((l) => l.split('|')[0]).filter((n) => n !== 'chocolatey')), install: (p) => ['choco', 'install', '-y', p] },
   dotnetTools: { exe: 'dotnet', read: fromCommand(['dotnet', 'tool', 'list', '-g'], (t) => lines(t).slice(2).map((l) => l.split(/\s+/)[0])), install: (p) => ['dotnet', 'tool', 'install', '-g', p] },
   bunGlobals: { exe: 'bun', read: fromCommand(['bun', 'pm', 'ls', '-g'], (t) => lines(t).map((l) => l.match(/^[^\w@]+\s(@?[^@\s]+)@\S+$/)?.[1]).filter(Boolean)), install: (p) => ['bun', 'add', '-g', p] },
@@ -743,7 +777,8 @@ export const LISTS = [
   },
   ...Object.entries(PACKAGE_LISTS).map(([sub, m]) => ({
     key: 'packageLists.' + sub,
-    items: (p) => (p.packageLists?.[sub] ?? []).map((x) => item('packageLists.' + sub, x, m.install ? {} : { block: { status: 'unsupported', code: 'no-installer', reason: 'a conda environment is created from its exported file, which agenv save does not write yet; run snapshot.ps1 and conda env create --file configs/conda/envs/' + x + '.yml' } })),
+    // m.after: the entries of other lists an item waits for when the same load plans them.
+    items: (p) => (p.packageLists?.[sub] ?? []).map((x) => item('packageLists.' + sub, x, { ...(m.after ? { after: m.after(x) } : {}), ...(m.install ? {} : { block: { status: 'unsupported', code: 'no-installer', reason: 'a conda environment is created from its exported file, which agenv save does not write yet; run snapshot.ps1 and conda env create --file configs/conda/envs/' + x + '.yml' } }) })),
     read: m.read,
     ...(m.saveRead ? { saveRead: m.saveRead } : {}),
     present: (e, r) => { const name = m.name ?? ((x) => x); return r.have.map((x) => norm(name(x))).includes(norm(name(e.item))); },
@@ -969,7 +1004,8 @@ async function managerEntries(ctx, profile, winget) {
   const out = [];
   for (const [sub, m] of Object.entries(PACKAGE_LISTS)) {
     if (m.exe === 'winget' || !m.install || !(profile.packageLists?.[sub] ?? []).length) continue;
-    if (winget.some((x) => ownsId(m.exe, x.replace(/^winget:/, ''))) || !(await locate(ctx, m.exe, true))) continue;
+    // Two lists of one manager (rustup's toolchains and components) add its package once.
+    if ([...winget, ...out].some((x) => ownsId(m.exe, x.replace(/^winget:/, ''))) || !(await locate(ctx, m.exe, true))) continue;
     let id = WINGET_OWNERS[m.exe]?.[0];
     if (id?.endsWith('*')) {
       const r = await exec(ctx, [m.exe, '--version'], { fresh: true, timeoutMs: 60_000 });

@@ -26,6 +26,8 @@ The name is lowercase letters, digits and hyphens. Every key is optional, at lea
 
 A prerequisite of a scoped tool that the scope does not name, such as git for lazycodex, or node for codex on Windows, is never installed or updated: present at any version it satisfies the tool, and missing it is a blocked `out-of-scope` action naming the tool that needs it, with that tool blocked behind it.
 
+A package list's items are spelled as [profile lists](LISTS.md#package-list-spellings) gives them, so a machine image that needs a Rust language server names `"packageLists.rustupComponents": ["stable-x86_64-unknown-linux-gnu rust-analyzer"]`; the profile's `packageLists.rustupToolchains` item for that toolchain installs it first only when the scope names it too.
+
 A scope that is missing, is not JSON, names nothing or fails the schema exits 2 naming its path. So does one naming a tool agenv does not know (the same message `--select` gives), a tool the profile does not pin, a path that is not a `files` or `dirs` entry, a list load does not restore, an item the profile's list lacks on this platform, a uv tool with an extra its profile item lacks or one profile uv tool under two spellings ([below](#uv-tools-with-fewer-extras)), a set that is no skill source's checkout, or an `npm:` set whose package the scope's `lists.npmGlobals` does not name at the version the profile pins.
 
 ## uv tools with fewer extras

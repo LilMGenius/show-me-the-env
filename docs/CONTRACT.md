@@ -62,7 +62,7 @@ The operator who registers a task records its expected result, due time, durable
 
 Snapshot only hand-edited configuration and the four hand-edited Codex agents listed by the manifest. Do not snapshot files recreated by installation: skill packages, generated agent directories, plugin scripts, Paperthin runtime files, OCX service wrappers, or the model-picker cache. Their source and recreation command belong under `manifest.json > derived`. The machine a snapshot runs on is the source of truth for every inventory list the manifest keeps, so `snapshot.ps1` makes `npmGlobals`, `codexPlugins.enabled`, `codexPlugins.remote` and `claudePlugins.enabled` match it both ways: a version that moved is re-pinned, a package or plugin removed here leaves the list, and an optional file or directory no longer on the machine leaves `configs/`; a required one that is gone fails the snapshot until it is restored or its entry removed.
 
-[Profile lists](LISTS.md) owns which lists `agenv save` fills from the machine and which a person writes with `agenv lists`, and how each package list spells its items, a uv tool's source and extras among them.
+[Profile lists](LISTS.md) owns which lists `agenv save` fills from the machine and which a person writes with `agenv lists`, and how each package list spells its items: a uv tool's source and extras, and a rustup component's toolchain.
 
 Snapshot defaults (repository name, provider fallback, local checkout, visibility) are read from the product manifest's `snapshotDefaults`, and secrets are excluded unless `$save` receives explicit confirmation.
 

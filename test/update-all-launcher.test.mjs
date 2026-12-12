@@ -254,6 +254,14 @@ test('every package list a profile can hold is one maintain.ps1 knows how to upd
   }
 });
 
+test('rustup update runs once for the toolchains and the components it updates with them', (t) => {
+  const fakes = 'function rustup { Record ("rustup " + ($args -join " ")); $global:LASTEXITCODE = 0 }';
+  const r = maintainRun(t, { profile: { packageLists: { rustupToolchains: ['stable'], rustupComponents: ['stable rust-analyzer'] } }, fakes, args: '-Scope Packages -Mode Apply' });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.calls, ['rustup update']);
+  assert.match(r.out, /packageLists\.rustupComponents \(1 listed\): rustup update/);
+});
+
 test('Plugins refreshes marketplaces and updates what the profile enables, leaving pinned and built-in ones', (t) => {
   const profile = {
     claudePlugins: { marketplaces: { 'market-one': 'github:example/market-one' }, enabled: ['alpha@market-one', 'beta@market-one', 'gamma@builtin'] },
