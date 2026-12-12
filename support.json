@@ -794,22 +794,30 @@
     {
       "name": "Go",
       "category": "Runtime and package manager",
-      "level": "detect",
-      "what": "installed",
-      "captures": []
+      "level": "full",
+      "what": "tools go install put in GOBIN, reinstalled on load at their versions",
+      "captures": [
+        "list:packageLists.goTools"
+      ],
+      "evidence": [
+        "test/go-tools.test.mjs"
+      ],
+      "revision": "7a2656e8096d"
     },
     {
       "name": "Rust (rustup)",
       "category": "Runtime and package manager",
       "level": "full",
-      "what": "installed toolchains, reinstalled on load",
+      "what": "installed toolchains and their components, reinstalled on load",
       "captures": [
-        "list:packageLists.rustupToolchains"
+        "list:packageLists.rustupToolchains",
+        "list:packageLists.rustupComponents"
       ],
       "evidence": [
-        "test/package-lists.test.mjs"
+        "test/package-lists.test.mjs",
+        "test/rustup-components.test.mjs"
       ],
-      "revision": "5dc783c915d8"
+      "revision": "e1004dd71c8d"
     },
     {
       "name": "pnpm",

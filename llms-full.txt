@@ -152,7 +152,7 @@ These counts describe what the profile can capture, not which platform operation
 | [Editor](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#editor) |  |  | 3 | 5 |
 | [Terminal](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#terminal) | 1 |  |  | 10 |
 | [Shell and prompt](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#shell-and-prompt) | 1 |  |  | 7 |
-| [Runtime and package manager](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#runtime-and-package-manager) | 4 | 1 | 7 | 10 |
+| [Runtime and package manager](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#runtime-and-package-manager) | 5 | 1 | 6 | 10 |
 | [Tooling](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#tooling) | 2 | 3 | 5 | 13 |
 | [Cloud CLI](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#cloud-cli) |  | 1 |  | 10 |
 | [Secret manager](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#secret-manager) |  |  |  | 2 |
@@ -514,8 +514,8 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | Python (Miniconda) | 👀 Detected | installed; only the base environment and no .condarc here |
 | Homebrew | 🗓️ Planned | macOS; would save a Brewfile from brew bundle dump |
 | .NET SDK | 🟡 Partial | global tools (dotnet tool list -g); SDK versions come with Visual Studio |
-| Go | 👀 Detected | installed |
-| Rust (rustup) | ✅ Full | installed toolchains, reinstalled on load |
+| Go | ✅ Full | tools go install put in GOBIN, reinstalled on load at their versions |
+| Rust (rustup) | ✅ Full | installed toolchains and their components, reinstalled on load |
 | pnpm | 👀 Detected | installed; no global packages here |
 | Yarn | 👀 Detected | installed; no global state |
 | winget | 👀 Detected | installs several language servers |

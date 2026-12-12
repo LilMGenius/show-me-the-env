@@ -220,6 +220,8 @@
       "opencodex",
       "packageLists.chocoPackages",
       "packageLists.dotnetTools",
+      "packageLists.goTools",
+      "packageLists.rustupComponents",
       "packageLists.rustupToolchains",
       "packageLists.uvTools",
       "skillPackages",

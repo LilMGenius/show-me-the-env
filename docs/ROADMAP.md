@@ -23,7 +23,7 @@ Counted from [`support.json`](../support.json) by `node scripts/support-table.mj
 
 | ✅ Full | 🟡 Partial | 👀 Detected | 🗓️ Planned | Full among installed |
 | --- | --- | --- | --- | --- |
-| 16 | 16 | 33 | 118 | 16 of 65 (25%) |
+| 17 | 16 | 32 | 118 | 17 of 65 (26%) |
 
 <!-- support-progress:end -->
 

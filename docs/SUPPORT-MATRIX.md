@@ -149,8 +149,8 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | Python (Miniconda) | 👀 Detected | installed; only the base environment and no .condarc here |
 | Homebrew | 🗓️ Planned | macOS; would save a Brewfile from brew bundle dump |
 | .NET SDK | 🟡 Partial | global tools (dotnet tool list -g); SDK versions come with Visual Studio |
-| Go | 👀 Detected | installed |
-| Rust (rustup) | ✅ Full | installed toolchains, reinstalled on load |
+| Go | ✅ Full | tools go install put in GOBIN, reinstalled on load at their versions |
+| Rust (rustup) | ✅ Full | installed toolchains and their components, reinstalled on load |
 | pnpm | 👀 Detected | installed; no global packages here |
 | Yarn | 👀 Detected | installed; no global state |
 | winget | 👀 Detected | installs several language servers |
