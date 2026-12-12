@@ -69,6 +69,16 @@ test('a checkout with no origin/main, a missing host or root and a malformed plu
   assert.equal(run(['--host', 'runner-a', '--root', 'C:/runner', '--source', a, '--plugin', 'no-slash', '--dry-run']).status, 2);
 });
 
+test('a runner runs Codex only, so its skills link into ~/.agents/skills and no other agent folder', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-runner-skills-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const a = checkout(root, 'alpha', ['one']);
+  const r = run(['--host', 'runner-a', '--root', 'C:/runner', '--source', a, '--dry-run']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /links into ~\/\.agents\/skills$/m);
+  assert.doesNotMatch(r.stdout, /\.claude/);
+});
+
 test('a source that is one skill folder of a nested plugin is planned under its own checkout', (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-runner-skills-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
