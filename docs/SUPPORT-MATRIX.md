@@ -9,7 +9,7 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | Program | Support | What is saved |
 | --- | --- | --- |
 | Claude Code | ✅ Full | CLAUDE.md, settings, plugins and marketplaces, enabled plugin list, skills |
-| Codex CLI | ✅ Full | config.toml with MCP servers, agents, rules, LSP runtime, enabled and remote plugin lists, skills |
+| Codex CLI | ✅ Full | config.toml with MCP servers, agents, rules, LSP runtime, enabled, remote and marketplace plugin lists, skills |
 | Gemini CLI | 🟡 Partial | settings.json with MCP servers |
 | GitHub Copilot CLI | 👀 Detected | config.json holds only a first-launch stamp |
 | Cursor CLI | 🗓️ Planned | not installed here |

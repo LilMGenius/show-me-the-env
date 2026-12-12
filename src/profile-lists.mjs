@@ -1,11 +1,12 @@
 // The lists of a profile manifest a person changes with agenv lists, and how one change is planned. Two kinds:
 // a list agenv save never adds to from the machine (DECLARED: npmGlobals, whose save only re-pins the packages
-// it already names, pathEntries and skillPackages), whose items a person adds and removes one at a time; and a
-// list save fills whole from the program that owns it (FILLED: each packageLists manager, ghExtensions,
-// vscodeExtensions), which save reads only once the manifest names it, so a person starts or stops one whole
-// and never edits its items. Every other key is refused with what keeps it (COVERAGE in src/lists.mjs). A
-// change is the manifest text with one span inserted or cut (src/json-text.mjs), shown as the lines it changes,
-// and its digest binds the bytes it was planned from, so a manifest changed since the preview writes nothing.
+// it already names, pathEntries, skillPackages and codexPlugins.marketplace), whose items a person adds and
+// removes one at a time; and a list save fills whole from the program that owns it (FILLED: each packageLists
+// manager, ghExtensions, vscodeExtensions), which save reads only once the manifest names it, so a person starts
+// or stops one whole and never edits its items. Every other key is refused with what keeps it (COVERAGE in
+// src/lists.mjs). A change is the manifest text with one span inserted or cut (src/json-text.mjs), shown as the
+// lines it changes, and its digest binds the bytes it was planned from, so a manifest changed since the preview
+// writes nothing.
 import path from 'node:path';
 import { digest, sha256 } from './canonical.mjs';
 import { appendItem, appendMember, at, removeItem, removeMember, spans, style } from './json-text.mjs';
@@ -52,6 +53,14 @@ export const DECLARED = Object.freeze({
     matches: (v, item) => sourceKey(v?.source ?? '') === sourceKey(item),
     refuse: (item) => (/\s/.test(item) ? 'a skillPackages source is one address with no spaces: ' + item : null),
   },
+  // A Codex plugin load adds from the marketplace codexPlugins.marketplaces gives an address (src/lists.mjs).
+  'codexPlugins.marketplace': {
+    stored: (item) => item,
+    id: (v) => String(v),
+    shown: (v) => v,
+    matches: (v, item) => v === item,
+    refuse: (item) => (/^[^@\s]+@[^@\s]+$/.test(item) ? null : 'a codexPlugins.marketplace item is <plugin>@<marketplace>, as codex plugin add takes it: ' + item),
+  },
 });
 
 // The lists save fills whole from their programs: one per package manager, gh extensions and VS Code extensions.
@@ -83,6 +92,10 @@ export function planListChange({ text, verb, key, item, home, dataRoot }) {
   const root = spans(text);
   const s = style(text, root);
   const node = at(root, key);
+  // A list inside a section (packageLists.uvTools, codexPlugins.marketplace) is added to that section, or with it.
+  const [parentKey, leaf] = key.includes('.') ? [key.slice(0, key.lastIndexOf('.')), key.slice(key.lastIndexOf('.') + 1)] : [null, key];
+  const parent = parentKey ? at(root, parentKey) : root;
+  if (parent && parent.type !== 'object' && (DECLARED[key] || FILLED.includes(key))) throw new ListChangeError(parentKey + ' in manifest.json is not an object');
   let next;
   let shown;
   if (DECLARED[key]) {
@@ -95,7 +108,7 @@ export function planListChange({ text, verb, key, item, home, dataRoot }) {
       if (why) throw new ListChangeError(why);
       const held = values.find((v) => d.id(v) === d.id(d.stored(item)));
       if (held !== undefined) throw new ListChangeError(key + ' already holds ' + d.shown(held) + '; remove it first to change it');
-      next = node ? appendItem(text, node, d.stored(item), s) : appendMember(text, root, key, [d.stored(item)], s);
+      next = node ? appendItem(text, node, d.stored(item), s) : parent ? appendMember(text, parent, leaf, [d.stored(item)], s) : appendMember(text, root, parentKey, { [leaf]: [d.stored(item)] }, s);
       shown = d.shown(d.stored(item));
     } else {
       const found = values.map((v, i) => [v, i]).filter(([v]) => d.matches(v, item));
@@ -109,9 +122,6 @@ export function planListChange({ text, verb, key, item, home, dataRoot }) {
     }
   } else if (FILLED.includes(key)) {
     if (item !== undefined) throw new ListChangeError('agenv save fills ' + key + ' from what this machine holds, so an item joins or leaves it there: install or remove it on this machine and run agenv save; agenv lists ' + verb + ' ' + key + ' with no item ' + (verb === 'add' ? 'starts' : 'stops') + ' keeping the whole list');
-    const [parentKey, leaf] = key.includes('.') ? [key.slice(0, key.lastIndexOf('.')), key.slice(key.lastIndexOf('.') + 1)] : [null, key];
-    const parent = parentKey ? at(root, parentKey) : root;
-    if (parent && parent.type !== 'object') throw new ListChangeError(parentKey + ' in manifest.json is not an object');
     const index = parent ? parent.members.findIndex((m) => m.key === leaf) : -1;
     if (verb === 'add') {
       if (index >= 0) throw new ListChangeError('the profile already keeps ' + key + '; agenv save fills it');

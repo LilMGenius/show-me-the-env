@@ -51,7 +51,7 @@
       "name": "Codex CLI",
       "category": "Agent CLI",
       "level": "full",
-      "what": "config.toml with MCP servers, agents, rules, LSP runtime, enabled and remote plugin lists, skills",
+      "what": "config.toml with MCP servers, agents, rules, LSP runtime, enabled, remote and marketplace plugin lists, skills",
       "captures": [
         "files:configs/codex/config.toml",
         "dirs:configs/codex/agents",
@@ -59,13 +59,15 @@
         "files:configs/codex/lsp-client.json",
         "list:codexPlugins.enabled",
         "list:codexPlugins.remote",
+        "list:codexPlugins.marketplace",
         "key:skillPackages"
       ],
       "evidence": [
         "test/save.test.mjs",
         "test/load.test.mjs",
         "test/lists.test.mjs",
-        "test/package-lists.test.mjs"
+        "test/package-lists.test.mjs",
+        "test/codex-marketplace-plugins.test.mjs"
       ],
       "revision": "5dc783c915d8"
     },

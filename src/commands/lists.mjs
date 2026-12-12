@@ -1,5 +1,6 @@
 // agenv lists: add an item to, or take one out of, a list a person keeps in the profile manifest (npmGlobals,
-// pathEntries, skillPackages), or start or stop keeping a list agenv save fills whole (src/profile-lists.mjs).
+// pathEntries, skillPackages, codexPlugins.marketplace), or start or stop keeping a list agenv save fills whole
+// (src/profile-lists.mjs).
 // Like save and load it prints the change and its digest and writes only when --approve names that digest; the
 // write changes manifest.json by that one span and keeps every other byte, and it commits nothing.
 import { readFileSync } from 'node:fs';

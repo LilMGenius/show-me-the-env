@@ -43,7 +43,7 @@ export const COVERAGE = Object.freeze({
   pathEntries: { save: excluded('a PATH holds entries from every installer, so an entry joins the profile on purpose; snapshot.ps1 never read PATH back'), load: handled('lists: user PATH') },
   git: { save: excluded('the identity a person declares; snapshot.ps1 never read git config back, and a machine may carry values another profile should not get'), load: handled('lists: git config --global and gpg.program') },
   claudePlugins: { save: handled('lists: enabledPlugins of configs/claude/settings.json'), load: handled('lists: claude plugin marketplace add, claude plugin install') },
-  codexPlugins: { save: handled('lists: [plugins] tables of configs/codex/config.toml and codex plugin list'), load: handled('lists: codex plugin add for remote plugins; enabled ones return with config.toml') },
+  codexPlugins: { save: handled('lists: [plugins] tables of configs/codex/config.toml and codex plugin list'), load: handled('lists: codex plugin add for remote plugins, and for marketplace ones after codex plugin marketplace add from the address codexPlugins.marketplaces gives; enabled ones return with config.toml') },
   mcpServers: { save: handled('lists: one line per server of each source config'), load: excluded('the servers return with the source config files, which load writes as files') },
   chatgptConnectors: { save: handled('lists: the tool list Codex caches for the signed-in account'), load: handled('lists: each missing connector is planned for a person to reconnect') },
   chromeExtensions: { save: handled('lists: the named Chrome profile'), load: handled('lists: each missing extension is planned for a person to install from its store page') },
@@ -592,6 +592,24 @@ const PACKAGE_LISTS = {
 const { spec: keepRunning, checkKeepRunning } = createKeepRunningList({ exec, locate, item });
 export { checkKeepRunning };
 
+// --- Codex plugins from a marketplace the profile names -------------------------------------------
+
+// The plugins Codex reports installed, by id, from codex plugin list --json, the listing src/hooks/hosts.mjs reads.
+const codexInstalled = fromCommand(['codex', 'plugin', 'list', '--json'], (t) => (JSON.parse(t).installed ?? []).filter((x) => x.installed).map((x) => x.pluginId));
+
+// The marketplaces Codex has added: the [marketplaces.<name>] tables of its config.toml, the configured marketplace
+// sources codex plugin marketplace add writes to (and the lazycodex adapter reads its pin from).
+function codexMarketplaces(ctx) {
+  const file = path.join((ctx.env ?? process.env).CODEX_HOME ?? path.join(ctx.home, '.codex'), 'config.toml');
+  let text = '';
+  try { text = readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  return [...text.matchAll(/^\[marketplaces\."?([^"\]]+)"?\]/gm)].map((m) => m[1]);
+}
+
+// A source codex plugin marketplace add takes: a local path, owner/repo or a Git URL, each holding a slash. The
+// profile's other values for a marketplace (bundled, builtin-remote) name one Codex provides itself, with no address.
+const marketplaceAddress = (value) => (typeof value === 'string' && /[\\/]/.test(value) ? value : null);
+
 // A skill package is added by the skills CLI with skillInstall's arguments; one given its archive
 // (--tool-archive skills:<source>=<file>, entry.archive) is installed from that file instead, with no npx
 // and no request (src/skill-archive.mjs).
@@ -748,6 +766,33 @@ export const LISTS = [
     present: (e, r) => r.have.includes(e.item),
     ...manager('codex-plugin', (e) => ['codex', 'plugin', 'add', e.item], { owner: 'codex', resource: (id) => 'config:codex-plugin/' + id }),
     save: (ctx, { have }) => have.filter((id) => id.endsWith('@openai-curated-remote')),
+  },
+  {
+    key: 'codexPlugins.marketplace',
+    owner: 'codex',
+    // A plugin from a Git or local marketplace, each <plugin>@<marketplace> resolved against the address
+    // codexPlugins.marketplaces gives that marketplace. It puts a plugin on a machine that takes no config.toml,
+    // such as one a scope loads without that file, where codexPlugins.enabled never arrives. A person adds each
+    // item and save leaves the list as written. The action adds the marketplace when Codex has none of that name,
+    // then the plugin.
+    items: (p) => (p.codexPlugins?.marketplace ?? []).map((id) => {
+      const marketplace = id.slice(id.indexOf('@') + 1);
+      const address = marketplaceAddress(p.codexPlugins?.marketplaces?.[marketplace]);
+      if (!address) return item('codexPlugins.marketplace', id, { person: 'the profile gives no address for the marketplace ' + marketplace + ' in codexPlugins.marketplaces, as a local path, owner/repo or Git URL that codex plugin marketplace add takes; give it one there and load again, or run codex plugin add ' + id });
+      return item('codexPlugins.marketplace', id, { marketplace, address, inputs: { marketplace, address } });
+    }),
+    read: codexInstalled,
+    present: (e, r) => r.have.includes(e.item),
+    operation: 'configure', resource: (id) => 'config:codex-plugin/' + id,
+    // Two codex steps, each given the 15 minutes manager() gives one.
+    timeoutMs: 2 * 900_000,
+    async apply(ctx, e) {
+      if (!codexMarketplaces(ctx).includes(e.marketplace)) {
+        const added = await exec(ctx, ['codex', 'plugin', 'marketplace', 'add', e.address], { fresh: true, timeoutMs: 900_000 });
+        if (added.status !== 'satisfied') return added;
+      }
+      return exec(ctx, ['codex', 'plugin', 'add', e.item], { fresh: true, timeoutMs: 900_000 });
+    },
   },
   {
     key: 'skillPackages',

@@ -1,8 +1,8 @@
 // agenv lists: a person adds an item to, or takes one out of, a list of the profile manifest agenv save does not
-// fill from the machine (npmGlobals, pathEntries, skillPackages), and starts or stops a list save fills whole
-// (packageLists.<manager>, ghExtensions, vscodeExtensions). Each change is a preview with a digest, and
-// --approve <digest> writes only that change, every other byte of manifest.json as it was. Every data root here
-// is a temporary folder holding an invented manifest; no real profile is read or written.
+// fill from the machine (npmGlobals, pathEntries, skillPackages, codexPlugins.marketplace), and starts or stops a
+// list save fills whole (packageLists.<manager>, ghExtensions, vscodeExtensions). Each change is a preview with a
+// digest, and --approve <digest> writes only that change, every other byte of manifest.json as it was. Every data
+// root here is a temporary folder holding an invented manifest; no real profile is read or written.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -151,6 +151,23 @@ test('each refusal exits 2 and leaves the manifest as it was', async (t) => {
     assert.match(r.text, why, args.join(' '));
   }
   assert.equal(w.bytes(), before);
+});
+
+// A Codex plugin a machine adds from a marketplace the profile gives an address (src/lists.mjs), kept in the
+// codexPlugins section beside that address; a profile without the section gets one.
+test('a codexPlugins.marketplace item is <plugin>@<marketplace>, kept in the codexPlugins section', async (t) => {
+  const marketplaces = { 'example-market': 'https://example.invalid/example-market.git' };
+  const w = world(t, JSON.stringify({ ...PROFILE, codexPlugins: { marketplaces } }, null, 2) + '\n');
+  await w.approve('lists', 'add', 'codexPlugins.marketplace', 'lsp-kit@example-market');
+  assert.deepEqual(JSON.parse(w.bytes()).codexPlugins, { marketplaces, marketplace: ['lsp-kit@example-market'] });
+  const refused = await w.cli('lists', 'add', 'codexPlugins.marketplace', 'lsp-kit');
+  assert.equal(refused.exit, 2, refused.text);
+  assert.match(refused.text, /<plugin>@<marketplace>/);
+  await w.approve('lists', 'remove', 'codexPlugins.marketplace', 'lsp-kit@example-market');
+  assert.deepEqual(JSON.parse(w.bytes()).codexPlugins, { marketplaces, marketplace: [] });
+  const bare = world(t);
+  await bare.approve('lists', 'add', 'codexPlugins.marketplace', 'lsp-kit@example-market');
+  assert.deepEqual(JSON.parse(bare.bytes()).codexPlugins, { marketplace: ['lsp-kit@example-market'] });
 });
 
 test('an npm package a pinned tool installs stays in that pin', async (t) => {

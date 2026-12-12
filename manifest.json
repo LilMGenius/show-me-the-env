@@ -213,6 +213,7 @@
       "claudePlugins.enabled",
       "cliProxyApi",
       "codexPlugins.enabled",
+      "codexPlugins.marketplace",
       "codexPlugins.remote",
       "ghExtensions",
       "git",
