@@ -193,7 +193,7 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | direnv | 🗓️ Planned | not installed here |
 | Atuin | 🗓️ Planned | shell history sync; history is private |
 | chezmoi | 🗓️ Planned | dotfile manager; an alternative to this repository, not a dependency |
-| omo (LazyCodex) | 🟡 Partial | omo.jsonc and the pinned marketplace ref; the hourly shim repair task is registered by scripts/repair-omo-shim-task.ps1, not by agenv load |
+| omo (LazyCodex) | 🟡 Partial | omo.jsonc and the pinned marketplace ref; agenv load registers the hourly shim repair task on Windows, with no clean-guest receipt yet |
 
 ### Cloud CLI
 

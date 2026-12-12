@@ -1112,7 +1112,7 @@
       "name": "omo (LazyCodex)",
       "category": "Tooling",
       "level": "partial",
-      "what": "omo.jsonc and the pinned marketplace ref; the hourly shim repair task is registered by scripts/repair-omo-shim-task.ps1, not by agenv load",
+      "what": "omo.jsonc and the pinned marketplace ref; agenv load registers the hourly shim repair task on Windows, with no clean-guest receipt yet",
       "captures": [
         "files:configs/omo/omo.jsonc",
         "key:tasks.omoShims"

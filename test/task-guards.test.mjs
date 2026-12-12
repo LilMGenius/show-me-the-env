@@ -8,6 +8,34 @@ import { listAdapter, planLists } from '../src/lists.mjs';
 
 const skillTasks = ['skill-links', 'runner-skills'];
 
+// The scheduler cmdlets a repair script calls, answered from JSON files under the test's application root,
+// with every other helper taken from the real common.ps1 copied beside it as product-common.ps1.
+const FAKE_COMMON = `
+. (Join-Path $PSScriptRoot 'product-common.ps1')
+function Test-UserEnvWrite($value) { return $true }
+function Get-ScheduledTask($TaskName, $TaskPath) {
+    $file = Join-Path $script:ApplicationRoot ($TaskName + '.json')
+    if (Test-Path -LiteralPath $file) { Get-Content -Raw -LiteralPath $file | ConvertFrom-Json }
+}
+function New-ScheduledTaskPrincipal($UserId, $LogonType, $RunLevel) { @{ UserId = $UserId } }
+function New-ScheduledTaskTrigger {
+    param([switch]$AtLogOn, [string]$User, [switch]$Once, [datetime]$At, [timespan]$RepetitionInterval)
+    if ($AtLogOn) { return @{ CimClass = @{ CimClassName = 'MSFT_TaskLogonTrigger' } } }
+    return @{ CimClass = @{ CimClassName = 'MSFT_TaskTimeTrigger' }; StartBoundary = $At.ToString('s'); Repetition = @{ Interval = 'PT1H' } }
+}
+function New-ScheduledTaskSettingsSet { @{ Hidden = $true } }
+function New-ScheduledTaskAction($Execute, $Argument) { @{ Execute = $Execute; Arguments = $Argument } }
+function Register-ScheduledTask {
+    param($TaskName, $TaskPath, $Action, $Principal, $Trigger, $Settings, [switch]$Force)
+    @{ Actions = @($Action); Triggers = @($Trigger); Settings = $Settings } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $script:ApplicationRoot ($TaskName + '.json'))
+    Add-Content -LiteralPath (Join-Path $script:ApplicationRoot 'registrations.log') -Value $TaskName
+}
+function Unregister-ScheduledTask {
+    param($TaskName, $TaskPath, [switch]$Confirm)
+    Remove-Item -LiteralPath (Join-Path $script:ApplicationRoot ($TaskName + '.json'))
+}
+`;
+
 test('task repairs refuse a foreign home before any OS or filesystem write', { skip: process.platform !== 'win32' }, (t) => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-task-guard-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -109,31 +137,7 @@ test('Windows load refreshes both skill task actions when the profile drops a so
   copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(scripts, 'product-common.ps1'));
   writeFileSync(path.join(scripts, 'link-skills.mjs'), "console.log('0 repairs');\n");
   writeFileSync(path.join(scripts, 'runner-skills.mjs'), "throw new Error('scheduled actions must not run in this test');\n");
-  writeFileSync(path.join(scripts, 'common.ps1'), `
-. (Join-Path $PSScriptRoot 'product-common.ps1')
-function Test-UserEnvWrite($value) { return $true }
-function Get-ScheduledTask($TaskName, $TaskPath) {
-    $file = Join-Path $script:ApplicationRoot ($TaskName + '.json')
-    if (Test-Path -LiteralPath $file) { Get-Content -Raw -LiteralPath $file | ConvertFrom-Json }
-}
-function New-ScheduledTaskPrincipal($UserId, $LogonType, $RunLevel) { @{ UserId = $UserId } }
-function New-ScheduledTaskTrigger {
-    param([switch]$AtLogOn, [string]$User, [switch]$Once, [datetime]$At, [timespan]$RepetitionInterval)
-    if ($AtLogOn) { return @{ CimClass = @{ CimClassName = 'MSFT_TaskLogonTrigger' } } }
-    return @{ CimClass = @{ CimClassName = 'MSFT_TaskTimeTrigger' }; StartBoundary = $At.ToString('s'); Repetition = @{ Interval = 'PT1H' } }
-}
-function New-ScheduledTaskSettingsSet { @{ Hidden = $true } }
-function New-ScheduledTaskAction($Execute, $Argument) { @{ Execute = $Execute; Arguments = $Argument } }
-function Register-ScheduledTask {
-    param($TaskName, $TaskPath, $Action, $Principal, $Trigger, $Settings, [switch]$Force)
-    @{ Actions = @($Action); Triggers = @($Trigger); Settings = $Settings } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $script:ApplicationRoot ($TaskName + '.json'))
-    Add-Content -LiteralPath (Join-Path $script:ApplicationRoot 'registrations.log') -Value $TaskName
-}
-function Unregister-ScheduledTask {
-    param($TaskName, $TaskPath, [switch]$Confirm)
-    Remove-Item -LiteralPath (Join-Path $script:ApplicationRoot ($TaskName + '.json'))
-}
-`);
+  writeFileSync(path.join(scripts, 'common.ps1'), FAKE_COMMON);
   const ctx = { home: os.userInfo().homedir, platform: 'win32', applicationRoot: root, dataRoot };
   const profile = { skillLinks: { sources: [retained, dropped], runners: { hosts: ['runner-a'], root: 'C:/runner', exclude: [], plugins: ['tool/helper'] } } };
   const taskFiles = [product.tasks.skillLinks, product.tasks.runnerSkills].map(({ taskName }) => path.join(root, taskName + '.json'));
@@ -184,4 +188,33 @@ function Unregister-ScheduledTask {
   await apply(await plan());
   assert.equal(taskFiles.some(existsSync), false, 'no sources or runners leaves no obsolete task actions');
   assert.deepEqual(await plan(), []);
+});
+
+// The real list and repair script again, with only the scheduler and the installed runner path substituted.
+test('Windows load registers the omo shim task for a profile that installs LazyCodex', { skip: process.platform !== 'win32' }, async (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-omo-task-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const scripts = path.join(root, 'scripts');
+  mkdirSync(scripts);
+  const product = JSON.parse(readFileSync(path.resolve(import.meta.dirname, '../manifest.json'), 'utf8'));
+  for (const field of ['runner', 'log']) product.tasks.omoShims[field] = path.join(root, 'installed', path.basename(product.tasks.omoShims[field]));
+  writeFileSync(path.join(root, 'manifest.json'), JSON.stringify(product));
+  for (const name of ['repair-omo-shim-task.ps1', 'omo-shims.ps1']) copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(scripts, name));
+  copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(scripts, 'product-common.ps1'));
+  writeFileSync(path.join(scripts, 'common.ps1'), FAKE_COMMON);
+  const ctx = { home: os.userInfo().homedir, platform: 'win32', applicationRoot: root, dataRoot: path.join(root, 'profile') };
+  const taskFile = path.join(root, product.tasks.omoShims.taskName + '.json');
+  const plan = async (profile) => (await planLists({ profile, ctx })).desired;
+
+  assert.deepEqual(await plan({ tools: [{ id: 'codex', version: '1.0.0' }] }), [], 'a profile without LazyCodex gets no omo task');
+  const profile = { tools: [{ id: 'codex', version: '1.0.0' }, { id: 'lazycodex', version: '1.0.0' }] };
+  const desired = await plan(profile);
+  assert.deepEqual(desired.map((a) => a.inputs.list), ['omoShims.task']);
+  assert.equal(existsSync(taskFile), false, 'preview does not create the task');
+  const result = await listAdapter({ profile, ctx }).apply({ ...desired[0], resourceKeys: desired[0].writes });
+  assert.equal(result.status, 'changed', result.summary);
+  assert.match(JSON.parse(readFileSync(taskFile, 'utf8')).Actions[0].Arguments, /Repair-OmoShims -Mode Apply/);
+  assert.equal(readFileSync(path.join(root, 'installed', 'omo-shims.ps1'), 'utf8'), readFileSync(path.join(scripts, 'omo-shims.ps1'), 'utf8'), 'the task runs an installed copy of the checkout runner');
+  assert.deepEqual(await plan(profile), [], 'a matching task needs no second registration');
+  assert.deepEqual(readFileSync(path.join(root, 'registrations.log'), 'utf8').trim().split(/\r?\n/), [product.tasks.omoShims.taskName]);
 });

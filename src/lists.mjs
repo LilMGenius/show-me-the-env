@@ -809,6 +809,22 @@ export const LISTS = [
     },
   },
   {
+    key: 'omoShims.task',
+    profileKey: 'tools',
+    // Every omo release deletes the cache folder its installer's shims in ~/.local/bin name, so a
+    // profile that installs LazyCodex also gets the hidden agenv-omo-shims task, which repoints them
+    // at logon and hourly. scripts/repair-omo-shim-task.ps1 owns its action, triggers and installed
+    // runner; a preview calls only its read-only check.
+    items: (p, ctx) => ctx.platform === 'win32' && ownHome(ctx.home) && (p.tools ?? []).some((t) => t?.id === 'lazycodex') ? [item('omoShims.task', 'omo shim repair task')] : [],
+    read: async (ctx) => {
+      const r = await repairOmoShimTask(ctx, true);
+      return r.missing ? { ok: false, missing: true, reason: r.reason } : { ok: true, current: r.status === 'satisfied' };
+    },
+    present: (e, r) => r.current,
+    operation: 'configure', resource: () => 'config:scheduled-tasks/omo-shims', permissions: ['write-home'],
+    apply: (ctx) => repairOmoShimTask(ctx, false),
+  },
+  {
     key: 'ghExtensions',
     owner: 'gh',
     items: (p) => (p.ghExtensions ?? []).map((x) => item('ghExtensions', x)),
@@ -896,6 +912,11 @@ async function repairSkillTasks(ctx, check) {
     if (r.status !== 'satisfied') failures.push(name + ': ' + r.reason);
   }
   return failures.length ? { status: 'failed', reason: failures.join('; ') } : { status: 'satisfied' };
+}
+
+function repairOmoShimTask(ctx, check) {
+  const script = path.join(ctx.applicationRoot, 'scripts', 'repair-omo-shim-task.ps1');
+  return exec(ctx, ['pwsh', '-NoProfile', '-NonInteractive', '-File', script, ...(check ? ['-Check'] : [])], { fresh: true });
 }
 
 // --- load ------------------------------------------------------------------------------------
