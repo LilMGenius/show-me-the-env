@@ -522,7 +522,7 @@ Invoke-Scope 'CliProxyApi' {
     # signed-in gh (or a token in the environment) reads it under the account's limit instead (measured
     # 2026-12-13: 403 rate limit exceeded with 0 of 60 left while gh had 4,839 of 5,000).
     $token = @($env:GH_TOKEN, $env:GITHUB_TOKEN) | Where-Object { $_ } | Select-Object -First 1
-    if (-not $token -and (Get-Command gh -ErrorAction SilentlyContinue)) { $token = (& gh auth token 2>$null | Select-Object -First 1); if ($LASTEXITCODE -ne 0) { $token = $null } }
+    if (-not $token -and (Get-Command gh -ErrorAction SilentlyContinue)) { $token = @(& gh auth token 2>$null) | Where-Object { $_ -match '^\S+$' } | Select-Object -First 1 }
     $headers = if ($token) { @{ Authorization = "Bearer $token" } } else { @{} }
     $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $headers -TimeoutSec 20
     $version = $release.tag_name -replace '^v', ''
