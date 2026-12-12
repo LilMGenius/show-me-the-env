@@ -63,7 +63,8 @@ $assetName = '${next}.${windows ? 'zip' : 'tar.gz'}'
 $assetPath = Join-Path $PSScriptRoot $assetName
 if ($IsWindows) { Compress-Archive -LiteralPath $binary -DestinationPath $assetPath }
 else { & tar -czf $assetPath -C (Split-Path -Parent $binary) '${bin}'; if ($LASTEXITCODE -ne 0) { throw 'Could not pack fixture' } }
-function Invoke-RestMethod($Uri, $TimeoutSec) {
+function Invoke-RestMethod($Uri, $Headers, $TimeoutSec) {
+    Set-Content -LiteralPath (Join-Path $PSScriptRoot 'auth-header.txt') -Value ([string]$Headers.Authorization) -NoNewline
     @{ tag_name = 'v8.1.9'; assets = @(@{ name = $assetName; digest = 'sha256:' + (Get-FileHash $assetPath).Hash; browser_download_url = 'https://example.net/asset' }) }
 }
 function Invoke-WebRequest($Uri, $OutFile, $TimeoutSec) { Copy-Item -LiteralPath $assetPath -Destination $OutFile }
@@ -71,10 +72,11 @@ function Invoke-WebRequest($Uri, $OutFile, $TimeoutSec) { Copy-Item -LiteralPath
 `);
 
   execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(root, 'upgrade.ps1')], {
-    env: { ...process.env, USERPROFILE: windows ? root : '', HOME: root, TEMP: root, TMP: root, TMPDIR: root, CLI_PROXY_API_HOME: path.join(root, old) },
+    env: { ...process.env, USERPROFILE: windows ? root : '', HOME: root, TEMP: root, TMP: root, TMPDIR: root, CLI_PROXY_API_HOME: path.join(root, old), GH_TOKEN: 'fixture-token', GITHUB_TOKEN: '' },
     timeout: 60_000, windowsHide: true, stdio: 'pipe',
   });
 
+  assert.equal(readFileSync(path.join(root, 'auth-header.txt'), 'utf8'), 'Bearer fixture-token', 'the release lookup reads GitHub as the signed-in account');
   const manifest = JSON.parse(readFileSync(profile, 'utf8'));
   assert.equal(manifest.tools[0].version, '8.1.9');
   assert.equal(manifest.env[homeKey], '{HOME}/' + next);

@@ -518,7 +518,13 @@ Invoke-Scope 'CliProxyApi' {
     # GitHub Releases API owns platform assets and SHA256 digest; never accept a missing digest.
     # https://docs.github.com/rest/releases/assets
     $repo = ([uri]$manifest.cliProxyApi.repo).AbsolutePath.Trim('/')
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -TimeoutSec 20
+    # An anonymous read shares GitHub's 60-an-hour address limit with every other tool on the machine, so a
+    # signed-in gh (or a token in the environment) reads it under the account's limit instead (measured
+    # 2026-12-13: 403 rate limit exceeded with 0 of 60 left while gh had 4,839 of 5,000).
+    $token = @($env:GH_TOKEN, $env:GITHUB_TOKEN) | Where-Object { $_ } | Select-Object -First 1
+    if (-not $token -and (Get-Command gh -ErrorAction SilentlyContinue)) { $token = (& gh auth token 2>$null | Select-Object -First 1); if ($LASTEXITCODE -ne 0) { $token = $null } }
+    $headers = if ($token) { @{ Authorization = "Bearer $token" } } else { @{} }
+    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $headers -TimeoutSec 20
     $version = $release.tag_name -replace '^v', ''
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected stable release tag' }
     $os = if ($IsWindows) { 'windows' } elseif ($IsMacOS) { 'darwin' } else { 'linux' }
