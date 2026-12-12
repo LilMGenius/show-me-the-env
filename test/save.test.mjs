@@ -39,20 +39,22 @@ function writeManifest(dataRoot, extra = {}) {
   writeFileSync(path.join(dataRoot, 'manifest.json'), JSON.stringify({ ...profile, npmGlobals: ['keep@1.0.0', 'gone@2.0.0'], ...extra }, null, 2) + '\n');
 }
 
-test('home tokens match the PowerShell implementation byte for byte', async (t) => {
+// verify.ps1 still reads a profile through common.ps1's ConvertFrom-Portable, so it must turn tokens
+// back into the same paths agenv load writes.
+test('home tokens expand the same in the PowerShell checks and in agenv', async (t) => {
   const [pwsh] = await whichAll('pwsh');
   assert.ok(pwsh, 'pwsh is required to compare the two implementations');
   const home = win ? 'D:\\Profiles\\Some.One' : '/srv/profiles/some.one';
   const forms = win ? [home, home.replaceAll('\\', '\\\\'), home.replaceAll('\\', '\\\\\\\\'), home.replaceAll('\\', '/'), home.replaceAll('\\', '//'), home.toLowerCase(), 'd' + home.slice(1)] : [home, home.toUpperCase(), home.replaceAll('/', '//')];
   const sample = forms.map((f, i) => 'k' + i + '=' + f + '/x').join('\n');
   const input = path.join(tmp(t, 'tok'), 'in.txt');
-  writeFileSync(input, sample);
-  const script = '. ' + JSON.stringify(path.join(app, 'scripts', 'common.ps1')).replaceAll('"', "'") + '; [Console]::Out.Write((ConvertTo-Portable ([IO.File]::ReadAllText(' + "'" + input + "'" + '))))';
+  writeFileSync(input, toPortable(sample, home));
+  const script = '. ' + JSON.stringify(path.join(app, 'scripts', 'common.ps1')).replaceAll('"', "'") + '; [Console]::Out.Write((ConvertFrom-Portable ([IO.File]::ReadAllText(' + "'" + input + "'" + '))))';
   // common.ps1 reads USERPROFILE before HOME; HOME stays real because pwsh needs it to start.
   const env = { ...process.env, USERPROFILE: home };
   const r = await run({ executable: pwsh, args: ['-NoProfile', '-NonInteractive', '-Command', script], env, timeoutMs: 60_000 });
   assert.equal(r.exit, 0, r.stderr.text);
-  assert.equal(toPortable(sample, home), r.stdout.text);
+  assert.equal(r.stdout.text, fromPortable(toPortable(sample, home), home));
   assert.equal(fromPortable(toPortable(sample, home), home), sample);
 });
 
