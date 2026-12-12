@@ -1,6 +1,25 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.126.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "lists",
+          "subject": "a scope could not add a codex plugin from a Git marketplace",
+          "breaking": false,
+          "bullets": [
+            "codexPlugins.marketplace holds <plugin>@<marketplace> ids, each resolved against the address codexPlugins.marketplaces gives that marketplace (a local path, owner/repo or Git URL); a scope may name an item, so a machine that takes no config.toml gets a plugin codexPlugins.enabled cannot bring it",
+            "Load reads the plugins codex plugin list --json reports installed and plans each one missing; the action runs codex plugin marketplace add <address> when no [marketplaces.<name>] table of the config.toml in CODEX_HOME names the marketplace, then codex plugin add",
+            "A plugin whose marketplace has no address in the profile (missing there, or a value such as bundled) is a person step naming that marketplace",
+            "Agenv lists add and remove take it as a list a person writes, an item spelled <plugin>@<marketplace>, and a list inside a section is added to that section",
+            "test/codex-marketplace-plugins.test.mjs and a lists-command case, red on the base, with a fake codex on PATH and invented ids and addresses",
+            "docs/LISTS.md owns the list and moves the goTools paragraph from above the page intro into Package list spellings; docs/CONTRACT.md, docs/SCOPES.md, docs/UI-GAPS.md and the save skill name it",
+            "support.json names it in the Codex CLI row and manifest.json profileLayout.keys holds it; docs/SUPPORT-MATRIX.md and llms-full.txt regenerated"
+          ]
+        }
+      ]
+    },
     "0.125.0": {
       "commits": [
         {

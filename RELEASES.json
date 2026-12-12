@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.126.0",
+      "tag": "v0.126.0",
+      "at": "2026-12-13T01:52:44+09:00",
+      "through": "1f4924b6e5541f3cb63d4189601e084c820696c1",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "lists",
+          "subject": "a scope could not add a codex plugin from a Git marketplace",
+          "breaking": false,
+          "sha": "1f4924b6e5541f3cb63d4189601e084c820696c1"
+        }
+      ]
+    },
+    {
       "version": "0.125.0",
       "tag": "v0.125.0",
       "at": "2026-12-12T22:19:53+09:00",
