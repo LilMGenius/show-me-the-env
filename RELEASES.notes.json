@@ -1,6 +1,41 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.125.0": {
+      "commits": [
+        {
+          "type": "docs",
+          "scope": "contract",
+          "subject": "the macOS CI row said no run had started; one ran red",
+          "breaking": false,
+          "bullets": [
+            "The 2026-12-07 weekly verify run 47709248212 started the macos-latest leg, which failed in verify.ps1 -Mode Repo",
+            "The row now says macOS is red on its one run instead of never started for the spending limit; llms-full.txt follows"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "support",
+          "subject": "the Go and Rust rows cited commits main does not hold",
+          "breaking": false,
+          "bullets": [
+            "8a60062 named 7a2656e8096d and e1004dd71c8d, branch commits that landed as f2d5226 and ed87f01, so test/claims.test.mjs failed on main",
+            "Each row now names the main commit that added its cited test"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a new machine had no omo shim task until a script ran",
+          "breaking": false,
+          "bullets": [
+            "The omoShims.task list runs scripts/repair-omo-shim-task.ps1 on Windows when the profile pins lazycodex; a preview runs only its -Check",
+            "test/task-guards.test.mjs registers the task once against a fake scheduler and plans nothing on the second pass",
+            "contract, maintenance, roadmap and the support row say load registers it; the row stays partial with no clean-guest receipt"
+          ]
+        }
+      ]
+    },
     "0.124.2": {
       "commits": [
         {
