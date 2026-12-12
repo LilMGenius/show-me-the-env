@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.124.2",
+      "tag": "v0.124.2",
+      "at": "2026-12-12T22:03:05+09:00",
+      "through": "0b90f97ead9cc107330e8c55173cb546e327f938",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "runner-skills",
+          "subject": "the task copy stayed on its release until a repair",
+          "breaking": false,
+          "sha": "0b90f97ead9cc107330e8c55173cb546e327f938"
+        }
+      ]
+    },
+    {
       "version": "0.124.1",
       "tag": "v0.124.1",
       "at": "2026-12-12T20:07:36+09:00",
