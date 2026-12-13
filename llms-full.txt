@@ -28,7 +28,7 @@ Tool and settings coverage varies by platform; see [what has been verified](http
 
 ## agenv or Git by hand?
 
-Both routes moved the same synthetic Codex setting between two empty user homes. Git by hand needs no agenv install; agenv gives you a plan tied to the proposed changes before it writes the setting. [Run record](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md#one-setting-two-homes).
+Both routes moved the same synthetic Codex setting from one disposable user home into another, empty one. Git by hand needs no agenv install; agenv gives you a plan tied to the proposed changes before it writes the setting. [Run record](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md#one-setting-two-homes).
 
 | Route | What the run produced | Wall time |
 | --- | --- | ---: |
@@ -39,7 +39,7 @@ The times describe one run, not a performance ranking. It did not measure tool i
 
 ## Quickstart
 
-Read the [safe defaults](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md#safe-defaults) before changing a machine or profile. Run these lines one at a time in Bash (Git Bash on Windows). In PowerShell, substitute an absolute profile path for `~/my-env`. With the one-off npm route, use `npx --yes --package show-me-the-env agenv` in place of `agenv`.
+Read the [safe defaults](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md#safe-defaults) before changing a machine or profile. A profile is a folder you keep in Git: its `manifest.json` names what to save, the saved settings sit under `configs/`, and `--data-root` points a command at it. Run these lines one at a time in Bash (Git Bash on Windows). In PowerShell, substitute an absolute profile path for `~/my-env`. With the one-off npm route, use `npx --yes --package show-me-the-env agenv` in place of `agenv`.
 
 ### On the source machine
 
@@ -52,7 +52,7 @@ agenv init --data-root ~/my-env --select codex
 agenv save --data-root ~/my-env
 ```
 
-If the save exits 3 with a preview, review it and paste the approval command it printed, or substitute its digest for `<digest>`. If it reports no changes, skip approval.
+If the save exits 3 with a preview, review it and paste the approval command it printed, or substitute its digest, the hash that names that exact preview, for `<digest>`. If it reports no changes, skip approval.
 
 ```sh
 agenv save --data-root ~/my-env --approve <digest>
@@ -179,7 +179,7 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 - Most tool cells are unverified or experimental; [references/support.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/support.md) lists them per tool, operation and platform.
 - The browser screen does part of what the CLI does; [the gap list](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UI-GAPS.md) has a row for each command and flag, with what the screen does for it today.
 - On Windows the native binary's first launch unpacks its payload and is slower than later launches, as [references/architecture.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/architecture.md) measures.
-- `load` installs a missing tool only at the version the profile pins. `init --select` pins a tool that is not installed at the version its adapter (the module that knows that tool) names; where the adapter names none, `init` says so and `load` reports that install as unsupported (exit 5) until `manifest.json` names a version.
+- `load` installs a missing tool only at the version the profile pins. `init --select` pins a tool that is not installed at the version its adapter (the module that knows that tool) names; where the adapter names none, `init` says so and `load` reports that install as unsupported (exit 5) until the profile's `manifest.json` names a version.
 - When you follow a catalog profile, conflict detection covers only the tool settings that profile sets.
 
 ## Source of truth
@@ -1371,7 +1371,7 @@ Source: [README run records](https://raw.githubusercontent.com/LilMGenius/show-m
 
 Request: open `agenv ui` on the [invented example profile](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/test/fixtures/readme-profile.json) and show the screen it first opens on, 1440 pixels wide in light mode: **Load from profile** chosen, three files to apply, the profile's three scopes beside **Whole profile** with one of them refused, the Load plan with its digest, and the Approve button under the ledger's last row. The [capture](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/window.jpg) is the whole page, taken on Windows once the fonts, the images, the scopes and the plan had loaded. The profile was written into a folder outside any user home, and the machine name in the header is an invented one that the QA case puts in place of this computer's; nothing else on the screen is replaced.
 
-[Capture metadata](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/window.json) records the image's SHA-256, the view, the width, the plan digest on the Approve button, what the screen showed, the command that produced it and the wall time: 2,684 milliseconds from server start through browser capture and shutdown. The [release-docs QA case](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/test/cases/release-docs.mjs) starts the screen on that profile again, from the engine in its own process and through the `agenv ui` command, and fails when either shows something else than the record; `--param write-screenshot=1` retakes the image and its metadata. The version and the clock time in the picture are those of the run. The run used no paid services.
+[Capture metadata](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/window.json) records the image's SHA-256, the view, the width, the plan digest on the Approve button, what the screen showed, the command that produced it and the wall time: 2,684 milliseconds from server start through browser capture and shutdown. The [release-docs QA case](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/test/cases/release-docs.mjs) opens the screen on that profile twice more, once from the engine it starts itself and once through the `agenv ui` command, and fails when either screen shows anything the metadata does not record; `--param write-screenshot=1` retakes the image and its metadata. The version and the clock time in the picture are those of the run. The run used no paid services.
 
 ## One setting, two homes
 
