@@ -7,8 +7,8 @@ $cs = Get-CimInstance Win32_ComputerSystem
 $os = Get-CimInstance Win32_OperatingSystem
 $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
 $bios = Get-CimInstance Win32_BIOS
-$video = @(Get-CimInstance Win32_VideoController)
-$screen = $video | Where-Object { $_.CurrentHorizontalResolution } | Select-Object -First 1
+$adapters = @(Get-CimInstance Win32_VideoController)
+$screen = $adapters | Where-Object { $_.CurrentHorizontalResolution } | Select-Object -First 1
 $specs = [ordered]@{
   maker = $cs.Manufacturer
   model = $cs.Model
@@ -18,7 +18,7 @@ $specs = [ordered]@{
   os = [ordered]@{ caption = $os.Caption; version = $os.Version }
   osInstalled = $os.InstallDate.ToString('yyyy-MM-dd')
   bios = [ordered]@{ version = $bios.SMBIOSBIOSVersion; date = $bios.ReleaseDate.ToString('yyyy-MM-dd') }
-  gpus = @($video | ForEach-Object { [ordered]@{ name = $_.Name; driver = $_.DriverVersion } })
+  gpus = @($adapters | ForEach-Object { [ordered]@{ name = $_.Name; driver = $_.DriverVersion } })
   disks = @(Get-CimInstance Win32_DiskDrive | ForEach-Object { [ordered]@{ model = ([string]$_.Model).Trim(); gb = [math]::Round($_.Size / 1GB, 0) } })
   volumes = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { [ordered]@{ drive = $_.DeviceID; freeGB = [math]::Round($_.FreeSpace / 1GB, 0); totalGB = [math]::Round($_.Size / 1GB, 0) } })
   memoryModules = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object { [ordered]@{ gb = [math]::Round($_.Capacity / 1GB, 0); mhz = $_.ConfiguredClockSpeed; maker = ([string]$_.Manufacturer).Trim() } })
