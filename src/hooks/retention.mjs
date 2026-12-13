@@ -61,13 +61,55 @@ export function readySpare(host, root, bundle) {
   try { return lstatSync(spare).isDirectory() ? spare : null; } catch { return null; }
 }
 
+// The names, kinds and sizes of a tree, one line per entry in a fixed order: a directory read for
+// each directory and a stat for each file. Each spare's is written beside it, from the bundle the
+// spare was just checked against, so a check before or after placing reads only the tree it checks
+// and not the bundle as well, half the reads of comparing the two (CASE-49).
+const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+function shapeOf(dir, prefix = '') {
+  const lines = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort(byName)) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) lines.push(prefix + entry.name + '/', ...shapeOf(path, prefix + entry.name + '/'));
+    else if (entry.isFile()) lines.push(prefix + entry.name + '\t' + lstatSync(path).size);
+    else throw new Error('unsupported entry in plugin bundle: ' + path);
+  }
+  return lines;
+}
+
+const shapeFile = (spare) => spare + '.shape';
+
+function writeShape(spare, bundle) {
+  const pending = shapeFile(spare) + '.' + process.pid;
+  writeFileSync(pending, shapeOf(bundle).join('\n'));
+  renameSync(pending, shapeFile(spare));
+}
+
+// Does target hold the names, kinds and sizes of the bundle the spare on its shelf was staged from?
+// The list beside the spare says; a spare an earlier release staged has none, and target is then
+// compared with the bundle itself.
+function matchesBundle(bundle, spare, target) {
+  let expected;
+  try { expected = readFileSync(shapeFile(spare), 'utf8'); } catch { return sameShape(bundle, target); }
+  try { return shapeOf(target).join('\n') === expected; } catch { return false; }
+}
+
 // Stage a spare of a root's retained bundle unless one is ready. Only the
 // watcher stages, between restores; a spare of an earlier revision, or one a
 // stopped watcher left half staged, is cleared first, and a spare another
-// repair has claimed is left to it.
+// repair has claimed is left to it. A ready spare an earlier release staged
+// without its entry list gets one, once it is found to match its bundle, and
+// one that does not is staged again.
 export function stageSpare(host, root) {
   const bundle = retainedBundle(host, root);
-  if (!bundle || readySpare(host, root, bundle)) return false;
+  if (!bundle) return false;
+  const ready = readySpare(host, root, bundle);
+  if (ready && existsSync(shapeFile(ready))) return false;
+  if (ready && sameShape(bundle, ready)) {
+    writeShape(ready, bundle);
+    return true;
+  }
   const dir = shelf(host, root);
   mkdirSync(dir, { recursive: true });
   for (const name of readdirSync(dir).filter((name) => !name.startsWith('.taking-'))) rmSync(join(dir, name), { recursive: true, force: true });
@@ -76,7 +118,9 @@ export function stageSpare(host, root) {
     const staged = join(temp, 'bundle');
     copyTree(bundle, staged);
     verifyBundle(bundle, staged);
-    renameSync(staged, join(dir, basename(bundle)));
+    const spare = join(dir, basename(bundle));
+    writeShape(spare, bundle);
+    renameSync(staged, spare);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
@@ -337,13 +381,14 @@ export function fillEmptyRoot(root, populate) {
 // Put a ready spare in place of a vacant root: what went in once it is in,
 // false when the root is no longer vacant, null when the bundle has to be
 // copied instead. A spare that lost anything since it was staged is dropped,
-// and one is claimed by a rename before it is used, so no two repairs publish
-// one tree. The folder it was claimed into stays until the root is confirmed,
-// since it still holds the files linked into the root.
+// checked against the entry list beside it, and one is claimed by a rename
+// before it is used, so no two repairs publish one tree. The folder it was
+// claimed into stays until the root is confirmed, since it still holds the
+// files linked into the root.
 function publishSpare(spare, root, bundle) {
   const existing = vacancy(root);
   if (existing === undefined) return false;
-  if (!sameShape(bundle, spare)) {
+  if (!matchesBundle(bundle, spare, spare)) {
     rmSync(spare, { recursive: true, force: true });
     return null;
   }
@@ -396,7 +441,7 @@ function confirmBundle(host, root, bundle, placed) {
     const id = fileId(root);
     try {
       if (placed.how === 'copy') verifyBundle(bundle, root);
-      else if (!sameShape(bundle, root)) throw new Error('restored entry does not match its source: ' + root);
+      else if (!matchesBundle(bundle, join(shelf(host, root), basename(bundle)), root)) throw new Error('restored entry does not match its source: ' + root);
       if (id !== fileId(root)) throw new BundleChanged('restore directory was replaced: ' + root);
     } catch (error) {
       error.spare = takeBack(host, root, bundle, placed, error);
@@ -429,7 +474,7 @@ function takeBack(host, root, bundle, placed, cause) {
   } else {
     takeOut(placed.written, root, placed.rootId, cause);
   }
-  const kept = Boolean(placed.how === 'spare' && taken && !present(spare) && sameShape(bundle, taken));
+  const kept = Boolean(placed.how === 'spare' && taken && !present(spare) && matchesBundle(bundle, spare, taken));
   if (kept) renameSync(taken, spare);
   else if (taken) rmSync(taken, { recursive: true, force: true });
   return kept;
@@ -509,9 +554,10 @@ function confirmJobs(host, jobs, placed, report, between) {
 }
 
 // Restore every job's root from its retained bundle, from its spare or, where job.copy is set, by a
-// copy, calling done(job, { how, error, started, placed, confirmed, later }) on this thread as each
-// finishes: the Date.now() its restore started, its root was whole again and its root was checked
-// against the bundle, or later when it had no bundle or no ready spare to take. Returns the jobs that
+// copy, calling done(job, { how, error, started, checked, placed, confirmed, later }) on this thread as
+// each finishes: the Date.now() its restore started, what went in had been checked, its root was whole
+// again and its root was checked against the bundle, or later when it had no bundle or no ready spare
+// to take. Returns the jobs that
 // never finished. The first job, the root replaced last, is placed before any worker starts, as soon
 // as a root restored alone, and this thread passes on what the workers finished after each job of
 // its own, so every line lands as its root is checked.

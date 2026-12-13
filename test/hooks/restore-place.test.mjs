@@ -31,7 +31,7 @@ function populate(target, version) {
 
 // Plant two versions, let the watcher retain the older one and stage its spare, empty it the way an
 // update does, and count the reads its restore makes before its first rename or link.
-function placeOne(t, held) {
+function placeOne(t, held, { earlier = false } = {}) {
   const home = fs.mkdtempSync(join(tmpdir(), 'agenv-hooks-place-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const host = { label: 'Codex', loadsHighestVersion: true, manifestDir: '.codex-plugin',
@@ -48,7 +48,16 @@ function placeOne(t, held) {
   watchPass(host, { starting: true, reap: false });
   install('1.0.1');
   for (let i = 0; i < 6; i++) watchPass(host, { reap: false, changed: new Set() });
-  assert.ok(readySpare(host, root, retainedBundle(host, root)), 'a spare of 1.0.0 is staged before the update');
+  const spare = readySpare(host, root, retainedBundle(host, root));
+  assert.ok(spare, 'a spare of 1.0.0 is staged before the update');
+  if (earlier) {
+    // A spare an earlier release staged has no entry list: a quiet scan writes one for it.
+    fs.rmSync(spare + '.shape');
+    watchPass(host, { reap: false, changed: new Set() });
+    assert.ok(fs.existsSync(spare + '.shape'), 'a quiet scan writes the entry list of a spare staged without one');
+    // One the scan has not reached yet is still checked, against its bundle.
+    fs.rmSync(spare + '.shape');
+  }
   if (held) for (const name of fs.readdirSync(root)) fs.rmSync(join(root, name), { recursive: true });
   else fs.rmSync(root, { recursive: true });
 
@@ -84,4 +93,9 @@ for (const held of [false, true]) {
       + ') and ' + FIXED + ' lookups: the check walks the retained bundle beside the spare, and its sessions\' hooks fail meanwhile');
   });
 }
+
+test('a spare staged without an entry list still goes in, checked against its bundle', (t) => {
+  const reads = placeOne(t, false, { earlier: true });
+  assert.ok(reads > 2 * ENTRIES, 'with no list the spare is compared with the bundle itself: ' + reads + ' reads');
+});
 
