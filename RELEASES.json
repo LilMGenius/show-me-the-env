@@ -2,6 +2,42 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.126.5",
+      "tag": "v0.126.5",
+      "at": "2026-12-13T23:00:26+09:00",
+      "through": "e303f51c23d7cdc14cb80197d0acb2573a0d1f68",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "keywords",
+          "subject": "registries lacked sync, claude and configuration",
+          "breaking": false,
+          "sha": "d197a5353670b8b5a44a45a7f9b628a8388cc910"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a slow restore did not say it had no spare to take",
+          "breaking": false,
+          "sha": "0bb37f7f7f50354dbc0265d44a922a6f592fb7d3"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "status hid the stretch a session's root was vacant",
+          "breaking": false,
+          "sha": "b9919ae6ac9ab86075006b5fc733d2a44f3f20ff"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "an emptied root came back one link per file of its bundle",
+          "breaking": false,
+          "sha": "9e09404364e453cae4aa38dcddea9352736a3f62"
+        }
+      ]
+    },
+    {
       "version": "0.126.4",
       "tag": "v0.126.4",
       "at": "2026-12-13T22:07:28+09:00",

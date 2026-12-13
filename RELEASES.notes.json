@@ -1,6 +1,117 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.126.5": {
+      "commits": [
+        {
+          "type": "test",
+          "scope": "hook-repair",
+          "subject": "the fake machine read the session's host folders",
+          "breaking": false,
+          "bullets": [
+            "The fixture's base environment leaves out CLAUDE_CONFIG_DIR and CODEX_HOME, which the adapter reads before the home",
+            "Host files now stay under the fake home when the suite runs inside a Claude Code or Codex session"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hook-repair",
+          "subject": "a run inside Codex read the session CODEX_HOME",
+          "breaking": false,
+          "bullets": [
+            "The settings case now points CODEX_HOME at a scratch folder of its own, the way a Codex session's environment does",
+            "It fails while the fixture passes process.env through, wherever the suite runs"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "keywords",
+          "subject": "registries lacked sync, claude and configuration",
+          "breaking": false,
+          "bullets": [
+            "Add sync, claude and configuration to the one keyword set package.json, both plugin files and the Claude marketplace entry carry, so it grows from 17 to 20",
+            "The repository topics are projected from this set, and GitHub keeps at most 20",
+            "The Codex marketplace entry carries no keywords, as its registry reads none"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "hooks",
+          "subject": "a -196608 hook failure had no case or patch-skill row",
+          "breaking": false,
+          "bullets": [
+            "CASE-46 in docs/hook-cases/restore-speed.md writes the 2026-12-13 incident: omo PostToolUse hooks started with powershell -File exited -196608 while an update emptied their root, the watcher linked 1,597 files back over 18 s, and status said healthy afterwards; with the runner measurements before and after the fix, and its row in HOOK-CASES.md",
+            "The patch skill gains a symptom row for hook exited with code -196608 that points at the vacancy lines of hooks status, and its troubleshooting line no longer says -196608 comes from cmd /C: Windows PowerShell -File exits -196608 for a missing script, pwsh -File 64, node, cmd /C and pwsh -Command 1",
+            "HOOKS.md names the symptom and what the watcher log and status now say; llms-full.txt is regenerated"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a slow restore did not say it had no spare to take",
+          "breaking": false,
+          "bullets": [
+            "A root removed again before its spare is staged again comes back by a whole copy of its bundle, queued behind every other copy of the scan; on 2026-12-13 such roots were back 96 to 376 s after the scan found them gone, and nothing said that was the reason",
+            "A restore from a retained bundle now ends its root-watch.log line with from its spare or by a copy of its bundle, and status and patch carry it into the vacancy line; lines an earlier watcher wrote still read"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "a restore line does not say if a spare or a copy did it",
+          "breaking": false,
+          "bullets": [
+            "On 2026-12-13 agenv roots came back 4 to 376 s after the scan found them gone, the slow ones in the order the watcher copies roots with no spare, and nothing in root-watch.log or status says which way each one came back",
+            "The CASE-46 tests now expect a restore from a spare to end its line with from its spare, one with no spare with by a copy of its bundle, and status to carry that ending into its vacancy line",
+            "Red on the current code: neither line says how its root came back"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "status hid the stretch a session's root was vacant",
+          "breaking": false,
+          "bullets": [
+            "Codex keeps no record of a hook run that failed, and once the watcher had put an emptied root back hooks status and patch printed healthy, so the 18 s of -196608 failures on 2026-12-13 left nothing a person could read",
+            "Status and patch now list each vacant root the watcher restored in the last 24 hours from root-watch.log, with when its scan found it gone and how many seconds later it was back, and one line on what a hook run from it then exited with: Windows PowerShell -File -196608, node 1, pwsh 7 64",
+            "root-watch.log keeps 1,000 lines instead of 50, since one update restored 45 agenv roots, and stale.mjs names the line ending status reads back"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "status shows nothing of a root that was vacant for a while",
+          "breaking": false,
+          "bullets": [
+            "Codex keeps no record of a hook run that failed, and once the watcher has put an emptied root back hooks status prints healthy, so an 18 s window of -196608 failures left no trace a person can read",
+            "A CASE-46 test writes a root-watch.log with vacant-root restores from 1 and 25 hours ago, a recopy of a root that was never vacant and other watcher lines, and expects status to list only the vacancies of the last 24 hours with when each was found gone, how long until it was back, and what a hook run from one exits with",
+            "Red on the current code: status printed no vacancy line"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "an emptied root came back one link per file of its bundle",
+          "breaking": false,
+          "bullets": [
+            "A plugin update empties a version directory an open session still holds, and the watcher filled it from its spare by linking every file, so a 1,597-file root stayed partly filled and its hooks failed for the whole run (18 s after the scan found omo 5.1.107 gone on 2026-12-13)",
+            "Each top-level directory of the spare or the staged copy now moves into the emptied root by one rename, and each top-level file by a link that refuses to replace an installer's file; a directory Windows will not move goes in by links as before, and a rollback moves a moved directory back whole",
+            "Measured on a scratch cache shaped like the incident: the root is back 130 ms after the scan finds it gone instead of 602 ms, publishing takes 8 renames and 1 link instead of 1,597 links and 314 directories, and 143 ms instead of 919 ms while another process churns the disk"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "an emptied root restore grows with its bundle's files",
+          "breaking": false,
+          "bullets": [
+            "The 2026-12-13 omo update emptied a 1,597-file root an open Codex session ran from, and its PostToolUse hooks exited -196608 until the watcher put it back 18 s after its scan found it gone",
+            "A CASE-46 test restores a root emptied in place from its ready spare, once for a 40-file bundle and once for one of the incident's 1,597 files in 315 directories, and expects the same number of writes",
+            "Red on the current code: 63 writes for 40 files and 1,923 for 1,597, one link per file and one directory per directory"
+          ]
+        }
+      ]
+    },
     "0.126.4": {
       "commits": [
         {
