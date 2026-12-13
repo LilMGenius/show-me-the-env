@@ -93,9 +93,12 @@ test('when a copy cannot be avoided, the root replaced last is restored first', 
   fs.rmSync(rootOf('1.0.0'), { recursive: true });
   fs.rmSync(rootOf('1.0.1'), { recursive: true });
   pass();
-  const order = log().split('\n').filter((line) => /event=restored .*example\/1\.0\.[01]\b/.test(line))
-    .slice(-2).map((line) => line.match(/example\/(1\.0\.[01])/)[1]);
+  const lines = log().split('\n').filter((line) => /event=restored .*example\/1\.0\.[01]\b/.test(line)).slice(-2);
+  const order = lines.map((line) => line.match(/example\/(1\.0\.[01])/)[1]);
   assert.deepEqual(order, ['1.0.1', '1.0.0'], 'the version most sessions opened last comes back first');
+  // 1.0.1 was never retained, so it comes back as a copy of the install; 1.0.0's spare went into the first restore.
+  assert.match(lines[1], /original plugin bundle example\/1\.0\.0 .*found it gone, by a copy of its bundle$/,
+    'a restore with no spare says it copied, which is why it took longer (CASE-46)');
 });
 
 // This one runs the watcher CLI, which exits at once off Windows, as test/hooks/watch-upgrade.test.mjs notes.

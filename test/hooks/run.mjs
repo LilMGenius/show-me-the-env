@@ -955,12 +955,14 @@ test('CASE-46: status lists the roots the watcher found vacant in the last 24 ho
     stamp(2 * hour) + '\tpid=7\tstate=watching',
     stamp(hour + 19000) + '\tpid=7\tevent=bundle still changing; will retry preservation on the next scan: C:/cache/sisyphuslabs/omo/5.1.107',
     stamp(hour) + '\tpid=7\tevent=restored original plugin bundle omo/5.1.107 (sisyphuslabs), 18144 ms after this scan found it gone',
+    stamp(hour - 9000) + '\tpid=7\tevent=restored original plugin bundle omo/5.1.106 (sisyphuslabs), 28481 ms after this scan found it gone, by a copy of its bundle',
     stamp(hour - 10000) + '\tpid=7\tevent=restored removed root agenv/0.1.0 as a copy of 0.2.0 for the sessions still running from it (show-me-the-env), 376397 ms after this scan found it gone',
     stamp(hour - 20000) + '\tpid=7\tevent=recopied demo/1.0.0 as a copy of 1.1.0 for the sessions still running from it (test)',
   ].join('\n') + '\n');
   const out = statusOf(sb, 'codex');
   assert(/omo\/5\.1\.107 \(sisyphuslabs\)\s+found gone \d{4}-\d\d-\d\d \d\d:\d\d:\d\d.*, back 18\.1 s later/.test(out), 'status must list the vacancy of omo 5.1.107, got:\n' + out);
   assert(/agenv\/0\.1\.0 \(show-me-the-env\)\s+found gone .*, back 376\.4 s later/.test(out), 'a root restored as a copy was vacant too, got:\n' + out);
+  assert(/omo\/5\.1\.106 \(sisyphuslabs\)\s+found gone .*, back 28\.5 s later, by a copy of its bundle/.test(out), 'status says a restore had no spare to take, got:\n' + out);
   assert(!out.includes('5.1.100'), 'a vacancy older than 24 hours is left out, got:\n' + out);
   assert(!/demo\/1\.0\.0 \(test\)\s+found gone/.test(out), 'a recopy of a root that was never vacant is no vacancy, got:\n' + out);
   assert(/-196608/.test(out) && /node exits 1/.test(out) && /pwsh 7 exits 64/.test(out),

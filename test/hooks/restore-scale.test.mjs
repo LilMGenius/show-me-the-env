@@ -64,7 +64,8 @@ function restoreWrites(t, shape) {
   const ms = performance.now() - started;
   assert.equal(fs.lstatSync(root, { bigint: true }).ino, held, 'the held directory is filled in place');
   assert.equal(fs.readFileSync(join(root, 'hooks', 'hooks.json'), 'utf8'), JSON.stringify({ hooks: { PostToolUse: [] }, version: '1.0.0' }));
-  assert.match(fs.readFileSync(join(host.stateDir, 'root-watch.log'), 'utf8'), /event=restored original plugin bundle example\/1\.0\.0 \(test\), \d+ ms after this scan found it gone/);
+  assert.match(fs.readFileSync(join(host.stateDir, 'root-watch.log'), 'utf8'),
+    /event=restored original plugin bundle example\/1\.0\.0 \(test\), \d+ ms after this scan found it gone, from its spare$/m, 'the line says the spare put it back');
   const writes = Object.values(counts).reduce((a, b) => a + b, 0);
   t.diagnostic(shape.files + ' files: ' + writes + ' writes ' + JSON.stringify(Object.fromEntries(Object.entries(counts).filter(([, n]) => n))) + ' in ' + Math.round(ms) + ' ms');
   return writes;
