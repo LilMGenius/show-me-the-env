@@ -18,7 +18,7 @@ import { HOSTS } from './hosts.mjs';
 import { findIncompatible, patchAll } from './patch.mjs';
 import { migrateStateDir } from './retired.mjs';
 import { fixSettings, fixUserHooks } from './settings.mjs';
-import { FOUND_GONE, installedEngine, restoreStaleRoots, staleRoots } from './stale.mjs';
+import { FOUND_GONE, installedEngine, RESTORED_BY, restoreStaleRoots, staleRoots } from './stale.mjs';
 import { recordSkills, restoreSkills, staleSkills } from './skills.mjs';
 import { verify } from './verify.mjs';
 
@@ -101,11 +101,12 @@ export function watchPass(host, { starting, reap, changed, capture = true }) {
 // Every hook a session ran from a root while the root was vacant failed, and
 // Codex keeps no record of those runs, so once the watcher has put the root
 // back its own restore lines are all that tells of the gap (CASE-46). One entry
-// per vacant root restored in the last 24 hours: when the scan found it gone
-// and how many milliseconds later it was back.
+// per vacant root restored in the last 24 hours: when the scan found it gone,
+// how many milliseconds later it was back, and from what when the line says.
 const VACANCY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const VACANCY = new RegExp('^(\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)\\tpid=\\d+\\tevent='
-  + '(?:restored original plugin bundle|restored removed root|recopied) (\\S+) .*\\(([^()]+)\\), (\\d+)' + FOUND_GONE + '$');
+  + '(?:restored original plugin bundle|restored removed root|recopied) (\\S+) .*\\(([^()]+)\\), (\\d+)' + FOUND_GONE
+  + '(?:, (' + Object.values(RESTORED_BY).join('|') + '))?$');
 
 function readVacancies(host, now = Date.now()) {
   let text;
@@ -115,7 +116,7 @@ function readVacancies(host, now = Date.now()) {
     const back = match && Date.parse(match[1] + 'Z');
     if (!match || !(now - back < VACANCY_WINDOW_MS)) return [];
     const ms = Number(match[4]);
-    return [{ root: match[2], marketplace: match[3], foundGone: back - ms, ms }];
+    return [{ root: match[2], marketplace: match[3], foundGone: back - ms, ms, how: match[5] }];
   });
 }
 

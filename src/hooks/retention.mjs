@@ -342,6 +342,7 @@ function publishSpare(spare, root, bundle) {
   }
 }
 
+// How a vacant root came back: 'spare', 'copy', or false when it was no longer vacant.
 export function restoreBundle(host, root, bundle) {
   const spare = readySpare(host, root, bundle);
   const placed = spare ? publishSpare(spare, root, bundle) : null;
@@ -357,7 +358,7 @@ export function restoreBundle(host, root, bundle) {
   const receipts = join(retained(host, root), 'restored');
   mkdirSync(receipts, { recursive: true });
   writeFileSync(join(receipts, id), '');
-  return true;
+  return placed ? 'spare' : 'copy';
 }
 
 export function forgetBundle(host, root) {
