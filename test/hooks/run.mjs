@@ -964,6 +964,13 @@ test('CASE-48: a root that changes while it is restored is taken back out and pu
   assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
 });
 
+test('CASE-49: placing a root of 1,500 entries reads its spare once against the entry list beside it, not the bundle too', () => {
+  const result = spawnSync(process.execPath, ['--test', join(REPO, 'test/hooks/restore-place.test.mjs')], {
+    encoding: 'utf8', windowsHide: true, timeout: 120_000,
+  });
+  assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
+});
+
 // Codex keeps no record of a hook that failed, so after the watcher has put a root back nothing but
 // its own log says a session's hooks failed in between (CASE-46).
 test('CASE-46: status lists the roots the watcher found vacant in the last 24 hours, and what a hook run from one exited with', (sb) => {
