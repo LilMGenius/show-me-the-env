@@ -235,7 +235,8 @@ function movedInto(source, target) {
 // rather than replace a file an installer wrote meanwhile. A directory Windows
 // will not move, as while a scanner holds a file in it, goes in by links to its
 // files. All of it is our own staged copy on this volume; removing staging
-// leaves real files.
+// leaves real files. Returns what went in, so a root that does not match its
+// bundle afterwards can be taken back out (CASE-48).
 function publishInPlace(staged, root, rootId) {
   const written = [];
   const publish = (source, target, top) => {
@@ -256,21 +257,29 @@ function publishInPlace(staged, root, rootId) {
   try {
     for (const name of readdirSync(staged).sort()) publish(join(staged, name), join(root, name), true);
   } catch (error) {
-    for (const [target, ours, movedFrom] of written.reverse()) {
-      if (fileId(root) !== rootId) break;
-      try {
-        const live = lstatSync(target, { bigint: true });
-        if (identity(live) !== identity(ours)) continue;
-        if (movedFrom) renameSync(target, movedFrom); // a moved directory goes back whole
-        else if (ours.isDirectory()) rmdirSync(target); // do not remove an installer's files
-        else if (live.mtimeNs === ours.mtimeNs && live.size === ours.size) unlinkSync(target);
-      } catch (rollbackError) {
-        if (!['ENOENT', 'ENOTEMPTY'].includes(rollbackError.code)) {
-          throw new Error(error.message + '; rollback could not remove ' + target + ': ' + rollbackError.message, { cause: error });
-        }
+    takeOut(written, root, rootId, error);
+    throw error;
+  }
+  return written;
+}
+
+// Take what publishInPlace put into a root back out, the last first: a moved
+// directory goes back whole to where it came from, and a link or directory of
+// ours is removed; anything an installer wrote stays.
+function takeOut(written, root, rootId, cause) {
+  for (const [target, ours, movedFrom] of [...written].reverse()) {
+    if (fileId(root) !== rootId) break;
+    try {
+      const live = lstatSync(target, { bigint: true });
+      if (identity(live) !== identity(ours)) continue;
+      if (movedFrom) renameSync(target, movedFrom); // a moved directory goes back whole
+      else if (ours.isDirectory()) rmdirSync(target); // do not remove an installer's files
+      else if (live.mtimeNs === ours.mtimeNs && live.size === ours.size) unlinkSync(target);
+    } catch (rollbackError) {
+      if (!['ENOENT', 'ENOTEMPTY'].includes(rollbackError.code)) {
+        throw new Error(cause.message + '; rollback could not remove ' + target + ': ' + rollbackError.message, { cause });
       }
     }
-    throw error;
   }
 }
 
@@ -284,37 +293,50 @@ function vacancy(root) {
 
 // A whole staged tree goes in by one rename where the root is absent, so a
 // host never reads half of one, and by links into an empty directory a process
-// may hold open.
+// may hold open. Returns what went in, or false when the root is no longer
+// vacant.
 function publishTree(staged, root, existing) {
   if (existing === null) {
     if (present(root)) return false;
     renameSync(staged, root);
-  } else {
-    if (fileId(root) !== existing || readdirSync(root).length) return false;
-    publishInPlace(staged, root, existing);
+    return { whole: fileId(root) };
   }
-  return true;
+  if (fileId(root) !== existing || readdirSync(root).length) return false;
+  return { rootId: existing, written: publishInPlace(staged, root, existing) };
 }
 
-export function fillEmptyRoot(root, populate) {
+// Stage a tree beside a vacant root with populate and publish it: what went in,
+// with taken naming the folder that staged it, which goes once the root is
+// confirmed, or false when the root is no longer vacant.
+function stageInto(root, populate) {
   const existing = vacancy(root);
   if (existing === undefined) return false;
   mkdirSync(dirname(root), { recursive: true });
   const temp = mkdtempSync(join(dirname(root), '.agenv-hooks-'));
+  let placed = false;
   try {
     const staged = join(temp, 'bundle');
     mkdirSync(staged);
     populate(staged);
-    return publishTree(staged, root, existing);
+    placed = publishTree(staged, root, existing);
+    return placed && { ...placed, taken: temp };
   } finally {
-    rmSync(temp, { recursive: true, force: true });
+    if (!placed) rmSync(temp, { recursive: true, force: true });
   }
 }
 
-// Put a ready spare in place of a vacant root: true once it is in, false when
-// the root is no longer vacant, null when the bundle has to be copied instead.
-// A spare that lost anything since it was staged is dropped, and one is
-// claimed by a rename before it is used, so no two repairs publish one tree.
+export function fillEmptyRoot(root, populate) {
+  const placed = stageInto(root, populate);
+  if (placed) rmSync(placed.taken, { recursive: true, force: true });
+  return Boolean(placed);
+}
+
+// Put a ready spare in place of a vacant root: what went in once it is in,
+// false when the root is no longer vacant, null when the bundle has to be
+// copied instead. A spare that lost anything since it was staged is dropped,
+// and one is claimed by a rename before it is used, so no two repairs publish
+// one tree. The folder it was claimed into stays until the root is confirmed,
+// since it still holds the files linked into the root.
 function publishSpare(spare, root, bundle) {
   const existing = vacancy(root);
   if (existing === undefined) return false;
@@ -332,39 +354,81 @@ function publishSpare(spare, root, bundle) {
     if (['EPERM', 'EACCES', 'EBUSY', 'EXDEV', 'ENOENT'].includes(error.code)) return null;
     throw error;
   }
-  if (existing === null) return true;
+  if (existing === null) return { whole: fileId(root), taken: null };
+  let placed = false;
   try {
-    return publishTree(taken, root, existing);
+    placed = publishTree(taken, root, existing);
+    return placed && { ...placed, taken };
   } catch (error) {
     if (error.code === 'EXDEV') return null;
     throw error;
   } finally {
-    rmSync(taken, { recursive: true, force: true });
+    if (!placed) rmSync(taken, { recursive: true, force: true });
   }
 }
 
-// Put a vacant root back: 'spare', 'copy', false when it was no longer vacant, or null when it has no
-// ready spare and copy is not set. The root is whole when this returns a way, and confirmBundle checks
-// it and writes its receipt.
+// Put a vacant root back: what went in, how saying 'spare' or 'copy', false when it was no longer
+// vacant, or null when it has no ready spare and copy is not set. The root is whole when this returns
+// what went in, and confirmBundle checks it and writes its receipt.
 function placeBundle(host, root, bundle, copy) {
   const spare = readySpare(host, root, bundle);
   const placed = spare ? publishSpare(spare, root, bundle) : null;
-  if (placed === false || (placed === null && !copy)) return placed;
-  if (placed === null && !fillEmptyRoot(root, (target) => {
+  if (placed) return { how: 'spare', ...placed };
+  if (placed === false || !copy) return placed;
+  const copied = stageInto(root, (target) => {
     for (const name of readdirSync(bundle)) copyTree(join(bundle, name), join(target, name));
     verifyBundle(bundle, target);
-  })) return false;
-  return placed ? 'spare' : 'copy';
+  });
+  return copied && { how: 'copy', ...copied };
 }
 
-function confirmBundle(host, root, bundle, how) {
-  const id = fileId(root);
-  if (how === 'copy') verifyBundle(bundle, root);
-  else if (!sameShape(bundle, root)) throw new Error('restored entry does not match its source: ' + root);
-  if (id !== fileId(root)) throw new BundleChanged('restore directory was replaced: ' + root);
-  const receipts = join(retained(host, root), 'restored');
-  mkdirSync(receipts, { recursive: true });
-  writeFileSync(join(receipts, id), '');
+// Check a root against its bundle once it is in, and write its receipt. A root
+// that does not match, as when the host empties it again while it is restored,
+// is taken back out before this throws, so no host runs from it, and the error
+// says in spare whether the spare it came from is back on its shelf whole
+// (CASE-48).
+function confirmBundle(host, root, bundle, placed) {
+  try {
+    const id = fileId(root);
+    try {
+      if (placed.how === 'copy') verifyBundle(bundle, root);
+      else if (!sameShape(bundle, root)) throw new Error('restored entry does not match its source: ' + root);
+      if (id !== fileId(root)) throw new BundleChanged('restore directory was replaced: ' + root);
+    } catch (error) {
+      error.spare = takeBack(host, root, bundle, placed, error);
+      throw error;
+    }
+    const receipts = join(retained(host, root), 'restored');
+    mkdirSync(receipts, { recursive: true });
+    writeFileSync(join(receipts, id), '');
+  } finally {
+    if (placed.taken) rmSync(placed.taken, { recursive: true, force: true });
+  }
+}
+
+// Take a root that did not match back out: a root that went in whole moves out
+// whole, or is removed when it will not move, and one filled in place gives
+// back what went in. A spare that lost nothing goes back on its shelf; true
+// when it did.
+function takeBack(host, root, bundle, placed, cause) {
+  const spare = join(shelf(host, root), basename(bundle));
+  let taken = placed.taken;
+  if (placed.whole) {
+    if (fileId(root) !== placed.whole) return false;
+    taken = placed.how === 'spare' ? join(dirname(spare), '.taking-' + process.pid + '-' + basename(spare)) : null;
+    try {
+      if (taken) renameSync(root, taken);
+    } catch {
+      taken = null;
+    }
+    if (!taken) rmSync(root, { recursive: true, force: true });
+  } else {
+    takeOut(placed.written, root, placed.rootId, cause);
+  }
+  const kept = Boolean(placed.how === 'spare' && taken && !present(spare) && sameShape(bundle, taken));
+  if (kept) renameSync(taken, spare);
+  else if (taken) rmSync(taken, { recursive: true, force: true });
+  return kept;
 }
 
 export function forgetBundle(host, root) {
@@ -387,35 +451,55 @@ const [NEXT, REPORTS] = [0, 1];
 
 const failure = (error) => ({ message: error.message, code: error.code });
 
-// Place the jobs this thread takes, up to the job before limit; returns the ones placed. Each root's
-// retained bundle and spare are looked up as its job is taken, so the first root goes back without
-// waiting for the lookups of all the others (CASE-48); a root with no bundle, or without a ready spare
-// when the job may not copy, is reported as left for the copies that follow.
+// Put one job's root back. Its retained bundle and spare are looked up as the job is taken, so the
+// first root goes back without waiting for the lookups of all the others (CASE-48); a root with no
+// bundle, or without a ready spare when the job may not copy, is left for the copies that follow.
+function placeJob(host, job) {
+  const started = Date.now();
+  try {
+    const bundle = retainedBundle(host, job.root);
+    const put = bundle && placeBundle(host, job.root, bundle, job.copy);
+    if (put) return { how: put.how, started, placed: Date.now(), bundle, put };
+    return put === false ? { how: false } : { started, later: true };
+  } catch (error) {
+    return { started, error: failure(error) };
+  }
+}
+
+// Place the jobs this thread takes, up to the job before limit; returns the ones placed.
 function placeJobs(host, jobs, counter, report, between, limit = jobs.length) {
   const placed = [];
   for (let i; Atomics.load(counter, NEXT) < limit && (i = Atomics.add(counter, NEXT, 1)) < jobs.length;) {
-    const started = Date.now();
-    try {
-      const bundle = retainedBundle(host, jobs[i].root);
-      const how = bundle && placeBundle(host, jobs[i].root, bundle, jobs[i].copy);
-      if (how) placed.push([i, { how, started, placed: Date.now(), bundle }]);
-      else report(i, how === false ? { how } : { later: true });
-    } catch (error) {
-      report(i, { started, error: failure(error) });
-    }
+    const result = placeJob(host, jobs[i]);
+    if (result.put) placed.push([i, result]);
+    else report(i, result);
     between();
   }
   return placed;
 }
 
-function confirmJobs(host, jobs, placed, report, between) {
-  for (const [i, { bundle, ...result }] of placed) {
-    try {
-      confirmBundle(host, jobs[i].root, bundle, result.how);
-      report(i, { ...result, confirmed: Date.now() });
-    } catch (error) {
-      report(i, { ...result, error: failure(error) });
+// Check a placed root and write its receipt. A root that no longer matches its bundle was taken back
+// out (CASE-48): it goes in once more from its spare when the spare came back whole, and is left for
+// the copies that follow when the spare lost files; one that fails twice waits for the next scan.
+// again carries what the first check found.
+function confirmJob(host, job, { bundle, put, ...result }, again) {
+  try {
+    confirmBundle(host, job.root, bundle, put);
+    return { ...result, confirmed: Date.now(), again };
+  } catch (error) {
+    if (again === undefined && error.spare) {
+      const retry = placeJob(host, job);
+      if (!retry.put) return { ...retry, again: error.message };
+      return confirmJob(host, job, { ...retry, started: result.started }, error.message);
     }
+    if (again === undefined && error.spare === false && !job.copy) return { started: result.started, later: true, again: error.message };
+    return { ...result, error: failure(error), again };
+  }
+}
+
+function confirmJobs(host, jobs, placed, report, between) {
+  for (const [i, result] of placed) {
+    report(i, confirmJob(host, jobs[i], result));
     between();
   }
 }
