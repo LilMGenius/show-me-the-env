@@ -109,23 +109,31 @@ test('every hook repair cell is explicit and agrees with what the adapter declar
 });
 
 
+// A test run inside a Codex session inherits that session's CODEX_HOME; the fake machine's own home must still be the one read.
 test('settings a profile gives hook repair become one configure action, and none once applied', { skip: !win && 'hook repair activates on Windows only' }, async (t) => {
-  const m = machine(t);
-  const real = await builtinRegistry();
-  const registry = createRegistry(['hook-repair', 'node'].map((id) => real.get(id)));
-  const profile = { tools: [{ id: 'hook-repair', version: VERSION }], settings: { 'hook-repair': { hosts: ['codex'] } } };
-  const first = await planTools({ registry, profile, inventory: null, ctx: m.ctx });
-  assert.deepEqual(first.map((e) => [e.id, e.operation, e.after]), [['hook-repair', 'configure', []]]);
-  const { planLoad } = await import('../src/load.mjs');
-  const planned = planLoad({ dataRoot: m.home, profile: { ...profile, files: [], dirs: [] }, home: m.home, platform: 'win32', toolPlan: first, support: loadSupport() });
-  const configure = planned.plan.actions.find((a) => a.action.operation === 'configure');
-  assert.deepEqual([configure.dependsOn ?? [], configure.action.inputs], [[], { hosts: ['codex'], version: VERSION }]);
-  const wh = real.get('hook-repair');
-  const done = await applyOperation(wh, 'configure', m.ctx, { version: VERSION, hosts: ['codex'] }, { observation: { installed: true } });
-  assert.equal(done.status, 'changed', done.summary);
-  const again = await planTools({ registry, profile, inventory: null, ctx: m.ctx });
-  assert.deepEqual(again.map((e) => e.operation), [], 'activated: nothing to plan');
-  const noSettings = await planTools({ registry, profile: { tools: profile.tools }, inventory: null, ctx: m.ctx });
-  assert.deepEqual(noSettings, [], 'without settings nothing is activated');
+  const outer = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = tmp(t, 'outer-codex-home');
+  try {
+    const m = machine(t);
+    const real = await builtinRegistry();
+    const registry = createRegistry(['hook-repair', 'node'].map((id) => real.get(id)));
+    const profile = { tools: [{ id: 'hook-repair', version: VERSION }], settings: { 'hook-repair': { hosts: ['codex'] } } };
+    const first = await planTools({ registry, profile, inventory: null, ctx: m.ctx });
+    assert.deepEqual(first.map((e) => [e.id, e.operation, e.after]), [['hook-repair', 'configure', []]]);
+    const { planLoad } = await import('../src/load.mjs');
+    const planned = planLoad({ dataRoot: m.home, profile: { ...profile, files: [], dirs: [] }, home: m.home, platform: 'win32', toolPlan: first, support: loadSupport() });
+    const configure = planned.plan.actions.find((a) => a.action.operation === 'configure');
+    assert.deepEqual([configure.dependsOn ?? [], configure.action.inputs], [[], { hosts: ['codex'], version: VERSION }]);
+    const wh = real.get('hook-repair');
+    const done = await applyOperation(wh, 'configure', m.ctx, { version: VERSION, hosts: ['codex'] }, { observation: { installed: true } });
+    assert.equal(done.status, 'changed', done.summary);
+    const again = await planTools({ registry, profile, inventory: null, ctx: m.ctx });
+    assert.deepEqual(again.map((e) => e.operation), [], 'activated: nothing to plan');
+    const noSettings = await planTools({ registry, profile: { tools: profile.tools }, inventory: null, ctx: m.ctx });
+    assert.deepEqual(noSettings, [], 'without settings nothing is activated');
+  } finally {
+    if (outer === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = outer;
+  }
 });
 
