@@ -125,16 +125,16 @@ function summarize({ host, patched, failed, settings, issues, fixes }) {
 // so splitting the two only asks the user which one they needed (CASE-30).
 function patchHost(id) {
   const before = inspect(id);
-  if (healthy(before)) return report(before) + heartbeat(before);
+  if (healthy(before)) return report(before) + pastVacancies(before) + heartbeat(before);
 
   try {
     heal(id);
   } catch (e) {
-    return report(before) + '\n\n  repair failed - ' + e.message;
+    return report(before) + pastVacancies(before) + '\n\n  repair failed - ' + e.message;
   }
 
   const after = inspect(id);
-  return report(before) + '\n\n' + report(after, 'after repair') + heartbeat(after)
+  return report(before) + '\n\n' + report(after, 'after repair') + pastVacancies(after) + heartbeat(after)
     + (healthy(after) ? '\n  repairs are on disk - run /reload-plugins to apply them to this session.' : '\n  some hook issues remain after repair.')
     + retrustNotes(before.settings).map((note) => '\n  ' + note).join('');
 }
@@ -151,7 +151,7 @@ function retrustNotes(settings) {
 
 function statusOf(id) {
   const state = inspect(id);
-  return report(state) + heartbeat(state);
+  return report(state) + pastVacancies(state) + heartbeat(state);
 }
 
 // A root an open session runs from and cannot find is a broken session, even
@@ -213,4 +213,27 @@ function report({ host, unread, plugins, incompatible, issues, settings, roots =
 function heartbeat({ log }) {
   return '\n\n  last runs:\n'
     + (log.length ? log.map((l) => '    ' + l) : ['    (never run)']).join('\n');
+}
+
+// A root the watcher put back is healthy now, yet every hook a session ran
+// from it while it was gone failed, and Codex keeps no record of that run; a
+// healthy report alone hid an 18-second gap of them (CASE-46). The exit codes
+// are those of a script that does not exist, measured on Windows.
+function pastVacancies({ vacancies = [] }) {
+  if (!vacancies.length) return '';
+  const name = (v) => v.root + ' (' + v.marketplace + ')';
+  const width = Math.max(...vacancies.map((v) => name(v).length));
+  return '\n\n  vacant roots in the last 24 hours, from root-watch.log:\n'
+    + vacancies.map((v) => '    ' + name(v).padEnd(width) + '  found gone ' + localTime(v.foundGone)
+      + ', back ' + (v.ms / 1000).toFixed(1) + ' s later').join('\n')
+    + '\n  a hook run from one of them before it was back failed: Windows PowerShell -File exits -196608, node exits 1, pwsh 7 exits 64';
+}
+
+function localTime(ms) {
+  const at = new Date(ms);
+  const two = (n) => String(n).padStart(2, '0');
+  const offset = -at.getTimezoneOffset();
+  return at.getFullYear() + '-' + two(at.getMonth() + 1) + '-' + two(at.getDate()) + ' '
+    + two(at.getHours()) + ':' + two(at.getMinutes()) + ':' + two(at.getSeconds()) + ' '
+    + (offset < 0 ? '-' : '+') + two(Math.floor(Math.abs(offset) / 60)) + ':' + two(Math.abs(offset) % 60);
 }
