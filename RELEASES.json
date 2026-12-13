@@ -2,6 +2,35 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.127.0",
+      "tag": "v0.127.0",
+      "at": "2026-12-14T03:35:26+09:00",
+      "through": "8d972acc619ed73426c32e6fe0d2534ed55a654f",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a root emptied again while restored stayed short of a file",
+          "breaking": false,
+          "sha": "802c2448401b56de31d4ea479a099785381e4fd2"
+        },
+        {
+          "type": "feat",
+          "scope": "hooks",
+          "subject": "a restore line did not say when it started or was checked",
+          "breaking": false,
+          "sha": "7791d832430b2e3d9ae9cf87a0acb0d91858a190"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a vacant root waited 1.7 s for 11 other bundle lookups",
+          "breaking": false,
+          "sha": "b410183135d6d63e9029e27d997a3d5addc96df6"
+        }
+      ]
+    },
+    {
       "version": "0.126.6",
       "tag": "v0.126.6",
       "at": "2026-12-14T01:23:37+09:00",

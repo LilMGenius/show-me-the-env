@@ -1,6 +1,86 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.127.0": {
+      "commits": [
+        {
+          "type": "docs",
+          "scope": "hooks",
+          "subject": "a lookup wait, a late log and a mismatch had no hook case",
+          "breaking": false,
+          "bullets": [
+            "CASE-48 in restore-speed.md: on 2026-12-14 40 roots came back over 23 s while their lines all landed at 01:37:22 to 01:37:25, and agenv/0.109.3 failed its check and waited 42.4 s for a copy",
+            "It records the runner numbers before and after: first spare claimed after 1,713 to 1,725 ms and after 12 to 51 ms, and a root that changed during its restore left short of a file and back in the same scan",
+            "HOOK-CASES.md gets the CASE-48 row, and HOOKS.md says a restore line carries when its restore started and was checked"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "the hook suite did not run the two CASE-48 restore tests",
+          "breaking": false,
+          "bullets": [
+            "run.mjs runs restore-found.test.mjs and restore-mismatch.test.mjs as the CASE-48 tests, as it runs restore-many.test.mjs for CASE-47",
+            "Node test/hooks/run.mjs: 96 tests, 0 failed"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a root emptied again while restored stayed short of a file",
+          "breaking": false,
+          "bullets": [
+            "The check after a restore found the root changed, as when Codex empties it again, threw and left the root as it was, its spare already spent, so the next scan copied it after every spare: 42.4 s on 2026-12-14",
+            "The folder a spare is claimed into now stays until its root is checked; a root that does not match is taken back out, goes in once more from its spare when the spare lost nothing, and otherwise joins the copies of the same scan",
+            "A root that fails twice is left empty with its spare back on its shelf for the next scan, and the log says took back for each root taken out",
+            "restore-mismatch.test.mjs: a lost top-level file comes back from the spare 53 ms after the scan found the root, a file lost from a moved folder by a copy 160 ms after"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "a root emptied again while restored stayed short of a file",
+          "breaking": false,
+          "bullets": [
+            "restore-mismatch.test.mjs has the scan thread's own root lose a file the moment the check after its restore reads it, as when Codex empties it again",
+            "On the current code all three cases log could not restore - restored entry does not match its source and leave the root without the file: a top-level file its spare still held, a file of a folder the spare moved in, and a file lost on every try"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "hooks",
+          "subject": "a restore line did not say when it started or was checked",
+          "breaking": false,
+          "bullets": [
+            "A restore line in root-watch.log now ends with when the scan found the root gone and how many ms later its restore started, the root was whole again and it was checked against its bundle",
+            "The ms after the scan found it gone count from when the scan reached that root, and the scan thread logs what its workers finished after each root of its own rather than once its own share was done",
+            "On 2026-12-14 the workers' lines landed together after the scan thread's last check, so status dated each vacancy from that time; status now dates it from the found time in the line and adds when its restore started and was checked",
+            "restore-scale checks the stages follow one another; the CASE-46 status test reads a line logged ten minutes after its root was found"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a vacant root waited 1.7 s for 11 other bundle lookups",
+          "breaking": false,
+          "bullets": [
+            "The scan looked up every vacant root's retained bundle and spare before it restored any, so the first root waited for all of those lookups",
+            "The thread that takes a root now looks up its bundle and spare; a root with no bundle or no ready spare is reported back and copied after the spares, in the same order as before",
+            "restore-found.test.mjs: the first root's spare is claimed 51 ms after the scan starts, where it was 1713 ms"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "a vacant root waited for every other root's bundle lookup",
+          "breaking": false,
+          "bullets": [
+            "restore-found.test.mjs empties 12 roots with ready spares and slows the bundle lookup of every root but the first by 150 ms",
+            "On the current code the first root's spare is claimed 1713 ms after the scan starts, after all 11 slowed lookups, against a bound of 825 ms"
+          ]
+        }
+      ]
+    },
     "0.126.6": {
       "commits": [
         {
