@@ -57,7 +57,7 @@ test('the last of 45 roots an update empties at once is back within a few times 
       watchPass(host, { reap: false, changed: new Set(), capture: false });
       const log = fs.readFileSync(join(host.stateDir, 'root-watch.log'), 'utf8').split('\n');
       return Object.fromEntries(log.flatMap((line) => {
-        const match = line.match(/event=restored original plugin bundle example\/(\S+) \(test\), (\d+) ms after this scan found it gone, from its spare$/);
+        const match = line.match(/event=restored original plugin bundle example\/(\S+) \(test\), (\d+) ms after this scan found it gone, from its spare; /);
         return match ? [[match[1], Number(match[2])]] : [];
       }));
     };

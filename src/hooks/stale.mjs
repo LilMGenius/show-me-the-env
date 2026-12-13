@@ -309,7 +309,7 @@ function rootPlan(host, { now = Date.now(), refresh = false, processStart = olde
     const key = rootKey(root);
     if (!place || found.has(key)) return;
     found.set(key, { ...place, root, current: current.dir, currentVersion: current.version, samePlugin: current.same, state, original,
-      retired: records.get(key)?.retired });
+      retired: records.get(key)?.retired, found: Date.now() });
   };
 
   for (const marketplace of childNames(host.cacheDir)) {
@@ -421,6 +421,12 @@ const isRemoval = (s) => s.state === 'shadowing' || s.state === 'lapsed' || s.st
 // came back when that was from a retained bundle; status reads the line back (CASE-46).
 export const FOUND_GONE = ' ms after this scan found it gone';
 export const RESTORED_BY = { spare: 'from its spare', copy: 'by a copy of its bundle' };
+// Then the stages of that restore: when the scan found the root gone, and how many ms later the
+// restore of the root started, the root was whole again and it was checked against its bundle, so
+// the log tells where the time went (CASE-48). Status reads these back too.
+export const STAGES = '; found (\\S+Z), started \\+(\\d+) ms, placed \\+(\\d+) ms, confirmed \\+(\\d+) ms';
+const stages = (found, { started, placed, confirmed }) => '; found ' + new Date(found).toISOString()
+  + ', started +' + (started - found) + ' ms, placed +' + (placed - found) + ' ms, confirmed +' + (confirmed - found) + ' ms';
 
 // Restore every root staleRoots finds broken, and take away every one that
 // shadows the installed version or outlived its record; returns one line per
@@ -437,7 +443,6 @@ export const RESTORED_BY = { spare: 'from its spare', copy: 'by a copy of its bu
 // wait for the lookups of all the others (CASE-48); the copies follow one after
 // another.
 export function restoreStaleRoots(host, { reap = true, now, processStart, capture = false, changed = new Set(), onLine } = {}) {
-  const started = Date.now();
   const plan = rootPlan(host, { now, refresh: true, processStart: reap ? processStart : () => -Infinity });
   const lines = [];
   const say = (line) => { lines.push(line); onLine?.(line); };
@@ -451,7 +456,7 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
   const rank = ({ s, vacant }) => (isRemoval(s) ? 2 : !vacant ? 1 : 0);
   jobs.sort((a, b) => rank(a) - rank(b) || recency(b.s) - recency(a.s) || compareVersions(b.s.version, a.s.version));
   let restored = 0;
-  const back = ({ s, vacant }, how, at = Date.now()) => {
+  const back = ({ s, vacant }, how, times) => {
     restored++;
     // Only discovery starts the grace period; a subsequent copy must not
     // move the retirement cutoff or make the root live another week.
@@ -460,17 +465,18 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
       ? 'restored original plugin bundle ' + s.plugin + '/' + s.version + ' (' + s.marketplace + ')'
       : (s.state === 'missing' ? 'restored removed root ' : 'recopied ') + s.plugin + '/' + s.version
         + ' as a copy of ' + s.currentVersion + ' for the sessions still running from it (' + s.marketplace + ')')
-      + (vacant ? ', ' + (at - started) + FOUND_GONE : '')
-      + (how ? ', ' + RESTORED_BY[how] : ''));
+      + (vacant ? ', ' + (times.placed - s.found) + FOUND_GONE : '')
+      + (how ? ', ' + RESTORED_BY[how] : '')
+      + (vacant ? stages(s.found, times) : ''));
   };
   const failed = (s, message) => say('could not restore ' + s.plugin + '/' + s.version + ' - ' + message);
   // The roots with no retained bundle, or no ready spare, come back by the copies that follow.
   const later = new Set();
   const fromBundles = (group, copy) => {
-    const unfinished = restoreBundles(host, group.map((job) => ({ ...job, copy })), (job, { how, error, at, later: noSpare }) => {
+    const unfinished = restoreBundles(host, group.map((job) => ({ ...job, copy })), (job, { how, error, later: noSpare, ...times }) => {
       if (error) failed(job.s, error.message);
       else if (noSpare) later.add(job.root);
-      else if (how) back(job, how, at);
+      else if (how) back(job, how, times);
     });
     for (const job of unfinished) failed(job.s, 'its restore had not finished a minute after the last one landed');
   };
@@ -500,7 +506,12 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
       continue;
     }
     try {
-      if (copyInto(s, host)) back(job, null);
+      const started = Date.now();
+      if (copyInto(s, host)) {
+        // A copy of the install is checked before it goes in, so it is confirmed once it is placed.
+        const placed = Date.now();
+        back(job, null, { started, placed, confirmed: placed });
+      }
     } catch (e) {
       failed(s, e.message);
     }
