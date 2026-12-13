@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.126.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "runner-skills",
+          "subject": "a plugin skill link stayed on an older version",
+          "breaking": false,
+          "bullets": [
+            "Remove-Item on a junction asks to confirm in a non-interactive session, so the relink failed unseen; Directory.Delete removes the junction alone",
+            "Link to the newest version folder the runner holds that carries the skill, and fail the host when a link points elsewhere",
+            "A host named local runs the steps on this machine, so the test reaches a real junction"
+          ]
+        }
+      ]
+    },
     "0.126.2": {
       "commits": [
         {

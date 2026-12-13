@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.126.3",
+      "tag": "v0.126.3",
+      "at": "2026-12-13T14:01:17+09:00",
+      "through": "903534240c85bba73109878eab5abfe66acc672e",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "runner-skills",
+          "subject": "a plugin skill link stayed on an older version",
+          "breaking": false,
+          "sha": "903534240c85bba73109878eab5abfe66acc672e"
+        }
+      ]
+    },
+    {
       "version": "0.126.2",
       "tag": "v0.126.2",
       "at": "2026-12-13T04:44:35+09:00",
