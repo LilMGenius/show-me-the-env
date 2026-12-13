@@ -391,37 +391,42 @@ const failure = (error) => ({ message: error.message, code: error.code });
 // retained bundle and spare are looked up as its job is taken, so the first root goes back without
 // waiting for the lookups of all the others (CASE-48); a root with no bundle, or without a ready spare
 // when the job may not copy, is reported as left for the copies that follow.
-function placeJobs(host, jobs, counter, report, limit = jobs.length) {
+function placeJobs(host, jobs, counter, report, between, limit = jobs.length) {
   const placed = [];
   for (let i; Atomics.load(counter, NEXT) < limit && (i = Atomics.add(counter, NEXT, 1)) < jobs.length;) {
+    const started = Date.now();
     try {
       const bundle = retainedBundle(host, jobs[i].root);
       const how = bundle && placeBundle(host, jobs[i].root, bundle, jobs[i].copy);
-      if (how) placed.push([i, { how, at: Date.now(), bundle }]);
+      if (how) placed.push([i, { how, started, placed: Date.now(), bundle }]);
       else report(i, how === false ? { how } : { later: true });
     } catch (error) {
-      report(i, { error: failure(error) });
+      report(i, { started, error: failure(error) });
     }
+    between();
   }
   return placed;
 }
 
-function confirmJobs(host, jobs, placed, report) {
+function confirmJobs(host, jobs, placed, report, between) {
   for (const [i, { bundle, ...result }] of placed) {
     try {
       confirmBundle(host, jobs[i].root, bundle, result.how);
-      report(i, result);
+      report(i, { ...result, confirmed: Date.now() });
     } catch (error) {
       report(i, { ...result, error: failure(error) });
     }
+    between();
   }
 }
 
 // Restore every job's root from its retained bundle, from its spare or, where job.copy is set, by a
-// copy, calling done(job, { how, error, at, later }) on this thread as each finishes, at being the
-// Date.now() its root was whole again and later saying it had no bundle or no ready spare to take;
-// returns the jobs that never finished. The first job, the root replaced last, is placed before any
-// worker starts, as soon as a root restored alone.
+// copy, calling done(job, { how, error, started, placed, confirmed, later }) on this thread as each
+// finishes: the Date.now() its restore started, its root was whole again and its root was checked
+// against the bundle, or later when it had no bundle or no ready spare to take. Returns the jobs that
+// never finished. The first job, the root replaced last, is placed before any worker starts, as soon
+// as a root restored alone, and this thread passes on what the workers finished after each job of
+// its own, so every line lands as its root is checked.
 export function restoreBundles(host, jobs, done) {
   const counter = new Int32Array(new SharedArrayBuffer(8));
   const list = jobs.map(({ root, copy }) => ({ root, copy: Boolean(copy) }));
@@ -430,8 +435,17 @@ export function restoreBundles(host, jobs, done) {
     pending.delete(i);
     done(jobs[i], result);
   };
-  const placed = placeJobs(host, list, counter, land, 1);
   const ports = [];
+  let lastProgress = Date.now();
+  const drain = () => {
+    for (const port of ports) {
+      for (let message; (message = receiveMessageOnPort(port));) {
+        lastProgress = Date.now();
+        land(message.message.index, message.message.result);
+      }
+    }
+  };
+  const placed = placeJobs(host, list, counter, land, drain, 1);
   const workers = [];
   const shared = { stateDir: host.stateDir, cacheDir: host.cacheDir, loadsHighestVersion: host.loadsHighestVersion };
   for (let i = 1; i < Math.min(jobs.length, RESTORE_THREADS); i++) {
@@ -446,17 +460,12 @@ export function restoreBundles(host, jobs, done) {
       break;
     }
   }
-  placed.push(...placeJobs(host, list, counter, land));
-  confirmJobs(host, list, placed, land);
-  let lastProgress = Date.now();
+  placed.push(...placeJobs(host, list, counter, land, drain));
+  confirmJobs(host, list, placed, land, drain);
+  lastProgress = Date.now();
   while (pending.size && Date.now() - lastProgress < NO_PROGRESS_MS) {
     const seen = Atomics.load(counter, REPORTS);
-    for (const port of ports) {
-      for (let message; (message = receiveMessageOnPort(port));) {
-        lastProgress = Date.now();
-        land(message.message.index, message.message.result);
-      }
-    }
+    drain();
     if (pending.size) Atomics.wait(counter, REPORTS, seen, 1000);
   }
   for (const port of ports) port.close();
@@ -472,7 +481,8 @@ if (workerData?.[POOL]) {
     Atomics.add(shared, REPORTS, 1);
     Atomics.notify(shared, REPORTS);
   };
-  confirmJobs(host, jobs, placeJobs(host, jobs, shared, report), report);
+  const between = () => {};
+  confirmJobs(host, jobs, placeJobs(host, jobs, shared, report, between), report, between);
   port.close();
 }
 

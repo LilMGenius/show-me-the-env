@@ -18,7 +18,7 @@ import { HOSTS } from './hosts.mjs';
 import { findIncompatible, patchAll } from './patch.mjs';
 import { migrateStateDir } from './retired.mjs';
 import { fixSettings, fixUserHooks } from './settings.mjs';
-import { FOUND_GONE, installedEngine, RESTORED_BY, restoreStaleRoots, staleRoots } from './stale.mjs';
+import { FOUND_GONE, installedEngine, RESTORED_BY, restoreStaleRoots, STAGES, staleRoots } from './stale.mjs';
 import { recordSkills, restoreSkills, staleSkills } from './skills.mjs';
 import { verify } from './verify.mjs';
 
@@ -102,11 +102,14 @@ export function watchPass(host, { starting, reap, changed, capture = true }) {
 // Codex keeps no record of those runs, so once the watcher has put the root
 // back its own restore lines are all that tells of the gap (CASE-46). One entry
 // per vacant root restored in the last 24 hours: when the scan found it gone,
-// how many milliseconds later it was back, and from what when the line says.
+// how many milliseconds later it was back, and from what when the line says. A
+// line also carries when its root was found gone and when its restore started
+// and was checked (CASE-48); one written before then is dated back from the
+// time it was logged, which a line a restore thread finished late puts too late.
 const VACANCY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const VACANCY = new RegExp('^(\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)\\tpid=\\d+\\tevent='
   + '(?:restored original plugin bundle|restored removed root|recopied) (\\S+) .*\\(([^()]+)\\), (\\d+)' + FOUND_GONE
-  + '(?:, (' + Object.values(RESTORED_BY).join('|') + '))?$');
+  + '(?:, (' + Object.values(RESTORED_BY).join('|') + '))?(?:' + STAGES + ')?$');
 
 function readVacancies(host, now = Date.now()) {
   let text;
@@ -116,7 +119,9 @@ function readVacancies(host, now = Date.now()) {
     const back = match && Date.parse(match[1] + 'Z');
     if (!match || !(now - back < VACANCY_WINDOW_MS)) return [];
     const ms = Number(match[4]);
-    return [{ root: match[2], marketplace: match[3], foundGone: back - ms, ms, how: match[5] }];
+    const found = Date.parse(match[6]);
+    return [{ root: match[2], marketplace: match[3], foundGone: Number.isFinite(found) ? found : back - ms, ms, how: match[5],
+      started: match[7] && Number(match[7]), confirmed: match[9] && Number(match[9]) }];
   });
 }
 
