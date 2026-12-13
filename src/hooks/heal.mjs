@@ -91,10 +91,23 @@ function record(host, fields, name = 'last-run.log', keep = 50) {
 // that the watcher scanned once. One update can restore dozens of roots
 // (45 agenv versions on 2026-12-13), and status reads a day of them back, so
 // the log keeps 1,000 lines.
+//
+// The first scan after an update can take long (49 s on the leader, capturing
+// the new bundles and their spares), so the watcher writes `starting` as it
+// begins and again every few seconds between the steps of that scan, and
+// install-watch tells a slow start from one that stopped (CASE-49).
+const STARTING_EVERY_MS = 5_000;
+
 export function watchPass(host, { starting, reap, changed, capture = true }) {
-  const result = maintainPluginRoots(host, { capture, reap, changed,
-    onLine: (line) => record(host, { pid: process.pid, event: line }, WATCH_LOG, 1000) });
-  if (starting) record(host, { pid: process.pid, state: 'watching' }, WATCH_LOG, 1000);
+  let said = 0;
+  const say = (fields) => {
+    record(host, { pid: process.pid, ...fields }, WATCH_LOG, 1000);
+    said = Date.now();
+  };
+  const progress = starting ? () => { if (Date.now() - said >= STARTING_EVERY_MS) say({ state: 'starting' }); } : undefined;
+  if (starting) say({ state: 'starting' });
+  const result = maintainPluginRoots(host, { capture, reap, changed, progress, onLine: (line) => say({ event: line }) });
+  if (starting) say({ state: 'watching' });
   return result;
 }
 

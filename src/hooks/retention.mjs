@@ -16,7 +16,7 @@ const retained = (host, root) => join(host.stateDir, 'retained', relative(host.c
 const shelf = (host, root) => join(retained(host, root), 'spare');
 const identity = (info) => `${info.dev}-${info.ino}-${info.birthtimeNs}`;
 
-export function captureBundles(host, roots, { reap, changed }) {
+export function captureBundles(host, roots, { reap, changed, progress }) {
   const lines = [];
   const retry = new Set();
   mkdirSync(join(host.stateDir, 'retained'), { recursive: true });
@@ -29,6 +29,7 @@ export function captureBundles(host, roots, { reap, changed }) {
     } catch (error) {
       lines.push('could not preserve ' + root + ' - ' + error.message);
     }
+    progress?.();
   }
   return { lines, retry };
 }
