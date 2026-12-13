@@ -56,7 +56,7 @@ With an explicit data root, `agenv save` updates the profile without committing 
 
 ### On the destination machine
 
-Install `agenv` on this machine first. The commands below assume you cloned the profile to `~/my-env`. A restore can replace existing settings and there is no rollback command. If `load` exits 3, review the preview and back up any settings you need before approving with the digest from this preview. If there are no changes, skip approval. An old digest cannot approve a changed plan. Check that `~/.codex/config.toml` has the settings you expected; `ui` opens the profile screens in your browser.
+Install `agenv` on this machine first. The commands below assume you cloned the profile to `~/my-env`. A restore can replace existing settings and there is no rollback command. If `load` exits 3, review the preview and back up any settings you need before approving with the digest from this preview. If there are no changes, skip approval. An old digest cannot approve a changed plan. Check that `~/.codex/config.toml` has the settings you expected; `ui` opens the same comparison in your browser, as the picture at the top shows it.
 
 ```sh
 agenv load --data-root ~/my-env
@@ -66,7 +66,7 @@ agenv ui --data-root ~/my-env
 
 ## Commands
 
-`agenv --help` lists flags and exit codes. The [run record](references/readme-runs.md) shows an example restore and the window.
+`agenv --help` lists flags and exit codes. The [run record](references/readme-runs.md) shows an example restore and the browser screen.
 
 | Command | What it does |
 | --- | --- |
@@ -80,10 +80,11 @@ agenv ui --data-root ~/my-env
 | `adopt` | Preview and adopt a catalog profile. |
 | `follow` | Check a profile you follow for a new revision. |
 | `ignored` | Keep or restore ignored notes and evidence; see [the ignored-file guide](docs/IGNORED.md). |
-| `ui` | Open local status, install, save and restore screens in your browser. |
-| `desktop` | Open the same screens in the installed native window, if available. |
+| `ui` | Open one local screen in your browser: the differences between this machine and the profile, a save or a load of them behind one approval, and sections for this machine, tags and runs, followed profiles, upkeep and machines; the [picture above](references/readme-runs.md#window) is this screen. |
+| `desktop` | Open the same screen in the installed native window, if available. |
 | `machine` | Set up or inspect a computer you own as a runner; see [the machine guide](docs/MACHINES.md). |
 | `run` | Run a job at a Git revision on another machine, or keep the [model routes](docs/MACHINES.md#the-model-routes) runner sessions use. |
+| `queue` | Moved out of `agenv`; the command only prints where it went. |
 | `hooks` | Inspect or repair Windows hooks for the supported hosts. |
 | `contribute` | Draft and review a report about a tool agenv could not install, configure or detect. |
 
@@ -108,7 +109,7 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 - `secrets/` entries are left out unless you opt in with `--include-secrets`; a save stops rather than writing detected secret material into ordinary settings (`node scripts/qa.mjs --case save` and `node scripts/qa.mjs --case leak-canary`).
 - `load --tool-archive <tool>=<file>` installs a tool's planned download from a file you bring, for a machine that cannot reach the download host, only when the file's sha256 equals the digest agenv already carries for that download; the plan and its approval digest stay the same (`node --test test/tool-archive.test.mjs`). Its `uv:<name>=<wheel>` and `skills:<source>=<archive>` forms install a uv tool or a skill package from a file you bring instead, a uv tool also from a `.zip` or `.tar.gz` of wheels with no package index, and the plan's digest binds that file's sha256 (`node --test test/uv-sources.test.mjs test/uv-extras.test.mjs test/skill-archives.test.mjs`).
 - A contribution draft stays local until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
-- The UI listens only on 127.0.0.1 and requires a per-launch secret; requests from other origins are refused (`node scripts/qa.mjs --case desktop-ui`).
+- The UI listens only on 127.0.0.1 and requires a per-launch secret, which the page removes from the address and keeps for its own tab, so a reload keeps the session and starting `agenv ui` again ends it. Requests from other origins are refused, and an approval sends only the digest the screen showed, so a plan that changed since writes nothing (`node scripts/qa.mjs --case desktop-ui`, `node --test test/ui-session.test.mjs`).
 - Without a root flag or `AGENV_DATA_ROOT`, `save` uses the [default snapshot repository](docs/CONTRACT.md#snapshot-boundary) (`~/.agenv` by default). An approved save there can commit and push; `save --create` can create the private repository even before a save preview exists.
 - A save puts no tag on that commit. The profile repository's push workflow tags every commit, whoever made it, as `v<YY>.<MMDD>.<HHMMSS>`, and keeps only the newest 30 such tags, here and on the remote, unless the profile sets another number ([profile tags](docs/TAGS.md), `node --test test/profile-tags.test.mjs`).
 - Not every command has a digest: `init --data-root` writes a new manifest, and the write modes of `ignored`, `machine`, `run` and `hooks` act without digest approval. Check the linked guides and use the read-only command or mode first where available.
@@ -168,6 +169,7 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 ## Limitations
 
 - Most tool cells are unverified or experimental; [references/support.md](references/support.md) lists them per tool, operation and platform.
+- The browser screen does part of what the CLI does; [the gap list](docs/UI-GAPS.md) has a row for each command and flag, with what the screen does for it today.
 - On Windows the native binary's first launch unpacks its payload and is slower than later launches, as [references/architecture.md](references/architecture.md) measures.
 - `load` installs a missing tool only at the version the profile pins. `init --select` pins a tool that is not installed at the version its adapter (the module that knows that tool) names; where the adapter names none, `init` says so and `load` reports that install as unsupported (exit 5) until `manifest.json` names a version.
 - When you follow a catalog profile, conflict detection covers only the tool settings that profile sets.
@@ -178,9 +180,11 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 - [support.json](support.json): every program and its support level, rendered into [docs/SUPPORT-MATRIX.md](docs/SUPPORT-MATRIX.md) and the table above
 - [references/support.md](references/support.md): verified, experimental and unsupported cells per adapter and platform
 - [references/install.md](references/install.md): every way to get `agenv`
+- [references/readme-runs.md](references/readme-runs.md): the runs behind this page's picture and its comparison with Git
 - [docs/CONTRACT.md](docs/CONTRACT.md): the restore, snapshot and verification procedure
 - [docs/ROADMAP.md](docs/ROADMAP.md): restore levels, coverage, milestones and how adoption is counted
 - [docs/PRODUCT.md](docs/PRODUCT.md): who the product serves first and the rules its actions, profiles and contributions keep
+- [docs/UI-GAPS.md](docs/UI-GAPS.md): what the browser screen lacks against the CLI
 - [AGENTS.md](AGENTS.md): the contributor contract and the checks behind this page
 
 ## Author and license
