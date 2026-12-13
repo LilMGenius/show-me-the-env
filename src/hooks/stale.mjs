@@ -417,8 +417,10 @@ function copyInto({ root, current, currentVersion }, host) {
 const recency = (s) => (Number.isFinite(s.retired) ? s.retired : -Infinity);
 const isRemoval = (s) => s.state === 'shadowing' || s.state === 'lapsed' || s.state === 'backup';
 
-// How the restore of a vacant root ends its line in root-watch.log; status reads the line back (CASE-46).
+// How the restore of a vacant root ends its line in root-watch.log, before it says how the root
+// came back when that was from a retained bundle; status reads the line back (CASE-46).
 export const FOUND_GONE = ' ms after this scan found it gone';
+export const RESTORED_BY = { spare: 'from its spare', copy: 'by a copy of its bundle' };
 
 // Restore every root staleRoots finds broken, and take away every one that
 // shadows the installed version or outlived its record; returns one line per
@@ -462,8 +464,10 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
           : ', which ranked above the installed ' + s.currentVersion + ' so the host loaded it instead (') + s.marketplace + ')');
       continue;
     }
+    let how;
     try {
-      if (!(archive ? restoreBundle(host, s.root, archive) : copyInto(s, host))) continue;
+      how = archive ? restoreBundle(host, s.root, archive) : copyInto(s, host);
+      if (!how) continue;
     } catch (e) {
       say('could not restore ' + s.plugin + '/' + s.version + ' - ' + e.message);
       continue;
@@ -476,7 +480,8 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
       ? 'restored original plugin bundle ' + s.plugin + '/' + s.version + ' (' + s.marketplace + ')'
       : (s.state === 'missing' ? 'restored removed root ' : 'recopied ') + s.plugin + '/' + s.version
         + ' as a copy of ' + s.currentVersion + ' for the sessions still running from it (' + s.marketplace + ')')
-      + (vacant ? ', ' + (Date.now() - started) + FOUND_GONE : ''));
+      + (vacant ? ', ' + (Date.now() - started) + FOUND_GONE : '')
+      + (archive ? ', ' + RESTORED_BY[how] : ''));
   }
   for (const root of plan.expiredBundles) {
     try { forgetBundle(host, root); } catch (e) { say('could not remove retained ' + root + ' - ' + e.message); }

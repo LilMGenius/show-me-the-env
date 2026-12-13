@@ -225,7 +225,7 @@ function pastVacancies({ vacancies = [] }) {
   const width = Math.max(...vacancies.map((v) => name(v).length));
   return '\n\n  vacant roots in the last 24 hours, from root-watch.log:\n'
     + vacancies.map((v) => '    ' + name(v).padEnd(width) + '  found gone ' + localTime(v.foundGone)
-      + ', back ' + (v.ms / 1000).toFixed(1) + ' s later').join('\n')
+      + ', back ' + (v.ms / 1000).toFixed(1) + ' s later' + (v.how ? ', ' + v.how : '')).join('\n')
     + '\n  a hook run from one of them before it was back failed: Windows PowerShell -File exits -196608, node exits 1, pwsh 7 exits 64';
 }
 
