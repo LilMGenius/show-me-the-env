@@ -1,6 +1,90 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.0": {
+      "commits": [
+        {
+          "type": "docs",
+          "scope": "hooks",
+          "subject": "a two-tree placing check and a 49 s first scan had no case",
+          "breaking": false,
+          "bullets": [
+            "CASE-49 in restore-speed.md: on the 0.127.0 update placing took 1.9 to 9.0 s and 0.6 to 8.2 s a root, 41 roots came back 1.8 to 22.1 s after found gone and 5 copies after 18.1 to 37.7 s, and install-watch rolled back a watcher whose first scan took 49 s",
+            "It records the runner numbers before and after: 3,509 reads before placing a 1,500-entry root against 1,507, and a 30 s first scan rejected at 20 s against accepted, and says why the entry list still proves the root matches its bundle",
+            "HOOK-CASES.md gets the CASE-49 row, and HOOKS.md says a line carries the end of the check before placing and how install-watch waits"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "install-watch rolled back a watcher with a 49 s first scan",
+          "breaking": false,
+          "bullets": [
+            "The watcher writes state=starting as its first scan begins and again at most every 5 s between that scan's steps (the plan, each bundle captured, the spare), and install-watch waits while a watcher of the new revision is alive and writing",
+            "It rolls back a watcher that exits, does not appear within 20 s, writes nothing for 60 s or is still scanning after 150 s, about three times the leader's 49 s first scan after an update that emptied 41 roots",
+            "60 s is over three times the slowest single restore of that update, a copy read back byte for byte in 18.1 s, the work of staging a spare",
+            "A watcher of an earlier release writes nothing before state=watching, so the rollback to it is judged by the process table and the cap",
+            "watch-start.test.mjs: the watcher whose state=watching comes 30 s after /Run is accepted, one that exits at once is rolled back, and run.mjs runs it as a CASE-49 test"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "install-watch failed a first scan that ended 30 s in",
+          "breaking": false,
+          "bullets": [
+            "watch-start.test.mjs plays the scheduler, process table and root-watch.log on a stand-in clock: a watcher that writes event lines and its state=watching line 30 s after /Run is rejected at 20 s, as the leader's 49 s first scan after a 22-root update was",
+            "A watcher that exits at once is rejected, as it must stay"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "hooks",
+          "subject": "install-watch's first-scan wait took no stand-in",
+          "breaking": false,
+          "bullets": [
+            "startWatcher's wait moves into awaitFirstScan, which takes the scheduler start, the log, the process table and the clock as arguments, as retireEarlierWatcher does",
+            "The rule is unchanged: state=watching from the one watcher running the revision within 20 s, a line already in the log before /Run not counting"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "placing a 1,500-entry root made 3,509 reads, now 1,507",
+          "breaking": false,
+          "bullets": [
+            "stageSpare writes the bundle's entry list (names, kinds, sizes) beside the spare, from the bundle the copy was just verified against byte for byte, and the check before placing, the check after it and the take-back compare one tree with that list instead of walking the bundle beside it",
+            "restore-place.test.mjs: 3,509 reads (3,006 lstat, 502 readdir) in 88 ms before placing a removed root become 1,507 (1,254 lstat, 251 readdir, 2 file reads) in 46 to 76 ms; the check after placing falls from 3,507 to 1,505",
+            "The walk reads directory entries with their kinds, so a stat is made per file and none per directory",
+            "A spare an earlier release staged without a list is still compared with its bundle, and a quiet scan writes its list, one spare per scan like a staging",
+            "run.mjs runs restore-place.test.mjs as the CASE-49 test"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "hooks",
+          "subject": "a restore line did not split placing into check and move",
+          "breaking": false,
+          "bullets": [
+            "Each restore line now carries checked +N ms, when the check of what goes in ended, between started and placed, so placed minus started splits into checking and moving on the next real update",
+            "On the leader's 0.127.0 update placing one root took 1.9 to 9.0 s and the log could not say which half",
+            "STAGES keeps the checked stage optional, so status and patch still read lines written before it; status adds \"began placing after N s\"",
+            "restore-scale.test.mjs reads the new field, and the CASE-46 status test reads one line of each form"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "placing a 1,500-entry root made 3,509 reads before it",
+          "breaking": false,
+          "bullets": [
+            "restore-place.test.mjs plants an agenv-shaped root (1,250 files in 250 directories), lets the watcher stage its spare, empties it and counts the reads restoreBundles makes before its first rename or link",
+            "On main the check before placing makes 3,509 reads (3,006 lstat, 502 readdir) for a removed root and 3,511 for an emptied one: it walks the retained bundle beside the spare",
+            "The bound is one read per entry of the spare plus 16 lookups that do not grow with the bundle, so this test fails until the bundle side is no longer walked"
+          ]
+        }
+      ]
+    },
     "0.127.0": {
       "commits": [
         {

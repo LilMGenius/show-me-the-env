@@ -2,6 +2,35 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.0",
+      "tag": "v0.128.0",
+      "at": "2026-12-14T06:36:46+09:00",
+      "through": "d32e9a1931cecc59108c38291981072b43fdedb8",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "install-watch rolled back a watcher with a 49 s first scan",
+          "breaking": false,
+          "sha": "31533bb069002daf0ad711203be4d4d10b884c2e"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "placing a 1,500-entry root made 3,509 reads, now 1,507",
+          "breaking": false,
+          "sha": "7a6ee45b01ff0b9ae1627763134579bdd0ade6cb"
+        },
+        {
+          "type": "feat",
+          "scope": "hooks",
+          "subject": "a restore line did not split placing into check and move",
+          "breaking": false,
+          "sha": "a8fc3daea1fcf584264a4a65236f3763e4b1b863"
+        }
+      ]
+    },
+    {
       "version": "0.127.0",
       "tag": "v0.127.0",
       "at": "2026-12-14T03:35:26+09:00",
