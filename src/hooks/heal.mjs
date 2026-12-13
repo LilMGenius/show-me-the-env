@@ -121,7 +121,7 @@ function readVacancies(host, now = Date.now()) {
     const ms = Number(match[4]);
     const found = Date.parse(match[6]);
     return [{ root: match[2], marketplace: match[3], foundGone: Number.isFinite(found) ? found : back - ms, ms, how: match[5],
-      started: match[7] && Number(match[7]), confirmed: match[9] && Number(match[9]) }];
+      started: match[7] && Number(match[7]), checked: match[8] && Number(match[8]), confirmed: match[10] && Number(match[10]) }];
   });
 }
 

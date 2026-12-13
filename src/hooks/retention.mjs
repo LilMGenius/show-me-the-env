@@ -307,7 +307,8 @@ function publishTree(staged, root, existing) {
 
 // Stage a tree beside a vacant root with populate and publish it: what went in,
 // with taken naming the folder that staged it, which goes once the root is
-// confirmed, or false when the root is no longer vacant.
+// confirmed, and checked the Date.now() populate had checked the tree, or
+// false when the root is no longer vacant.
 function stageInto(root, populate) {
   const existing = vacancy(root);
   if (existing === undefined) return false;
@@ -318,17 +319,19 @@ function stageInto(root, populate) {
     const staged = join(temp, 'bundle');
     mkdirSync(staged);
     populate(staged);
+    const checked = Date.now();
     placed = publishTree(staged, root, existing);
-    return placed && { ...placed, taken: temp };
+    return placed && { ...placed, taken: temp, checked };
   } finally {
     if (!placed) rmSync(temp, { recursive: true, force: true });
   }
 }
 
+// The Date.now() the tree was checked before it went in, or false when the root was no longer vacant.
 export function fillEmptyRoot(root, populate) {
   const placed = stageInto(root, populate);
   if (placed) rmSync(placed.taken, { recursive: true, force: true });
-  return Boolean(placed);
+  return placed ? placed.checked : false;
 }
 
 // Put a ready spare in place of a vacant root: what went in once it is in,
@@ -344,6 +347,7 @@ function publishSpare(spare, root, bundle) {
     rmSync(spare, { recursive: true, force: true });
     return null;
   }
+  const checked = Date.now();
   mkdirSync(dirname(root), { recursive: true });
   const taken = existing === null ? root : join(dirname(spare), '.taking-' + process.pid + '-' + basename(spare));
   try {
@@ -354,11 +358,11 @@ function publishSpare(spare, root, bundle) {
     if (['EPERM', 'EACCES', 'EBUSY', 'EXDEV', 'ENOENT'].includes(error.code)) return null;
     throw error;
   }
-  if (existing === null) return { whole: fileId(root), taken: null };
+  if (existing === null) return { whole: fileId(root), taken: null, checked };
   let placed = false;
   try {
     placed = publishTree(taken, root, existing);
-    return placed && { ...placed, taken };
+    return placed && { ...placed, taken, checked };
   } catch (error) {
     if (error.code === 'EXDEV') return null;
     throw error;
@@ -459,7 +463,7 @@ function placeJob(host, job) {
   try {
     const bundle = retainedBundle(host, job.root);
     const put = bundle && placeBundle(host, job.root, bundle, job.copy);
-    if (put) return { how: put.how, started, placed: Date.now(), bundle, put };
+    if (put) return { how: put.how, started, checked: put.checked, placed: Date.now(), bundle, put };
     return put === false ? { how: false } : { started, later: true };
   } catch (error) {
     return { started, error: failure(error) };

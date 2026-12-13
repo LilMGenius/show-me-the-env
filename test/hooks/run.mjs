@@ -983,6 +983,9 @@ test('CASE-46: status lists the roots the watcher found vacant in the last 24 ho
     // its stages date it from when the scan found the root (CASE-48).
     stamp(hour - 30000) + '\tpid=7\tevent=restored original plugin bundle agenv/0.126.3 (show-me-the-env), 9900 ms after this scan found it gone, from its spare; found '
       + new Date(Date.now() - hour - 600000).toISOString() + ', started +9420 ms, placed +9900 ms, confirmed +26100 ms',
+    // A line also says when the check before placing ended, so placed minus started splits into checking and moving (CASE-49).
+    stamp(hour - 40000) + '\tpid=7\tevent=restored original plugin bundle agenv/0.109.0 (show-me-the-env), 7953 ms after this scan found it gone, from its spare; found '
+      + new Date(Date.now() - hour - 600000).toISOString() + ', started +1859 ms, checked +7610 ms, placed +7953 ms, confirmed +8589 ms',
   ].join('\n') + '\n');
   const out = statusOf(sb, 'codex');
   assert(/omo\/5\.1\.107 \(sisyphuslabs\)\s+found gone \d{4}-\d\d-\d\d \d\d:\d\d:\d\d.*, back 18\.1 s later/.test(out), 'status must list the vacancy of omo 5.1.107, got:\n' + out);
@@ -993,6 +996,8 @@ test('CASE-46: status lists the roots the watcher found vacant in the last 24 ho
   const minute = found.getFullYear() + '-' + two(found.getMonth() + 1) + '-' + two(found.getDate()) + ' ' + two(found.getHours()) + ':' + two(found.getMinutes());
   assert(new RegExp('agenv/0\\.126\\.3 \\(show-me-the-env\\)\\s+found gone ' + minute + ':\\d\\d .*, back 9\\.9 s later, from its spare; its restore started after 9\\.4 s and was checked after 26\\.1 s').test(out),
     'status dates a vacancy from when the scan found the root gone, and says when its restore started and was checked, got:\n' + out);
+  assert(/agenv\/0\.109\.0 \(show-me-the-env\)\s+found gone .*, back 8\.0 s later, from its spare; its restore started after 1\.9 s, began placing after 7\.6 s and was checked after 8\.6 s/.test(out),
+    'status says when the check before placing ended, got:\n' + out);
   assert(!out.includes('5.1.100'), 'a vacancy older than 24 hours is left out, got:\n' + out);
   assert(!/demo\/1\.0\.0 \(test\)\s+found gone/.test(out), 'a recopy of a root that was never vacant is no vacancy, got:\n' + out);
   assert(/-196608/.test(out) && /node exits 1/.test(out) && /pwsh 7 exits 64/.test(out),

@@ -46,7 +46,7 @@ test('an interrupted restore leaves a held root eligible for the next scan', (t)
     fs.linkSync = linkSync;
     syncBuiltinESMExports();
   }
-  assert.equal(fillEmptyRoot(root, populate), true);
+  assert.ok(fillEmptyRoot(root, populate), 'a filled root says when its tree was checked');
   assert.equal(fs.readFileSync(join(root, 'hooks', 'hooks.json'), 'utf8'), 'hooks');
   assert.equal(fs.statSync(root, { bigint: true }).ino, inode, 'keep the open directory in place');
 });
