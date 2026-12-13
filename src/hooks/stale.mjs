@@ -417,6 +417,9 @@ function copyInto({ root, current, currentVersion }, host) {
 const recency = (s) => (Number.isFinite(s.retired) ? s.retired : -Infinity);
 const isRemoval = (s) => s.state === 'shadowing' || s.state === 'lapsed' || s.state === 'backup';
 
+// How the restore of a vacant root ends its line in root-watch.log; status reads the line back (CASE-46).
+export const FOUND_GONE = ' ms after this scan found it gone';
+
 // Restore every root staleRoots finds broken, and take away every one that
 // shadows the installed version or outlived its record; returns one line per
 // root, also handed to onLine as it happens.
@@ -473,7 +476,7 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
       ? 'restored original plugin bundle ' + s.plugin + '/' + s.version + ' (' + s.marketplace + ')'
       : (s.state === 'missing' ? 'restored removed root ' : 'recopied ') + s.plugin + '/' + s.version
         + ' as a copy of ' + s.currentVersion + ' for the sessions still running from it (' + s.marketplace + ')')
-      + (vacant ? ', ' + (Date.now() - started) + ' ms after this scan found it gone' : ''));
+      + (vacant ? ', ' + (Date.now() - started) + FOUND_GONE : ''));
   }
   for (const root of plan.expiredBundles) {
     try { forgetBundle(host, root); } catch (e) { say('could not remove retained ' + root + ' - ' + e.message); }

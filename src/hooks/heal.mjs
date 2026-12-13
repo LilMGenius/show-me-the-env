@@ -18,7 +18,7 @@ import { HOSTS } from './hosts.mjs';
 import { findIncompatible, patchAll } from './patch.mjs';
 import { migrateStateDir } from './retired.mjs';
 import { fixSettings, fixUserHooks } from './settings.mjs';
-import { installedEngine, restoreStaleRoots, staleRoots } from './stale.mjs';
+import { FOUND_GONE, installedEngine, restoreStaleRoots, staleRoots } from './stale.mjs';
 import { recordSkills, restoreSkills, staleSkills } from './skills.mjs';
 import { verify } from './verify.mjs';
 
@@ -26,6 +26,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TEMPLATE_CMD = join(ROOT, 'hook-dispatch/run-hook.cmd');
 
 const stateFile = (host, name) => join(host.stateDir, name);
+const WATCH_LOG = 'root-watch.log';
 
 // Every skills root either host lists: a skill one host lost is linked to its
 // install in any of them (CASE-37).
@@ -71,8 +72,8 @@ export function observePluginRoots(except = []) {
 
 // Proof-of-run on disk. The happy path is silent, so without this a healthy
 // run, a run killed by the session-start timeout, and a hook that never
-// dispatched at all are indistinguishable. Kept to the last 50 lines.
-function record(host, fields, name = 'last-run.log') {
+// dispatched at all are indistinguishable. Kept to the last 50 lines, or as many as `keep`.
+function record(host, fields, name = 'last-run.log', keep = 50) {
   try {
     mkdirSync(host.stateDir, { recursive: true });
     const log = stateFile(host, name);
@@ -81,19 +82,41 @@ function record(host, fields, name = 'last-run.log') {
     appendFileSync(log, line + '\n');
 
     const lines = readFileSync(log, 'utf8').split('\n').filter(Boolean);
-    if (lines.length > 50) writeFileSync(log, lines.slice(-50).join('\n') + '\n');
+    if (lines.length > keep) writeFileSync(log, lines.slice(-keep).join('\n') + '\n');
   } catch { /* never fail a session over telemetry */ }
 }
 
 // Each repair is logged as it lands, so the log shows when every root came
 // back; `watching` follows the first scan, which install-watch reads as proof
-// that the watcher scanned once.
+// that the watcher scanned once. One update can restore dozens of roots
+// (45 agenv versions on 2026-12-13), and status reads a day of them back, so
+// the log keeps 1,000 lines.
 export function watchPass(host, { starting, reap, changed, capture = true }) {
-  const file = 'root-watch.log';
   const result = maintainPluginRoots(host, { capture, reap, changed,
-    onLine: (line) => record(host, { pid: process.pid, event: line }, file) });
-  if (starting) record(host, { pid: process.pid, state: 'watching' }, file);
+    onLine: (line) => record(host, { pid: process.pid, event: line }, WATCH_LOG, 1000) });
+  if (starting) record(host, { pid: process.pid, state: 'watching' }, WATCH_LOG, 1000);
   return result;
+}
+
+// Every hook a session ran from a root while the root was vacant failed, and
+// Codex keeps no record of those runs, so once the watcher has put the root
+// back its own restore lines are all that tells of the gap (CASE-46). One entry
+// per vacant root restored in the last 24 hours: when the scan found it gone
+// and how many milliseconds later it was back.
+const VACANCY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const VACANCY = new RegExp('^(\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)\\tpid=\\d+\\tevent='
+  + '(?:restored original plugin bundle|restored removed root|recopied) (\\S+) .*\\(([^()]+)\\), (\\d+)' + FOUND_GONE + '$');
+
+function readVacancies(host, now = Date.now()) {
+  let text;
+  try { text = readFileSync(stateFile(host, WATCH_LOG), 'utf8'); } catch { return []; }
+  return text.split('\n').flatMap((line) => {
+    const match = line.trimEnd().match(VACANCY);
+    const back = match && Date.parse(match[1] + 'Z');
+    if (!match || !(now - back < VACANCY_WINDOW_MS)) return [];
+    const ms = Number(match[4]);
+    return [{ root: match[2], marketplace: match[3], foundGone: back - ms, ms }];
+  });
 }
 
 // Can this run be skipped? A plugin update reinstalls hooks.json in its
@@ -197,6 +220,7 @@ export function inspect(hostId) {
     roots: staleRoots(host),
     skills: staleSkills(host, SKILL_SOURCES),
     log: readLog(host),
+    vacancies: readVacancies(host),
   };
 }
 
