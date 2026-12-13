@@ -14,7 +14,9 @@
 //                                  [--data-root <profile>] [--dry-run]
 // Without either source flag, read the profile: the sources its skillLinks.discover finds (scripts/skill-sources.mjs, installed
 // beside this script), a skill name two of them ship left off every runner, or the skillLinks.sources it still lists. --exclude
-// names a source's checkout folder or, for a discovered one, its repository. --dry-run prints the plan and touches no runner.
+// names a source's checkout folder or, for a discovered one, its repository. --dry-run prints the plan and touches no runner. A host
+// named local runs every step on this machine instead of over ssh (ignored-sync reads the name the same way), so a sync can be tried
+// against a folder of its own.
 // Exit 0 when every host links every expected skill, 1 when one does not, 2 on a usage error.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -79,12 +81,13 @@ const installs = (values.install ?? []).map((spec) => {
 });
 const cache = path.join(os.homedir(), '.codex', 'plugins', 'cache');
 const dirs = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { return []; } };
+const byVersion = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 const plugins = (values.plugin ?? []).map((spec) => {
   const [plugin, skill] = spec.split('/');
   if (!plugin || !skill || !/^[\w.-]+$/.test(plugin + skill)) { console.error('--plugin takes <plugin>/<skill>, got ' + spec + '\n' + USAGE); process.exit(2); }
   for (const market of dirs(cache)) {
     if (!dirs(path.join(cache, market)).includes(plugin)) continue;
-    const version = dirs(path.join(cache, market, plugin)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).filter((v) => fs.existsSync(path.join(cache, market, plugin, v, 'skills', skill, 'SKILL.md'))).at(-1);
+    const version = dirs(path.join(cache, market, plugin)).sort(byVersion).filter((v) => fs.existsSync(path.join(cache, market, plugin, v, 'skills', skill, 'SKILL.md'))).at(-1);
     if (version) return { plugin, skill, version, from: path.join(cache, market, plugin, version, 'skills', skill) };
   }
   return { plugin, skill, missing: true };
@@ -109,16 +112,30 @@ if (values['dry-run']) { say('dry run: would sync', expected.length, 'skills to'
 const tool = (name) => { const g = path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git', 'usr', 'bin', name + '.exe'); return fs.existsSync(g) ? g : name; };
 const ssh = tool('ssh'), scp = tool('scp');
 const clean = (s) => String(s ?? '').replace(/#< CLIXML[\s\S]*$/, '').trim();
-const ps = (host, script, timeout = 900000) => spawnSync(ssh, ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', host, 'powershell', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from("$ProgressPreference='SilentlyContinue'; " + script, 'utf16le').toString('base64')], { encoding: 'utf8', windowsHide: true, timeout });
+const isLocal = (host) => host === 'local';
+const ps = (host, script, timeout = 900000) => {
+  const shell = ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from("$ProgressPreference='SilentlyContinue'; " + script, 'utf16le').toString('base64')];
+  const options = { encoding: 'utf8', windowsHide: true, timeout };
+  return isLocal(host) ? spawnSync('powershell', shell, options) : spawnSync(ssh, ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', host, 'powershell', ...shell], options);
+};
+// Copies a file to the path <to>, or a folder into the folder <to> under its own name, on the host: scp for a runner, a plain copy for local.
+const send = (host, from, to) => {
+  if (!isLocal(host)) return spawnSync(scp, ['-q', '-r', '-o', 'BatchMode=yes', from, host + ':' + to], { encoding: 'utf8', windowsHide: true, timeout: 300000 }).status;
+  try {
+    const folder = fs.statSync(from).isDirectory();
+    fs.cpSync(from, folder ? path.join(to, path.basename(from)) : to, { recursive: folder });
+    return 0;
+  } catch { return 1; }
+};
 const linker = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'link-skills.mjs');
 const linkerHash = createHash('sha256').update(fs.readFileSync(linker)).digest('hex').toUpperCase();
 let failed = 0;
 for (const host of hosts) {
   say(host, 'prepare', clean(ps(host, "New-Item -ItemType Directory -Force '" + root + "/bin','" + root + "/skill-src' | Out-Null; " + plan.map((p) => "if (-not (Test-Path '" + root + '/' + p.name + ".git')) { git init --bare -q '" + root + '/' + p.name + ".git'; 'created " + p.name + "' }").join('; ')).stdout).replace(/\r?\n/g, ' | ') || 'ready');
   const linkerState = clean(ps(host, "if ((Test-Path '" + root + "/bin/link-skills.mjs') -and (Get-FileHash -Algorithm SHA256 '" + root + "/bin/link-skills.mjs').Hash -eq '" + linkerHash + "') { 'current' } else { 'stale' }").stdout);
-  if (linkerState !== 'current' && spawnSync(scp, ['-q', '-o', 'BatchMode=yes', linker, host + ':' + root + '/bin/link-skills.mjs'], { encoding: 'utf8', windowsHide: true, timeout: 300000 }).status !== 0) { say(host, 'FAIL linker copy'); failed++; continue; }
+  if (linkerState !== 'current' && send(host, linker, root + '/bin/link-skills.mjs') !== 0) { say(host, 'FAIL linker copy'); failed++; continue; }
   for (const p of plan) {
-    const pushed = git(['-C', p.repo, 'push', '-q', '--force', '--receive-pack=git receive-pack', host + ':' + root + '/' + p.name + '.git', p.sha + ':refs/skills/main']);
+    const pushed = git(['-C', p.repo, 'push', '-q', '--force', ...(isLocal(host) ? [] : ['--receive-pack=git receive-pack']), (isLocal(host) ? '' : host + ':') + root + '/' + p.name + '.git', p.sha + ':refs/skills/main']);
     if (pushed.status !== 0) say(host, 'push', p.name, 'FAILED', clean(pushed.stderr).slice(-300));
   }
   if (plan.length) {
@@ -140,8 +157,19 @@ for (const host of hosts) {
   for (const p of plugins.filter((x) => !x.missing)) {
     const dest = root + '/skill-src/_plugins/' + p.plugin + '-' + p.version;
     const have = clean(ps(host, "if (Test-Path '" + dest + '/' + p.skill + "/SKILL.md') { 'have' } else { New-Item -ItemType Directory -Force '" + dest + "' | Out-Null; 'need' }").stdout);
-    if (have === 'need' && spawnSync(scp, ['-q', '-r', '-o', 'BatchMode=yes', p.from, host + ':' + dest + '/'], { encoding: 'utf8', windowsHide: true, timeout: 300000 }).status !== 0) { say(host, 'plugin', p.plugin + ':' + p.skill, 'COPY FAILED'); continue; }
-    ps(host, "$t = '" + (dest + '/' + p.skill).replaceAll('/', '\\') + "'; $l = Join-Path $HOME '" + skillRoot + '/' + p.skill + "'; $i = Get-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue; if ($i -and $i.LinkType -and $i.Target -ne $t) { Remove-Item -LiteralPath $l -Force; $i = $null }; if (-not $i) { New-Item -ItemType Junction -Path $l -Target $t | Out-Null }");
+    if (have === 'need' && send(host, p.from, dest + '/') !== 0) { say(host, 'plugin', p.plugin + ':' + p.skill, 'COPY FAILED'); continue; }
+    // The runner can hold a newer version than this machine's cache (another machine's run copied it), so the link goes to the newest
+    // version folder there that carries the skill, the copy just made included.
+    const held = clean(ps(host, "@(Get-ChildItem '" + root + "/skill-src/_plugins' -Directory | Where-Object { Test-Path (Join-Path $_.FullName '" + p.skill + "/SKILL.md') } | ForEach-Object { $_.Name }) -join ','").stdout).split(',');
+    const versions = held.filter((n) => n.startsWith(p.plugin + '-') && /^\d[\w.+-]*$/.test(n.slice(p.plugin.length + 1))).map((n) => n.slice(p.plugin.length + 1));
+    const version = [p.version, ...versions].sort(byVersion).at(-1);
+    const want = (root + '/skill-src/_plugins/' + p.plugin + '-' + version + '/' + p.skill).replaceAll('/', '\\');
+    // A junction is removed with Directory.Delete: Remove-Item asks to confirm a junction that has children, which the
+    // non-interactive session turns into an error, so a link to an older version was never replaced.
+    const linked = clean(ps(host, "$t = '" + want + "'; $l = Join-Path $HOME '" + skillRoot + '/' + p.skill + "'; $i = Get-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue; if ($i -and $i.LinkType -and $i.Target -ne $t) { [System.IO.Directory]::Delete($l); $i = $null }; if (-not $i) { New-Item -ItemType Junction -Path $l -Target $t | Out-Null }; @((Get-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue).Target) -join '|'").stdout);
+    const pointsAtWanted = linked.replace(/\\$/, '').toLowerCase() === want.toLowerCase();
+    say(host, pointsAtWanted ? 'plugin' : 'FAIL plugin', p.plugin + ':' + p.skill, pointsAtWanted ? '-> ' + p.plugin + '-' + version : 'links ' + (linked || 'nothing') + ', wanted ' + want);
+    if (!pointsAtWanted) failed++;
   }
   const listed = clean(ps(host, "@(Get-ChildItem (Join-Path $HOME '" + skillRoot + "') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | ForEach-Object { $_.Name }) -join ','").stdout);
   const there = new Set(listed.split(',').filter(Boolean)), missing = expected.filter((n) => !there.has(n));
