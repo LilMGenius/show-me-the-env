@@ -1,8 +1,9 @@
 // runner-skills reads the profile's skill sources and plans a runner sync without reaching a runner: --dry-run names each source with
 // the commit its origin/main holds and its skill count, the plugin skills from this machine's cache, and exits 2 on a usage error.
+// The host local runs a sync on this machine, which the plugin link tests below use to reach a real junction.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -115,5 +116,59 @@ test('a plugin skill missing from this machine\'s plugin cache fails the dry run
   const conflicting = run(['--host', 'runner-a', '--root', 'C:/runner', '--source', a, '--no-sources', '--dry-run'], env);
   assert.equal(conflicting.status, 2);
   assert.match(conflicting.stderr, /mutually exclusive/);
+});
+
+// A runner folder and a home on this machine, reached as the host local. The two omo skills are the ones a runner session names; a
+// version holds a skill when its folder under the plugin cache (or under the runner's _plugins folder) carries a SKILL.md.
+function localRunner(t) {
+  const root = mkdtempSync(path.join(realpathSync.native(os.tmpdir()), 'agenv-runner-skills-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = path.join(root, 'home');
+  const runner = path.join(root, 'runner').replaceAll('\\', '/');
+  mkdirSync(path.join(home, '.agents', 'skills'), { recursive: true });
+  const hold = (folder, skills) => {
+    for (const skill of skills) { mkdirSync(path.join(folder, skill), { recursive: true }); writeFileSync(path.join(folder, skill, 'SKILL.md'), '---\nname: ' + skill + '\n---\n'); }
+  };
+  return {
+    cacheHolds: (version, skills) => hold(path.join(home, '.codex', 'plugins', 'cache', 'market', 'omo', version, 'skills'), skills),
+    runnerHolds: (folder, skills) => hold(path.join(runner, 'skill-src', '_plugins', folder), skills),
+    sync: () => run(['--host', 'local', '--root', runner, '--no-sources', '--plugin', 'omo/ultrawork', '--plugin', 'omo/init-deep'], { USERPROFILE: home, HOME: home }),
+    linkedTo: (skill) => realpathSync(path.join(home, '.agents', 'skills', skill)),
+    folder: (name, skill) => realpathSync(path.join(runner, 'skill-src', '_plugins', name, skill)),
+  };
+}
+const WINDOWS_ONLY = process.platform !== 'win32' && 'a runner links plugin skills as Windows junctions';
+
+test('a plugin skill link made for an older omo version is linked again to a newer version this machine\'s cache holds', { skip: WINDOWS_ONLY }, (t) => {
+  const runner = localRunner(t);
+  runner.cacheHolds('5.1.90', ['ultrawork', 'init-deep']);
+  const first = runner.sync();
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.equal(runner.linkedTo('ultrawork'), runner.folder('omo-5.1.90', 'ultrawork'));
+
+  runner.cacheHolds('5.1.107', ['ultrawork', 'init-deep']);
+  const second = runner.sync();
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  for (const skill of ['ultrawork', 'init-deep']) assert.equal(runner.linkedTo(skill), runner.folder('omo-5.1.107', skill), skill + ' still links the older version');
+
+  const third = runner.sync();
+  assert.equal(third.status, 0, third.stdout + third.stderr);
+  assert.equal(runner.linkedTo('ultrawork'), runner.folder('omo-5.1.107', 'ultrawork'), 'a sync with nothing newer moves the link');
+});
+
+test('a plugin skill link follows the newest version folder the runner holds that carries the skill', { skip: WINDOWS_ONLY }, (t) => {
+  const runner = localRunner(t);
+  runner.cacheHolds('5.1.90', ['ultrawork', 'init-deep']);
+  assert.equal(runner.sync().status, 0);
+  runner.runnerHolds('omo-5.1.92', ['init-deep']);
+  runner.runnerHolds('omo-5.1.120', ['ultrawork']);
+  runner.runnerHolds('omo-5.1.200', ['init-deep']);
+  rmSync(path.join(runner.folder('omo-5.1.200', 'init-deep'), 'SKILL.md'));
+  runner.runnerHolds('omo-codex-9.9.9', ['ultrawork', 'init-deep']);
+
+  const again = runner.sync();
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.equal(runner.linkedTo('ultrawork'), runner.folder('omo-5.1.120', 'ultrawork'), 'the newest folder that holds the skill');
+  assert.equal(runner.linkedTo('init-deep'), runner.folder('omo-5.1.92', 'init-deep'), 'a folder without the skill file and another plugin\'s folder are not candidates');
 });
 
