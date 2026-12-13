@@ -33,7 +33,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { toPosix } from './env.mjs';
 import { bridgeEarlierLayouts, readCopyMark, RETIRED_PLUGINS } from './retired.mjs';
 import { oldestHostProcess } from './processes.mjs';
-import { captureBundles, fillEmptyRoot, forgetBundle, isRetainedRoot, readySpare, restoreBundle, retainedBundle, stageSpare, verifyBundle } from './retention.mjs';
+import { captureBundles, fillEmptyRoot, forgetBundle, isRetainedRoot, readySpare, restoreBundles, retainedBundle, stageSpare, verifyBundle } from './retention.mjs';
 
 // Keep a week's grace, and never expire a root a running host could still use.
 export const RECORD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -430,7 +430,10 @@ export const RESTORED_BY = { spare: 'from its spare', copy: 'by a copy of its bu
 // first: the ones a ready spare puts back by a rename, then the ones that need
 // a copy. Copying anything else (a new capture, a new spare) waits for a scan
 // that had nothing to restore, because an update removes its old versions one
-// after another and the next may already be gone (CASE-43).
+// after another and the next may already be gone (CASE-43). The vacant roots
+// with a ready spare are restored together, so the last of many an update
+// emptied at once does not wait for every other one (CASE-47); the copies
+// follow one after another.
 export function restoreStaleRoots(host, { reap = true, now, processStart, capture = false, changed = new Set(), onLine } = {}) {
   const started = Date.now();
   const plan = rootPlan(host, { now, refresh: true, processStart: reap ? processStart : () => -Infinity });
@@ -445,7 +448,29 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
   const rank = ({ s, vacant, spare }) => (isRemoval(s) ? 3 : !vacant ? 2 : spare ? 0 : 1);
   jobs.sort((a, b) => rank(a) - rank(b) || recency(b.s) - recency(a.s) || compareVersions(b.s.version, a.s.version));
   let restored = 0;
-  for (const { s, vacant, archive } of jobs) {
+  const back = ({ s, vacant, archive }, how, at = Date.now()) => {
+    restored++;
+    // Only discovery starts the grace period; a subsequent copy must not
+    // move the retirement cutoff or make the root live another week.
+    if (!plan.records.has(rootKey(s.root))) plan.remember(s.root, { version: s.currentVersion, same: s.samePlugin });
+    say((archive
+      ? 'restored original plugin bundle ' + s.plugin + '/' + s.version + ' (' + s.marketplace + ')'
+      : (s.state === 'missing' ? 'restored removed root ' : 'recopied ') + s.plugin + '/' + s.version
+        + ' as a copy of ' + s.currentVersion + ' for the sessions still running from it (' + s.marketplace + ')')
+      + (vacant ? ', ' + (at - started) + FOUND_GONE : '')
+      + (archive ? ', ' + RESTORED_BY[how] : ''));
+  };
+  const failed = (s, message) => say('could not restore ' + s.plugin + '/' + s.version + ' - ' + message);
+  const fromBundles = (group) => {
+    const unfinished = restoreBundles(host, group.map((job) => ({ ...job, root: job.s.root, bundle: job.archive })), (job, { how, error, at }) => {
+      if (error) failed(job.s, error.message);
+      else if (how) back(job, how, at);
+    });
+    for (const job of unfinished) failed(job.s, 'its restore had not finished a minute after the last one landed');
+  };
+  fromBundles(jobs.filter((job) => job.spare));
+  for (const job of jobs.filter((job) => !job.spare)) {
+    const { s, vacant, archive } = job;
     if (isRemoval(s)) {
       try {
         const placeholder = isEmptied(s.root, host) || (isRealDir(s.root) && copiedVersion(s.root) !== null) || isRetainedRoot(host, s.root);
@@ -464,24 +489,15 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
           : ', which ranked above the installed ' + s.currentVersion + ' so the host loaded it instead (') + s.marketplace + ')');
       continue;
     }
-    let how;
-    try {
-      how = archive ? restoreBundle(host, s.root, archive) : copyInto(s, host);
-      if (!how) continue;
-    } catch (e) {
-      say('could not restore ' + s.plugin + '/' + s.version + ' - ' + e.message);
+    if (archive) {
+      fromBundles([job]);
       continue;
     }
-    restored++;
-    // Only discovery starts the grace period; a subsequent copy must not
-    // move the retirement cutoff or make the root live another week.
-    if (!plan.records.has(rootKey(s.root))) plan.remember(s.root, { version: s.currentVersion, same: s.samePlugin });
-    say((archive
-      ? 'restored original plugin bundle ' + s.plugin + '/' + s.version + ' (' + s.marketplace + ')'
-      : (s.state === 'missing' ? 'restored removed root ' : 'recopied ') + s.plugin + '/' + s.version
-        + ' as a copy of ' + s.currentVersion + ' for the sessions still running from it (' + s.marketplace + ')')
-      + (vacant ? ', ' + (Date.now() - started) + FOUND_GONE : '')
-      + (archive ? ', ' + RESTORED_BY[how] : ''));
+    try {
+      if (copyInto(s, host)) back({ s, vacant, archive }, null);
+    } catch (e) {
+      failed(s, e.message);
+    }
   }
   for (const root of plan.expiredBundles) {
     try { forgetBundle(host, root); } catch (e) { say('could not remove retained ' + root + ' - ' + e.message); }

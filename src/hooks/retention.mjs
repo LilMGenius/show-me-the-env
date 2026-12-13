@@ -10,6 +10,7 @@
 import { constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative } from 'node:path';
+import { MessageChannel, receiveMessageOnPort, Worker, workerData } from 'node:worker_threads';
 
 const retained = (host, root) => join(host.stateDir, 'retained', relative(host.cacheDir, root));
 const shelf = (host, root) => join(retained(host, root), 'spare');
@@ -342,8 +343,9 @@ function publishSpare(spare, root, bundle) {
   }
 }
 
-// How a vacant root came back: 'spare', 'copy', or false when it was no longer vacant.
-export function restoreBundle(host, root, bundle) {
+// Put a vacant root back: 'spare', 'copy', or false when it was no longer vacant. The root is
+// whole when this returns, and confirmBundle checks it and writes its receipt.
+function placeBundle(host, root, bundle) {
   const spare = readySpare(host, root, bundle);
   const placed = spare ? publishSpare(spare, root, bundle) : null;
   if (placed === false) return false;
@@ -351,16 +353,120 @@ export function restoreBundle(host, root, bundle) {
     for (const name of readdirSync(bundle)) copyTree(join(bundle, name), join(target, name));
     verifyBundle(bundle, target);
   })) return false;
+  return placed ? 'spare' : 'copy';
+}
+
+function confirmBundle(host, root, bundle, how) {
   const id = fileId(root);
-  if (!placed) verifyBundle(bundle, root);
+  if (how === 'copy') verifyBundle(bundle, root);
   else if (!sameShape(bundle, root)) throw new Error('restored entry does not match its source: ' + root);
   if (id !== fileId(root)) throw new BundleChanged('restore directory was replaced: ' + root);
   const receipts = join(retained(host, root), 'restored');
   mkdirSync(receipts, { recursive: true });
   writeFileSync(join(receipts, id), '');
-  return placed ? 'spare' : 'copy';
 }
 
 export function forgetBundle(host, root) {
   if (host.loadsHighestVersion) rmSync(retained(host, root), { recursive: true, force: true });
 }
+
+// One plugin add can empty every earlier version at once (45 agenv roots on 2026-12-13), and a
+// restore is a few hundred milliseconds of reading, so roots put back one after another left the
+// last one vacant for 17 s while the first was back in 0.8 s (CASE-47). The roots are independent
+// (each has its own bundle, spare, claim and receipt), so threads restore them together, taking
+// the jobs in order. Each thread places every root it takes before it confirms any of them, since
+// a session's hooks run again once its root is whole, and the check after that only decides the
+// receipt. A worker that cannot start leaves its share to the others.
+// Eight threads put 45 roots back sooner than four or sixteen on a 24-thread runner: past eight
+// each restore slowed more than the extra threads gained.
+const RESTORE_THREADS = 8;
+const POOL = 'agenv-restore-pool';
+const NO_PROGRESS_MS = 60_000;
+const [NEXT, REPORTS] = [0, 1];
+
+const failure = (error) => ({ message: error.message, code: error.code });
+
+// Place the jobs this thread takes, up to the job before limit; returns the ones placed.
+function placeJobs(host, jobs, counter, report, limit = jobs.length) {
+  const placed = [];
+  for (let i; Atomics.load(counter, NEXT) < limit && (i = Atomics.add(counter, NEXT, 1)) < jobs.length;) {
+    try {
+      const how = placeBundle(host, jobs[i].root, jobs[i].bundle);
+      if (how) placed.push([i, { how, at: Date.now() }]);
+      else report(i, { how });
+    } catch (error) {
+      report(i, { error: failure(error) });
+    }
+  }
+  return placed;
+}
+
+function confirmJobs(host, jobs, placed, report) {
+  for (const [i, result] of placed) {
+    try {
+      confirmBundle(host, jobs[i].root, jobs[i].bundle, result.how);
+      report(i, result);
+    } catch (error) {
+      report(i, { ...result, error: failure(error) });
+    }
+  }
+}
+
+// Restore every job's root from its bundle, calling done(job, { how, error, at }) on this thread
+// as each finishes, at being the Date.now() its root was whole again; returns the jobs that never
+// finished. The first job, the root replaced last, is placed before any worker starts, as soon as
+// a root restored alone.
+export function restoreBundles(host, jobs, done) {
+  const counter = new Int32Array(new SharedArrayBuffer(8));
+  const list = jobs.map(({ root, bundle }) => ({ root, bundle }));
+  const pending = new Set(jobs.keys());
+  const land = (i, result) => {
+    pending.delete(i);
+    done(jobs[i], result);
+  };
+  const placed = placeJobs(host, list, counter, land, 1);
+  const ports = [];
+  const workers = [];
+  const shared = { stateDir: host.stateDir, cacheDir: host.cacheDir, loadsHighestVersion: host.loadsHighestVersion };
+  for (let i = 1; i < Math.min(jobs.length, RESTORE_THREADS); i++) {
+    const { port1, port2 } = new MessageChannel();
+    try {
+      workers.push(new Worker(new URL(import.meta.url), {
+        workerData: { [POOL]: { host: shared, jobs: list, counter: counter.buffer, port: port2 } }, transferList: [port2],
+      }));
+      ports.push(port1);
+    } catch {
+      port1.close();
+      break;
+    }
+  }
+  placed.push(...placeJobs(host, list, counter, land));
+  confirmJobs(host, list, placed, land);
+  let lastProgress = Date.now();
+  while (pending.size && Date.now() - lastProgress < NO_PROGRESS_MS) {
+    const seen = Atomics.load(counter, REPORTS);
+    for (const port of ports) {
+      for (let message; (message = receiveMessageOnPort(port));) {
+        lastProgress = Date.now();
+        land(message.message.index, message.message.result);
+      }
+    }
+    if (pending.size) Atomics.wait(counter, REPORTS, seen, 1000);
+  }
+  for (const port of ports) port.close();
+  for (const worker of workers) worker.unref();
+  return [...pending].map((i) => jobs[i]);
+}
+
+if (workerData?.[POOL]) {
+  const { host, jobs, counter, port } = workerData[POOL];
+  const shared = new Int32Array(counter);
+  const report = (index, result) => {
+    port.postMessage({ index, result });
+    Atomics.add(shared, REPORTS, 1);
+    Atomics.notify(shared, REPORTS);
+  };
+  confirmJobs(host, jobs, placeJobs(host, jobs, shared, report), report);
+  port.close();
+}
+
