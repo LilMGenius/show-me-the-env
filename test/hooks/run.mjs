@@ -936,6 +936,13 @@ test('CASE-43: removed roots come back before the watcher copies anything, the o
   assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
 });
 
+test('CASE-46: an emptied root goes back from its spare with as many writes for the bundle of the incident as for a small one', () => {
+  const result = spawnSync(process.execPath, ['--test', join(REPO, 'test/hooks/restore-scale.test.mjs')], {
+    encoding: 'utf8', windowsHide: true, timeout: 60_000,
+  });
+  assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
+});
+
 test('CASE-36: another plugin\'s version directory removed whole is restored', (sb) => {
   sb.install('shScript', 'case36b', 'codex');
   const old = stageCodexCache(sb, '1.0.0');
