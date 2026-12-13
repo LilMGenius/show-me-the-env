@@ -473,7 +473,9 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
   // The roots with no retained bundle, or no ready spare, come back by the copies that follow.
   const later = new Set();
   const fromBundles = (group, copy) => {
-    const unfinished = restoreBundles(host, group.map((job) => ({ ...job, copy })), (job, { how, error, later: noSpare, ...times }) => {
+    const unfinished = restoreBundles(host, group.map((job) => ({ ...job, copy })), (job, { how, error, later: noSpare, again, ...times }) => {
+      // A root that changed while it was restored was taken back out before it is put back again (CASE-48).
+      if (again) say('took back ' + job.s.plugin + '/' + job.s.version + ' (' + job.s.marketplace + ') - ' + again);
       if (error) failed(job.s, error.message);
       else if (noSpare) later.add(job.root);
       else if (how) back(job, how, times);
