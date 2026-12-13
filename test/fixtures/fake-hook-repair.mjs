@@ -41,7 +41,10 @@ export function machine(home, extra = {}) {
   writeFileSync(path.join(plugin, 'package.json'), JSON.stringify({ name: 'show-me-the-env', version: VERSION }));
   command(tools, 'claude', HOST('claude'));
   command(tools, 'codex', HOST('codex'));
-  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'));
+  // A run inside a Claude Code or Codex session inherits its CLAUDE_CONFIG_DIR or CODEX_HOME, which the adapter reads
+  // before the home; leaving them out keeps every host file under the fake home.
+  const own = new Set(['PATH', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME']);
+  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !own.has(k.toUpperCase())));
   const log = path.join(home, 'calls.log');
   const env = { ...base, PATH: tools + path.delimiter + path.dirname(process.execPath), FAKE_HOME: home, FAKE_LOG: log, FAKE_HOOKS_STATE: path.join(home, 'hooks-state'), ...extra };
   // freshWhich answers nothing, so no step can reach a command on the person's own PATH.
