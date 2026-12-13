@@ -422,11 +422,14 @@ const isRemoval = (s) => s.state === 'shadowing' || s.state === 'lapsed' || s.st
 export const FOUND_GONE = ' ms after this scan found it gone';
 export const RESTORED_BY = { spare: 'from its spare', copy: 'by a copy of its bundle' };
 // Then the stages of that restore: when the scan found the root gone, and how many ms later the
-// restore of the root started, the root was whole again and it was checked against its bundle, so
-// the log tells where the time went (CASE-48). Status reads these back too.
-export const STAGES = '; found (\\S+Z), started \\+(\\d+) ms, placed \\+(\\d+) ms, confirmed \\+(\\d+) ms';
-const stages = (found, { started, placed, confirmed }) => '; found ' + new Date(found).toISOString()
-  + ', started +' + (started - found) + ' ms, placed +' + (placed - found) + ' ms, confirmed +' + (confirmed - found) + ' ms';
+// restore of the root started, the check of what goes in ended, the root was whole again and it was
+// checked against its bundle, so the log tells where the time went (CASE-48) and placed minus
+// started splits into checking and moving (CASE-49). Status reads these back too, and a line
+// written before the check had its own stage still parses.
+export const STAGES = '; found (\\S+Z), started \\+(\\d+) ms(?:, checked \\+(\\d+) ms)?, placed \\+(\\d+) ms, confirmed \\+(\\d+) ms';
+const stages = (found, { started, checked, placed, confirmed }) => '; found ' + new Date(found).toISOString()
+  + ', started +' + (started - found) + ' ms, checked +' + (checked - found) + ' ms, placed +' + (placed - found)
+  + ' ms, confirmed +' + (confirmed - found) + ' ms';
 
 // Restore every root staleRoots finds broken, and take away every one that
 // shadows the installed version or outlived its record; returns one line per
@@ -509,10 +512,12 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
     }
     try {
       const started = Date.now();
-      if (copyInto(s, host)) {
+      // copyInto says when it checked the copy, or true for a root that was not vacant.
+      const checked = copyInto(s, host);
+      if (checked) {
         // A copy of the install is checked before it goes in, so it is confirmed once it is placed.
         const placed = Date.now();
-        back(job, null, { started, placed, confirmed: placed });
+        back(job, null, { started, checked, placed, confirmed: placed });
       }
     } catch (e) {
       failed(s, e.message);
