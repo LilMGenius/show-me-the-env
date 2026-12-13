@@ -215,30 +215,53 @@ function present(path) {
   try { return lstatSync(path); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
+// A rename onto a file replaces it on Windows, so a directory moves only where nothing is yet.
+function movedInto(source, target) {
+  if (present(target)) return false;
+  try {
+    renameSync(source, target);
+    return true;
+  } catch (error) {
+    if (['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) return false;
+    throw error;
+  }
+}
+
 // Publish exclusively into an open directory that Windows may not let us rename.
-// The links are to our own staged copies on this volume; removing staging leaves real files.
+// Each top-level directory of our staged tree moves in by one rename, so the
+// writes do not grow with the bundle and the root is whole again in a few
+// operations (CASE-46); each top-level file goes in by a link, which fails
+// rather than replace a file an installer wrote meanwhile. A directory Windows
+// will not move, as while a scanner holds a file in it, goes in by links to its
+// files. All of it is our own staged copy on this volume; removing staging
+// leaves real files.
 function publishInPlace(staged, root, rootId) {
   const written = [];
-  const publish = (source, target) => {
+  const publish = (source, target, top) => {
     if (fileId(root) !== rootId) throw new BundleChanged('restore directory was replaced: ' + root);
     const stagedInfo = lstatSync(source, { bigint: true });
     const directory = stagedInfo.isDirectory();
+    if (directory && top && movedInto(source, target)) {
+      written.push([target, stagedInfo, source]);
+      return;
+    }
     if (directory) mkdirSync(target);
     else linkSync(source, target);
     written.push([target, directory ? lstatSync(target, { bigint: true }) : stagedInfo]);
     if (directory) {
-      for (const name of readdirSync(source).sort()) publish(join(source, name), join(target, name));
+      for (const name of readdirSync(source).sort()) publish(join(source, name), join(target, name), false);
     }
   };
   try {
-    for (const name of readdirSync(staged).sort()) publish(join(staged, name), join(root, name));
+    for (const name of readdirSync(staged).sort()) publish(join(staged, name), join(root, name), true);
   } catch (error) {
-    for (const [target, ours] of written.reverse()) {
+    for (const [target, ours, movedFrom] of written.reverse()) {
       if (fileId(root) !== rootId) break;
       try {
         const live = lstatSync(target, { bigint: true });
         if (identity(live) !== identity(ours)) continue;
-        if (ours.isDirectory()) rmdirSync(target); // do not remove an installer's files
+        if (movedFrom) renameSync(target, movedFrom); // a moved directory goes back whole
+        else if (ours.isDirectory()) rmdirSync(target); // do not remove an installer's files
         else if (live.mtimeNs === ours.mtimeNs && live.size === ours.size) unlinkSync(target);
       } catch (rollbackError) {
         if (!['ENOENT', 'ENOTEMPTY'].includes(rollbackError.code)) {
