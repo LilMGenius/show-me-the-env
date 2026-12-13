@@ -1,6 +1,55 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.126.4": {
+      "commits": [
+        {
+          "type": "docs",
+          "scope": "readme",
+          "subject": "a first reader met profile and digest before their meaning",
+          "breaking": false,
+          "bullets": [
+            "The Quickstart says what a profile folder holds and what a digest names",
+            "The comparison names its two homes as they were, and the pin limit names the profile manifest",
+            "The capture record says in plainer words what the QA case compares"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "readme",
+          "subject": "the page still described the screens the window replaced",
+          "breaking": false,
+          "bullets": [
+            "The ui and desktop rows describe the one screen and its sections, and the queue stub agenv --help lists has a row",
+            "The UI default says where the launch secret is kept, what ends the session and that an approval sends only the digest shown",
+            "Limitations and Source of truth link the gap list and the run record"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "release-docs",
+          "subject": "the README picture showed a view the screen dropped",
+          "breaking": false,
+          "bullets": [
+            "The capture is now the first screen of agenv ui on the invented profile in test/fixtures/readme-profile.json: Load chosen, three files, the scopes with one refused, the Load plan digest and the approval under the last row, 1440 wide in light mode",
+            "The case waits for the fonts, images, scopes, plan and doctor before it reads or captures",
+            "Only the header machine name is replaced, inside the case; the captured profile and state folders stand outside any home",
+            "window.json records what the screen showed, and the check fails when the engine window or the agenv ui command shows something else",
+            "README and the run record state the recorded wall time, and a run that leaves the capture alone checks that sentence"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "specs",
+          "subject": "the adapter list carried a retired skill's call name",
+          "breaking": false,
+          "bullets": [
+            "The list of video controllers is $adapters; the old $video matched the retired call form of daedal-games:video",
+            "What the spec reader prints is unchanged"
+          ]
+        }
+      ]
+    },
     "0.126.3": {
       "commits": [
         {

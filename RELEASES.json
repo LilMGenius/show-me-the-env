@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.126.4",
+      "tag": "v0.126.4",
+      "at": "2026-12-13T22:07:28+09:00",
+      "through": "f9138928df531d2dc01640ca182433f70af38f73",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "release-docs",
+          "subject": "the README picture showed a view the screen dropped",
+          "breaking": false,
+          "sha": "a063921bb061b6b78ea4bd563239e90aaa53a21b"
+        }
+      ]
+    },
+    {
       "version": "0.126.3",
       "tag": "v0.126.3",
       "at": "2026-12-13T14:01:17+09:00",
