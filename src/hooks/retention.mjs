@@ -343,12 +343,13 @@ function publishSpare(spare, root, bundle) {
   }
 }
 
-// Put a vacant root back: 'spare', 'copy', or false when it was no longer vacant. The root is
-// whole when this returns, and confirmBundle checks it and writes its receipt.
-function placeBundle(host, root, bundle) {
+// Put a vacant root back: 'spare', 'copy', false when it was no longer vacant, or null when it has no
+// ready spare and copy is not set. The root is whole when this returns a way, and confirmBundle checks
+// it and writes its receipt.
+function placeBundle(host, root, bundle, copy) {
   const spare = readySpare(host, root, bundle);
   const placed = spare ? publishSpare(spare, root, bundle) : null;
-  if (placed === false) return false;
+  if (placed === false || (placed === null && !copy)) return placed;
   if (placed === null && !fillEmptyRoot(root, (target) => {
     for (const name of readdirSync(bundle)) copyTree(join(bundle, name), join(target, name));
     verifyBundle(bundle, target);
@@ -386,14 +387,18 @@ const [NEXT, REPORTS] = [0, 1];
 
 const failure = (error) => ({ message: error.message, code: error.code });
 
-// Place the jobs this thread takes, up to the job before limit; returns the ones placed.
+// Place the jobs this thread takes, up to the job before limit; returns the ones placed. Each root's
+// retained bundle and spare are looked up as its job is taken, so the first root goes back without
+// waiting for the lookups of all the others (CASE-48); a root with no bundle, or without a ready spare
+// when the job may not copy, is reported as left for the copies that follow.
 function placeJobs(host, jobs, counter, report, limit = jobs.length) {
   const placed = [];
   for (let i; Atomics.load(counter, NEXT) < limit && (i = Atomics.add(counter, NEXT, 1)) < jobs.length;) {
     try {
-      const how = placeBundle(host, jobs[i].root, jobs[i].bundle);
-      if (how) placed.push([i, { how, at: Date.now() }]);
-      else report(i, { how });
+      const bundle = retainedBundle(host, jobs[i].root);
+      const how = bundle && placeBundle(host, jobs[i].root, bundle, jobs[i].copy);
+      if (how) placed.push([i, { how, at: Date.now(), bundle }]);
+      else report(i, how === false ? { how } : { later: true });
     } catch (error) {
       report(i, { error: failure(error) });
     }
@@ -402,9 +407,9 @@ function placeJobs(host, jobs, counter, report, limit = jobs.length) {
 }
 
 function confirmJobs(host, jobs, placed, report) {
-  for (const [i, result] of placed) {
+  for (const [i, { bundle, ...result }] of placed) {
     try {
-      confirmBundle(host, jobs[i].root, jobs[i].bundle, result.how);
+      confirmBundle(host, jobs[i].root, bundle, result.how);
       report(i, result);
     } catch (error) {
       report(i, { ...result, error: failure(error) });
@@ -412,13 +417,14 @@ function confirmJobs(host, jobs, placed, report) {
   }
 }
 
-// Restore every job's root from its bundle, calling done(job, { how, error, at }) on this thread
-// as each finishes, at being the Date.now() its root was whole again; returns the jobs that never
-// finished. The first job, the root replaced last, is placed before any worker starts, as soon as
-// a root restored alone.
+// Restore every job's root from its retained bundle, from its spare or, where job.copy is set, by a
+// copy, calling done(job, { how, error, at, later }) on this thread as each finishes, at being the
+// Date.now() its root was whole again and later saying it had no bundle or no ready spare to take;
+// returns the jobs that never finished. The first job, the root replaced last, is placed before any
+// worker starts, as soon as a root restored alone.
 export function restoreBundles(host, jobs, done) {
   const counter = new Int32Array(new SharedArrayBuffer(8));
-  const list = jobs.map(({ root, bundle }) => ({ root, bundle }));
+  const list = jobs.map(({ root, copy }) => ({ root, copy: Boolean(copy) }));
   const pending = new Set(jobs.keys());
   const land = (i, result) => {
     pending.delete(i);

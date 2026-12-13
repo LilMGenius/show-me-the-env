@@ -432,8 +432,10 @@ export const RESTORED_BY = { spare: 'from its spare', copy: 'by a copy of its bu
 // that had nothing to restore, because an update removes its old versions one
 // after another and the next may already be gone (CASE-43). The vacant roots
 // with a ready spare are restored together, so the last of many an update
-// emptied at once does not wait for every other one (CASE-47); the copies
-// follow one after another.
+// emptied at once does not wait for every other one (CASE-47), and the thread
+// that takes a root looks up its bundle and spare, so the first root does not
+// wait for the lookups of all the others (CASE-48); the copies follow one after
+// another.
 export function restoreStaleRoots(host, { reap = true, now, processStart, capture = false, changed = new Set(), onLine } = {}) {
   const started = Date.now();
   const plan = rootPlan(host, { now, refresh: true, processStart: reap ? processStart : () => -Infinity });
@@ -442,35 +444,39 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
   const jobs = plan.findings.filter((s) => s.state !== 'restored').map((s) => {
     const st = lstatOf(s.root);
     const vacant = !isRemoval(s) && (!st || (st.isDirectory() && !childNames(s.root).length));
-    const archive = vacant && (!s.samePlugin || !outranks(host, s.version, s.currentVersion)) && retainedBundle(host, s.root);
-    return { s, vacant, archive, spare: Boolean(archive && readySpare(host, s.root, archive)) };
+    // A root ranked above the install goes back as a copy of the install, never as its own bundle.
+    const retains = vacant && host.loadsHighestVersion && (!s.samePlugin || !outranks(host, s.version, s.currentVersion));
+    return { s, vacant, retains, root: s.root };
   });
-  const rank = ({ s, vacant, spare }) => (isRemoval(s) ? 3 : !vacant ? 2 : spare ? 0 : 1);
+  const rank = ({ s, vacant }) => (isRemoval(s) ? 2 : !vacant ? 1 : 0);
   jobs.sort((a, b) => rank(a) - rank(b) || recency(b.s) - recency(a.s) || compareVersions(b.s.version, a.s.version));
   let restored = 0;
-  const back = ({ s, vacant, archive }, how, at = Date.now()) => {
+  const back = ({ s, vacant }, how, at = Date.now()) => {
     restored++;
     // Only discovery starts the grace period; a subsequent copy must not
     // move the retirement cutoff or make the root live another week.
     if (!plan.records.has(rootKey(s.root))) plan.remember(s.root, { version: s.currentVersion, same: s.samePlugin });
-    say((archive
+    say((how
       ? 'restored original plugin bundle ' + s.plugin + '/' + s.version + ' (' + s.marketplace + ')'
       : (s.state === 'missing' ? 'restored removed root ' : 'recopied ') + s.plugin + '/' + s.version
         + ' as a copy of ' + s.currentVersion + ' for the sessions still running from it (' + s.marketplace + ')')
       + (vacant ? ', ' + (at - started) + FOUND_GONE : '')
-      + (archive ? ', ' + RESTORED_BY[how] : ''));
+      + (how ? ', ' + RESTORED_BY[how] : ''));
   };
   const failed = (s, message) => say('could not restore ' + s.plugin + '/' + s.version + ' - ' + message);
-  const fromBundles = (group) => {
-    const unfinished = restoreBundles(host, group.map((job) => ({ ...job, root: job.s.root, bundle: job.archive })), (job, { how, error, at }) => {
+  // The roots with no retained bundle, or no ready spare, come back by the copies that follow.
+  const later = new Set();
+  const fromBundles = (group, copy) => {
+    const unfinished = restoreBundles(host, group.map((job) => ({ ...job, copy })), (job, { how, error, at, later: noSpare }) => {
       if (error) failed(job.s, error.message);
+      else if (noSpare) later.add(job.root);
       else if (how) back(job, how, at);
     });
     for (const job of unfinished) failed(job.s, 'its restore had not finished a minute after the last one landed');
   };
-  fromBundles(jobs.filter((job) => job.spare));
-  for (const job of jobs.filter((job) => !job.spare)) {
-    const { s, vacant, archive } = job;
+  fromBundles(jobs.filter((job) => job.retains), false);
+  for (const job of jobs.filter((job) => !job.retains || later.has(job.root))) {
+    const { s, vacant } = job;
     if (isRemoval(s)) {
       try {
         const placeholder = isEmptied(s.root, host) || (isRealDir(s.root) && copiedVersion(s.root) !== null) || isRetainedRoot(host, s.root);
@@ -489,12 +495,12 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
           : ', which ranked above the installed ' + s.currentVersion + ' so the host loaded it instead (') + s.marketplace + ')');
       continue;
     }
-    if (archive) {
-      fromBundles([job]);
+    if (job.retains && retainedBundle(host, s.root)) {
+      fromBundles([job], true);
       continue;
     }
     try {
-      if (copyInto(s, host)) back({ s, vacant, archive }, null);
+      if (copyInto(s, host)) back(job, null);
     } catch (e) {
       failed(s, e.message);
     }
