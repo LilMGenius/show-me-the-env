@@ -122,26 +122,41 @@ function point(paths, revision) {
   try { renameSync(pending, paths.pointer); } finally { rmSync(pending, { force: true }); }
 }
 
+const WATCHING = /\tpid=\d+\tstate=watching\b/;
+const readLog = (home) => readText(statusLog(home)).split('\n');
+
 function readiness(home) {
-  return readText(statusLog(home)).split('\n').findLast((line) => /\tpid=\d+\tstate=watching\b/.test(line));
+  return readLog(home).findLast((line) => WATCHING.test(line));
 }
 
 const receiptPid = (receipt) => Number(receipt?.match(/\tpid=(\d+)\t/)?.[1]);
 
-async function startWatcher(scheduler, paths, home, revision, oldReceipt) {
-  requireSuccess(scheduler.start);
-  // A real repair scan can include the Windows process table and copying the
-  // installed bundles. Wait for the watcher, not just schtasks accepting /Run.
-  const deadline = Date.now() + 20_000;
+// Start the watcher and wait for its first scan: state=watching in the log, written by the one watcher
+// running from revision. A real repair scan can include the Windows process table and copying the
+// installed bundles, so this waits for the watcher, not just schtasks accepting /Run. Every effect is
+// an argument, so the wait can be checked against a stand-in scheduler, process table, log and clock.
+export async function awaitFirstScan({ start, readLog: lines, watchers, revision, now = Date.now, sleep = delay }) {
+  const earlier = new Set(lines());
+  start();
+  const deadline = now() + 20_000;
   do {
-    const receipt = readiness(home);
-    if (receipt && receipt !== oldReceipt) {
-      const watchers = watcherProcesses(paths);
-      if (watchers.length === 1 && watchers[0].pid === receiptPid(receipt) && watchers[0].revision === revision) return;
+    const receipt = lines().findLast((line) => WATCHING.test(line));
+    if (receipt && !earlier.has(receipt)) {
+      const running = watchers();
+      if (running.length === 1 && running[0].pid === receiptPid(receipt) && running[0].revision === revision) return;
     }
-    await delay(100);
-  } while (Date.now() < deadline);
+    await sleep(100);
+  } while (now() < deadline);
   throw new Error('the watcher did not record a successful first scan');
+}
+
+function startWatcher(scheduler, paths, home, revision) {
+  return awaitFirstScan({
+    start: () => requireSuccess(scheduler.start),
+    readLog: () => readLog(home),
+    watchers: () => watcherProcesses(paths),
+    revision,
+  });
 }
 
 // The release before this one registered the job as another task, ran it from a version tree of its
@@ -221,7 +236,7 @@ export async function installWatch(node) {
       if (previous !== revision) point(paths, revision);
       if (existing?.running) { requireSuccess(scheduler.stop); stopped = true; }
       stopWatchers(watcherProcesses(paths));
-      await startWatcher(scheduler, paths, home, revision, last);
+      await startWatcher(scheduler, paths, home, revision);
     } catch (error) {
       try {
         if (readTask(name)?.running) requireSuccess(scheduler.stop);
@@ -229,7 +244,7 @@ export async function installWatch(node) {
         if (!existing) requireSuccess(scheduler.unregister);
         if (previous !== revision) point(paths, previous);
         if (stopped && previous) {
-          await startWatcher(scheduler, paths, home, previous, readiness(home));
+          await startWatcher(scheduler, paths, home, previous);
         }
       } catch (rollback) { throw new Error(error.message + '; restoring the old watcher failed: ' + rollback.message); }
       throw error;
