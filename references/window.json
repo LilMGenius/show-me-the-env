@@ -1,8 +1,57 @@
 {
-  "sha256": "8df2cd14a01bf5167e335c01870ddb305ca14830b5f49868a2c39a798e4fc407",
-  "secrets": "not included",
-  "view": "This machine",
-  "width": 1280,
-  "wallMs": 6152,
-  "producedBy": "node scripts/qa.mjs --case release-docs --variant happy --param write-screenshot=1"
+  "sha256": "e67711e87a7b9f27fcccd180c8115797dd1be763d3947561dd1bc32afbb0d7ce",
+  "view": "Load from profile",
+  "width": 1440,
+  "colorScheme": "light",
+  "image": [
+    1440,
+    1018
+  ],
+  "wallMs": 2684,
+  "producedBy": "node scripts/qa.mjs --case release-docs --variant happy --param write-screenshot=1",
+  "profile": "test/fixtures/readme-profile.json",
+  "machine": "sample-desk",
+  "digest": "9e04a934",
+  "state": {
+    "secrets": "not included",
+    "direction": "Load from profile",
+    "summary": "3 files to apply on this machine.",
+    "rows": [
+      "configs/app-001/settings.json: set up",
+      "configs/app-002/settings.json: set up",
+      "configs/app-003/settings.json: set up"
+    ],
+    "scopes": [
+      {
+        "name": "Whole profile",
+        "checked": true,
+        "refused": false
+      },
+      {
+        "name": "build-image",
+        "checked": false,
+        "refused": false
+      },
+      {
+        "name": "docs-only",
+        "checked": false,
+        "refused": false
+      },
+      {
+        "name": "old-image",
+        "checked": false,
+        "refused": true
+      }
+    ],
+    "plan": {
+      "title": "Load plan",
+      "state": "Waiting for approval",
+      "covers": "This digest covers 3 steps."
+    },
+    "approval": {
+      "namesThePlanDigest": true,
+      "underTheLastRow": true
+    },
+    "sectionsOpen": 0
+  }
 }

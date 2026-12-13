@@ -2,7 +2,9 @@
 
 ## Window
 
-Request: open `agenv ui` on an empty example profile and show the default **This machine** view. The [capture](window.jpg) was taken on Windows using an invented profile. [Capture metadata](window.json) records its SHA-256, the default secrets setting and elapsed wall time from server start through browser capture and shutdown. The [release-docs QA case](../test/cases/release-docs.mjs) checks the running view against it and can regenerate the image. The run used no paid services.
+Request: open `agenv ui` on the [invented example profile](../test/fixtures/readme-profile.json) and show the screen it first opens on, 1440 pixels wide in light mode: **Load from profile** chosen, three files to apply, the profile's three scopes beside **Whole profile** with one of them refused, the Load plan with its digest, and the Approve button under the ledger's last row. The [capture](window.jpg) is the whole page, taken on Windows once the fonts, the images, the scopes and the plan had loaded. The profile was written into a folder outside any user home, and the machine name in the header is an invented one that the QA case puts in place of this computer's; nothing else on the screen is replaced.
+
+[Capture metadata](window.json) records the image's SHA-256, the view, the width, the plan digest on the Approve button, what the screen showed, the command that produced it and the wall time: 2,684 milliseconds from server start through browser capture and shutdown. The [release-docs QA case](../test/cases/release-docs.mjs) starts the screen on that profile again, from the engine in its own process and through the `agenv ui` command, and fails when either shows something else than the record; `--param write-screenshot=1` retakes the image and its metadata. The version and the clock time in the picture are those of the run. The run used no paid services.
 
 ## One setting, two homes
 

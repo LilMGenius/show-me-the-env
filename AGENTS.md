@@ -47,7 +47,7 @@ Start at the entry point, then follow the implementation, packaging and checks:
 | `pwsh -NoProfile -File ./scripts/bootstrap.ps1 -DryRun -DataRoot ./test/fixtures/profile` | Checks the bootstrap plan without applying it. |
 | `node --test scripts/skill-meta.test.mjs` | Verifies skill names, metadata, host registration and the README index. |
 | `node tools/llms-doc.mjs --check` | Confirms the web-chat index and full text match the sources. `test/llms-doc.test.mjs` enforces it in Repo verification; regenerate with `--write`. |
-| `node scripts/qa.mjs --case release-docs --variant happy --evidence-dir <output>` | Runs README's Quickstart in disposable homes, checks public claims and checks the screenshot against the running UI. Use `--param rc=<candidate folder>` to test a built binary or `--param write-screenshot=1` to retake the image. |
+| `node scripts/qa.mjs --case release-docs --variant happy --evidence-dir <output>` | Runs README's Quickstart in disposable homes, checks public claims and checks the screenshot against the running UI on the profile in `test/fixtures/readme-profile.json`. Use `--param rc=<candidate folder>` to test a built binary or `--param write-screenshot=1` to retake the image; a retake measures a new wall time, which README and `references/readme-runs.md` must then state. |
 | `node scripts/qa.mjs --case journey-<name> --live <guest> --evidence-dir <output>` | Checks the installed release candidate on a clean guest. A passing Repo check or dry run is not live evidence. |
 
 ## Working rules
