@@ -6,9 +6,9 @@ Save your coding-agent setup in a Git profile and restore it from a reviewed pla
 
 Tool and settings coverage varies by platform; see [what has been verified](references/support.md) before relying on a restore.
 
-![The agenv This machine view with an empty profile and Secrets: not included](references/window.jpg)
+![The agenv browser screen on an invented profile: Load from profile chosen, three files to apply, three scopes beside Whole profile with one refused, the Load plan with its digest, and the Approve button under the last row](references/window.jpg)
 
-[Capture record](references/readme-runs.md#window): `agenv ui` on an empty example profile, showing the default settings. The capture took 6,152 milliseconds; this is not a startup benchmark.
+[Capture record](references/readme-runs.md#window): `agenv ui` as it first opens, on an invented example profile and machine name. The ledger lists what a load would change on this machine, and its one Approve button, named with the first eight characters of the plan's digest, comes after the last row. The capture took 2,684 milliseconds; this is not a startup benchmark.
 
 ## Install
 

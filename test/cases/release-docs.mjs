@@ -7,9 +7,13 @@
 // forecast numbers or star counts, that the five adoption counts stay apart, and that
 // references/support.md is what scripts/support-doc.mjs renders. It then follows the README
 // quickstart in an empty home (the package bin, or a release candidate's binary with --param
-// rc=<folder>), and checks the README capture against the running window: its recorded Secrets
-// state is the default configuration's and the window shows it, and shows the other state when
-// configured (Arcadea PR #8). --param write-screenshot=1 retakes references/window.jpg first.
+// rc=<folder>), and checks the README capture against the running window. The capture is the first
+// screen of agenv ui on the invented profile test/fixtures/readme-profile.json describes: Load chosen,
+// three files to apply, the profile's scopes with one refused, the Load plan with its digest and the
+// approval under the ledger's last row, 1440 wide in light mode. Its recorded state is what the
+// window shows on that profile, from the engine in this process and from agenv ui as a command, and
+// the window shows the other Secrets state when configured (Arcadea PR #8). --param
+// write-screenshot=1 retakes references/window.jpg and references/window.json first.
 // failure injects an unmeasured speed claim, an endorsement and an unbacked privacy claim into a
 // copy of the README and requires each to be caught. live follows the quickstart on a clean guest.
 import { spawn, spawnSync } from "node:child_process"
@@ -17,9 +21,12 @@ import { createHash } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { openJournal } from "../../src/journal.mjs"
+import { createEngine } from "../../src/ui/engine.mjs"
+import { startUiServer } from "../../src/ui/server.mjs"
 import { ROOT } from "../helpers/harness.mjs"
 import { findBrowser, launchBrowser } from "../helpers/browser.mjs"
-import { ready, setup, startUi } from "./desktop-ui.mjs"
+import { ready, startUi } from "./desktop-ui.mjs"
 
 export const name = "release-docs"
 export const tier = "F"
@@ -27,6 +34,10 @@ export const tier = "F"
 const BIN = path.join(ROOT, "bin", "agenv.mjs")
 const SHOT = path.join(ROOT, "references", "window.jpg")
 const SHOT_META = path.join(ROOT, "references", "window.json")
+const EXAMPLE = "test/fixtures/readme-profile.json"
+const VIEW = { name: "Load from profile", width: 1440, height: 900, colorScheme: "light" }
+// The engine reads the header's machine name from this computer; the capture shows this invented one.
+const MACHINE = "sample-desk"
 const DEFAULT_SECRETS = "not included"
 const json = (t) => { try { return JSON.parse(t) } catch { return null } }
 const sha = (f) => createHash("sha256").update(readFileSync(f)).digest("hex")
@@ -195,56 +206,129 @@ function hostRunner(ctx) {
   return { run, ui, home: ctx.home, otherMachine, restored: () => (otherHome ? readFileSync(path.join(otherHome, ".codex", "config.toml"), "utf8") : null), runner: rc ? "candidate " + exe : "bin/agenv.mjs" }
 }
 
+// A home, a state folder and the committed example profile written out under one folder, so nothing
+// the window reads or writes is a tracked file or this computer's home.
+function exampleWorld(ctx, base) {
+  const home = path.join(base, "home"), dataRoot = path.join(base, "profile"), stateRoot = path.join(base, "state")
+  mkdirSync(home, { recursive: true })
+  for (const [rel, body] of Object.entries(JSON.parse(readFileSync(path.join(ROOT, EXAMPLE), "utf8")).files)) {
+    mkdirSync(path.dirname(path.join(dataRoot, rel)), { recursive: true })
+    writeFileSync(path.join(dataRoot, rel), JSON.stringify(body) + "\n")
+  }
+  const env = { ...ctx.env(), HOME: home, USERPROFILE: home, AGENV_STATE_ROOT: stateRoot }
+  for (const k of Object.keys(env)) if (/^AGENV_(DATA|CATALOG|INSTALL)_ROOT$/.test(k)) delete env[k]
+  return { base, home, dataRoot, stateRoot, env }
+}
+
+// agenv ui's engine and server in this process, started as src/ui/command.mjs starts them, so the one
+// fact the header takes from this computer, its name, is replaced here and by no product setting.
+async function serveExample(w) {
+  const m = { home: w.home, stateRoot: w.stateRoot, installRoot: path.join(w.base, "tools"), platform: process.platform, arch: process.arch, env: w.env, journal: () => openJournal({ stateRoot: w.stateRoot, home: w.home }) }
+  const engine = createEngine({ "data-root": w.dataRoot, "state-root": w.stateRoot }, m)
+  const session = engine.session
+  engine.session = async () => { const s = await session(); return { ...s, session: { ...s.session, machine: MACHINE } } }
+  const server = await startUiServer({ engine, distDir: path.join(ROOT, "ui", "dist"), logDir: path.join(w.stateRoot, "logs", "ui") })
+  return { url: server.url, stop: () => server.close(), digest: async () => (await engine.loadPlan())?.plan?.digest ?? null }
+}
+
+// The first screen has loaded when the scopes, the plan's digest and its approval are drawn, doctor
+// has answered, and the fonts and images are in.
+const DRAWN = `document.querySelectorAll('#ledger input[type=radio][name=scope]').length > 1
+  && document.querySelector('#ledger .approve button') && document.querySelector('.plan .digest b')
+  && !document.querySelector('#ledger .read-line').textContent.includes('reading this machine')
+  && document.fonts.status === 'loaded' && [...document.images].every((image) => image.complete)`
+const SHOWN = `(() => {
+  const text = (el) => el?.innerText.trim() ?? null
+  const fact = (name) => text([...document.querySelectorAll('.facts dt')].find((l) => l.textContent === name)?.nextElementSibling)
+  const ledger = document.querySelector('#ledger')
+  const rows = [...ledger.querySelectorAll('table.rows tbody tr:not(.group)')]
+  const button = ledger.querySelector('.approve button')
+  const digest = text(document.querySelector('.plan .digest b'))
+  return {
+    machine: fact('Machine'),
+    digest,
+    secrets: fact('Secrets'),
+    direction: ledger.querySelector('[aria-pressed=true]')?.firstChild.textContent ?? null,
+    summary: text(ledger.querySelector('.fade > p.sub')),
+    rows: rows.map((r) => text(r.querySelector('.res')) + ': ' + text(r.querySelector('.pl'))).sort(),
+    scopes: [...ledger.querySelectorAll('input[type=radio][name=scope]')].map((i) => ({ name: text(i.labels[0]), checked: i.checked, refused: i.disabled })),
+    plan: { title: text(document.querySelector('.plan h2')), state: text(document.querySelector('.plan .badge.state')), covers: [...document.querySelectorAll('.plan p')].map(text).find((t) => t.startsWith('This digest covers')) ?? null },
+    approval: { namesThePlanDigest: Boolean(digest) && text(button) === 'Approve ' + digest, underTheLastRow: rows.length > 0 && button.getBoundingClientRect().top >= rows.at(-1).getBoundingClientRect().bottom },
+    sectionsOpen: document.querySelectorAll('details[open]').length,
+  }
+})()`
+// What a capture records and a later window must show again: everything read above but the machine
+// name and the digest, which follow the computer and the folders a run uses.
+const stateOf = (shown) => { if (!shown) return null; const { machine, digest, ...state } = shown; return state }
+const same = (a, b) => Boolean(a) && JSON.stringify(a) === JSON.stringify(b)
+
+// Reads the first screen; with shot, also keeps a picture of the whole page at the view's width.
+async function readWindow(ctx, exe, url, shot = null) {
+  let b = null
+  try {
+    b = await launchBrowser(ctx, exe)
+    await b.viewport(VIEW.width, VIEW.height)
+    await b.colorScheme(VIEW.colorScheme)
+    await b.goto(url)
+    if (!await ready(b) || !await b.waitFor(DRAWN, 60_000)) return null
+    const shown = await b.evaluate(SHOWN)
+    if (!shot) return { shown, image: null }
+    // A page taller than the viewport draws a scrollbar that narrows it, so the picture is taken with
+    // the viewport as tall as the page.
+    await b.viewport(VIEW.width, Math.max(VIEW.height, await b.evaluate("document.documentElement.scrollHeight")))
+    await b.evaluate("document.activeElement?.blur(); true")
+    await new Promise((r) => setTimeout(r, 150))
+    const image = await b.capture(shot)
+    return { shown, image: [image.width, image.height] }
+  } finally { b?.close() }
+}
+
 // The capture's recorded state against the running window, default and with secrets included.
 async function checkScreenshot(ctx) {
   const exe = findBrowser()
   if (!exe) return ctx.inconclusive("no Chrome or Edge on this machine to read the window")
-  const s = setup(ctx)
   const capture = Boolean(ctx.params["write-screenshot"])
-  let demoRoot = null
-  const facts = async (extra, capture) => {
-    const srv = await startUi(ctx, s, extra)
+  let neutral = null
+  // agenv ui as a person starts it, on its own copy of the example profile.
+  const command = async (extra) => {
+    const srv = await startUi(ctx, exampleWorld(ctx, ctx.tmp("agenv-ui")), extra)
     if (!srv) return null
-    let b = null
-    try {
-      b = await launchBrowser(ctx, exe)
-      await b.viewport(1280, 800)
-      await b.colorScheme("light")
-      await b.goto(srv.url)
-      if (!await ready(b)) return null
-      const shown = await b.waitFor(`(() => {
-        const value = [...document.querySelectorAll('.facts dt')]
-          .find((label) => label.textContent === 'Secrets')?.nextElementSibling?.textContent;
-        return value && value !== '…' && document.fonts.status === 'loaded'
-          && [...document.images].every((image) => image.complete) ? value : null;
-      })()`)
-      if (capture && shown) { await b.evaluate("document.activeElement?.blur(); true"); await b.capture(SHOT) }
-      return shown
-    } finally { b?.close(); await srv.stop() }
+    try { return (await readWindow(ctx, exe, srv.url))?.shown ?? null } finally { await srv.stop() }
   }
   try {
+    let base = ctx.tmp("readme-window")
     if (capture) {
+      // The header shows the profile and state folders, so the captured ones stand outside any home.
       const drive = process.platform === "win32" ? (process.env.SystemDrive ?? "C:") + "\\" : os.tmpdir()
-      const example = path.join(drive, "agenv-demo")
-      mkdirSync(example) // Refuse to reuse or remove a directory this run did not create.
-      demoRoot = example
-      s.dataRoot = path.join(example, "my-env")
-      mkdirSync(s.dataRoot)
-      writeFileSync(path.join(s.dataRoot, "manifest.json"), JSON.stringify({ files: [], dirs: [], tools: [] }))
+      base = path.join(drive, "agenv-sample")
+      mkdirSync(base) // Refuse to reuse or remove a directory this run did not create.
+      neutral = base
     }
+    const w = exampleWorld(ctx, base)
     const started = performance.now()
-    const shown = await facts([], capture)
+    const srv = await serveExample(w)
+    let read = null
+    try { read = await readWindow(ctx, exe, srv.url, capture ? SHOT : null) } finally { await srv.stop() }
     const wallMs = Math.round(performance.now() - started)
+    const shown = read?.shown ?? null
+    const planned = await srv.digest()
     if (capture && shown) {
-      writeFileSync(SHOT_META, JSON.stringify({ sha256: sha(SHOT), secrets: shown, view: "This machine", width: 1280, wallMs, producedBy: "node scripts/qa.mjs --case release-docs --variant happy --param write-screenshot=1" }, null, 2) + "\n")
+      writeFileSync(SHOT_META, JSON.stringify({ sha256: sha(SHOT), view: VIEW.name, width: VIEW.width, colorScheme: VIEW.colorScheme, image: read.image, wallMs, producedBy: "node scripts/qa.mjs --case release-docs --variant happy --param write-screenshot=1", profile: EXAMPLE, machine: MACHINE, digest: shown.digest, state: stateOf(shown) }, null, 2) + "\n")
     }
     const meta = existsSync(SHOT_META) ? json(readFileSync(SHOT_META, "utf8")) : null
-    ctx.check("readme-capture-is-recorded", Boolean(meta) && existsSync(SHOT) && sha(SHOT) === meta.sha256 && readFileSync(path.join(ROOT, "README.md"), "utf8").includes("](references/window.jpg)"), { meta })
-    ctx.check("capture-state-matches-running-window", meta?.secrets === DEFAULT_SECRETS && shown === DEFAULT_SECRETS, { recorded: meta?.secrets, shown })
-    const included = await facts(["--include-secrets"], false)
-    ctx.check("window-follows-configured-state", included === "included in save and load", { shown: included })
+    const readme = readFileSync(path.join(ROOT, "README.md"), "utf8")
+    ctx.check("readme-capture-is-recorded", Boolean(meta) && existsSync(SHOT) && sha(SHOT) === meta.sha256 && meta.view === VIEW.name && meta.width === VIEW.width && meta.colorScheme === VIEW.colorScheme && readme.includes("](references/window.jpg)") && readme.includes("](references/readme-runs.md#window)"), { sha256: meta?.sha256, view: meta?.view, width: meta?.width, colorScheme: meta?.colorScheme, wallMs: meta?.wallMs, producedBy: meta?.producedBy })
+    // README and the run record state the capture's wall time; a retake measures a new one, so the
+    // sentence is checked by the next run that leaves the capture as it is.
+    const stated = Number(meta?.wallMs).toLocaleString("en-US") + " milliseconds"
+    if (capture) ctx.notRun("capture-time-is-the-recorded-one", "this run retook the capture; README.md and references/readme-runs.md must now say " + stated)
+    else ctx.check("capture-time-is-the-recorded-one", readme.includes(stated) && readFileSync(path.join(ROOT, "references", "readme-runs.md"), "utf8").includes(stated), { recorded: stated })
+    const plain = await command([])
+    ctx.check("capture-state-matches-running-window", same(meta?.state, stateOf(shown)) && same(meta?.state, stateOf(plain)) && shown.machine === MACHINE + " (this one)" && shown.approval.namesThePlanDigest && shown.approval.underTheLastRow && planned?.slice(0, 8) === shown.digest, { recorded: meta?.state ?? null, shown: stateOf(shown), agenvUi: stateOf(plain), machine: shown?.machine ?? null, digest: shown?.digest ?? null, engineDigest: planned?.slice(0, 8) ?? null })
+    const included = await command(["--include-secrets"])
+    ctx.check("window-follows-configured-state", meta?.state?.secrets === DEFAULT_SECRETS && plain?.secrets === DEFAULT_SECRETS && included?.secrets === "included in save and load", { recorded: meta?.state?.secrets ?? null, default: plain?.secrets ?? null, included: included?.secrets ?? null })
   } finally {
-    if (demoRoot) rmSync(demoRoot, { recursive: true, force: true })
+    if (neutral) rmSync(neutral, { recursive: true, force: true })
   }
 }
 

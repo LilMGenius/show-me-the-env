@@ -1,0 +1,52 @@
+{
+  "$comment": "An invented profile for the README capture; every name and value in it is made up. The release-docs QA case writes these files into a disposable folder and opens agenv ui on it. scopes/old-image.json names a file the profile does not hold, so a load refuses that scope.",
+  "files": {
+    "manifest.json": {
+      "files": [
+        {
+          "repo": "configs/app-001/settings.json",
+          "live": "{HOME}/.app-001/settings.json"
+        },
+        {
+          "repo": "configs/app-002/settings.json",
+          "live": "{HOME}/.app-002/settings.json"
+        },
+        {
+          "repo": "configs/app-003/settings.json",
+          "live": "{HOME}/.app-003/settings.json"
+        }
+      ],
+      "dirs": [],
+      "tools": []
+    },
+    "configs/app-001/settings.json": {
+      "theme": "dark",
+      "invented": true
+    },
+    "configs/app-002/settings.json": {
+      "theme": "dark",
+      "invented": true
+    },
+    "configs/app-003/settings.json": {
+      "theme": "dark",
+      "invented": true
+    },
+    "scopes/build-image.json": {
+      "$comment": "An invented machine image.",
+      "files": [
+        "configs/app-001/settings.json",
+        "configs/app-002/settings.json"
+      ]
+    },
+    "scopes/docs-only.json": {
+      "files": [
+        "configs/app-003/settings.json"
+      ]
+    },
+    "scopes/old-image.json": {
+      "files": [
+        "configs/legacy/settings.json"
+      ]
+    }
+  }
+}
