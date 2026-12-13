@@ -1,6 +1,43 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.126.6": {
+      "commits": [
+        {
+          "type": "docs",
+          "scope": "hooks",
+          "subject": "many roots emptied at once by one update had no case",
+          "breaking": false,
+          "bullets": [
+            "CASE-47 in docs/hook-cases/restore-speed.md writes the 2026-12-13 23:39 restores, 0.8 s for the newest root and 17.1 s for the last of one scan, with the runner measurements of 45 emptied roots before and after they were restored together",
+            "Its row in HOOK-CASES.md, and HOOKS.md says the roots one scan finds vacant go back together"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "roots one update emptied together came back one at a time",
+          "breaking": false,
+          "bullets": [
+            "restoreBundles in retention.mjs restores the roots of one scan with ready spares on up to eight threads, the root replaced last placed first before any worker starts",
+            "Each thread places every root it takes before it confirms any, so a root is whole again without waiting on the check of another; the check before a spare goes in, the check after, the receipt and the rollback stay as they were",
+            "restoreStaleRoots hands the roots with a ready spare to it together, then restores the rest one after another in the same order as before",
+            "On a 24-thread runner the last of 45 emptied roots is back 0.35 to 0.49 s after the scan, 5 to 7.5 times one root alone, where it was 1.6 to 1.7 s"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "the last of 45 emptied roots waited for every other one",
+          "breaking": false,
+          "bullets": [
+            "restore-many empties 45 roots with ready spares in one scan and expects the last back within a few times one root restored alone",
+            "On the code before CASE-47 the last was back 21 to 26 times one root alone, 1.6 to 1.7 s, and the test fails",
+            "run.mjs runs it as the CASE-47 test"
+          ]
+        }
+      ]
+    },
     "0.126.5": {
       "commits": [
         {
