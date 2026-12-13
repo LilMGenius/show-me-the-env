@@ -131,23 +131,46 @@ function readiness(home) {
 
 const receiptPid = (receipt) => Number(receipt?.match(/\tpid=(\d+)\t/)?.[1]);
 
+// How long install-watch waits for a new watcher's first scan (CASE-49). The cap is 150 s, about three
+// times the 49 s the leader's first scan after an update of 41 roots took, the one measurement; a
+// watcher that has written to the log and then writes nothing for 60 s, over three times the 18.1 s
+// the slowest single restore of that update took (a copy of one agenv root read back byte for byte,
+// the work of staging a spare), has stopped; one that is not in the process table 20 s after /Run,
+// the deadline that covered whole first scans before, never started.
+export const FIRST_SCAN = { capMs: 150_000, quietMs: 60_000, appearMs: 20_000, pollMs: 500 };
+
 // Start the watcher and wait for its first scan: state=watching in the log, written by the one watcher
 // running from revision. A real repair scan can include the Windows process table and copying the
-// installed bundles, so this waits for the watcher, not just schtasks accepting /Run. Every effect is
-// an argument, so the wait can be checked against a stand-in scheduler, process table, log and clock.
+// installed bundles, so this waits for the watcher, not just schtasks accepting /Run, and a watcher
+// alive and writing its own lines is still starting: only one that exits, never starts, stops writing
+// or passes the cap has failed. A watcher of an earlier release writes nothing before state=watching,
+// so until its first line it is judged by the process table alone. Every effect is an argument, so the
+// wait can be checked against a stand-in scheduler, process table, log and clock.
 export async function awaitFirstScan({ start, readLog: lines, watchers, revision, now = Date.now, sleep = delay }) {
+  const { capMs, quietMs, appearMs, pollMs } = FIRST_SCAN;
+  const fail = (why) => new Error('the watcher did not record a successful first scan: ' + why);
   const earlier = new Set(lines());
   start();
-  const deadline = now() + 20_000;
-  do {
-    const receipt = lines().findLast((line) => WATCHING.test(line));
-    if (receipt && !earlier.has(receipt)) {
-      const running = watchers();
-      if (running.length === 1 && running[0].pid === receiptPid(receipt) && running[0].revision === revision) return;
+  const began = now();
+  let seen = false;
+  let mark = '';
+  let moved = began;
+  for (;;) {
+    const running = watchers();
+    const ours = new Set(running.filter((w) => w.revision === revision).map((w) => w.pid));
+    const own = lines().filter((line) => !earlier.has(line) && ours.has(receiptPid(line)));
+    if (running.length === 1 && ours.size === 1 && own.some((line) => WATCHING.test(line))) return;
+    if (ours.size) seen = true;
+    else if (seen) throw fail('it exited');
+    else if (now() - began >= appearMs) throw fail('it did not start within ' + appearMs / 1000 + ' s');
+    if (own.length && own.length + own.at(-1) !== mark) {
+      mark = own.length + own.at(-1);
+      moved = now();
     }
-    await sleep(100);
-  } while (now() < deadline);
-  throw new Error('the watcher did not record a successful first scan');
+    if (own.length && now() - moved >= quietMs) throw fail('it wrote nothing to root-watch.log for ' + quietMs / 1000 + ' s');
+    if (now() - began >= capMs) throw fail('it was still scanning after ' + capMs / 1000 + ' s');
+    await sleep(pollMs);
+  }
 }
 
 function startWatcher(scheduler, paths, home, revision) {

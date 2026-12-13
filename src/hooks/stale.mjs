@@ -445,8 +445,11 @@ const stages = (found, { started, checked, placed, confirmed }) => '; found ' + 
 // that takes a root looks up its bundle and spare, so the first root does not
 // wait for the lookups of all the others (CASE-48); the copies follow one after
 // another.
-export function restoreStaleRoots(host, { reap = true, now, processStart, capture = false, changed = new Set(), onLine } = {}) {
+// progress, when set, is called between the longer steps of the scan, so a first scan can show it is
+// still working (CASE-49).
+export function restoreStaleRoots(host, { reap = true, now, processStart, capture = false, changed = new Set(), onLine, progress } = {}) {
   const plan = rootPlan(host, { now, refresh: true, processStart: reap ? processStart : () => -Infinity });
+  progress?.();
   const lines = [];
   const say = (line) => { lines.push(line); onLine?.(line); };
   const jobs = plan.findings.filter((s) => s.state !== 'restored').map((s) => {
@@ -529,9 +532,10 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
   // A scan that does not capture hands the roots that changed to the next one.
   let retry = new Set(changed);
   if (capture && host.loadsHighestVersion && !restored) {
-    const captured = captureBundles(host, plan.installedRootsNow.map((root) => [root, rootKey(root)]), { reap, changed });
+    const captured = captureBundles(host, plan.installedRootsNow.map((root) => [root, rootKey(root)]), { reap, changed, progress });
     captured.lines.forEach(say);
     retry = captured.retry;
+    progress?.();
     stageNextSpare(host, plan, say);
   }
   if (plan.changed || lines.length) writeRecords(host, plan.records);
