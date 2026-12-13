@@ -93,8 +93,8 @@ PowerShell 7 is the shared implementation, so a check that passes on one platfor
 
 | Surface | Measured | Where |
 | --- | --- | --- |
-| `verify.ps1 -Mode Repo`, `bootstrap.ps1 -DryRun` against the synthetic profile in `test/fixtures/profile` | yes on Windows and Linux; macOS red on its one run | CI matrix: windows-latest and ubuntu-latest on every push; the weekly macos-latest leg, refused hosted minutes for the account's spending limit from 2026-11-03, first started on 2026-12-07 (verify run 47709248212) and failed in `verify.ps1 -Mode Repo`; it is skipped while `RUNNER_MODE` is self-hosted |
-| `.sh` and `.command` syntax | yes on Linux | CI, ubuntu-latest; the macos-latest leg as above |
+| `verify.ps1 -Mode Repo`, `bootstrap.ps1 -DryRun` against the synthetic profile in `test/fixtures/profile` | yes on Windows, Linux and macOS | CI matrix: windows-latest and ubuntu-latest on every push; macos-latest weekly and on a manual run, green in verify run 47743745894 (2026-12-07, 5e51559) after weekly run 47709248212 failed that day; macOS is skipped while `RUNNER_MODE` is self-hosted |
+| `.sh` and `.command` syntax | yes on Linux and macOS | CI, ubuntu-latest; the macos-latest leg as above |
 | `verify.ps1 -Mode Live`, scheduled task, PATH and env writes | yes, Windows only | the capture machine |
 | POSIX side effects of a real restore: rc-file PATH append, env values reaching a new shell, `.command` double-click and its elevation prompt | no | a dry run never executes a step body, and no macOS or Linux machine has run one |
 
