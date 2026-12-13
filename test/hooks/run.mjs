@@ -943,6 +943,30 @@ test('CASE-46: an emptied root goes back from its spare with as many writes for 
   assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
 });
 
+// Codex keeps no record of a hook that failed, so after the watcher has put a root back nothing but
+// its own log says a session's hooks failed in between (CASE-46).
+test('CASE-46: status lists the roots the watcher found vacant in the last 24 hours, and what a hook run from one exited with', (sb) => {
+  sb.install('shScript', 'demo', 'codex');
+  const stamp = (ago) => new Date(Date.now() - ago).toISOString().replace(/\.\d+Z$/, '');
+  const hour = 3600000;
+  mkdirSync(join(sb.home, '.codex/agenv-hooks'), { recursive: true });
+  writeFileSync(join(sb.home, '.codex/agenv-hooks/root-watch.log'), [
+    stamp(25 * hour) + '\tpid=7\tevent=restored original plugin bundle omo/5.1.100 (sisyphuslabs), 9000 ms after this scan found it gone',
+    stamp(2 * hour) + '\tpid=7\tstate=watching',
+    stamp(hour + 19000) + '\tpid=7\tevent=bundle still changing; will retry preservation on the next scan: C:/cache/sisyphuslabs/omo/5.1.107',
+    stamp(hour) + '\tpid=7\tevent=restored original plugin bundle omo/5.1.107 (sisyphuslabs), 18144 ms after this scan found it gone',
+    stamp(hour - 10000) + '\tpid=7\tevent=restored removed root agenv/0.1.0 as a copy of 0.2.0 for the sessions still running from it (show-me-the-env), 376397 ms after this scan found it gone',
+    stamp(hour - 20000) + '\tpid=7\tevent=recopied demo/1.0.0 as a copy of 1.1.0 for the sessions still running from it (test)',
+  ].join('\n') + '\n');
+  const out = statusOf(sb, 'codex');
+  assert(/omo\/5\.1\.107 \(sisyphuslabs\)\s+found gone \d{4}-\d\d-\d\d \d\d:\d\d:\d\d.*, back 18\.1 s later/.test(out), 'status must list the vacancy of omo 5.1.107, got:\n' + out);
+  assert(/agenv\/0\.1\.0 \(show-me-the-env\)\s+found gone .*, back 376\.4 s later/.test(out), 'a root restored as a copy was vacant too, got:\n' + out);
+  assert(!out.includes('5.1.100'), 'a vacancy older than 24 hours is left out, got:\n' + out);
+  assert(!/demo\/1\.0\.0 \(test\)\s+found gone/.test(out), 'a recopy of a root that was never vacant is no vacancy, got:\n' + out);
+  assert(/-196608/.test(out) && /node exits 1/.test(out) && /pwsh 7 exits 64/.test(out),
+    'status must say what a hook run from a vacant root exits with, got:\n' + out);
+});
+
 test('CASE-36: another plugin\'s version directory removed whole is restored', (sb) => {
   sb.install('shScript', 'case36b', 'codex');
   const old = stageCodexCache(sb, '1.0.0');
