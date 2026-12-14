@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.7",
+      "tag": "v0.128.7",
+      "at": "2026-12-15T08:44:24+09:00",
+      "through": "224b5380577f0b35c31cb7f7afea95f380b99836",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "runner-skills",
+          "subject": "plugin skills a real folder held failed every run",
+          "breaking": false,
+          "sha": "4650494e03c81f23d357aae106606931276be5ab"
+        }
+      ]
+    },
+    {
       "version": "0.128.6",
       "tag": "v0.128.6",
       "at": "2026-12-15T07:49:58+09:00",

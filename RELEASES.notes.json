@@ -1,6 +1,40 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.7": {
+      "commits": [
+        {
+          "type": "docs",
+          "scope": "ignored",
+          "subject": "the ledger size comment named two private repositories",
+          "breaking": false,
+          "bullets": [
+            "src/ignored/scan.mjs: the comment beside MAX_BYTES gives the two done ledgers' sizes without the names of the repositories that hold them",
+            "Evidence: rg -n -i \"daedal|coggs\" src/ignored finds nothing after this commit"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "runner-skills",
+          "subject": "plugin skills a real folder held failed every run",
+          "breaking": false,
+          "bullets": [
+            "scripts/runner-skills.mjs: a real folder under a plugin skill name is moved aside whole into skill-src/_replaced, as a source skill one is, and the skill is linked",
+            "scripts/runner-skills.mjs: the plugin skills of a host take three shell calls and the copies it lacks, where each took three calls: 17 plugins took 13 to 21 s apiece on each runner from the leader on 2026-12-15, and the 03:05 run passed its 30-minute limit"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "runner-skills",
+          "subject": "a real folder under a plugin skill linked nothing",
+          "breaking": false,
+          "bullets": [
+            "test/runner-skills.test.mjs: a runner home holding a real folder under a plugin skill name must get the folder moved aside whole into skill-src/_replaced and the skill linked; red at 453fc50, which linked nothing and failed the skill",
+            "evidence: on 2026-12-15 every runner held real folders under ast-grep, ulw-execute and programming, and the 05:05 and 06:05 runs each ended with 11 FAIL plugin lines"
+          ]
+        }
+      ]
+    },
     "0.128.6": {
       "commits": [
         {
