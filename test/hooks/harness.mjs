@@ -177,6 +177,12 @@ function makeSandbox() {
   writeFileSync(installed, JSON.stringify({ version: 2, plugins: {} }));
 
   const codexPlugins = [];
+  // Every sandbox answers `codex plugin list` itself, an empty list until a test installs a Codex plugin, since
+  // a heal of every host otherwise ran the machine's own codex, whose answer follows its version: on 2026-12-15 a runner's
+  // codex 0.173.0 printed no list, so CASE-32 read "plugin list unread" there and failed, while the leader's 0.177.4 passed.
+  writeFileSync(join(dir, 'codex-plugins.json'), JSON.stringify({ installed: codexPlugins }));
+  writeFileSync(join(dir, 'codex.mjs'), CODEX_STUB);
+  writeFileSync(join(dir, 'codex.cmd'), '@"' + process.execPath + '" "' + join(dir, 'codex.mjs') + '" %*\r\n');
   // The per-prompt guard hands its heal to a background worker (CASE-44); a
   // test reads what the heal did once every worker it started has ended.
   const stateDirs = [join(home, '.claude/agenv-hooks'), join(home, '.codex/agenv-hooks')];
@@ -240,9 +246,6 @@ function makeSandbox() {
         pluginId: name + '@test', name, installed: true, enabled: true, source: { path },
       });
       writeFileSync(join(dir, 'codex-plugins.json'), JSON.stringify({ installed: codexPlugins }));
-      writeFileSync(join(dir, 'codex.mjs'), CODEX_STUB);
-      writeFileSync(join(dir, 'codex.cmd'),
-        '@"' + process.execPath + '" "' + join(dir, 'codex.mjs') + '" %*\r\n');
       return path;
     },
 
