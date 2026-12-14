@@ -3,7 +3,7 @@
 // The host local runs a sync on this machine, which the plugin link tests below use to reach a real junction.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -230,6 +230,8 @@ function localRunner(t) {
     for (const skill of skills) { mkdirSync(path.join(folder, skill), { recursive: true }); writeFileSync(path.join(folder, skill, 'SKILL.md'), '---\nname: ' + skill + '\n---\n'); }
   };
   return {
+    home,
+    root: runner,
     cacheHolds: (version, skills) => hold(path.join(home, '.codex', 'plugins', 'cache', 'market', 'omo', version, 'skills'), skills),
     runnerHolds: (folder, skills) => hold(path.join(runner, 'skill-src', '_plugins', folder), skills),
     sync: () => run(['--host', 'local', '--root', runner, '--no-sources', '--plugin', 'omo/ultrawork', '--plugin', 'omo/init-deep'], { USERPROFILE: home, HOME: home }),
@@ -276,5 +278,22 @@ test('a plugin skill link follows the newest version folder the runner holds tha
   assert.equal(again.status, 0, again.stdout + again.stderr);
   assert.equal(runner.linkedTo('ultrawork'), runner.folder('omo-5.1.120', 'ultrawork'), 'the newest folder that holds the skill');
   assert.equal(runner.linkedTo('init-deep'), runner.folder('omo-5.1.92', 'init-deep'), 'a folder without the skill file and another plugin\'s folder are not candidates');
+});
+
+// On 2026-12-15 each runner held a real folder (no link) under ast-grep, ulw-execute and programming in ~/.agents/skills, and the sync
+// read it, linked nothing and failed those plugin skills on every run (11 FAIL lines at 05:05 and 06:05). Like a source skill's, a
+// folder in the way is moved aside whole into skill-src/_replaced, never deleted, and the link is made.
+test('a real folder under a plugin skill\'s name is moved aside whole and the skill linked', { skip: WINDOWS_ONLY }, (t) => {
+  const runner = localRunner(t);
+  runner.cacheHolds('5.1.90', ['ultrawork', 'init-deep']);
+  const old = path.join(runner.home, '.agents', 'skills', 'ultrawork');
+  mkdirSync(old, { recursive: true });
+  writeFileSync(path.join(old, 'SKILL.md'), '---\nname: ultrawork\n---\nan earlier hand copy\n');
+  const r = runner.sync();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(runner.linkedTo('ultrawork'), runner.folder('omo-5.1.90', 'ultrawork'));
+  const aside = readdirSync(path.join(runner.root, 'skill-src', '_replaced')).filter((n) => n.startsWith('ultrawork-'));
+  assert.equal(aside.length, 1, 'the old folder is kept aside');
+  assert.match(readFileSync(path.join(runner.root, 'skill-src', '_replaced', aside[0], 'SKILL.md'), 'utf8'), /an earlier hand copy/);
 });
 
