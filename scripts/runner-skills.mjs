@@ -197,22 +197,40 @@ for (const host of hosts) {
       if (!ok) failed++;
     }
   }
-  for (const p of plugins.filter((x) => !x.missing)) {
-    const dest = root + '/skill-src/_plugins/' + p.plugin + '-' + p.version;
-    const have = clean(ps(host, "if (Test-Path '" + dest + '/' + p.skill + "/SKILL.md') { 'have' } else { New-Item -ItemType Directory -Force '" + dest + "' | Out-Null; 'need' }").stdout);
-    if (have === 'need' && send(host, p.from, dest + '/') !== 0) { say(host, 'plugin', p.plugin + ':' + p.skill, 'COPY FAILED'); continue; }
-    // The runner can hold a newer version than this machine's cache (another machine's run copied it), so the link goes to the newest
+  // The plugin skills cost three shell calls and the copies a runner lacks, where each took three calls of its own: seventeen of them
+  // took 13 to 21 s apiece on each runner from the leader on 2026-12-15, and the 03:05 run passed the task's 30 minutes. The first call
+  // lists every skill folder the runner's _plugins holds, one makes the folders the copies go into, and the last links them all.
+  const usable = plugins.filter((x) => !x.missing);
+  if (usable.length) {
+    const held = new Set(clean(ps(host, "Get-ChildItem '" + root + "/skill-src/_plugins' -Directory -ErrorAction SilentlyContinue | ForEach-Object { $v = $_.Name; Get-ChildItem -LiteralPath $_.FullName -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | ForEach-Object { $v + '/' + $_.Name } }").stdout).split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+    const need = usable.filter((p) => !held.has(p.plugin + '-' + p.version + '/' + p.skill));
+    if (need.length) ps(host, need.map((p) => "New-Item -ItemType Directory -Force '" + root + '/skill-src/_plugins/' + p.plugin + '-' + p.version + "' | Out-Null").join('; '));
+    const copyFailed = new Set();
+    for (const p of need) {
+      if (send(host, p.from, root + '/skill-src/_plugins/' + p.plugin + '-' + p.version + '/') === 0) held.add(p.plugin + '-' + p.version + '/' + p.skill);
+      else { say(host, 'plugin', p.plugin + ':' + p.skill, 'COPY FAILED'); copyFailed.add(p); }
+    }
+    // The runner can hold a newer version than this machine's cache (another machine's run copied it), so each link goes to the newest
     // version folder there that carries the skill, the copy just made included.
-    const held = clean(ps(host, "@(Get-ChildItem '" + root + "/skill-src/_plugins' -Directory | Where-Object { Test-Path (Join-Path $_.FullName '" + p.skill + "/SKILL.md') } | ForEach-Object { $_.Name }) -join ','").stdout).split(',');
-    const versions = held.filter((n) => n.startsWith(p.plugin + '-') && /^\d[\w.+-]*$/.test(n.slice(p.plugin.length + 1))).map((n) => n.slice(p.plugin.length + 1));
-    const version = [p.version, ...versions].sort(byVersion).at(-1);
-    const want = (root + '/skill-src/_plugins/' + p.plugin + '-' + version + '/' + p.skill).replaceAll('/', '\\');
-    // A junction is removed with Directory.Delete: Remove-Item asks to confirm a junction that has children, which the
-    // non-interactive session turns into an error, so a link to an older version was never replaced.
-    const linked = clean(ps(host, "$t = '" + want + "'; $l = Join-Path $HOME '" + skillRoot + '/' + p.skill + "'; $i = Get-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue; if ($i -and $i.LinkType -and $i.Target -ne $t) { [System.IO.Directory]::Delete($l); $i = $null }; if (-not $i) { New-Item -ItemType Junction -Path $l -Target $t | Out-Null }; @((Get-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue).Target) -join '|'").stdout);
-    const pointsAtWanted = linked.replace(/\\$/, '').toLowerCase() === want.toLowerCase();
-    say(host, pointsAtWanted ? 'plugin' : 'FAIL plugin', p.plugin + ':' + p.skill, pointsAtWanted ? '-> ' + p.plugin + '-' + version : 'links ' + (linked || 'nothing') + ', wanted ' + want);
-    if (!pointsAtWanted) failed++;
+    const wants = usable.filter((p) => !copyFailed.has(p)).map((p) => {
+      const versions = [...held].filter((h) => h.endsWith('/' + p.skill)).map((h) => h.slice(0, -p.skill.length - 1)).filter((n) => n.startsWith(p.plugin + '-') && /^\d[\w.+-]*$/.test(n.slice(p.plugin.length + 1))).map((n) => n.slice(p.plugin.length + 1));
+      const version = [p.version, ...versions].sort(byVersion).at(-1);
+      return { p, version, want: (root + '/skill-src/_plugins/' + p.plugin + '-' + version + '/' + p.skill).replaceAll('/', '\\') };
+    });
+    // A junction is removed with Directory.Delete: Remove-Item asks to confirm a junction that has children, which the non-interactive
+    // session turns into an error, so a link to an older version was never replaced. A real folder in the way is moved aside whole into
+    // skill-src/_replaced, as a source skill's is, never deleted: each runner held one under ast-grep, ulw-execute and programming on
+    // 2026-12-15, and the sync linked nothing there and failed those skills on every run.
+    const linkAll = "$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'; $aside = '" + root + "/skill-src/_replaced'; function Set-PluginSkillLink([string]$s, [string]$t) { $l = Join-Path $HOME ('" + skillRoot + "/' + $s); $i = Get-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue; if ($i -and $i.LinkType -and $i.Target -ne $t) { [System.IO.Directory]::Delete($l); $i = $null } elseif ($i -and -not $i.LinkType) { New-Item -ItemType Directory -Force $aside | Out-Null; $to = Join-Path $aside ($s + '-' + $stamp); Move-Item -LiteralPath $l -Destination $to; 'moved ' + $l + ' to ' + $to; $i = $null }; if (-not $i) { New-Item -ItemType Junction -Path $l -Target $t | Out-Null }; 'link ' + $s + '|' + (@((Get-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue).Target) -join '|') }; " + wants.map((w) => "Set-PluginSkillLink '" + w.p.skill + "' '" + w.want + "'").join('; ');
+    const said = clean(ps(host, linkAll).stdout).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    for (const line of said.filter((l) => l.startsWith('moved '))) say(host, 'aside', line);
+    const linkedTo = new Map(said.filter((l) => l.startsWith('link ')).map((l) => { const [s, ...t] = l.slice('link '.length).split('|'); return [s, t.join('|')]; }));
+    for (const { p, version, want } of wants) {
+      const linked = linkedTo.get(p.skill) ?? '';
+      const pointsAtWanted = linked.replace(/\\$/, '').toLowerCase() === want.toLowerCase();
+      say(host, pointsAtWanted ? 'plugin' : 'FAIL plugin', p.plugin + ':' + p.skill, pointsAtWanted ? '-> ' + p.plugin + '-' + version : 'links ' + (linked || 'nothing') + ', wanted ' + want);
+      if (!pointsAtWanted) failed++;
+    }
   }
   const listed = clean(ps(host, "@(Get-ChildItem (Join-Path $HOME '" + skillRoot + "') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | ForEach-Object { $_.Name }) -join ','").stdout);
   const there = new Set(listed.split(',').filter(Boolean)), missing = expected.filter((n) => !there.has(n));
