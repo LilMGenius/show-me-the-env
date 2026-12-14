@@ -3,7 +3,7 @@
 // The host local runs a sync on this machine, which the plugin link tests below use to reach a real junction.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -90,15 +90,16 @@ test('the log check fails a failed install, an install or runner the last run ne
   const host = (h, install = 'PASS install harness exit 0 at 0123456 | installed') => [h + ' prepare ready', ...(install ? [h + ' ' + install] : []), h + ' PASS ~/.agents/skills 1 skills, every expected skill'];
   const end = 'end every runner passed';
 
-  const ok = check([...head, ...host('runner-a'), ...host('runner-b'), end]);
+  const here = 'local PASS install harness exit 0 at 0123456 | installed';
+  const ok = check([...head, ...host('runner-a'), ...host('runner-b'), here, end]);
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.match(ok.stdout, /2 runners linked every expected skill and passed install harness/);
 
-  const failed = check([...head, ...host('runner-a'), ...host('runner-b', 'FAIL install harness exit 1 at 0123456 | hook file refused'), 'end 1 failed']);
+  const failed = check([...head, ...host('runner-a'), ...host('runner-b', 'FAIL install harness exit 1 at 0123456 | hook file refused'), here, 'end 1 failed']);
   assert.equal(failed.status, 1, failed.stdout);
   assert.match(failed.stdout, /runner-b FAIL install harness exit 1/);
 
-  const skipped = check([...head, ...host('runner-a'), ...host('runner-b', null), end]);
+  const skipped = check([...head, ...host('runner-a'), ...host('runner-b', null), here, end]);
   assert.equal(skipped.status, 1, skipped.stdout);
   assert.match(skipped.stdout, /runner-b: no install harness result/);
 
@@ -107,7 +108,7 @@ test('the log check fails a failed install, an install or runner the last run ne
   assert.match(cut.stdout, /runner-b: no result/);
   assert.match(cut.stdout, /has no end line/);
 
-  const old = check([...head, ...host('runner-a'), ...host('runner-b'), end], 3);
+  const old = check([...head, ...host('runner-a'), ...host('runner-b'), here, end], 3);
   assert.equal(old.status, 1, old.stdout);
   assert.match(old.stdout, /hours old/);
 
@@ -124,6 +125,49 @@ test('the log check fails a failed install, an install or runner the last run ne
   const none = run(['--log-check', log, '--data-root', profile]);
   assert.equal(none.status, 0, none.stdout + none.stderr);
   assert.match(none.stdout, /names no runner/);
+});
+
+// The machine that loads the profile runs the task, and it needs the installs as much as a runner: on 2026-12-10 the runners held
+// the harness install and this machine did not, until a person ran it by hand. The run installs each source here too, from the
+// checkout this machine's own skill links point at, and writes the result as the host local, which the log check then requires.
+test('the machine that loads the profile runs each install from its own checkout, and the log check fails it without a PASS', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-runner-skills-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, 'harness');
+  mkdirSync(path.join(repo, 'skills', 'head'), { recursive: true });
+  mkdirSync(path.join(repo, 'scripts'), { recursive: true });
+  writeFileSync(path.join(repo, 'skills', 'head', 'SKILL.md'), '---\nname: head\n---\n');
+  writeFileSync(path.join(repo, 'scripts', 'install.mjs'), "import fs from 'node:fs';\nfs.writeFileSync('installed-here.txt', 'ran');\nconsole.log('installed');\n");
+  git(repo, 'init', '-q'); git(repo, 'add', '.');
+  git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'harness');
+  git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  // No runner answers this alias (.invalid never resolves), so the run reaches no runner and this machine's install stands alone.
+  const sync = run(['--host', 'agenv-no-runner.invalid', '--root', 'C:/runner', '--source', path.join(repo, 'skills'), '--install', 'harness=scripts/install.mjs']);
+  assert.match(sync.stdout, /^\S+ \S+ local PASS install harness exit 0 at [0-9a-f]+ \| installed$/m, sync.stdout + sync.stderr);
+  assert.ok(existsSync(path.join(repo, 'installed-here.txt')), 'the install ran in the checkout this machine links');
+
+  const profile = path.join(root, 'profile');
+  mkdirSync(profile);
+  writeFileSync(path.join(profile, 'manifest.json'), JSON.stringify({ skillLinks: { sources: [], runners: { root: 'C:/runner', hosts: ['runner-a'], install: ['harness=scripts/install.mjs'] } } }));
+  const log = path.join(root, 'runner-skills.log');
+  const now = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' });
+  const runner = ['runner-a PASS install harness exit 0 at 0123456 | installed', 'runner-a PASS ~/.agents/skills 1 skills, every expected skill'];
+  const check = (lines) => { writeFileSync(log, lines.map((l) => now + ' ' + l).join('\n') + '\n'); return run(['--log-check', log, '--data-root', profile]); };
+
+  const missing = check([...runner, 'end every runner passed']);
+  assert.equal(missing.status, 1, 'a run without this machine\'s install line passed: ' + missing.stdout);
+  assert.match(missing.stdout, /^local: no install harness result$/m);
+
+  const failed = check([...runner, 'local FAIL install harness exit 1 at 0123456 | hook file refused', 'end 1 failed']);
+  assert.equal(failed.status, 1, failed.stdout);
+  assert.match(failed.stdout, /^local FAIL install harness exit 1/m);
+
+  const passed = check([...runner, 'local PASS install harness exit 0 at 0123456 | installed', 'end every runner passed']);
+  assert.equal(passed.status, 0, passed.stdout);
+
+  writeFileSync(path.join(profile, 'manifest.json'), JSON.stringify({ skillLinks: { sources: [], runners: { root: 'C:/runner', hosts: ['local'], install: ['harness=scripts/install.mjs'] } } }));
+  const own = check(['local PASS install harness exit 0 at 0123456 | installed', 'local PASS ~/.agents/skills 1 skills, every expected skill', 'end every runner passed']);
+  assert.equal(own.status, 0, 'a profile that names this machine as its runner reads its one line: ' + own.stdout);
 });
 
 test('a runner runs Codex only, so its skills link into ~/.agents/skills and no other agent folder', (t) => {
