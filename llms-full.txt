@@ -956,134 +956,76 @@ allowed-tools: ["Bash", "Read"]
 
 # Patch Windows Plugin Hooks
 
-Nearly every Windows hook failure has one of two causes: a `.sh` script cmd.exe
-cannot run, or a bare Unix command or interpreter that is not resolvable when
-the hook launches. One command fixes both. The tables below only name what is
-being seen; find the CASE-NN root-cause write-ups in the
-[case catalogue](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/HOOK-CASES.md).
+Match the message the person saw to a row of the symptom table and run that row's command. Each CASE is written up in the [case catalogue](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/HOOK-CASES.md); read one only when a row's command did not settle the symptom.
 
-## Recognizing the error
+## Run agenv
 
-| Symptom | Cause | CASE |
-|---|---|---|
-| `JSON Parse error: Unrecognized token ''` · `﻿:: command not found` · `﻿#!/bin/bash: No such file or directory` · `<<(을)를 지정된 경로를 찾지 못했습니다` (mojibake `<<��(��) ...`) | UTF-8 BOM in a hooks.json, a hook script, or the polyglot `.cmd` | CASE-01 |
-| `Hook load failed: JSON Parse error` | BOM, CRLF, or otherwise invalid hooks.json | CASE-01/02/05 |
-| `SyntaxError` from python3/node on a `.py`/`.js` hook file | a bash script named `.py`/`.js` calling the interpreter on itself | CASE-22 |
-| `No such file or directory` for a hook command | a `.sh` script or bare command cmd.exe cannot run | CASE-07/08 |
-| `MODULE_NOT_FOUND` in a Node hook | a backslash `C:\...` path mangled in settings.json | CASE-20 |
-| `'node' is not recognized...` / `'node'은(는) 내부 또는 외부 명령...` (mojibake `'node'��...`) | a bare interpreter in settings.json not on cmd.exe's PATH | CASE-23 |
-| `bash: .../<interpreter>: No such file or directory` | a hook entry whose target is the interpreter name instead of the script | CASE-24 |
-| `Python was not found; run without arguments to install from the Microsoft Store` | bare `python3` resolving to the Store alias stub | CASE-09 |
-| `hook exited with code 1` on every hook of one plugin in an open Codex session, from the moment another Codex process started | that process upgraded the plugin and deleted the version directory the session loaded | CASE-35 |
-| agenv's own SessionStart and UserPromptSubmit hooks fail in every session opened before an upgrade, while `patch` from the new version prints `healthy` | the upgrade removed the loaded version directory whole, leaving no name to relink (fixed: `patch` now lists it as `missing root` and restores it) | CASE-36 |
-| `Hook failed` right after a Codex plugin update, and `patch` lists an `emptied root` or `missing root` | the update erased the bundle an open session still references. `patch` restores and verifies the files; the [cache watcher](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/HOOKS.md#keep-loaded-plugin-paths-available-across-updates) does the same without a session hook | CASE-40 |
-| `hook exited with code 1` on the hooks of one plugin in open Codex sessions for a stretch right after an update, while `patch` already prints `healthy` | the update removed several kept versions one after another and the watcher put them back while those sessions waited; `~/.codex/agenv-hooks/root-watch.log` has one line per restore with how many milliseconds after the scan found the root gone it came back (fixed: a staged spare puts a root back by one rename, the version replaced last first) | CASE-43 |
-| `Hook failed └ hook exited with code -196608` on one plugin's hooks in an open Codex session for a stretch right after that plugin updated, while `patch` prints `healthy` | the hook's Windows command is `powershell -File` naming a script in the version directory the session runs from, and the update emptied or removed that directory: Windows PowerShell 5.1 exits -196608 when the `-File` script is missing. Read the `vacant roots in the last 24 hours` lines of `agenv hooks status`: each names the root, when the watcher found it gone, how long until it was back and whether from its spare or by a copy. Once the root is back nothing is left to repair; a session's next hook runs (fixed: an emptied root goes back from its spare by a few renames instead of one link per file) | CASE-46 |
-| `Hook failed └ hook timed out after 20s` on agenv's own `UserPromptSubmit` hook (`heal codex --changed-only`), usually on the first prompt after `/hooks` trust or another `config.toml` write; `last-run.log` shows a run near 30000 ms, often `plugins=0` | the guard ran the full heal in the hook, waiting on `codex plugin list` (its remote catalogue request can hang until the 30 s timeout) or a whole plugin-root copy (fixed: the guard starts one hidden background heal under `heal.lock` and returns; its report is `last-heal.txt`, and an unread plugin list logs `plugins=unread` and leaves the watch list alone) | CASE-44 |
-| Old plugin version folders come back minutes after they are deleted, many named `<version>.backup-<digits>`, and Codex lists a plugin's skills from such a folder | hook repair recorded the temporary backups a host makes while it swaps versions and restored them as removed roots (fixed: a `.backup-<digits>` name is never recorded or restored, and a copy agenv left there is removed as `backup root`) | CASE-45 |
-| `hook exited with code 1` on every prompt from a hook in `~/.codex/hooks.json` (or a `[[hooks.*.hooks]]` table in `config.toml`) whose command starts with a quoted path such as `"C:/Program Files/nodejs/node.exe" "...mjs"` | Codex runs it through the PowerShell session shell, which cannot start a program from a quoted path (`ParserError`); `patch` lists it as `quoted_command`, rewrites hooks.json's Windows command, and the person trusts the file again in `/hooks` | CASE-31 |
-| an open session reports `SKILL.md: failed to read file (os error 2)` for a skill under `~/.agents/skills` or `~/.claude/skills` after a skill install | the installer deleted and rewrote the skill folder, or removed it from one skills root while it stays installed in another (fixed: `patch` lists it as `missing skill` and links it to the other install) | CASE-37 |
-| `patch` restores the same newer version of another plugin (`missing root visualize/1.0.109`) on every run, and Codex logs `failed to load plugin: missing or invalid plugin.json` for it | the plugin's catalogue moved it back to an older version, Codex loads the highest version directory, and a restore of links held no manifest (fixed: a recorded root above the install is restored as a real copy of the installed version, manifest included; a links-only one no record names is `shadowing root` and removed) | CASE-36 |
-| agenv's own hooks fail with `plugin root is not a directory` or `hook exited with code 1` in sessions opened before the installed version number went down (1.18.0 to 0.96.6), or before the plugin moved from `show-me-the-env@show-me-the-env` into `agenv@show-me-the-env` | the root those sessions run from ranks above the install, or belongs to the earlier plugin name; a junction made in its place, or inside it, is refused by Codex (fixed: `patch` restores it as a real copy either way) | CASE-36, CASE-38, CASE-39 |
-| `unsupported plugin entry type: ...\<version>\bin` or `plugin root is not a directory` for a version folder a session runs from | the folder, or an entry in it, is a junction, and Codex refuses any reparse point in a plugin root (fixed: `patch` lists it as `emptied root` and replaces it with a real copy) | CASE-39 |
-| `Failed <server>.<tool>` followed by `Mcp error: -32001: Unknown tool({"name":"<tool>"})` on a tool call, with no hook named, usually in a session open for days | No hook is involved. A session reads an app or MCP server's tool list once, when it opens, and the server later removed or renamed that tool, so the session still offers it and the server refuses every call. `patch` has nothing to repair. A new session reads the current list, and restarting the computer changes nothing | not a hook |
-
-The two CP949-garbled errors look alike but are not: `<<(을)를 지정된 경로...` is a
-BOM-corrupted polyglot `.cmd` (CASE-01), `'node'...내부 또는 외부 명령` is a bare
-interpreter in settings.json (CASE-23).
-
-## Run it
-
-Confirm the platform is `win32` first; on macOS and Linux there is nothing to
-repair and this skill does not apply. When the symptom is a row whose CASE reads
-`not a hook`, report that row and skip the command, since its `healthy` would
-say nothing about that failure.
-
-Use the plugin that supplied this skill. Set `skill_file` to the absolute path
-of the `SKILL.md` you just read, then run:
+Confirm the platform is `win32`; on macOS and Linux there is nothing to repair. `agenv hooks <verb>` below is the CLI of the plugin that supplied this skill: set `skill_file` to the absolute path of this `SKILL.md` and run
 
 ```bash
-node "$(dirname -- "$skill_file")/../../bin/agenv.mjs" hooks patch $ARGUMENTS
+node "$(dirname -- "$skill_file")/../../bin/agenv.mjs" hooks <verb> $ARGUMENTS
 ```
 
-`$ARGUMENTS` is optionally `claude` or `codex`; with neither, both are done. This
-works in a marketplace cache with no `node_modules`. If the selected cache
-version has already disappeared or this skill was linked by itself, run
-`npx show-me-the-env hooks patch` via the package in
-[the install reference](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md).
+which works in a marketplace cache with no `node_modules`. When that version directory is gone or this skill was linked by itself, run `npx show-me-the-env hooks <verb>` from [the install reference](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md). `$ARGUMENTS` is `claude`, `codex` or empty for both. `patch` reports, repairs what is not healthy and reports again, and on a healthy host changes nothing; `status` reports and changes nothing.
 
-The command reports what it found, repairs whatever is not healthy, and
-re-reports to prove the result. Running it again on a healthy host changes
-nothing.
+## Symptoms
+
+The first row that matches wins; the rows run from load errors through runtime failures to a message that is not a hook's.
+
+| What the person saw | Cause | Run | CASE |
+|---|---|---|---|
+| `JSON Parse error: Unrecognized token ''` · `Hook load failed: JSON Parse error` · `﻿:: command not found` · `﻿#!/bin/bash: No such file or directory` · `<<(을)를 지정된 경로를 찾지 못했습니다` (mojibake `<<��(��) ...`) | a UTF-8 BOM, CRLF line endings or invalid JSON in a hooks.json, a hook script or the polyglot `.cmd` | `agenv hooks patch` | CASE-01, 02, 05 |
+| `No such file or directory` for a hook command · `bash: .../<interpreter>: No such file or directory` · `SyntaxError` from python3 or node on a `.py`/`.js` hook file | a `.sh` script or bare Unix command cmd.exe cannot run, an entry naming the interpreter as its script, or a bash script under a `.py`/`.js` name calling the interpreter on itself | `agenv hooks patch` | CASE-07, 08, 22, 24 |
+| `Python was not found; run without arguments to install from the Microsoft Store` | bare `python3` reaches the Store alias stub | `agenv hooks patch`; when `python3_stub` stays after it, no real Python exists: install one from [python.org](https://www.python.org/), restart and patch again | CASE-09, 21 |
+| `MODULE_NOT_FOUND` in a Node hook · `'node' is not recognized...` / `'node'은(는) 내부 또는 외부 명령...` (mojibake `'node'��...`) | a backslash `C:\...` path, or a bare interpreter cmd.exe cannot find, in a `settings.json` hook | `agenv hooks patch claude` | CASE-20, 23 |
+| `hook exited with code 1` on every prompt from a hook in `~/.codex/hooks.json` or a `[[hooks.*.hooks]]` table in `config.toml` whose command starts with a quoted path such as `"C:/Program Files/nodejs/node.exe" "...mjs"` | the PowerShell session shell cannot start a program from a quoted path (`ParserError`) | `agenv hooks patch codex`, then the person trusts hooks.json again in `/hooks`; a `config.toml` hook is edited by hand to the line the report prints | CASE-31 |
+| `hook exited with code 1` or `Hook failed └ hook exited with code -196608` on one plugin's hooks in open Codex sessions after that plugin updated · `plugin root is not a directory` · `unsupported plugin entry type: ...\<version>\bin` · agenv's own hooks failing in sessions opened before an upgrade, a version going down or the plugin's rename | the update emptied or removed the version directory those sessions run from, or left a junction there that Codex refuses (-196608 is Windows PowerShell's `-File` naming a script that is gone) | `agenv hooks patch codex`. When it already prints `healthy`, nothing is left to repair: the watcher put the root back and the next hook runs, and its `vacant roots` lines say how long the root was gone. When it recurs after every update, `agenv hooks install-watch` | CASE-35, 36, 38, 39, 40, 43, 46 |
+| `patch` restores the same newer version of another plugin (`missing root <plugin>/<version>`) on every run, and Codex logs `failed to load plugin: missing or invalid plugin.json` | the plugin's catalogue moved it back to an older version, and Codex loads the highest version directory | `agenv hooks patch codex` | CASE-36 |
+| old version folders named `<version>.backup-<digits>` come back minutes after they are deleted, and Codex lists a plugin's skills from one | a host's temporary swap backup was recorded and restored as a removed root | `agenv hooks patch codex` | CASE-45 |
+| `SKILL.md: failed to read file (os error 2)` for a skill under `~/.agents/skills` or `~/.claude/skills` after a skill install | the installer deleted and rewrote the folder, or removed it from one skills root while another still holds it | `agenv hooks patch`; a skill no root holds any more was removed on purpose, and nothing is left to repair | CASE-37 |
+| `Hook failed └ hook timed out after 20s` on agenv's own `UserPromptSubmit` hook (`heal codex --changed-only`) | an agenv older than this skill ran the whole heal inside the hook | `agenv hooks status codex`: this version's guard returns at once and heals in the background, reporting to `~/.codex/agenv-hooks/last-heal.txt`, so a machine still running an older agenv updates it by [the install reference](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md) | CASE-44 |
+| `Hook failed └ hook timed out after Ns` on any other hook, often several at once on a busy machine | starting the session shell and the hook's interpreter spends the timeout before the hook's own work begins | `agenv hooks status codex --slow`: each `slow hook` line names a hook whose launcher start spends half its timeout here. Then read the machine's load (machinekit load); a hook missing from those lines is slow in its own work, which its owner fixes. A user hook's timeout is raised in the file its installer writes hooks.json from, never in the live hooks.json, and trusted again in `/hooks`. A plugin hook's timeout is its owner's: an edit in the plugin cache changes its bundle hash and stops the hook in every session without `--dangerously-bypass-hook-trust` | CASE-50 |
+| no agenv line at session start and no new `last runs` entry, on Codex only | an upgrade changed the hook manifest and Codex skips an untrusted hook without a word; or the plugin is disabled, or Node is not on PATH | `agenv hooks patch` repairs by hand; trusting the hook again in `/hooks` is the person's act | CASE-33 |
+| `Failed <server>.<tool>` then `Mcp error: -32001: Unknown tool({"name":"<tool>"})`, no hook named, usually in a session open for days | not a hook: the session read the server's tool list when it opened, and the server has since removed or renamed that tool | nothing to repair: a new session reads the current list, and restarting the computer changes nothing | not a hook |
+
+The two CP949-garbled errors differ: `<<(을)를 지정된 경로...` is a BOM in the polyglot `.cmd` (CASE-01), `'node'...내부 또는 외부 명령` a bare interpreter in settings.json (CASE-23). A message no row matches: run `agenv hooks patch`, then read Troubleshooting.
 
 ## Read the output
 
-Each host section lists how many hook files were scanned, then one line per
-problem. A section headed `after repair` is the proof pass; `healthy` means
-there is nothing left to do. The line prefixes are a closed vocabulary:
+Each host section says how many hook files it scanned, then one line per problem; `after repair` heads the proof pass, and `healthy` means nothing is left. The prefixes are closed: the issue types are those of `src/hooks/verify.mjs`, and every root and skill line but `restored root` blocks `healthy` until the repair settles it.
 
 | Line prefix | Meaning |
 |---|---|
-| `incompatible` | A hook that needs patching but has not been patched yet |
-| `bom` | A UTF-8 BOM in a hook file (breaks JSON, shebangs, and cmd.exe) |
+| `incompatible` | a hook that needs patching and has not been patched |
+| `bom` | a UTF-8 BOM in a hook file |
 | `json_crlf` | CRLF line endings in hooks.json |
-| `json_invalid` | hooks.json is not parseable |
-| `wrapper_missing` | A patched hook has no entry in the hook map |
-| `wrapper_broken` | A hook entry names a target that cannot run |
-| `wrapper_orphan` | A file in the hook directory that nothing dispatches |
-| `cmd_missing` | The dispatcher is missing from the hook directory, or older than the shipped one |
-| `recursive_wrapper` | A hook script calls an interpreter on itself and loops |
-| `python3_stub` | A python hook with no working interpreter installed |
-| `backslash_path` | A settings.json hook command with Windows backslash paths |
-| `bare_command` | A settings.json hook command cmd.exe cannot resolve |
-| `quoted_command` | A Codex user hook (`~/.codex/hooks.json`, or inline in `config.toml`, which is reported for a hand edit) that opens with a quoted path PowerShell cannot run |
+| `json_invalid` | hooks.json does not parse |
+| `wrapper_missing` | a patched hook has no entry in the hook map |
+| `wrapper_broken` | a hook entry names a target that cannot run |
+| `wrapper_orphan` | a file in the hook directory that nothing dispatches |
+| `cmd_missing` | the dispatcher is missing from the hook directory, or older than the shipped one |
+| `recursive_wrapper` | a hook script calls an interpreter on itself and loops |
+| `python3_stub` | a python hook with no working interpreter installed |
+| `backslash_path` | a settings.json hook command with Windows backslash paths |
+| `bare_command` | a settings.json hook command cmd.exe cannot resolve |
+| `quoted_command` | a Codex user hook (`~/.codex/hooks.json`, or inline in `config.toml`, reported for a hand edit) that opens with a quoted path PowerShell cannot run |
+| `unread list` | the host CLI gave no plugin list, so no hook file was checked; the next prompt tries again |
+| `missing root`, `emptied root` | a version directory a recorded session may run from was removed, left empty or made a junction; the repair restores a real copy |
+| `outdated root` | a restored copy of a version no longer installed; the repair copies the installed one again |
+| `shadowing root`, `lapsed root`, `backup root` | links only, above the installed version and named by no record; past its grace period with no session holding it; or a copy at a host's backup name. The repair removes it |
+| `restored root` | already a real copy, listed beside `healthy` for the sessions still running from it |
+| `missing skill`, `emptied skill`, `dangling skill` | a skill folder open sessions listed and cannot read while another skills root holds it; the repair links it there |
 
-More lines name a plugin version directory, not a hook, and are not issue
-types: `missing root` (removed whole while a recorded session may still run from
-it, or a junction Codex refuses as a root) and `emptied root` (left empty) block
-`healthy` until the repair restores them (CASE-35, CASE-36, CASE-38);
-`outdated root` (a restored copy of a version no longer installed) blocks it until
-the repair copies the installed one again; `shadowing root` (empty or links only,
-ranked above the installed version, named by no record, so Codex loads it
-instead) and `lapsed root` (past the grace period with no potential session
-holders) block it until the repair removes them (CASE-36); `restored root` is one already
-a real copy of the installed version, listed beside `healthy` for the
-sessions still running from it. `missing skill`, `emptied skill` and `dangling skill` name a skill folder an open session listed and can no longer read, while the same skill is installed in another skills root; each blocks `healthy` until the repair links it there (CASE-37).
-
-A `vacant roots in the last 24 hours` block lists the version directories the watcher found emptied or removed and put back, each with when its scan found it gone, how many seconds later it was back and whether from its spare or by a copy of its bundle; every hook a session ran from one in that window failed, and Codex keeps no record of those runs, so this block is the only trace of them (CASE-46). It is history, not an open issue.
-
-The `last runs` block is the heartbeat: one line per run with its duration and
-how many plugins were scanned and patched. It does not prove the hook ran, since
-a hand-run repair writes the same line. The repair heals at every SessionStart,
-announcing the result in one line so a clean run is distinguishable from a hook
-that never fired (CASE-32). It heals again silently on the next prompt after a
-plugin's hooks change (CASE-26). No lines at all means it never dispatched -
-usually the plugin is disabled or Node is not on PATH. On Codex there is one
-more cause: an upgrade changes the hook manifest, which invalidates the trust
-hash Codex recorded for it, and an untrusted hook is skipped with no message at
-all (CASE-33). Running `patch` by hand still repairs everything; re-trusting
-the hook is the user's call, never the repair's.
+Three blocks follow the lines. `vacant roots in the last 24 hours` lists each root the watcher found gone and put back, when, after how many seconds and from what; every hook run from it meanwhile failed, and Codex keeps no other record of those runs. `slow hooks` appears with `--slow` only, one line per slow hook: `slow hook  <hook> [<Event>]  timeout <s> s, launcher start <ms> ms (<shell> -Command <no-op>)  <what to do>`. `last runs` is the heartbeat, one line per heal with its duration and counts; a hand-run repair writes the same line, so it proves a heal ran and never that the hook fired, and `(never run)` means the hook never dispatched.
 
 ## Report back
 
-Summarize as a table: `Plugin | Issue | Detail`. A repair lands on disk, but the
-running session has already cached its hook config - tell the user to run
-`/reload-plugins`, or it applies in the next session (CASE-13).
-When the report names a Codex user hooks file to trust again, tell the user to
-open `/hooks` and trust it; until then Codex skips that file's hooks without a
-word, and granting trust is the user's call, never the repair's (CASE-33).
+Summarize as a table: `Plugin | Issue | Detail`. A repair lands on disk while the running session keeps the hook config it loaded: tell the person to run `/reload-plugins`, or it applies in the next session (CASE-13). When the report names a Codex user hooks file to trust again, tell the person to trust it in `/hooks`; until then Codex skips its hooks silently, and granting trust is the person's call (CASE-33). A plugin update that reverts a repair is expected: the next prompt patches again (CASE-13, 26).
 
 ## Troubleshooting
 
-- **Codex shows only `hook exited with code N`:** Codex hides the hook's stderr, and the code depends on what the hook command starts: a script that does not exist exits -196608 under Windows PowerShell's `powershell -File`, 64 under `pwsh -File`, and 1 under `node`, `cmd /C` or `pwsh -Command`. Replay the hook's `commandWindows` from its `hooks/*.json` under `pwsh -Command`, with `${PLUGIN_ROOT}` replaced by the version directory the session loaded, and read the stderr there. A path into an emptied or missing version directory is CASE-35; the vacancy lines of `agenv hooks status` say when such a root was gone (CASE-46).
-- **Still failing after a repair:** read the plugin's `_hooks/hooks.map.json` and
-  run `claude --debug hooks`. If the entry runs a shell script, confirm Git Bash
-  at `C:\Program Files\Git\bin\bash.exe`, or set `WH_BASH_EXE` for a
-  non-standard install.
-- **Only the Microsoft Store python3 stub is installed:** install a real Python
-  from [python.org](https://www.python.org/) and restart.
-- **A plugin update reverted a repair:** expected. The repair patches again on the
-  next prompt; `/reload-plugins` applies it (CASE-13/26).
+- **Codex shows only `hook exited with code N`:** Codex hides the hook's stderr, and the code is the launcher's: a script that does not exist exits -196608 under `powershell -File`, 64 under `pwsh -File` and 1 under `node`, `cmd /C` or `pwsh -Command`. Replay the hook's `commandWindows` from its `hooks/*.json` under `pwsh -Command`, with `${PLUGIN_ROOT}` replaced by the version directory the session loaded, and read its stderr.
+- **Still failing after a repair:** read the plugin's `_hooks/hooks.map.json` and run `claude --debug hooks`. An entry that runs a shell script needs Git Bash at `C:\Program Files\Git\bin\bash.exe`, or `WH_BASH_EXE` set to a non-standard install.
 
 ---
 

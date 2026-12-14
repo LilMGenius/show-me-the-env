@@ -7,7 +7,9 @@
 //                  and runs in one hidden background worker so a prompt never
 //                  waits on it (CASE-44);
 //                  --announce speaks the result into the session (CASE-32)
-//   status [host]  report, change nothing
+//   status [host]  report, change nothing; --slow also starts each Codex
+//                  hook's launcher with a no-op and names the hooks whose
+//                  start spends half their timeout (CASE-50)
 //   patch [host]   report, repair what is not healthy, prove the result
 //
 // Progress goes to stderr, never stdout: a UserPromptSubmit hook's stdout is
@@ -20,9 +22,10 @@ import { fileURLToPath } from 'node:url';
 import { isWindows } from './env.mjs';
 import { HOSTS } from './hosts.mjs';
 import { adoptBackground, finishBackground, heal, healInBackground, inspect, observePluginRoots } from './heal.mjs';
+import { slowHooks, slowReport } from './status.mjs';
 import { watchRoots } from './watch.mjs';
 
-const USAGE = 'usage: agenv hooks [heal|status|patch|watch] [claude|codex] [--changed-only] [--announce]';
+const USAGE = 'usage: agenv hooks [heal|status|patch|watch] [claude|codex] [--changed-only] [--announce] [--slow]';
 // The flag the per-prompt guard starts its worker with (CASE-44).
 const BACKGROUND = '--in-background';
 
@@ -151,7 +154,8 @@ function retrustNotes(settings) {
 
 function statusOf(id) {
   const state = inspect(id);
-  return report(state) + pastVacancies(state) + heartbeat(state);
+  const slow = flags.has('--slow') && id === 'codex' ? slowReport(slowHooks(state.host, state.plugins)) : '';
+  return report(state) + pastVacancies(state) + slow + heartbeat(state);
 }
 
 // A root an open session runs from and cannot find is a broken session, even

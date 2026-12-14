@@ -126,9 +126,9 @@ const isStaleCodexPatch = (hook) =>
   String(hook.commandWindows || '').replace(/\\/g, '/').includes('_codex_hooks/run-hook.cmd')
   && opensWithQuotedPath(hook.commandWindows);
 
-// Hooks a person declared inline in config.toml, one { where, command } per
+// Hooks a person declared inline in config.toml, one { where, event, command, timeout } per
 // `[[hooks.<Event>.hooks]]` table: its Windows command when it sets one, its
-// portable command otherwise (CASE-31). Read line by line, because only those
+// portable command otherwise (CASE-31), and its timeout (CASE-50). Read line by line, because only those
 // tables and their one-line string values matter here; a multi-line string or
 // an inline array is not seen. Read only, like everything this module does to
 // config.toml, so a finding is reported for a hand edit and never repaired.
@@ -144,16 +144,19 @@ function readTomlHooks(file) {
   text.split(/\r?\n/).forEach((line, i) => {
     const header = line.match(/^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(#.*)?$/);
     if (header) {
-      table = /^hooks\.\w+\.hooks$/.test(header[1]) ? { where: 'config.toml line ' + (i + 1) } : null;
+      const event = header[1].match(/^hooks\.(\w+)\.hooks$/)?.[1];
+      table = event ? { where: 'config.toml line ' + (i + 1), event } : null;
       if (table) tables.push(table);
       return;
     }
+    const timeout = table && line.match(/^\s*timeout\s*=\s*(\d+)\s*(#.*)?$/);
+    if (timeout) table.timeout = Number(timeout[1]);
     const entry = table && line.match(/^\s*(command|command_windows|commandWindows)\s*=\s*("(?:[^"\\]|\\.)*"|'[^']*')\s*(#.*)?$/);
     if (!entry) return;
     const value = entry[2].startsWith("'") ? entry[2].slice(1, -1) : parseBasicString(entry[2]);
     table[entry[1] === 'command' ? 'portable' : 'windows'] = value;
   });
-  return tables.map(({ where, portable, windows }) => ({ where, command: windows ?? portable }))
+  return tables.map(({ where, event, timeout, portable, windows }) => ({ where, event, timeout, command: windows ?? portable }))
     .filter((t) => typeof t.command === 'string');
 }
 
