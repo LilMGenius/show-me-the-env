@@ -1,6 +1,45 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "runner-skills",
+          "subject": "a runner whose install failed was reported nowhere",
+          "breaking": false,
+          "bullets": [
+            "The runner skill task runs each skillLinks.runners.install script on every runner, but its PASS and FAIL lines went only to a log nothing read, and verify -Mode Live checked the task's registration alone, so a runner whose install failed or that no run reached passed every check",
+            "runner-skills.mjs --log-check <log> reads the last run against the runners and installs the profile names, and fails a FAIL line, a runner or install with no result, a run cut off before its new end line, a run over two hours old and a missing log",
+            "verify.ps1 -Mode Live runs that check beside the task check, and docs/UPDATES.md names the install key and the check",
+            "The new test fails before this change and passes after (9/9), and a real local run's log passes the check",
+            "PROMPT-20261210-015318: the lesson of the 12-10 moatwheel install miss, landed in its owner"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "patch",
+          "subject": "a refused tool call was diagnosed as a hook failure",
+          "breaking": false,
+          "bullets": [
+            "A session that still offers a tool its app server has since removed fails every call with Mcp error -32001 Unknown tool; patch ran its hook repair on it, printed healthy and named no cause",
+            "The symptom table gets a row for that failure whose CASE reads not a hook, and Run it skips the command for such a row, so patch tells the person that a new session reads the current tool list and that a restart changes nothing",
+            "llms-full.txt is regenerated from the skill",
+            "PROMPT-20261210-015318: the lesson of the 12-10 web search failure, landed in its owner"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "contract",
+          "subject": "the macOS CI row kept a red run a green one replaced",
+          "breaking": false,
+          "bullets": [
+            "Verify run 47743745894 (workflow_dispatch, 2026-12-07, 5e51559) passed verify (macos-latest): verify.ps1 -Mode Repo, bootstrap.ps1 -DryRun and posix shell syntax, read from the public Actions API",
+            "The Repo and syntax rows now say macOS is measured by that run and keep weekly run 47709248212 as the earlier failure; llms-full.txt follows"
+          ]
+        }
+      ]
+    },
     "0.128.0": {
       "commits": [
         {
