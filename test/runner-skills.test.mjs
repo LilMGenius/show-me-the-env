@@ -70,6 +70,62 @@ test('a checkout with no origin/main, a missing host or root and a malformed plu
   assert.equal(run(['--host', 'runner-a', '--root', 'C:/runner', '--source', a, '--plugin', 'no-slash', '--dry-run']).status, 2);
 });
 
+// The task writes one run to its log, each line opened by the Seoul time it was written, and ends it with an end line. --log-check
+// reads that run against the runners and installs the profile's skillLinks.runners names, so a runner whose install failed, or one
+// the run never reached, fails a live verification instead of waiting in a hidden log.
+test('the log check fails a failed install, an install or runner the last run never reached, an old run and a missing log', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-runner-skills-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const profile = path.join(root, 'profile');
+  mkdirSync(profile);
+  const runners = { root: 'C:/runner', hosts: ['runner-a', 'runner-b'], install: ['harness=scripts/install.mjs'] };
+  writeFileSync(path.join(profile, 'manifest.json'), JSON.stringify({ skillLinks: { sources: [], runners } }));
+  const at = (hoursAgo) => new Date(Date.now() - hoursAgo * 3_600_000).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' });
+  const log = path.join(root, 'runner-skills.log');
+  const check = (lines, hoursAgo = 0) => {
+    writeFileSync(log, lines.map((l) => (l.startsWith('!') ? l.slice(1) : at(hoursAgo) + ' ' + l)).join('\n') + '\n');
+    return run(['--log-check', log, '--data-root', profile]);
+  };
+  const head = ['sources harness@0123456789 1 | plugins none | installs harness:scripts/install.mjs', 'links into ~/.agents/skills'];
+  const host = (h, install = 'PASS install harness exit 0 at 0123456 | installed') => [h + ' prepare ready', ...(install ? [h + ' ' + install] : []), h + ' PASS ~/.agents/skills 1 skills, every expected skill'];
+  const end = 'end every runner passed';
+
+  const ok = check([...head, ...host('runner-a'), ...host('runner-b'), end]);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /2 runners linked every expected skill and passed install harness/);
+
+  const failed = check([...head, ...host('runner-a'), ...host('runner-b', 'FAIL install harness exit 1 at 0123456 | hook file refused'), 'end 1 failed']);
+  assert.equal(failed.status, 1, failed.stdout);
+  assert.match(failed.stdout, /runner-b FAIL install harness exit 1/);
+
+  const skipped = check([...head, ...host('runner-a'), ...host('runner-b', null), end]);
+  assert.equal(skipped.status, 1, skipped.stdout);
+  assert.match(skipped.stdout, /runner-b: no install harness result/);
+
+  const cut = check([...head, ...host('runner-a')]);
+  assert.equal(cut.status, 1, cut.stdout);
+  assert.match(cut.stdout, /runner-b: no result/);
+  assert.match(cut.stdout, /has no end line/);
+
+  const old = check([...head, ...host('runner-a'), ...host('runner-b'), end], 3);
+  assert.equal(old.status, 1, old.stdout);
+  assert.match(old.stdout, /hours old/);
+
+  const refused = check(['!--install: harness@0123456789 holds no scripts/install.mjs']);
+  assert.equal(refused.status, 1, refused.stdout);
+  assert.match(refused.stdout, /holds no scripts\/install\.mjs/);
+
+  rmSync(log);
+  const never = run(['--log-check', log, '--data-root', profile]);
+  assert.equal(never.status, 1, never.stdout + never.stderr);
+  assert.match(never.stdout, /never ran/);
+
+  writeFileSync(path.join(profile, 'manifest.json'), JSON.stringify({ skillLinks: { sources: [] } }));
+  const none = run(['--log-check', log, '--data-root', profile]);
+  assert.equal(none.status, 0, none.stdout + none.stderr);
+  assert.match(none.stdout, /names no runner/);
+});
+
 test('a runner runs Codex only, so its skills link into ~/.agents/skills and no other agent folder', (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-runner-skills-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -145,6 +201,12 @@ test('a plugin skill link made for an older omo version is linked again to a new
   const first = runner.sync();
   assert.equal(first.status, 0, first.stdout + first.stderr);
   assert.equal(runner.linkedTo('ultrawork'), runner.folder('omo-5.1.90', 'ultrawork'));
+  const profile = mkdtempSync(path.join(os.tmpdir(), 'agenv-runner-log-'));
+  t.after(() => rmSync(profile, { recursive: true, force: true }));
+  writeFileSync(path.join(profile, 'manifest.json'), JSON.stringify({ skillLinks: { runners: { root: 'C:/runner', hosts: ['local'] } } }));
+  writeFileSync(path.join(profile, 'runner-skills.log'), first.stdout);
+  const read = run(['--log-check', path.join(profile, 'runner-skills.log'), '--data-root', profile]);
+  assert.equal(read.status, 0, 'the log check reads the lines a real run writes: ' + read.stdout);
 
   runner.cacheHolds('5.1.107', ['ultrawork', 'init-deep']);
   const second = runner.sync();
