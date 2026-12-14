@@ -1,6 +1,32 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.3": {
+      "commits": [
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "a sandbox with no Codex plugin asked the machine's codex",
+          "breaking": false,
+          "bullets": [
+            "test/hooks/harness.mjs writes its codex stub when it makes a sandbox, an empty list until a test installs a Codex plugin; before, a heal of every host in a sandbox with no Codex plugin ran the machine's own codex",
+            "On 2026-12-15 a runner's codex 0.173.0 printed no plugin list, so CASE-32 read \"plugin list unread\" and failed there while the leader's 0.177.4 passed; with the stub that runner passes 98 of 98 cases"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "install",
+          "subject": "npm 12 skipped the script that updates the task copies",
+          "breaking": false,
+          "bullets": [
+            "Npm 12 runs a global package's install script only when the install allows it, so a plain npm install -g show-me-the-env left the hidden tasks on the release their repair installed, the case 0b90f97's postinstall had closed",
+            "README and the npm install route give npm install -g show-me-the-env --allow-scripts=show-me-the-env, measured with npm 12.2.3 (bundled with Node 26.15): a registry install with the flag ran the postinstall, and a plain one printed the install-scripts warning and ran nothing",
+            "Npm 12 allows a tarball's script by no name, only under --dangerously-allow-all-scripts, so the tarball route keeps its line and docs/UPDATES.md names it among the installs that leave the copy for the repair",
+            "test/runner-skills-copy.test.mjs installs with the flag maintain.ps1 -Scope Npm updates with: red under npm 12 without it (the copy kept the old bytes), green with it on npm 12.2.3 and on npm 11.21.3"
+          ]
+        }
+      ]
+    },
     "0.128.2": {
       "commits": [
         {

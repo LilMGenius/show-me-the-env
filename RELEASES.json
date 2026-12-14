@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.3",
+      "tag": "v0.128.3",
+      "at": "2026-12-15T02:02:41+09:00",
+      "through": "a1964b30f64f19143acd9920d78dc2d526a5bff6",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "install",
+          "subject": "npm 12 skipped the script that updates the task copies",
+          "breaking": false,
+          "sha": "829d842cc6fe335ef52f0b566298839a9ee48d16"
+        }
+      ]
+    },
+    {
       "version": "0.128.2",
       "tag": "v0.128.2",
       "at": "2026-12-14T20:26:16+09:00",
