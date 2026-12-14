@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.2",
+      "tag": "v0.128.2",
+      "at": "2026-12-14T20:26:16+09:00",
+      "through": "6d525ea965ee727b00bd84e365d03f49e4321037",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "skill-links",
+          "subject": "the hourly link pass outran its 5-minute limit",
+          "breaking": false,
+          "sha": "6d525ea965ee727b00bd84e365d03f49e4321037"
+        }
+      ]
+    },
+    {
       "version": "0.128.1",
       "tag": "v0.128.1",
       "at": "2026-12-14T09:44:17+09:00",

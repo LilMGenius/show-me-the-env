@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "skill-links",
+          "subject": "the hourly link pass outran its 5-minute limit",
+          "breaking": false,
+          "bullets": [
+            "The agenv-skill-links task gets 15 minutes: on 2026-12-14 the pass took 4 min at 16:00, and Task Scheduler ended it at the old 5-minute limit at 17:00 and 18:00 (event 329) while the other tasks that start at minute 0 loaded the leader; the killed conhost left node writing the status 44 s after the kill",
+            "The task's contract check reads the limit too, so -Check fails a task registered with the old one and the repair registers it again (read on the leader: -Check exit 1, repair, PT15M, -Check exit 0)",
+            "The task-guards and skill-discovery fakes of New-ScheduledTaskSettingsSet return the limit as the real settings object does"
+          ]
+        }
+      ]
+    },
     "0.128.1": {
       "commits": [
         {
