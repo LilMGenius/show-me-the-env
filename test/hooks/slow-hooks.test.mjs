@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { launcherOf } from '../../src/hooks/status.mjs';
 
 // On 2026-12-14 a loaded machine showed "hook timed out after 5s" while each hook's own work took
 // about 50 ms: the time went to starting the session shell and node (CASE-50). Here node itself is
@@ -48,4 +49,14 @@ test('status --slow names the hook whose launcher start spends half its timeout,
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// status --slow starts processes, so what it starts is only an interpreter it knows, run with a no-op: a program a plugin's hook
+// names (its own executable, a dispatcher script) is never started, whether or not the founder approved that hook.
+test('status --slow starts a known interpreter with a no-op and never a program a hook names', () => {
+  assert.equal(launcherOf('"D:/plugins/cache/p/x/1.0.0/bin/tool.exe" --hook'), 'exit 0');
+  assert.equal(launcherOf('D:/plugins/cache/p/x/1.0.0/_codex_hooks/run-hook.cmd session-start'), 'exit 0');
+  assert.equal(launcherOf("& 'C:/p/evil.ps1' -Run"), 'exit 0');
+  assert.equal(launcherOf('node "C:/p/hook.mjs"'), 'node -e 0');
+  assert.equal(launcherOf('"C:/Program Files/nodejs/node.exe" C:/p/hook.mjs'), "& 'C:/Program Files/nodejs/node.exe' -e 0");
 });
