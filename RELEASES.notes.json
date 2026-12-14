@@ -1,6 +1,31 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.5": {
+      "commits": [
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "status --slow could start a program a plugin hook names",
+          "breaking": false,
+          "bullets": [
+            "Status --slow starts processes, and a launcher it does not know (a plugin's own executable, a dispatcher script) must stay unstarted whether or not its hook was approved; the new case pins it: an unknown program reads as exit 0 and only node, pwsh and the other known interpreters start, with a no-op",
+            "The case fails when the guard returns the hook's program instead (2 of 2 pass with the guard, the new one fails without it)"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a hook timed out after 5 s and nothing named the slow one",
+          "breaking": false,
+          "bullets": [
+            "Agenv hooks status --slow starts each Codex hook's launcher with a no-op under the session shell and names each hook whose start spends half its timeout, with its timeout, the measured ms and what to do (CASE-50)",
+            "The patch skill is a router: one row per symptom, each ending in the command to run or nothing to repair; history stays in the CASE files",
+            "CASE-50 records the 2026-12-14 measurement and what fixes each part, in docs/hook-cases/codex-hook-runs.md, since engine-internals.md would pass the byte budget with it"
+          ]
+        }
+      ]
+    },
     "0.128.4": {
       "commits": [
         {

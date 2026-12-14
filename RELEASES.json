@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.5",
+      "tag": "v0.128.5",
+      "at": "2026-12-15T04:06:20+09:00",
+      "through": "6b807c1288b83310e56cecd72602c5b593e186e6",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a hook timed out after 5 s and nothing named the slow one",
+          "breaking": false,
+          "sha": "98ec6bb7b99ef79a2545572dd93a7fc2931c4e20"
+        }
+      ]
+    },
+    {
       "version": "0.128.4",
       "tag": "v0.128.4",
       "at": "2026-12-15T02:32:44+09:00",
