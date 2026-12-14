@@ -11,7 +11,7 @@ import { looksSecret, secretNamed, secretPlaced } from '../redact.mjs';
 import { classOf, pathspecsOf } from './classes.mjs';
 
 // Chosen, not measured: a ledger, an evidence note or a memo is text far below this size, and a text file above it is almost always a dump.
-// It holds below a repository's root only: on 2026-12-15 the leader's two done ledgers (8.27 MiB in daedal-games, 5.51 MiB in coggs)
+// It holds below a repository's root only: on 2026-12-15 the leader's two done ledgers (8.27 MiB and 5.51 MiB, in two repositories)
 // were in no profile and on no runner while every smaller ledger was, and a ledger is a record no machine can make again.
 export const MAX_BYTES = 2 * 1024 * 1024;
 // The most a file at the root is copied at: GitHub warns on a pushed file over 50 MiB and refuses one over 100 MiB
