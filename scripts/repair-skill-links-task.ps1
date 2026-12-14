@@ -54,13 +54,17 @@ $node = (Get-Command node -CommandType Application | Select-Object -First 1).Sou
 # The same hidden conhost invocation as the omo shim task; cmd.exe under it exits 0 without running.
 $command = "& $(ConvertTo-PowerShellLiteral $node) $(ConvertTo-PowerShellLiteral $runner) $passArgs *> $(ConvertTo-PowerShellLiteral $log)"
 $arguments = New-HiddenPowerShellArguments $command
+# The pass gets 15 minutes: it walks every Desktop checkout, took 4 min on the 16:00 run of 2026-12-14 and passed the old
+# 5-minute limit at 17:00 and 18:00 while the other :00 tasks loaded the leader (Task Scheduler event 329), and a killed
+# conhost left node writing the status after the kill. Three times the limit it outgrew keeps a slow hour from ending it.
+$timeLimit = New-TimeSpan -Minutes 15
 
 function Test-SkillLinkTask($Task) {
     $actions = @($Task.Actions)
     $triggers = @($Task.Triggers)
     $logon = @($triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }).Count -eq 1
     $hourly = @($triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' -and $_.Repetition.Interval -eq 'PT1H' -and ([datetime]$_.StartBoundary).Minute -eq 0 }).Count -eq 1
-    return ($actions.Count -eq 1 -and $actions[0].Execute -eq $conhost -and $actions[0].Arguments -eq $arguments -and $logon -and $hourly -and $Task.Settings.Hidden)
+    return ($actions.Count -eq 1 -and $actions[0].Execute -eq $conhost -and $actions[0].Arguments -eq $arguments -and $logon -and $hourly -and $Task.Settings.Hidden -and $Task.Settings.ExecutionTimeLimit -eq [System.Xml.XmlConvert]::ToString($timeLimit))
 }
 
 if (-not $Check) {
@@ -73,14 +77,14 @@ if (-not $Check) {
             (New-ScheduledTaskTrigger -AtLogOn -User $principal.UserId),
             (New-ScheduledTaskTrigger -Once -At $hour -RepetitionInterval (New-TimeSpan -Hours 1))
         )
-        $settings = New-ScheduledTaskSettingsSet -Hidden -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+        $settings = New-ScheduledTaskSettingsSet -Hidden -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit $timeLimit
         $action = New-ScheduledTaskAction -Execute $conhost -Argument $arguments
         Register-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Action $action -Principal $principal -Trigger $triggers -Settings $settings -Force | Out-Null
     }
 }
 $task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
 if (-not $task) { throw 'skill link task is not registered; run scripts/repair-skill-links-task.ps1' }
-if (-not (Test-SkillLinkTask $task)) { throw ('skill link task differs from its contract (hidden, logon and hourly at minute 0, installed runner, ' + $what + ')') }
+if (-not (Test-SkillLinkTask $task)) { throw ('skill link task differs from its contract (hidden, logon and hourly at minute 0, a 15-minute limit, installed runner, ' + $what + ')') }
 foreach ($installed in $installs.Keys) {
     $from = Split-Path -Leaf $installs[$installed]
     if (-not (Test-Path -LiteralPath $installed)) { throw ('skill link runner is not installed: ' + $installed) }

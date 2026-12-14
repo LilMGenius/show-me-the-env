@@ -23,7 +23,11 @@ function New-ScheduledTaskTrigger {
     if ($AtLogOn) { return @{ CimClass = @{ CimClassName = 'MSFT_TaskLogonTrigger' } } }
     return @{ CimClass = @{ CimClassName = 'MSFT_TaskTimeTrigger' }; StartBoundary = $At.ToString('s'); Repetition = @{ Interval = 'PT1H' } }
 }
-function New-ScheduledTaskSettingsSet { @{ Hidden = $true } }
+function New-ScheduledTaskSettingsSet {
+    param([switch]$Hidden, $MultipleInstances, [switch]$StartWhenAvailable, [switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, [timespan]$ExecutionTimeLimit)
+    # The real settings object reports its time limit as an ISO 8601 duration, which the skill link contract compares.
+    @{ Hidden = $true; ExecutionTimeLimit = $(if ($ExecutionTimeLimit) { [System.Xml.XmlConvert]::ToString($ExecutionTimeLimit) }) }
+}
 function New-ScheduledTaskAction($Execute, $Argument) { @{ Execute = $Execute; Arguments = $Argument } }
 function Register-ScheduledTask {
     param($TaskName, $TaskPath, $Action, $Principal, $Trigger, $Settings, [switch]$Force)
