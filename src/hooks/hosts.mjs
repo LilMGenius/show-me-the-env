@@ -66,6 +66,8 @@ const claude = {
   // Claude's own user-level hooks live in settingsFile, dispatched by cmd.exe.
   userHooksFile: null,
   userTomlHooks: () => [],
+  // Where the host keeps the approvals a person gave plugin hooks (CASE-51); Claude asks none.
+  trustFile: null,
   // One directory per installed plugin version, and what marks one installed
   // (CASE-36).
   cacheDir: join(HOME, '.claude/plugins/cache'),
@@ -187,6 +189,9 @@ const codex = {
   // as a plugin's commandWindows (CASE-31).
   userHooksFile: join(HOME, '.codex/hooks.json'),
   userTomlHooks: () => readTomlHooks(join(HOME, '.codex/config.toml')),
+  // The settings file that holds each plugin hook's /hooks approval, which trust.mjs carries to a
+  // plugin's new bundle when its declaration did not change (CASE-51).
+  trustFile: join(HOME, '.codex/config.toml'),
   // Where Codex keeps one directory per installed plugin version, and what
   // marks one installed (CASE-35, CASE-36).
   cacheDir: join(HOME, '.codex/plugins/cache'),

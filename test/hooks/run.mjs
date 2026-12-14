@@ -667,14 +667,20 @@ test('CASE-32: session start announces the run, and nothing else writes to stdou
 // the trust hash back. A tool that can trust itself is a supply-chain hole, and
 // a sentence in docs/hook-cases/plugin-discovery-and-hosts.md does not survive the
 // next session that meets the symptom - so the ban is a gate over the shipped bytes.
-test('CASE-33: nothing shipped can grant hook repair its own Codex hook trust', () => {
+// One module reads the approvals, to carry one the person gave to a plugin's new
+// bundle while its declaration holds (CASE-51), and the only value it writes is
+// trusted_content_hash.
+test('CASE-33: nothing shipped can grant a Codex hook trust its declaration never had', () => {
   const shipped = ['hook-dispatch/run.mjs', 'hook-dispatch/run-hook.cmd',
     ...readdirSync(join(REPO, 'src/hooks')).map((f) => 'src/hooks/' + f)];
-  for (const rel of shipped) {
+  for (const rel of shipped.filter((rel) => rel !== 'src/hooks/trust.mjs')) {
     const body = read(join(REPO, rel));
     assert(!body.includes('trusted_hash'), rel + ' must never write a Codex trust hash');
     assert(!body.includes('hooks.state'), rel + ' must never touch Codex hook trust state');
   }
+  const edits = read(join(REPO, 'src/hooks/trust.mjs')).match(/edits\.push\([^)]*\)/g) || [];
+  assert(edits.length === 1 && edits[0].includes('at: state.trusted_content_hash.at'),
+    'src/hooks/trust.mjs may write trusted_content_hash and nothing else, got: ' + edits.join(', '));
 
   // config.toml is named in one module, as a path whose mtime is watched
   // (CASE-26) and a file whose inline hooks are read (CASE-31), and that module
@@ -945,6 +951,13 @@ test('CASE-46: an emptied root goes back from its spare with as many writes for 
 
 test('CASE-50: status --slow names a hook whose launcher start spends half its timeout, and runs no hook', () => {
   const result = spawnSync(process.execPath, ['--test', join(REPO, 'test/hooks/slow-hooks.test.mjs')], {
+    encoding: 'utf8', windowsHide: true, timeout: 120_000,
+  });
+  assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
+});
+
+test('CASE-51: a heal after a plugin update carries an unchanged approved hook to the new bundle and no other', () => {
+  const result = spawnSync(process.execPath, ['--test', join(REPO, 'test/hooks/hook-trust.test.mjs')], {
     encoding: 'utf8', windowsHide: true, timeout: 120_000,
   });
   assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);

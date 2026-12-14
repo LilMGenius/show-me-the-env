@@ -20,6 +20,7 @@ import { migrateStateDir } from './retired.mjs';
 import { fixSettings, fixUserHooks } from './settings.mjs';
 import { FOUND_GONE, installedEngine, RESTORED_BY, restoreStaleRoots, STAGES, staleRoots } from './stale.mjs';
 import { recordSkills, restoreSkills, staleSkills } from './skills.mjs';
+import { carryApprovals } from './trust.mjs';
 import { verify } from './verify.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -207,6 +208,8 @@ export function heal(hostId, { changedOnly = false } = {}) {
   }
   const { issues, fixes } = verify(host, { fix: true, templateCmd: TEMPLATE_CMD, plugins });
   fixes.push(...repairs);
+  // An approval the person gave in /hooks follows the plugin's update while its declaration holds (CASE-51).
+  try { fixes.push(...carryApprovals(host, plugins)); } catch { /* best effort, like the rest of heal */ }
 
   commit(host, plugins);
   record(host, {

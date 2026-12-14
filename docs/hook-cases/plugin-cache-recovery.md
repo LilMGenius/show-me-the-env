@@ -1,6 +1,6 @@
 # Plugin cache recovery
 
-Version roots and recovery for open sessions whose plugins are updated. See also [Plugin Discovery & Hosts](./plugin-discovery-and-hosts.md), [Restore speed](./restore-speed.md) for how soon a removed root comes back, and [Host backups](./host-backups.md) for the temporary folders a host makes while it swaps versions (CASE-45).
+Version roots and recovery for open sessions whose plugins are updated. See also [Plugin Discovery & Hosts](./plugin-discovery-and-hosts.md), [Restore speed](./restore-speed.md) for how soon a removed root comes back, and [Host backups](./host-backups.md) for the temporary folders a host makes while it swaps versions (CASE-45), and [Codex hook runs](./codex-hook-runs.md) for the approval Codex checks against a plugin's new bundle (CASE-51).
 
 ## CASE-35: every hook of an open Codex session exits 1 after another Codex process upgraded the plugin
 - **Symptom**: an open session prints `Hook failed └ hook exited with code 1` on every hook of one plugin, several per tool call, from one moment on; a new session is fine. Nothing names the hook or the cause, because Codex hides the hook's stderr.
