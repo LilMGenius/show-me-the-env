@@ -132,6 +132,22 @@ test('the scan lists only ignored files of a chosen class, and says why it left 
   assert.equal((await scanRoots({ roots: [w.root], classes: { ledger: DEFAULT_CLASSES.ledger } })).files.length, 2);
 });
 
+// On 2026-12-15 the leader's two largest done ledgers (8.27 MiB and 5.51 MiB) sat in no profile and on no runner, while every smaller
+// ledger did: the size limit meant for dumps below a repository's root also took ledgers at the root, which no machine can rebuild.
+test('a ledger at the root past the size limit of other files is copied, and one past the ledger ceiling is named, never dropped unseen', async (t) => {
+  const w = await world(t);
+  put(w.alpha, 'TODO.done.md', 'closed entry\n'.repeat(250_000));
+  const found = await scanRoots({ roots: [w.root], classes: DEFAULT_CLASSES });
+  assert.ok(found.files.some((f) => f.repo === 'alpha' && f.file === 'TODO.done.md'), 'a 3.2 MB ledger at the root is kept');
+  assert.equal(found.left.tooLarge, 1, 'the dump below the root is still left out');
+  assert.deepEqual(found.refused, []);
+  const preview = await w.go({});
+  assert.match(preview.lines.join('\n'), /add alpha\/TODO\.done\.md \(ledger\)/);
+  const tight = await scanRoots({ roots: [w.root], classes: DEFAULT_CLASSES, ledgerMax: 1024 * 1024 });
+  assert.deepEqual(tight.refused.map((r) => r.repo + '/' + r.file + ' ' + r.bytes), ['alpha/TODO.done.md 3250000']);
+  assert.match(tight.refused[0].line, /alpha\/TODO\.done\.md .*not copied/);
+  assert.ok(!tight.files.some((f) => f.file === 'TODO.done.md'));
+});
 test('the work class keeps the text under .omo and .re0 at a checkout root, and never media, archives, dependencies, secrets or dumps', async (t) => {
   const base = mkdtempSync(path.join(os.tmpdir(), 'agenv-ignored-work-'));
   t.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
