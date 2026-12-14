@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.4",
+      "tag": "v0.128.4",
+      "at": "2026-12-15T02:32:44+09:00",
+      "through": "8645544530a7d18a8d916df4da57366043154246",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "runner-skills",
+          "subject": "the machine that loads the profile ran no install",
+          "breaking": false,
+          "sha": "8645544530a7d18a8d916df4da57366043154246"
+        }
+      ]
+    },
+    {
       "version": "0.128.3",
       "tag": "v0.128.3",
       "at": "2026-12-15T02:02:41+09:00",

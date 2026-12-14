@@ -1,6 +1,35 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "runner-skills",
+          "subject": "the machine that loads the profile ran no install",
+          "breaking": false,
+          "bullets": [
+            "The agenv-runner-skills task ran each skillLinks.runners.install script on every runner and none on the machine running it, the one that loads the profile, so on 2026-12-10 that machine lacked a harness install the runners held until a person ran its script by hand",
+            "Each run now also runs every --install script there with node, in the source's own checkout that its skill links point at, and logs it as the host local, unless the profile already names local as a runner",
+            "--log-check requires the local PASS line for each install beside the runners' lines, so verify -Mode Live on that machine fails while its own install failed or never ran, and verify names it in its check",
+            "docs/UPDATES.md gains the entry; the new test fails before this change and passes after (12/12 with the copy test)",
+            "PROMPT-20261211-062751: show-me-the-env keeps every machine in sync, the loading one included"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "runner-skills",
+          "subject": "the machine loading the profile ran no install",
+          "breaking": false,
+          "bullets": [
+            "The runner skill task runs each skillLinks.runners.install script on every runner, and the machine that loads the profile and runs the task got none: on 2026-12-10 the harness install was missing there until a person ran it by hand",
+            "The new test runs a sync whose runner cannot be reached and expects a local PASS install line from the source's own checkout, then expects --log-check to fail a run with no local install line or a FAIL one",
+            "It fails at the start commit (10 tests, 1 failed) and the earlier log check cases now carry the local line",
+            "PROMPT-20261211-062751: show-me-the-env keeps every machine in sync, the loading one included"
+          ]
+        }
+      ]
+    },
     "0.128.3": {
       "commits": [
         {
