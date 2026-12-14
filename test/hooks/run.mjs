@@ -943,6 +943,13 @@ test('CASE-46: an emptied root goes back from its spare with as many writes for 
   assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
 });
 
+test('CASE-50: status --slow names a hook whose launcher start spends half its timeout, and runs no hook', () => {
+  const result = spawnSync(process.execPath, ['--test', join(REPO, 'test/hooks/slow-hooks.test.mjs')], {
+    encoding: 'utf8', windowsHide: true, timeout: 120_000,
+  });
+  assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
+});
+
 test('CASE-47: the last of 45 roots an update empties at once is back within a few times one root restored alone', () => {
   const result = spawnSync(process.execPath, ['--test', join(REPO, 'test/hooks/restore-many.test.mjs')], {
     encoding: 'utf8', windowsHide: true, timeout: 120_000,

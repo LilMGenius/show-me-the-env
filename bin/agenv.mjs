@@ -115,7 +115,7 @@ const HOOKS_HELP = [
   "Usage: agenv hooks <verb> [claude|codex] [flags]",
   "",
   "Verbs (a verb with no host covers both)",
-  "  status         Report each host's hook files, hook settings and plugin roots, with the last runs; changes nothing",
+  "  status         Report each host's hook files, hook settings and plugin roots, with the last runs; changes nothing; --slow also starts each Codex hook's launcher with a no-op and names the hooks whose start spends half their timeout",
   "  patch          Report, repair what is not healthy at once (no digest) and report again",
   "  heal           The silent repair the agenv plugin's own hooks run: --changed-only skips hosts whose plugins did not change, --announce prints one line for the session",
   "  watch          Keep restoring the plugin roots open sessions run from, until stopped; the agenv-hook-watch task runs it",
