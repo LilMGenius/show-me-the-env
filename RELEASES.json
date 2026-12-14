@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.6",
+      "tag": "v0.128.6",
+      "at": "2026-12-15T07:49:58+09:00",
+      "through": "453fc50ecb78cde33a57eaa7308917532e6baaa4",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "ignored",
+          "subject": "a ledger over 2 MiB was left out of every copy unseen",
+          "breaking": false,
+          "sha": "453fc50ecb78cde33a57eaa7308917532e6baaa4"
+        }
+      ]
+    },
+    {
       "version": "0.128.5",
       "tag": "v0.128.5",
       "at": "2026-12-15T04:06:20+09:00",

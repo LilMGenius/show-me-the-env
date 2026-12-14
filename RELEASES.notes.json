@@ -1,6 +1,31 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.6": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "ignored",
+          "subject": "a ledger over 2 MiB was left out of every copy unseen",
+          "breaking": false,
+          "bullets": [
+            "src/ignored/scan.mjs: the 2 MiB limit holds below a repository root only; a file at the root (a ledger) is copied up to 50 MiB, where GitHub starts warning on a pushed file, and one past it is returned as refused with its name and size",
+            "src/commands/ignored.mjs: a refused ledger is a not copied line in the preview and the run, and the run exits as failed",
+            "scripts/ignored-sync.mjs: each refused ledger is a FAIL line of the sync, so the task and verify read it"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "ignored",
+          "subject": "a ledger over 2 MiB was in no profile and on no runner",
+          "breaking": false,
+          "bullets": [
+            "test/ignored.test.mjs: a 3.2 MB ledger at a repository root must be planned for copy while a dump below the root stays left out, and a ledger past the ledger ceiling must be named as refused; red at 4127fe8, which left the ledger out as tooLarge",
+            "evidence: on 2026-12-15 the leader held daedal-games TODO.done.local.md (8.27 MiB) and coggs TODO.done.local.md (5.51 MiB) in no profile copy and on none of three runners, while every smaller ledger was there"
+          ]
+        }
+      ]
+    },
     "0.128.5": {
       "commits": [
         {
