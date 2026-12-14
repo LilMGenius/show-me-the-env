@@ -44,6 +44,7 @@ being seen; find the CASE-NN root-cause write-ups in the
 | `patch` restores the same newer version of another plugin (`missing root visualize/1.0.109`) on every run, and Codex logs `failed to load plugin: missing or invalid plugin.json` for it | the plugin's catalogue moved it back to an older version, Codex loads the highest version directory, and a restore of links held no manifest (fixed: a recorded root above the install is restored as a real copy of the installed version, manifest included; a links-only one no record names is `shadowing root` and removed) | CASE-36 |
 | agenv's own hooks fail with `plugin root is not a directory` or `hook exited with code 1` in sessions opened before the installed version number went down (1.18.0 to 0.96.6), or before the plugin moved from `show-me-the-env@show-me-the-env` into `agenv@show-me-the-env` | the root those sessions run from ranks above the install, or belongs to the earlier plugin name; a junction made in its place, or inside it, is refused by Codex (fixed: `patch` restores it as a real copy either way) | CASE-36, CASE-38, CASE-39 |
 | `unsupported plugin entry type: ...\<version>\bin` or `plugin root is not a directory` for a version folder a session runs from | the folder, or an entry in it, is a junction, and Codex refuses any reparse point in a plugin root (fixed: `patch` lists it as `emptied root` and replaces it with a real copy) | CASE-39 |
+| `Failed <server>.<tool>` followed by `Mcp error: -32001: Unknown tool({"name":"<tool>"})` on a tool call, with no hook named, usually in a session open for days | No hook is involved. A session reads an app or MCP server's tool list once, when it opens, and the server later removed or renamed that tool, so the session still offers it and the server refuses every call. `patch` has nothing to repair. A new session reads the current list, and restarting the computer changes nothing | not a hook |
 
 The two CP949-garbled errors look alike but are not: `<<(을)를 지정된 경로...` is a
 BOM-corrupted polyglot `.cmd` (CASE-01), `'node'...내부 또는 외부 명령` is a bare
@@ -52,7 +53,9 @@ interpreter in settings.json (CASE-23).
 ## Run it
 
 Confirm the platform is `win32` first; on macOS and Linux there is nothing to
-repair and this skill does not apply.
+repair and this skill does not apply. When the symptom is a row whose CASE reads
+`not a hook`, report that row and skip the command, since its `healthy` would
+say nothing about that failure.
 
 Use the plugin that supplied this skill. Set `skill_file` to the absolute path
 of the `SKILL.md` you just read, then run:
