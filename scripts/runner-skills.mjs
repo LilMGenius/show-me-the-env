@@ -8,7 +8,8 @@
 // source skill's name is moved aside whole, never deleted, since link-skills refuses to displace what it did not create. A source
 // named with --install <source>=<script> installs more than skills (hooks, an instruction file a host loads): it also gets a full
 // worktree at <root>/install/<source> on the same commit, and its script runs there with node after the links, so every runner keeps
-// that install at the source's origin/main; the script's exit 0 is the pass.
+// that install at the source's origin/main; the script's exit 0 is the pass. The machine running this (the one that loads the
+// profile) runs each install script too, in the source's own checkout that its skill links point at, and logs it as the host local.
 //   node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources]
 //                                  [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]...
 //                                  [--data-root <profile>] [--dry-run]
@@ -20,8 +21,9 @@
 // Exit 0 when every host links every expected skill, 1 when one does not, 2 on a usage error. Each run ends with an end line.
 //   node scripts/runner-skills.mjs --log-check <log> [--data-root <profile>]
 // reads the last run the task wrote to <log> against the profile's skillLinks.runners: it exits 0 when that run ended within two
-// hours and every runner it names has its PASS line and one for each install, and 1 naming the runner and the FAIL or missing line
-// otherwise, so a runner whose install failed, or that no run reached, is reported where verification reads it.
+// hours and every runner it names has its PASS line and one for each install, as does local for each install, and 1 naming the
+// machine and the FAIL or missing line otherwise, so a machine whose install failed, or that no run reached, is reported where
+// verification reads it.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -57,15 +59,18 @@ function logCheck(file) {
     if (hours > 2) problems.push('the last run is ' + hours.toFixed(1) + ' hours old: the agenv-runner-skills task stopped');
     if (!timed.some((l) => /^end /.test(l.text))) problems.push('the last run has no end line, so it was cut off' + (refusal ? ': ' + refusal : ''));
   }
-  for (const host of hosts) {
+  // The machine that runs the task installs from its own checkouts in the same run and writes the host local, unless the profile
+  // names local as a runner, which already reads its install lines.
+  const machines = installs.length && !hosts.includes('local') ? [...hosts, 'local'] : hosts;
+  for (const host of machines) {
     const own = timed.filter((l) => l.text.startsWith(host + ' ')).map((l) => l.text);
-    if (!own.length) { if (timed.length) problems.push(host + ': no result in the last run'); continue; }
+    if (!own.length && (hosts.includes(host) || !timed.length)) { if (timed.length) problems.push(host + ': no result in the last run'); continue; }
     for (const f of own.filter((l) => l.startsWith(host + ' FAIL'))) problems.push(f);
-    if (!own.some((l) => /^\S+ (PASS|FAIL) ~\//.test(l))) problems.push(host + ': no skill folder result');
+    if (hosts.includes(host) && !own.some((l) => /^\S+ (PASS|FAIL) ~\//.test(l))) problems.push(host + ': no skill folder result');
     for (const name of installs) if (!own.some((l) => new RegExp('^\\S+ (PASS|FAIL) install ' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' ').test(l))) problems.push(host + ': no install ' + name + ' result');
   }
   if (problems.length) { console.log(problems.join('\n')); return 1; }
-  console.log(hosts.length + ' runner' + (hosts.length === 1 ? '' : 's') + ' linked every expected skill' + (installs.length ? ' and passed install ' + installs.join(', ') : '') + ' in the run of ' + new Date(timed[0].at).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }));
+  console.log(hosts.length + ' runner' + (hosts.length === 1 ? '' : 's') + ' linked every expected skill' + (installs.length ? ' and passed install ' + installs.join(', ') + ', this machine included,' : '') + ' in the run of ' + new Date(timed[0].at).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }));
   return 0;
 }
 if (values['log-check']) process.exit(logCheck(values['log-check']));
@@ -213,6 +218,17 @@ for (const host of hosts) {
   const there = new Set(listed.split(',').filter(Boolean)), missing = expected.filter((n) => !there.has(n));
   say(host, missing.length ? 'FAIL' : 'PASS', '~/' + skillRoot, there.size + ' skills' + (missing.length ? ', missing ' + missing.join(',') : ', every expected skill'));
   if (missing.length) failed++;
+}
+// This machine loads the profile and runs this task, and its sessions need each install as much as a runner's: on 2026-12-10 the
+// runners held a harness install and this machine did not, until a person ran the script by hand. The script runs in the source's
+// own checkout, which this machine's skill links point at; a profile naming local as a runner already ran it above.
+if (!hosts.includes('local')) for (const { name, script } of installs) {
+  const { repo } = plan.find((p) => p.name === name);
+  const r = spawnSync(process.execPath, [path.join(repo, script)], { cwd: repo, encoding: 'utf8', windowsHide: true, timeout: 900000 });
+  const last = clean([r.stdout, r.stderr, r.error?.message].filter(Boolean).join('\n')).split(/\r?\n/).filter((l) => l.trim()).at(-1) ?? '';
+  const ok = r.status === 0;
+  say('local', (ok ? 'PASS' : 'FAIL') + ' install ' + name, 'exit ' + r.status + ' at ' + git(['-C', repo, 'rev-parse', '--short', 'HEAD']).stdout.trim() + ' | ' + last);
+  if (!ok) failed++;
 }
 say('end', failed ? failed + ' failed' : 'every runner passed');
 process.exit(failed ? 1 : 0);
