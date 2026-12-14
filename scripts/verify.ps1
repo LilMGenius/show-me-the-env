@@ -316,6 +316,10 @@ if ($Mode -eq 'Live') {
         $runnerOk = $true
         try { & (Join-Path $PSScriptRoot 'repair-runner-skills-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $runnerOk = $false; Write-Info $_.Exception.Message }
         Test-Check $runnerOk 'the hidden runner skill task links the same sources on every runner the profile names, hourly at minute 5; repair: scripts/repair-runner-skills-task.ps1'
+        # A registered task proves nothing about its runs: a runner the run never reached, or whose install script failed there, shows
+        # only in the task's log, so the check reads the last run against the runners and installs the profile names.
+        & node (Join-Path $PSScriptRoot 'runner-skills.mjs') --log-check (Expand-Token $product.tasks.runnerSkills.log $manifest) --data-root $root 2>&1 | ForEach-Object { Write-Info "$_" }
+        Test-Check ($LASTEXITCODE -eq 0) 'the last runner skill run ended within two hours with a PASS line on every runner skillLinks.runners names, for its skill folder and for each skillLinks.runners.install script; repair: the FAIL or missing line it names, then the agenv-runner-skills task again'
         $ignoredOk = $true
         try { & (Join-Path $PSScriptRoot 'repair-ignored-sync-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $ignoredOk = $false; Write-Info $_.Exception.Message }
         Test-Check $ignoredOk 'the hidden ignored file sync task collects the profile ignoredSync files and sends them to its runners, hourly at minute 10; repair: scripts/repair-ignored-sync-task.ps1'

@@ -17,7 +17,11 @@
 // names a source's checkout folder or, for a discovered one, its repository. --dry-run prints the plan and touches no runner. A host
 // named local runs every step on this machine instead of over ssh (ignored-sync reads the name the same way), so a sync can be tried
 // against a folder of its own.
-// Exit 0 when every host links every expected skill, 1 when one does not, 2 on a usage error.
+// Exit 0 when every host links every expected skill, 1 when one does not, 2 on a usage error. Each run ends with an end line.
+//   node scripts/runner-skills.mjs --log-check <log> [--data-root <profile>]
+// reads the last run the task wrote to <log> against the profile's skillLinks.runners: it exits 0 when that run ended within two
+// hours and every runner it names has its PASS line and one for each install, and 1 naming the runner and the FAIL or missing line
+// otherwise, so a runner whose install failed, or that no run reached, is reported where verification reads it.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -25,19 +29,53 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-const USAGE = 'usage: node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources] [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]... [--data-root <profile>] [--dry-run]';
+const USAGE = 'usage: node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources] [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]... [--data-root <profile>] [--dry-run], or --log-check <log> [--data-root <profile>]';
 let values;
 try {
-  ({ values } = parseArgs({ options: { host: { type: 'string', multiple: true }, root: { type: 'string' }, source: { type: 'string', multiple: true }, 'no-sources': { type: 'boolean' }, exclude: { type: 'string', multiple: true }, plugin: { type: 'string', multiple: true }, install: { type: 'string', multiple: true }, 'data-root': { type: 'string' }, 'dry-run': { type: 'boolean' } } }));
+  ({ values } = parseArgs({ options: { host: { type: 'string', multiple: true }, root: { type: 'string' }, source: { type: 'string', multiple: true }, 'no-sources': { type: 'boolean' }, exclude: { type: 'string', multiple: true }, plugin: { type: 'string', multiple: true }, install: { type: 'string', multiple: true }, 'data-root': { type: 'string' }, 'dry-run': { type: 'boolean' }, 'log-check': { type: 'string' } } }));
   if (values.source && values['no-sources']) throw new Error('--source and --no-sources are mutually exclusive');
 } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
+const dataRoot = () => values['data-root'] ?? process.env.AGENV_DATA_ROOT ?? path.join(os.homedir(), '.agenv');
+
+// The last run in the task's log, read against the runners and installs the profile names. Every line a run writes opens with the
+// Seoul time it was written; a line without one is what the run printed on a refusal (a usage error, a source with no origin/main).
+function logCheck(file) {
+  let runners;
+  try { runners = JSON.parse(fs.readFileSync(path.join(dataRoot(), 'manifest.json'), 'utf8').replace(/^\uFEFF/, '')).skillLinks?.runners; } catch (e) { console.log('runner skill check: no profile manifest in ' + dataRoot() + ' (' + e.message + ')'); return 2; }
+  const hosts = (runners?.hosts ?? []).filter(Boolean), installs = (runners?.install ?? []).filter(Boolean).map((s) => String(s).split('=')[0]);
+  if (!hosts.length) { console.log('the profile names no runner under skillLinks.runners, so no runner skill run is expected'); return 0; }
+  let text;
+  try { text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''); } catch { console.log('runner skill log ' + file + ' is missing: the agenv-runner-skills task never ran, so no runner of ' + hosts.join(', ') + ' is known to hold its skills or installs'); return 1; }
+  const stamp = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (.*)$/;
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const timed = lines.map((l) => stamp.exec(l)).filter(Boolean).map((m) => ({ at: Date.parse(m[1].replace(' ', 'T') + '+09:00'), text: m[2] }));
+  const refusal = lines.filter((l) => !stamp.test(l)).at(-1);
+  const problems = [];
+  if (!timed.length) problems.push('the last run wrote no line of its own' + (refusal ? ': ' + refusal : ''));
+  else {
+    const hours = (Date.now() - timed[0].at) / 3_600_000;
+    if (hours > 2) problems.push('the last run is ' + hours.toFixed(1) + ' hours old: the agenv-runner-skills task stopped');
+    if (!timed.some((l) => /^end /.test(l.text))) problems.push('the last run has no end line, so it was cut off' + (refusal ? ': ' + refusal : ''));
+  }
+  for (const host of hosts) {
+    const own = timed.filter((l) => l.text.startsWith(host + ' ')).map((l) => l.text);
+    if (!own.length) { if (timed.length) problems.push(host + ': no result in the last run'); continue; }
+    for (const f of own.filter((l) => l.startsWith(host + ' FAIL'))) problems.push(f);
+    if (!own.some((l) => /^\S+ (PASS|FAIL) ~\//.test(l))) problems.push(host + ': no skill folder result');
+    for (const name of installs) if (!own.some((l) => new RegExp('^\\S+ (PASS|FAIL) install ' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' ').test(l))) problems.push(host + ': no install ' + name + ' result');
+  }
+  if (problems.length) { console.log(problems.join('\n')); return 1; }
+  console.log(hosts.length + ' runner' + (hosts.length === 1 ? '' : 's') + ' linked every expected skill' + (installs.length ? ' and passed install ' + installs.join(', ') : '') + ' in the run of ' + new Date(timed[0].at).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }));
+  return 0;
+}
+if (values['log-check']) process.exit(logCheck(values['log-check']));
+
 const hosts = values.host ?? [], root = values.root?.replaceAll('\\', '/');
 if (!hosts.length || !root || hosts.some((h) => !/^[\w][\w@.-]*$/.test(h)) || !/^[A-Za-z]:\/[\w./ -]+$/.test(root)) { console.error(USAGE); process.exit(2); }
 
 const home = os.homedir().replaceAll('\\', '/');
 async function profileSources() {
-  const dataRoot = values['data-root'] ?? process.env.AGENV_DATA_ROOT ?? path.join(os.homedir(), '.agenv');
-  const manifest = JSON.parse(fs.readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(dataRoot(), 'manifest.json'), 'utf8'));
   if (!manifest.skillLinks?.discover) return { sources: (manifest.skillLinks?.sources ?? []).map((s) => s.replaceAll('{HOME}', home)) };
   const { discover } = await import(new URL('./skill-sources.mjs', import.meta.url).href);
   const found = await discover({ skillLinks: manifest.skillLinks, home: os.homedir() });
@@ -176,5 +214,6 @@ for (const host of hosts) {
   say(host, missing.length ? 'FAIL' : 'PASS', '~/' + skillRoot, there.size + ' skills' + (missing.length ? ', missing ' + missing.join(',') : ', every expected skill'));
   if (missing.length) failed++;
 }
+say('end', failed ? failed + ' failed' : 'every runner passed');
 process.exit(failed ? 1 : 0);
 
