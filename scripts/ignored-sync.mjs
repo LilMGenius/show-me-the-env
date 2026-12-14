@@ -87,6 +87,8 @@ function collect() {
     const note = leftOut(p) ? ' (left out: ' + leftOut(p) + ')' : '';
     // What the per-repository cap left out, largest first, as agenv names it.
     if (attempt === 1) for (const c of p.preview?.capped ?? []) say('collect: ' + c.line);
+    // A ledger past the size a copy is made at is in no profile and on no runner, so the run fails naming it and copies the rest.
+    if (attempt === 1) for (const r of p.preview?.refused ?? []) fail('collect: not copied: ' + r.line);
     if (p.status === 'satisfied') return say('collect: the profile already holds every chosen file' + note);
     if (p.status !== 'needs-consent') return fail('collect:', p.error ?? (p.lines ?? []).join(' | '));
     const planned = p.preview.actions;

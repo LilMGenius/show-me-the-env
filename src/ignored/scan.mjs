@@ -1,7 +1,9 @@
 // Finds git repositories under the roots a person names and lists the ignored files in them that belong to a chosen class, leaving out
 // what must not be copied: dependency and build output, anything shaped like a secret by name, place or text, files that are not text,
-// files larger than MAX_BYTES and paths longer than MAX_PATH. Below a repository's root it keeps at most CAP, so a folder of thousands
-// of run logs is neither read whole nor copied whole. Nothing is read from a place the person did not name, and nothing is written.
+// files below a repository's root larger than MAX_BYTES and paths longer than MAX_PATH. Below a repository's root it keeps at most CAP,
+// so a folder of thousands of run logs is neither read whole nor copied whole. A file at the root (a ledger) is kept up to
+// LEDGER_MAX_BYTES and named as refused past it, never left out unseen. Nothing is read from a place the person did not name, and
+// nothing is written.
 import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { findGit, gitIn } from '../git.mjs';
@@ -9,7 +11,12 @@ import { looksSecret, secretNamed, secretPlaced } from '../redact.mjs';
 import { classOf, pathspecsOf } from './classes.mjs';
 
 // Chosen, not measured: a ledger, an evidence note or a memo is text far below this size, and a text file above it is almost always a dump.
+// It holds below a repository's root only: on 2026-12-15 the leader's two done ledgers (8.27 MiB in daedal-games, 5.51 MiB in coggs)
+// were in no profile and on no runner while every smaller ledger was, and a ledger is a record no machine can make again.
 export const MAX_BYTES = 2 * 1024 * 1024;
+// The most a file at the root is copied at: GitHub warns on a pushed file over 50 MiB and refuses one over 100 MiB
+// (docs.github.com, About large files on GitHub), and the profile is a GitHub repository. A ledger past it is refused by name.
+export const LEDGER_MAX_BYTES = 50 * 1024 * 1024;
 // A copy lives at <profile>/ignored/<repository>/<file> and on a runner at <runner root>/ignored/<repository>/<file>, each prefix about
 // 30 characters, and a Windows tool held to the 260-character path limit (git without core.longpaths) fails past it; 200 characters of
 // <repository>/<file> leave room for either prefix and the temporary name a copy is first written under.
@@ -50,6 +57,7 @@ function findRepos(root, depth, out, left) {
 }
 
 const depthOf = (rel) => rel.split('/').length;
+const mib = (bytes) => (bytes / 1048576).toFixed(2) + ' MiB';
 
 // The class files under the folders git collapsed (an ignored folder is listed whole), read a level at a time from the shallowest.
 // The cap ranks shallower files first, so once the class files known down to one level reach it, no deeper file could be kept and the
@@ -118,7 +126,7 @@ function readable(abs, left) {
 // those come to more than cap.bytes the largest goes, so what is left out is named largest first. A file that changed after
 // settledBefore keeps its place unread and comes back as held: the profile keeps whatever copy of it it has until a later scan, so a
 // file being written is neither copied half-written nor dropped, and its place is not given to another file for one run.
-function keepIn(repo, id, names, classes, cap, settledBefore, left) {
+function keepIn(repo, id, names, classes, cap, settledBefore, left, ledgerMax, refused) {
   const listed = [];
   const folders = [];
   for (const name of names) {
@@ -136,7 +144,11 @@ function keepIn(repo, id, names, classes, cap, settledBefore, left) {
     let stat;
     try { stat = statSync(path.join(repo, file)); } catch { continue; }
     if (!stat.isFile()) continue;
-    if (stat.size > MAX_BYTES) { left.tooLarge++; continue; }
+    if (depthOf(file) === 1 ? stat.size > ledgerMax : stat.size > MAX_BYTES) {
+      if (depthOf(file) === 1) refused.push({ repo: id, file, bytes: stat.size, line: id + '/' + file + ' is ' + mib(stat.size) + ', past the ' + mib(ledgerMax) + ' a ledger is copied at, so it is not copied: archive its closed entries into a second file' });
+      else left.tooLarge++;
+      continue;
+    }
     ranked.push({ file, class: classOf(file, classes), bytes: stat.size, mtime: stat.mtimeMs, depth: depthOf(file), unsettled: stat.mtimeMs > settledBefore });
   }
   ranked.sort((a, b) => a.depth - b.depth || (a.depth > 1 ? b.mtime - a.mtime : 0) || a.file.localeCompare(b.file));
@@ -184,14 +196,16 @@ function keepIn(repo, id, names, classes, cap, settledBefore, left) {
 // repo is the repository's path from its root ('_root' for the root itself); file is the path inside it. capped names each repository
 // the cap cut: what it kept and left out below its root, and how many folders the walk left unread. held lists, as profile paths, the
 // files that last changed after settledBefore (milliseconds since 1970): one may still be being written, and a preview and its
-// approval each scan, so they agree only on files that stood still between them.
-export async function scanRoots({ roots, classes, env = process.env, cap = CAP, settledBefore = Infinity }) {
+// approval each scan, so they agree only on files that stood still between them. refused names each file at a root past ledgerMax,
+// { repo, file, bytes, line }, which no copy holds.
+export async function scanRoots({ roots, classes, env = process.env, cap = CAP, settledBefore = Infinity, ledgerMax = LEDGER_MAX_BYTES }) {
   const git = await findGit(env);
   const specs = pathspecsOf(classes);
   const files = [];
   const repos = [];
   const capped = [];
   const held = [];
+  const refused = [];
   const left = { dependencyOrBuild: 0, secretShaped: 0, notText: 0, tooLarge: 0, pathTooLong: 0, unsettled: 0, overCap: 0, notOnBranch: 0 };
   for (const root of roots) {
     const found = [];
@@ -200,12 +214,12 @@ export async function scanRoots({ roots, classes, env = process.env, cap = CAP, 
       const id = posix(path.relative(root, repo)) || '_root';
       if (repos.includes(id)) throw new Error('Roots ' + roots.join(' and ') + ' both hold ' + id + '; name roots whose repositories have distinct paths.');
       repos.push(id);
-      const { kept, held: waiting, cut } = keepIn(repo, id, await ignoredIn(git, repo, specs, env), classes, cap, settledBefore, left);
+      const { kept, held: waiting, cut } = keepIn(repo, id, await ignoredIn(git, repo, specs, env), classes, cap, settledBefore, left, ledgerMax, refused);
       files.push(...kept);
       held.push(...waiting);
       if (cut) capped.push(cut);
     }
   }
   const byPath = (a, b) => (a.repo + '/' + a.file).localeCompare(b.repo + '/' + b.file);
-  return { files: files.sort(byPath), repos: repos.sort(), left, capped: capped.sort((a, b) => a.repo.localeCompare(b.repo)), held: held.sort() };
+  return { files: files.sort(byPath), repos: repos.sort(), left, capped: capped.sort((a, b) => a.repo.localeCompare(b.repo)), held: held.sort(), refused: refused.sort(byPath) };
 }

@@ -65,6 +65,7 @@ export async function ignoredCommand(values, m) {
   let plan;
   let left = null;
   let capped = [];
+  let refused = [];
   try {
     if (restore) plan = planRestore({ dataRoot, roots });
     else {
@@ -73,6 +74,7 @@ export async function ignoredCommand(values, m) {
       plan = planCollect({ dataRoot, files: found.files, scope: { classes: Object.keys(chosenClasses), repos: found.repos }, hold: new Set(found.held) });
       left = found.left;
       capped = found.capped.map((c) => ({ ...c, line: capLine(c) }));
+      refused = found.refused;
     }
   } catch (e) {
     if (e instanceof UsageError) throw e;
@@ -94,9 +96,12 @@ export async function ignoredCommand(values, m) {
     if (parts.length) notes.push('left out: ' + parts.map(([w, n]) => n + ' ' + w).join(', '));
   }
   notes.push(...capped.map((c) => c.line));
+  // A ledger past the size a copy is made at is no copy anywhere, so the run says so and fails instead of passing over it.
+  notes.push(...refused.map((r) => 'not copied: ' + r.line));
+  const settled = refused.length ? EXIT.failure : EXIT.ok;
   if (plan.elsewhere) notes.push(plan.elsewhere + ' copies belong to repositories that are not under these roots');
-  const preview = { digest: plan.digest, actions: plan.actions.map(({ action, path: p, class: c, bytes, sha256 }) => ({ action, path: p, class: c, bytes, sha256 })), rules: (plan.rules ?? []).map(({ path: p, sha256 }) => ({ path: p, sha256 })), same: plan.same, kept: plan.kept ?? [], left, capped };
-  if (!plan.actions.length && !plan.rules?.length) return { status: 'satisfied', exitCode: EXIT.ok, preview, lines: [...lines, ...notes, restore ? 'nothing to restore; every copy is already here or kept' : 'nothing to copy; the profile already holds every chosen file as it is'] };
+  const preview = { digest: plan.digest, actions: plan.actions.map(({ action, path: p, class: c, bytes, sha256 }) => ({ action, path: p, class: c, bytes, sha256 })), rules: (plan.rules ?? []).map(({ path: p, sha256 }) => ({ path: p, sha256 })), same: plan.same, kept: plan.kept ?? [], left, capped, refused };
+  if (!plan.actions.length && !plan.rules?.length) return { status: 'satisfied', exitCode: settled, preview, lines: [...lines, ...notes, restore ? 'nothing to restore; every copy is already here or kept' : 'nothing to copy; the profile already holds every chosen file as it is'] };
   if (values.approve !== plan.digest) {
     const tail = values.approve ? 'that approval is for another preview' : (restore ? 'files are written into the repositories under your roots' : 'copies go into ' + path.join(dataRoot, 'ignored') + ', which must be a private repository');
     return { status: 'needs-consent', exitCode: EXIT.userAction, preview, next: approveLine(values, plan.digest), lines: [...lines, ...notes, tail + '; to do exactly this run: ' + approveLine(values, plan.digest)] };
@@ -107,5 +112,5 @@ export async function ignoredCommand(values, m) {
   }
   const done = restore ? applyRestore({ plan }) : applyCollect({ dataRoot, plan });
   const verb = { restore: 'restored ', add: 'copied ', update: 'copied ', drop: 'dropped ' };
-  return { status: 'changed', exitCode: EXIT.ok, preview, written: done, lines: [...plan.actions.map((a) => verb[a.action] + a.path), ...notes] };
+  return { status: 'changed', exitCode: settled, preview, written: done, lines: [...plan.actions.map((a) => verb[a.action] + a.path), ...notes] };
 }
