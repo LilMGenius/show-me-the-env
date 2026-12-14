@@ -1,6 +1,8 @@
 // The hidden runner skill task runs copies of scripts/runner-skills.mjs and the two modules beside it from
 // ~/.local/share/show-me-the-env (scripts/repair-runner-skills-task.ps1 installs them). A release that changes one of them must reach
 // those copies when npm installs or updates the package globally, or the task keeps running the release it was registered with.
+// npm 12 runs a global package's install script only when the install allows it and allows a tarball's by no name, so the install
+// here passes the flag maintain.ps1 -Scope Npm updates with; the README's registry line allows the package by name instead.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
@@ -46,9 +48,9 @@ function packed(t) {
   return { root, env, ...task, tarball: path.join(root, readdirSync(root).find((f) => f.endsWith('.tgz'))) };
 }
 
-test('an npm global install over an older task copy brings the copies to the package scripts and adds none', { timeout: 300_000 }, (t) => {
+test('an npm global install as maintain.ps1 runs it brings an older task copy to the package scripts and adds none', { timeout: 300_000 }, (t) => {
   const { root, env, installed, linkerTime, tarball } = packed(t);
-  const install = npm(['install', '-g', '--prefix', path.join(root, 'prefix'), '--no-audit', '--no-fund', tarball], env, root);
+  const install = npm(['install', '-g', '--dangerously-allow-all-scripts', '--prefix', path.join(root, 'prefix'), '--no-audit', '--no-fund', tarball], env, root);
   assert.equal(install.status, 0, install.stdout + install.stderr);
   assert.ok(readFileSync(path.join(installed, 'runner-skills.mjs')).equals(script('runner-skills.mjs')), 'the task copy still runs the earlier release after the install');
   assert.equal(statSync(path.join(installed, 'link-skills.mjs')).mtimeMs, linkerTime, 'a copy that already matched is rewritten');

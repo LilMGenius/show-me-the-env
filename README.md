@@ -13,7 +13,7 @@ Tool and settings coverage varies by platform; see [what has been verified](refe
 ## Install
 
 - Try the CLI once (Node 22 or newer): `npx --yes --package show-me-the-env agenv doctor --gaps`. The diagnostic does not change your setup; npm may download the package to its cache.
-- Keep the CLI on your PATH (Node 22 or newer): `npm install -g show-me-the-env`.
+- Keep the CLI on your PATH (Node 22 or newer): `npm install -g show-me-the-env --allow-scripts=show-me-the-env`. The flag lets npm 12 run the package's install script, which brings the copies agenv's scheduled tasks run to the new release.
 - Add the standalone skills to the agents the skills installer detects (Node and npm; Bash or PowerShell): `npx -y skills@latest add LilMGenius/show-me-the-env --global --agent '*' --skill '*' -y`.
 - Install the skills and Windows hook repair together: see [Plugin hooks on Windows](#plugin-hooks-on-windows). npm is the public download; a native build needs a separate release-candidate folder. See [all install routes](references/install.md) for native and source prerequisites.
 - Ask an agent with terminal access to set it up with `https://github.com/LilMGenius/show-me-the-env`. For a chat that can fetch files, give it `https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/llms.txt`; otherwise paste or attach the [full text](llms-full.txt). A text-only chat can guide you through the steps, not inspect or change the machine.
