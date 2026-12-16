@@ -858,12 +858,18 @@ export const LISTS = [
       for (const e of LISTS.find((l) => l.key === 'skillLinks').items(p, ctx).filter((x) => !x.block)) {
         const r = await linkSkills(ctx, e.item, false, unlinked(p, ctx));
         if (r.missing) return { ok: false, missing: true, reason: 'node is not on PATH' };
-        values[e.item] = r.status === 'satisfied' ? Number(r.text.match(/(\d+) repairs/)?.[1] ?? NaN) : r.reason;
+        if (r.status === 'satisfied') values[e.item] = Number(r.text.match(/(\d+) repairs/)?.[1] ?? NaN);
+        else if (r.err?.startsWith('Skill link conflict: ')) {
+          // Keep the affected paths within the plan's 1024-character reason.
+          const reason = r.err.trim().replaceAll(ctx.home, '{HOME}');
+          values[e.item] = { status: 'conflict', code: 'skill-conflict', reason: reason.length <= 1024 ? reason : reason.slice(0, 1019) + ' ...' };
+        }
+        else values[e.item] = { status: 'failed', code: 'list-unreadable', reason: r.reason };
       }
       return { ok: true, values };
     },
     present: (e, r) => r.values[e.item] === 0,
-    problem: (e, r) => (typeof r.values[e.item] === 'string' ? r.values[e.item] : null),
+    problem: (e, r) => (typeof r.values[e.item] === 'object' ? r.values[e.item] : null),
     operation: 'configure', resource: (id) => 'config:skill-links/' + id, permissions: ['write-home'],
     apply: (ctx, e) => linkSkills(ctx, e.item, true, unlinked(e.profile, ctx)),
   },
@@ -1047,7 +1053,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       if (taken.has(key)) continue;
       taken.add(key);
       const problem = r.ok ? spec.problem?.(e, r) : null;
-      const block = e.block ?? (problem ? { status: 'failed', code: 'list-unreadable', reason: problem } : e.person ? { status: 'needs-consent', code: 'person-step', reason: e.person + (r.note ? ' ' + r.note : '') } : null);
+      const block = e.block ?? problem ?? (e.person ? { status: 'needs-consent', code: 'person-step', reason: e.person + (r.note ? ' ' + r.note : '') } : null);
       desired.push({ id: actionId(spec.key, e.item), adapterId: 'lists', operation: spec.operation, ...(spec.owner ? { owner: spec.owner } : {}), inputs: { list: spec.key, item: e.item, ...(e.version ? { version: e.version } : {}), ...e.inputs }, writes: [key], afterLists: [...(e.after ?? []), ...(spec.owner ? ownerEntries(profile, spec.owner) : [])], permissions: spec.permissions ?? ['network', 'write-home'], ...(block ? { block } : {}) });
     }
     report.push(row);

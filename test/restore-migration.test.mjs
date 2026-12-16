@@ -1,10 +1,20 @@
-// Two machines with different local state. Every program and profile lives in the fixture.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { planLists, readLists } from '../src/lists.mjs';
+import { fakeCommand } from './fixtures/fake-manager.mjs';
+import { applyLoad, planLoad } from '../src/load.mjs';
+import { fromPortable, toPortable } from '../src/portable.mjs';
+import { writeProfile } from '../src/commands/init.mjs';
+import { save } from '../src/commands/save.mjs';
+import { openJournal } from '../src/journal.mjs';
+import { guardCommand } from '../src/hooks/window-guard-install.mjs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+// Two machines with different local state. Every program and profile lives in the fixture.
 
 function machine(t) {
   const home = mkdtempSync(path.join(os.tmpdir(), 'agenv-migration-'));
@@ -50,8 +60,6 @@ test('Chrome never guesses between profiles or saves missing preferences as an e
     assert.deepEqual((await readLists({ profile: extensions, ctx })).values, {});
   }
 });
-
-import { fakeCommand } from './fixtures/fake-manager.mjs';
 
 const remote = 'notes@openai-curated-remote';
 const local = 'desk@fixture';
@@ -109,8 +117,6 @@ test('Codex empty remote inventory is authoritative only after sign-in', async (
   assert.equal((await planLists({ profile: plugins, ctx })).desired[0].block.code, 'person-step');
 });
 
-import { applyLoad, planLoad } from '../src/load.mjs';
-
 function signingPlan(t, options = {}) {
   const { home } = machine(t);
   const dataRoot = path.join(home, 'profile');
@@ -153,11 +159,9 @@ test('a missing list manager must install successfully before its items can run'
   const profile = { git: { config: { 'user.name': 'Example' } } };
   const lists = await planLists({ profile, ctx, installing: new Set(['git']) });
   const toolPlan = [{ id: 'git', operation: 'install', version: '1.0.0', after: [], state: null }];
-  const { plan } = planLoad({ dataRoot: ctx.home, profile, home: ctx.home, lists: lists.desired, toolPlan });
+  const { plan } = planLoad({ dataRoot: ctx.home, profile, home: ctx.home, platform: 'win32', lists: lists.desired, toolPlan });
   assert.deepEqual(plan.actions[1].dependsOn, [plan.actions[0].action.actionId]);
 });
-
-import { fromPortable, toPortable } from '../src/portable.mjs';
 
 test('Portable home tokens expand when casing variants collapse on the destination', () => {
   const source = 'D:\\Profiles\\Sample';
@@ -165,11 +169,6 @@ test('Portable home tokens expand when casing variants collapse on the destinati
   const saved = toPortable([source, source.toLowerCase(), 'd' + source.slice(1)].join('|'), source);
   assert.equal(fromPortable(saved, target), [target, target, target].join('|'));
 });
-
-import { writeProfile } from '../src/commands/init.mjs';
-import { save } from '../src/commands/save.mjs';
-import { openJournal } from '../src/journal.mjs';
-import { guardCommand } from '../src/hooks/window-guard-install.mjs';
 
 const group = (command) => ({ hooks: [{ type: 'command', command }] });
 function codexProfile(t) {
@@ -238,4 +237,30 @@ test('Registration keeps multiline hook text intact and rejects unrecognized inl
   assert.equal([...plan().files.values()][0].bytes.toString(), command);
   put(file, 'projects.example.trust_level = "trusted"\n');
   assert.throws(plan, /cannot safely separate/);
+});
+
+test('Ownership conflicts identify every affected skill and preserve destination copies on repeat', async (t) => {
+  const ctx = machine(t);
+  ctx.applicationRoot = fileURLToPath(new URL('../', import.meta.url));
+  ctx.env.PATH = path.dirname(process.execPath) + path.delimiter + process.env.PATH;
+  ctx.env.SystemRoot = process.env.SystemRoot;
+  ctx.env.PATHEXT = process.env.PATHEXT;
+  const source = path.join(ctx.home, 'kit');
+  const destination = path.join(ctx.home, '.agents', 'skills');
+  const names = Array.from({ length: 9 }, (_, i) => 'skill-' + i);
+  for (const name of names) {
+    put(path.join(source, name, 'SKILL.md'), 'source');
+    put(path.join(destination, name, 'SKILL.md'), 'destination');
+  }
+  execFileSync('git', ['init', '-q', source], { env: ctx.env, windowsHide: true });
+  const profile = { skillLinks: { sources: [source] } };
+  for (let i = 0; i < 2; i++) {
+    const { desired } = await planLists({ profile, ctx });
+    assert.equal(desired.length, 1);
+    assert.equal(desired[0].block?.status, 'conflict');
+    for (const name of names) {
+      assert.ok(desired[0].block.reason.includes(path.join('.agents', 'skills', name)));
+      assert.equal(readFileSync(path.join(destination, name, 'SKILL.md'), 'utf8'), 'destination');
+    }
+  }
 });

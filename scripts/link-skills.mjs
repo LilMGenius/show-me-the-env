@@ -153,7 +153,7 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
             const expected = new Set(members.map((f) => path.relative(skill, f)));
             let same = installedFiles.length === expected.size;
             for (const rel of installedFiles) if (same && (!expected.has(rel) || !(await fs.readFile(path.join(skill, rel))).equals(await fs.readFile(path.join(directory, rel))))) same = false;
-            if (!same) { conflicts.push(`A directory this source did not create holds the name: ${directory}; move or rename it to link the skill`); continue; }
+            if (!same) { conflicts.push(`Existing copy kept at ${directory}`); continue; }
           }
           operations.push({ kind: 'junction', directory, skill, existing: Boolean(dirInfo) });
           continue;
@@ -293,7 +293,11 @@ async function sourcePass() {
   if (values.prune && !junctionMode) throw new Error('--prune removes dangling directory links and needs --link-mode junction');
   const targets = (values.target ?? defaultTargets()).map(p => path.resolve(p));
   const { skills, operations, conflicts } = await planLinks({ sources: values.source, targets, junctionMode, prune: values.prune, skip: values.skip ?? [] });
-  if (conflicts.length) throw new Error(conflicts.join('\n'));
+  if (conflicts.length) {
+    console.error('Skill link conflict: ' + conflicts.join('\n'));
+    process.exitCode = 1;
+    return;
+  }
   console.log(`${skills.length} skills; ${operations.length} repairs; link=${values['link-mode']}; mode=${values.apply ? 'apply' : 'audit'}`);
   if (values.apply) {
     for (const op of operations) await applyOne(op);
