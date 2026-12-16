@@ -20,7 +20,7 @@ export async function gpgProgram({ env, platform }) {
   if (git) {
     const r = await run({ executable: git, args: ['config', '--global', '--get', 'gpg.program'], env, timeoutMs: 20_000 });
     const named = r.stdout.text.trim();
-    if (r.status === 'satisfied' && named) return path.isAbsolute(named) ? named : (await whichAll(named, { env, platform }))[0] ?? null;
+    if (r.status === 'satisfied' && named) return path.isAbsolute(named) ? (existsSync(named) ? named : null) : (await whichAll(named, { env, platform }))[0] ?? null;
   }
   return (await whichAll('gpg', { env, platform }))[0] ?? null;
 }
@@ -65,7 +65,7 @@ export function signingAdapter({ dataRoot, gpg, configuredGpg, env, platform }) 
   return {
     async observe(keys) { return Object.fromEntries(keys.map((k) => [k, null])); },
     async apply(action) {
-      gpg ??= await gpgProgram({ env, platform }) ?? (configuredGpg && existsSync(configuredGpg) ? configuredGpg : null);
+      gpg ??= configuredGpg && existsSync(configuredGpg) ? configuredGpg : await gpgProgram({ env, platform });
       if (!gpg) throw new Error('gpg is not on PATH and git names no gpg.program, so the signing keys cannot be imported');
       const dir = path.join(dataRoot, action.inputs.repo);
       const imported = await gpgRun(gpg, ['--import', path.join(dir, PUBLIC)], env);

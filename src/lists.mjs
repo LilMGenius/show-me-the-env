@@ -1055,7 +1055,19 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
   // An entry waits for the entry of another list it needs (a plugin for its marketplace) only when
   // that one is in the plan too.
   const ids = new Set(desired.map((d) => d.id));
-  for (const d of desired) { d.after = (d.afterLists ?? []).map((a) => 'list:' + a).filter((a) => ids.has(a)); delete d.afterLists; }
+  for (const d of desired) {
+    d.after = (d.afterLists ?? []).map((a) => 'list:' + a).filter((a) => ids.has(a));
+    delete d.afterLists;
+    // A declaration alone cannot supply a missing manager. Its installer may be outside
+    // this scope or winget itself may have failed to report a package list.
+    const read = reads.get(d.inputs.list);
+    if (!d.block && d.owner && read?.missing) {
+      if (installing.has(d.owner)) d.needsOwner = true;
+      else if (!ownerEntries(profile, d.owner).some((a) => ids.has('list:' + a))) {
+        d.block = { status: 'unsupported', code: 'missing-manager', reason: read.reason };
+      }
+    }
+  }
   return { desired, report };
 }
 

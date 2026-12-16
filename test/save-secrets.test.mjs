@@ -122,7 +122,7 @@ test('a load with secrets imports a signing key gpg lacks after its key files ar
   const actions = plan({ gpg: 'gpg', held: [] });
   const fileId = actions.find((a) => a.action.inputs.repo === 'secrets/gpg/private-keys-v1.d/ABCD.key').action.actionId;
   const imp = actions.find((a) => a.action.adapterId === 'signing-keys');
-  assert.deepEqual([imp.action.inputs.keys, imp.runsAfter], [fpr, [fileId]]);
+  assert.deepEqual([imp.action.inputs.keys, imp.dependsOn], [fpr, [fileId]]);
   assert.equal(plan({ gpg: 'gpg', held: [fpr] }).some((a) => a.action.adapterId === 'signing-keys'), false, 'a key gpg already holds is not imported');
   assert.equal(plan({ gpg: null, held: [] }).find((a) => a.action.adapterId === 'signing-keys').blocked?.code, 'missing-manager', 'without gpg the import is planned blocked');
   assert.equal(plan(null, false).length, 0, 'without secrets nothing of the key is loaded');
@@ -131,7 +131,7 @@ test('a load with secrets imports a signing key gpg lacks after its key files ar
 
 test('signing import waits for Git installed in the same load', (t) => {
   const fpr = '0123456789ABCDEF0123456789ABCDEF01234567';
-  const profile = { ...keyProfile(true), git: { gpgProgram: { windows: 'C:/Program Files/Git/usr/bin/gpg.exe' } }, signingKeys: { repo: 'secrets/gpg', keys: [fpr] } };
+  const profile = { ...keyProfile(true), git: { gpgProgram: { windows: path.join(tmp(t, 'absent'), 'gpg.exe') } }, signingKeys: { repo: 'secrets/gpg', keys: [fpr] } };
   const { home, dataRoot } = setup(t, profile);
   mkdirSync(path.join(dataRoot, 'secrets/gpg'), { recursive: true });
   const toolPlan = [{ id: 'git', operation: 'install', version: '1.0.0', after: [], state: null }];
@@ -139,14 +139,14 @@ test('signing import waits for Git installed in the same load', (t) => {
   const install = actions.find((a) => a.action.adapterId === 'git');
   const imp = actions.find((a) => a.action.adapterId === 'signing-keys');
   assert.equal(imp.blocked, undefined);
-  assert.ok(imp.runsAfter.includes(install.action.actionId));
+  assert.ok(imp.dependsOn.includes(install.action.actionId));
 });
 
 // Measured 2026-11-06 on the clean Windows guest: agenv installs MinGit, which ships no gpg, and the
 // gpg the profile names comes with Git for Windows from the winget list, which ran after the import.
 test('signing import waits for Git for Windows from the winget list of the same load', (t) => {
   const fpr = '0123456789ABCDEF0123456789ABCDEF01234567';
-  const profile = { ...keyProfile(true), git: { gpgProgram: { windows: 'C:/Program Files/Git/usr/bin/gpg.exe' } }, signingKeys: { repo: 'secrets/gpg', keys: [fpr] } };
+  const profile = { ...keyProfile(true), git: { gpgProgram: { windows: path.join(tmp(t, 'absent'), 'gpg.exe') } }, signingKeys: { repo: 'secrets/gpg', keys: [fpr] } };
   const { home, dataRoot } = setup(t, profile);
   mkdirSync(path.join(dataRoot, 'secrets/gpg'), { recursive: true });
   const lists = [{ id: 'list:packageLists.wingetPackages:Git.Git', adapterId: 'lists', operation: 'configure', inputs: { list: 'packageLists.wingetPackages', item: 'Git.Git' }, writes: ['package:winget/Git.Git'], after: [], permissions: ['network', 'write-home'] }];
@@ -154,7 +154,7 @@ test('signing import waits for Git for Windows from the winget list of the same 
   const git = actions.find((a) => a.action.inputs.item === 'Git.Git');
   const imp = actions.find((a) => a.action.adapterId === 'signing-keys');
   assert.equal(imp.blocked, undefined);
-  assert.ok(imp.runsAfter?.includes(git.action.actionId), 'the import runs after Git for Windows installs');
+  assert.ok(imp.dependsOn.includes(git.action.actionId), 'the import requires Git for Windows to install successfully');
 });
 
 test('a Git install makes gpg available to the same load and the imported secret is listed', async (t) => {

@@ -134,9 +134,17 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     // agenv's own git is MinGit, which ships no gpg; Git for Windows or GnuPG from the winget list of
     // the same load brings the gpg the profile names, so the import waits for that entry instead.
     const gpgLists = lists.filter((l) => l.inputs?.list === 'packageLists.wingetPackages' && /^(winget:)?(Git\.Git|GnuPG\.GnuPG|GnuPG\.Gpg4win)$/i.test(l.inputs.item ?? '') && !l.block).map((l) => l.id);
-    const gpgMayInstall = installing.has('gpg') || (platform === 'win32' && (installing.has('git') || gpgLists.length) && profile.git?.gpgProgram?.windows);
-    const block = signing.gpg || gpgMayInstall ? {} : { block: { status: 'unsupported', code: 'missing-manager', reason: 'gpg is not on PATH and git names no gpg.program, so the signing keys cannot be imported; install Git for Windows or GnuPG and load again' } };
-    if (missing.length) desired.push({ id: 'signing-keys', adapterId: 'signing-keys', operation: 'auth', inputs: { repo: sk.repo, keys: missing.join(',') }, writes: ['config:gpg/signing-keys'], soft: [...softAfterTools, ...gpgLists, ...desired.filter((d) => d.id.startsWith('secrets/')).map((d) => d.id)], permissions: ['write-home'], ...block });
+    const configured = platform === 'win32' && profile.git?.gpgProgram?.windows;
+    const providers = toolActs.filter((t) => t.preflight?.status !== 'blocked' &&
+      (t.id === 'gpg' || (configured && t.id === 'git' && t.preflight?.route?.owner !== 'agenv')));
+    const available = signing.gpg || (configured && existsSync(configured));
+    const block = available || providers.length || (configured && gpgLists.length) ? {} : { block: { status: 'unsupported', code: 'missing-manager', reason: 'no usable gpg for the signing keys, install Git for Windows or GnuPG and load again' } };
+    // Import must stop if a key write or the planned gpg.program change fails. Other secrets
+    // and tools still order the import without making it depend on unrelated operations.
+    const after = desired.filter((d) => d.id.startsWith(sk.repo + '/')).map((d) => d.id);
+    after.push(...lists.filter((l) => l.writes.includes('config:git/gpg.program')).map((l) => l.id));
+    if (!available && providers.length + gpgLists.length === 1) after.push(...providers.map((t) => 'tool:' + t.id), ...gpgLists);
+    if (missing.length) desired.push({ id: 'signing-keys', adapterId: 'signing-keys', operation: 'auth', inputs: { repo: sk.repo, keys: missing.join(','), ...(configured ? { configuredGpg: configured } : {}) }, writes: ['config:gpg/signing-keys'], after, soft: [...softAfterTools, ...gpgLists, ...desired.filter((d) => d.id.startsWith('secrets/')).map((d) => d.id)], permissions: ['write-home'], ...block });
   }
   if (toolPlan) {
     for (const t of toolPlan) {
@@ -156,7 +164,11 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
       if (inventory && !found.has(tool.id)) desired.push({ id: 'tool:' + tool.id, adapterId: tool.id, operation: 'install', inputs: { version: tool.version }, writes: ['package:' + tool.id], permissions: ['network'] });
     }
   }
-  for (const l of lists) desired.push({ ...l, soft: [...softAfterTools, ...(l.soft ?? [])] });
+  for (const l of lists) {
+    const after = [...(l.after ?? [])];
+    if (l.needsOwner && installing.has(l.owner)) after.push('tool:' + l.owner);
+    desired.push({ ...l, after, soft: [...softAfterTools, ...(l.soft ?? [])] });
+  }
   // The plugin an earlier release of the product installed is removed by every load that finds it,
   // whatever the profile says (retired are the installs src/retired-plugins.mjs found).
   for (const r of retired) {
