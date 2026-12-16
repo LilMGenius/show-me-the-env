@@ -156,3 +156,12 @@ test('a missing list manager must install successfully before its items can run'
   const { plan } = planLoad({ dataRoot: ctx.home, profile, home: ctx.home, lists: lists.desired, toolPlan });
   assert.deepEqual(plan.actions[1].dependsOn, [plan.actions[0].action.actionId]);
 });
+
+import { fromPortable, toPortable } from '../src/portable.mjs';
+
+test('Portable home tokens expand when casing variants collapse on the destination', () => {
+  const source = 'D:\\Profiles\\Sample';
+  const target = 'e:\\profiles\\fixture';
+  const saved = toPortable([source, source.toLowerCase(), 'd' + source.slice(1)].join('|'), source);
+  assert.equal(fromPortable(saved, target), [target, target, target].join('|'));
+});

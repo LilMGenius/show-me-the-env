@@ -48,13 +48,15 @@ test('home tokens expand the same in the PowerShell checks and in agenv', async 
   const forms = win ? [home, home.replaceAll('\\', '\\\\'), home.replaceAll('\\', '\\\\\\\\'), home.replaceAll('\\', '/'), home.replaceAll('\\', '//'), home.toLowerCase(), 'd' + home.slice(1)] : [home, home.toUpperCase(), home.replaceAll('/', '//')];
   const sample = forms.map((f, i) => 'k' + i + '=' + f + '/x').join('\n');
   const input = path.join(tmp(t, 'tok'), 'in.txt');
-  writeFileSync(input, toPortable(sample, home));
+  const saved = toPortable(sample, home) + '\n{{HOME_BS_LCD}}|{{HOME_FS_LC}}';
+  writeFileSync(input, saved);
   const script = '. ' + JSON.stringify(path.join(app, 'scripts', 'common.ps1')).replaceAll('"', "'") + '; [Console]::Out.Write((ConvertFrom-Portable ([IO.File]::ReadAllText(' + "'" + input + "'" + '))))';
   // common.ps1 reads USERPROFILE before HOME; HOME stays real because pwsh needs it to start.
   const env = { ...process.env, USERPROFILE: home };
   const r = await run({ executable: pwsh, args: ['-NoProfile', '-NonInteractive', '-Command', script], env, timeoutMs: 60_000 });
   assert.equal(r.exit, 0, r.stderr.text);
-  assert.equal(r.stdout.text, fromPortable(toPortable(sample, home), home));
+  assert.equal(r.stdout.text, fromPortable(saved, home));
+  assert.doesNotMatch(r.stdout.text, /\{\{HOME_/);
   assert.equal(fromPortable(toPortable(sample, home), home), sample);
 });
 

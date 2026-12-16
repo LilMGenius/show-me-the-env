@@ -1,7 +1,8 @@
 // The {{HOME*}} tokens a saved profile carries instead of this machine's home path, derived the
 // same way scripts/common.ps1 derives them (Get-HomeTokenMap): every separator spelling a
 // config format uses (doubled for JSON, quadrupled for shell inside JSON, doubled slashes,
-// native) crossed with three casings, longest first, each distinct string mapped to one token.
+// native) crossed with three casings, longest first. Save takes the first matching spelling,
+// but restore needs every token even when several expand to the same destination path.
 // Keeping both implementations byte-equal is a test, so a profile saved by either restores
 // through the other.
 const SEPARATORS = [['BS4', '\\\\\\\\'], ['BS2', '\\\\'], ['FS2', '//'], ['BS', '\\'], ['FS', '/']];
@@ -11,13 +12,10 @@ const CASINGS = [['', (s) => s], ['LC', (s) => s.toLowerCase()], ['LCD', lowerDr
 export function homeTokenMap(home) {
   const h = home.replace(/[\\/]+$/, '');
   const canonical = h.includes('\\') ? '\\' : '/';
-  const seen = new Set();
   const map = [];
   for (const [sepId, sep] of SEPARATORS) {
     for (const [caseId, apply] of CASINGS) {
       const value = apply(h.split(canonical).join(sep));
-      if (seen.has(value)) continue;
-      seen.add(value);
       map.push({ token: '{{HOME' + [sepId, caseId].filter(Boolean).map((x) => '_' + x).join('') + '}}', value });
     }
   }

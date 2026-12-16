@@ -206,19 +206,15 @@ $script:HomeCasings = @(
 )
 
 # Every (separator, casing) pair, longest spelling first so that a longer variant
-# is never shadowed by a prefix of itself, and deduped so two spellings that
-# collapse to the same string on this machine map to one stable token.
-# The dedup set must be ORDINAL: a default PowerShell hashtable compares keys
-# case-insensitively, which silently collapses every casing variant into one.
+# is never shadowed by a prefix of itself. Keep every token for restore even
+# when two spellings collapse to the same string on the destination.
 function Get-HomeTokenMap {
     $h = Get-LocalHome
     $canonical = if ($h -match '\\') { '\' } else { '/' }
     $map = @()
-    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     foreach ($sep in $script:HomeSeparators) {
         foreach ($case in $script:HomeCasings) {
             $value = & $case.Apply ($h.Replace($canonical, $sep.Sep))
-            if (-not $seen.Add($value)) { continue }
             $suffix = @($sep.Id, $case.Id) | Where-Object { $_ }
             $map += @{ Token = '{{HOME' + (($suffix | ForEach-Object { '_' + $_ }) -join '') + '}}'; Value = $value }
         }
