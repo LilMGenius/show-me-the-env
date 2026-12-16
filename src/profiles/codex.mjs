@@ -48,6 +48,15 @@ function registrations(text) {
   return data;
 }
 
+function hookIdentities({ hooks, ...selector }) {
+  return hooks.map((hook) => {
+    const action = hook.type === 'command' && typeof hook.command === 'string'
+      ? { type: hook.type, command: hook.command }
+      : hook;
+    return digest({ selector, action });
+  });
+}
+
 export function codexSettings(repo, text, live = null) {
   if (repo === CODEX_CONFIG) {
     const { settings } = tables(text);
@@ -61,14 +70,17 @@ export function codexSettings(repo, text, live = null) {
   let changed = false;
   for (const [event, groups] of Object.entries(registrations(text).hooks)) {
     const entries = Object.hasOwn(data.hooks, event) ? data.hooks[event] : [];
-    const known = new Set(entries.map(digest));
+    const known = new Set(entries.flatMap(hookIdentities));
     for (const group of groups) {
-      const hooks = group.hooks.filter((h) => !isGuardHook(h));
-      const next = { ...group, hooks };
-      const id = digest(next);
-      if (!hooks.length || known.has(id)) continue;
-      entries.push(next);
-      known.add(id);
+      const identities = hookIdentities(group);
+      const hooks = group.hooks.filter((hook, index) => {
+        const id = identities[index];
+        if (isGuardHook(hook) || known.has(id)) return false;
+        known.add(id);
+        return true;
+      });
+      if (!hooks.length) continue;
+      entries.push({ ...group, hooks });
       changed = true;
     }
     if (entries.length) data.hooks = { ...data.hooks, [event]: entries };

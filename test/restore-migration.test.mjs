@@ -11,6 +11,7 @@ import { writeProfile } from '../src/commands/init.mjs';
 import { save } from '../src/commands/save.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { guardCommand } from '../src/hooks/window-guard-install.mjs';
+import { CODEX_HOOKS, codexSettings } from '../src/profiles/codex.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -226,6 +227,19 @@ test('Registration trust and project permissions remain local even with an older
   assert.equal([...planned.files.values()][0].bytes.toString(), inline + local('destination'));
   put(path.join(home, '.codex', 'config.toml'), inline + local('destination'));
   assert.deepEqual(planLoad({ dataRoot, profile, home }).plan.actions, []);
+});
+
+test('Registration merges commands once per event and matcher even with different invocation settings', () => {
+  const command = (name, timeout) => ({ type: 'command', command: 'node ' + name, timeout });
+  const local = command('check.mjs', 10);
+  const other = command('other.mjs', 15);
+  const a = (hooks) => ({ matcher: 'Bash', hooks });
+  const b = (hooks) => ({ matcher: 'Node', hooks });
+  const current = { hooks: { PreToolUse: [a([local])] } };
+  const incoming = { hooks: { PreToolUse: [a([command('check.mjs', 15), other]), b([command('check.mjs', 15)])] } };
+  const merged = codexSettings(CODEX_HOOKS, JSON.stringify(incoming), JSON.stringify(current));
+  assert.deepEqual(JSON.parse(merged).hooks.PreToolUse, [a([local]), a([other]), b([command('check.mjs', 15)])]);
+  assert.equal(codexSettings(CODEX_HOOKS, JSON.stringify(incoming), merged), merged);
 });
 
 test('Registration keeps multiline hook text intact and rejects unrecognized inline approval syntax', (t) => {
