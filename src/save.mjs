@@ -16,6 +16,7 @@ import { digest, sha256 } from './canonical.mjs';
 import { collectRecords } from './collect.mjs';
 import { TEXT_EXTENSIONS, toPortable } from './portable.mjs';
 import { pickPaths, stripPaths } from './profiles/files.mjs';
+import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './profiles/codex.mjs';
 import { CPA_CONFIG, cpaOutputCapViolations } from './profiles/cpa-output-cap.mjs';
 import { neverSaved } from './profiles/save-policy.mjs';
 import { redactString } from './redact.mjs';
@@ -85,6 +86,7 @@ function capture({ dataRoot, profile, home, includeSecrets = false, lists = {}, 
     const got = readStable(live, retries, io);
     if (!got) { conflicts.push({ repo, reason: 'kept changing while it was read' }); return; }
     let bytes = got.bytes;
+    if (repo === CODEX_CONFIG || repo === CODEX_HOOKS) bytes = Buffer.from(codexSettings(repo, bytes.toString('utf8')));
     if (rewrite) bytes = Buffer.from(toPortable(bytes.toString('utf8'), home));
     if (omit.length) {
       try { bytes = Buffer.from(stripPaths(bytes.toString('utf8'), omit)); }

@@ -1,0 +1,77 @@
+// Codex owns approvals on each machine (HOOK-CASES, CASE-33). Only user declarations
+// travel. Apply the same filter on load so an older snapshot cannot supply approvals.
+import { digest } from '../canonical.mjs';
+import { isGuardHook } from '../hooks/window-guard-install.mjs';
+
+export const CODEX_CONFIG = 'configs/codex/config.toml';
+export const CODEX_HOOKS = 'configs/codex/hooks.json';
+
+// Keep Codex's project and hook decision tables verbatim on their own machine, including
+// their original paths. Inline hook declarations are separate array tables and do travel.
+function tables(text) {
+  let settings = '';
+  let local = '';
+  let keep = false;
+  let quote = null;
+  for (const line of text.split(/(?<=\n)/)) {
+    if (!quote && /^\s*\[/.test(line)) {
+      keep = /^\s*\[\s*(?:["']?projects["']?|["']?hooks["']?\s*\.\s*["']?state["']?)\s*[.\]]/.test(line);
+    }
+    if (keep) local += line; else settings += line;
+    // A header inside a multiline command is data. Skip ordinary strings and comments.
+    for (let i = 0; i < line.length; i++) {
+      if (!quote && line[i] === '#') break;
+      if (quote?.startsWith('"') && line[i] === '\\') { i++; continue; }
+      if (quote) {
+        if (line.startsWith(quote, i)) { i += quote.length - 1; quote = null; }
+      } else if (line[i] === '"' || line[i] === "'") {
+        quote = line.startsWith(line[i].repeat(3), i) ? line[i].repeat(3) : line[i];
+        i += quote.length - 1;
+      }
+    }
+  }
+  if (quote || /\b(?:trusted_hash|trust_level)["']?\s*=/.test(settings)) throw new Error('cannot safely separate local decisions in Codex config.toml');
+  return { settings, local };
+}
+
+function registrations(text) {
+  const invalid = new Error('cannot merge invalid Codex hooks.json');
+  let data;
+  try { data = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw invalid; }
+  const object = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  if (!object(data)) throw invalid;
+  data.hooks ??= {};
+  if (!object(data.hooks)) throw invalid;
+  for (const groups of Object.values(data.hooks)) {
+    if (!Array.isArray(groups) || groups.some((g) => !Array.isArray(g?.hooks) || !g.hooks.every(object))) throw invalid;
+  }
+  return data;
+}
+
+export function codexSettings(repo, text, live = null) {
+  if (repo === CODEX_CONFIG) {
+    const { settings } = tables(text);
+    if (live === null) return settings;
+    const current = tables(live);
+    if (current.settings === settings) return live;
+    return settings + (current.local && settings && !settings.endsWith('\n') ? '\n' : '') + current.local;
+  }
+  // Preserve destination-only groups and their positions. Heal owns the generated guard.
+  const data = registrations(live ?? '{}');
+  let changed = false;
+  for (const [event, groups] of Object.entries(registrations(text).hooks)) {
+    const entries = Object.hasOwn(data.hooks, event) ? data.hooks[event] : [];
+    const known = new Set(entries.map(digest));
+    for (const group of groups) {
+      const hooks = group.hooks.filter((h) => !isGuardHook(h));
+      const next = { ...group, hooks };
+      const id = digest(next);
+      if (!hooks.length || known.has(id)) continue;
+      entries.push(next);
+      known.add(id);
+      changed = true;
+    }
+    if (entries.length) data.hooks = { ...data.hooks, [event]: entries };
+  }
+  return live !== null && !changed ? live : JSON.stringify(data, null, 2) + '\n';
+}

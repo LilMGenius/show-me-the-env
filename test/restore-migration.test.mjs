@@ -165,3 +165,77 @@ test('Portable home tokens expand when casing variants collapse on the destinati
   const saved = toPortable([source, source.toLowerCase(), 'd' + source.slice(1)].join('|'), source);
   assert.equal(fromPortable(saved, target), [target, target, target].join('|'));
 });
+
+import { writeProfile } from '../src/commands/init.mjs';
+import { save } from '../src/commands/save.mjs';
+import { openJournal } from '../src/journal.mjs';
+import { guardCommand } from '../src/hooks/window-guard-install.mjs';
+
+const group = (command) => ({ hooks: [{ type: 'command', command }] });
+function codexProfile(t) {
+  const ctx = machine(t);
+  const dataRoot = path.join(ctx.home, 'profile');
+  const manifest = writeProfile({ dataRoot, select: ['codex'], inventory: { tools: [] }, ...ctx, installable: () => false });
+  return { ctx: { ...ctx, stateRoot: path.join(ctx.home, 'state') }, dataRoot, profile: JSON.parse(readFileSync(manifest, 'utf8')) };
+}
+
+test('Registration in a newly selected Codex profile travels once with paths but without generated hooks or approvals', async (t) => {
+  const { ctx, dataRoot, profile } = codexProfile(t);
+  const userHook = (home) => group('node "' + path.join(home, 'check.mjs') + '"');
+  put(path.join(ctx.home, '.codex', 'hooks.json'), { hooks: { PreToolUse: [userHook(ctx.home), group(guardCommand(ctx.home))] }, local: 'discard' });
+  put(path.join(ctx.home, '.codex', 'AGENTS.md'), 'Work in ' + ctx.home);
+  put(path.join(ctx.home, '.codex', 'auth.json'), { local: 'discard' });
+  const values = { 'data-root': dataRoot };
+  const first = await save(values, ctx);
+  assert.equal(first.status, 'needs-consent');
+  assert.deepEqual(first.preview.changes.map((c) => c.path), ['configs/codex/AGENTS.md', 'configs/codex/hooks.json']);
+  assert.equal((await save({ ...values, approve: first.preview.digest }, ctx)).exitCode, 0);
+  const hooks = 'configs/codex/hooks.json';
+  const saved = readFileSync(path.join(dataRoot, hooks), 'utf8');
+  assert.doesNotMatch(saved, /discard|window-guard/);
+  assert.match(saved, /\{\{HOME_/);
+  const { home } = machine(t);
+  const file = path.join(home, '.codex', 'hooks.json');
+  const localGroup = group('node local.mjs');
+  put(file, { local: 'keep', hooks: { PreToolUse: [localGroup] } });
+  const planned = planLoad({ dataRoot, profile, home });
+  const stateRoot = path.join(home, 'state');
+  const journal = openJournal({ home, stateRoot });
+  await assert.rejects(applyLoad({ planned, approval: 'stale', stateRoot, journal }), /approval/);
+  assert.equal((await applyLoad({ planned, approval: planned.digest, stateRoot, journal })).exitCode, 0);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { local: 'keep', hooks: { PreToolUse: [localGroup, userHook(home)] } });
+  assert.equal(readFileSync(path.join(home, '.codex', 'AGENTS.md'), 'utf8'), 'Work in ' + home);
+  assert.deepEqual(planLoad({ dataRoot, profile, home }).plan.actions, []);
+  put(file, '{invalid');
+  assert.throws(() => planLoad({ dataRoot, profile, home }), /hooks.json/);
+});
+
+test('Registration trust and project permissions remain local even with an older Codex snapshot', async (t) => {
+  const { ctx, dataRoot, profile } = codexProfile(t);
+  const inline = 'model = "fixture"\n[[hooks.Stop.hooks]]\ncommand = "node check.mjs"\n';
+  const local = (name) => '[projects."' + name + '"]\ntrust_level = "trusted"\n[hooks.state."' + name + '"]\ntrusted_hash = "fixture"\n';
+  put(path.join(ctx.home, '.codex', 'config.toml'), inline + local('source'));
+  const values = { 'data-root': dataRoot };
+  const first = await save(values, ctx);
+  assert.equal((await save({ ...values, approve: first.preview.digest }, ctx)).exitCode, 0);
+  const file = path.join(dataRoot, 'configs/codex/config.toml');
+  assert.equal(readFileSync(file, 'utf8'), inline);
+  put(file, inline + local('source'));
+  const { home } = machine(t);
+  put(path.join(home, '.codex', 'config.toml'), local('destination'));
+  const planned = planLoad({ dataRoot, profile, home });
+  assert.equal([...planned.files.values()][0].bytes.toString(), inline + local('destination'));
+  put(path.join(home, '.codex', 'config.toml'), inline + local('destination'));
+  assert.deepEqual(planLoad({ dataRoot, profile, home }).plan.actions, []);
+});
+
+test('Registration keeps multiline hook text intact and rejects unrecognized inline approval syntax', (t) => {
+  const { ctx, profile, dataRoot } = codexProfile(t);
+  const file = path.join(dataRoot, 'configs/codex/config.toml');
+  const command = 'instructions = """\n[projects.example]\n# keep this text\n"""\n';
+  put(file, command + '["hooks"."state".example]\ntrusted_hash = "fixture"\n');
+  const plan = () => planLoad({ profile, home: ctx.home, dataRoot });
+  assert.equal([...plan().files.values()][0].bytes.toString(), command);
+  put(file, 'projects.example.trust_level = "trusted"\n');
+  assert.throws(plan, /cannot safely separate/);
+});

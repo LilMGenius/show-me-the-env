@@ -13,6 +13,7 @@ export const MATCHER = '^(Bash|PowerShell|shell|exec_command|local_shell)$';
 const MARK = '/show-me-the-env/window-guard/window-guard.mjs';
 
 const slashes = (p) => p.replace(/\\/g, '/');
+export const isGuardHook = (hook) => slashes(String(hook.command ?? '')).includes(MARK);
 export const guardPath = (home) => join(home, '.local', 'share', 'show-me-the-env', 'window-guard', 'window-guard.mjs');
 // Bare node and a forward-slash path: a command that opens with a quoted path fails under a PowerShell session shell
 // (CASE-31), and backslashes are lost to shell unescaping (CASE-20).
@@ -37,7 +38,7 @@ export function ensureWindowGuard({ home, source }) {
   data.hooks ??= {};
   const groups = (data.hooks.PreToolUse ??= []);
   const group = { matcher: MATCHER, hooks: [{ type: 'command', command: guardCommand(home), timeout: 10, statusMessage: 'agenv: checking the command opens no window' }] };
-  const at = groups.findIndex((g) => (g.hooks ?? []).some((h) => slashes(String(h.command ?? '')).includes(MARK)));
+  const at = groups.findIndex((g) => (g.hooks ?? []).some(isGuardHook));
   if (at >= 0 && JSON.stringify(groups[at]) === JSON.stringify(group)) return changes;
   if (at >= 0) groups[at] = group; else groups.push(group);
   mkdirSync(dirname(file), { recursive: true });

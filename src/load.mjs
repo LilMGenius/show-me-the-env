@@ -14,6 +14,7 @@ import { desktopLaunchersAdapter, launcherKey } from './desktop-launchers.mjs';
 import { execute } from './executor.mjs';
 import { compilePlan } from './planner.mjs';
 import { fromPortable, TEXT_EXTENSIONS } from './portable.mjs';
+import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './profiles/codex.mjs';
 import { keepPaths, putPaths, readProfileFiles, sameAt, sameWithAppWrites } from './profiles/files.mjs';
 import { fileDigest, ownedWrite } from './rollback.mjs';
 import { dayIn } from './profile-tags.mjs';
@@ -107,6 +108,9 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     // A profile writes only under the home, or the CLIProxyAPI home it names; a live path that
     // climbs out or is absolute elsewhere is refused before anything is planned.
     if (![home, cliProxyApiHome].filter(Boolean).some((root) => within(root, target))) throw new LoadError('outside-home', w.repo + ' would be written to ' + target + ', outside the home this load writes to');
+    if (w.repo === CODEX_CONFIG || w.repo === CODEX_HOOKS) {
+      w.bytes = Buffer.from(codexSettings(w.repo, w.bytes.toString('utf8'), existsSync(target) ? readFileSync(target, 'utf8') : null));
+    }
     // The machine's own values at the fields the profile omits are kept (adapters/profile-files.json).
     if ((w.only?.length || w.omit?.length) && existsSync(target) && sameAt(w.bytes.toString('utf8'), readFileSync(target, 'utf8'), { only: w.only ?? [], omit: w.omit ?? [] })) continue;
     if (w.omit?.length && existsSync(target)) w.bytes = Buffer.from(keepPaths(w.bytes.toString('utf8'), readFileSync(target, 'utf8'), w.omit));
@@ -116,7 +120,7 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     const have = fileDigest(target);
     if (want === have) continue;
     const key = 'config:' + w.repo;
-    const fresh = installing.has(ownerOf(w.repo));
+    const fresh = w.repo !== CODEX_HOOKS && !(w.repo === CODEX_CONFIG && have) && installing.has(ownerOf(w.repo));
     if (fresh) unchecked.add(key);
     observed[key] = { digest: fresh ? null : have };
     files.set(key, { target, bytes: w.bytes });

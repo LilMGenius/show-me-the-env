@@ -111,6 +111,14 @@
   "profileLayout": {
     "files": [
       {
+        "repo": "configs/codex/AGENTS.md",
+        "live": "{HOME}/.codex/AGENTS.md"
+      },
+      {
+        "repo": "configs/codex/hooks.json",
+        "live": "{HOME}/.codex/hooks.json"
+      },
+      {
         "repo": "configs/codex/config.toml",
         "live": "{HOME}/.codex/config.toml"
       },

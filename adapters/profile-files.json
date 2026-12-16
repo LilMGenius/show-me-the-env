@@ -5,6 +5,18 @@
     "codex": {
       "files": [
         {
+          "repo": "configs/codex/AGENTS.md",
+          "live": "{HOME}/.codex/AGENTS.md",
+          "rewritePaths": true,
+          "optional": true
+        },
+        {
+          "repo": "configs/codex/hooks.json",
+          "live": "{HOME}/.codex/hooks.json",
+          "rewritePaths": true,
+          "optional": true
+        },
+        {
           "repo": "configs/codex/config.toml",
           "live": "{HOME}/.codex/config.toml",
           "rewritePaths": true,
