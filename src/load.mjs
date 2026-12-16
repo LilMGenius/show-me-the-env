@@ -170,7 +170,7 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
   }
   for (const l of lists) {
     const after = [...(l.after ?? [])];
-    if (l.needsOwner && installing.has(l.owner)) after.push('tool:' + l.owner);
+    if (platform === 'win32' && l.needsOwner && installing.has(l.owner)) after.push('tool:' + l.owner);
     desired.push({ ...l, after, soft: [...softAfterTools, ...(l.soft ?? [])] });
   }
   // The plugin an earlier release of the product installed is removed by every load that finds it,

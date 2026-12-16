@@ -49,7 +49,7 @@ test('every profile file an adapter owns is optional, under configs/ or secrets/
   const table = readProfileFiles();
   for (const [id, v] of Object.entries(table)) for (const e of [...v.files, ...v.dirs]) { assert.equal(e.optional, true, id + ' ' + e.repo); assert.equal(neverSaved(e.live, e.repo), null, id + ' declares ' + e.live + ', which save refuses'); }
   const { files } = profileEntries(['codex', 'node']);
-  assert.deepEqual(files.map((f) => f.repo), ['configs/codex/config.toml', 'configs/codex/lsp-client.json', 'configs/codex/lsp-runtime/null-lsp.mjs', 'configs/codex/lsp-runtime/package.json', 'configs/codex/lsp-runtime/pses-stdio.ps1', 'configs/codex/lsp-runtime/tsdk/typescript.js', 'configs/codex/lsp-runtime/unversion-diagnostics.mjs', 'secrets/npm/.npmrc']);
+  assert.deepEqual(files.map((f) => f.repo), ['configs/codex/AGENTS.md', 'configs/codex/config.toml', 'configs/codex/hooks.json', 'configs/codex/lsp-client.json', 'configs/codex/lsp-runtime/null-lsp.mjs', 'configs/codex/lsp-runtime/package.json', 'configs/codex/lsp-runtime/pses-stdio.ps1', 'configs/codex/lsp-runtime/tsdk/typescript.js', 'configs/codex/lsp-runtime/unversion-diagnostics.mjs', 'secrets/npm/.npmrc']);
 });
 
 test('save --create makes the private snapshot repository under snapshotDefaults, saves with secrets left out, and pushes after approval', { timeout: 60_000 }, async (t) => {
