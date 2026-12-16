@@ -40,7 +40,7 @@ else if (name === 'dotnet' && cmd === 'tool list -g') out('Package Id      Versi
 else if (name === 'dotnet' && args[1] === 'install') have.push(args[3]);
 else if (name === 'gh' && cmd === 'extension list') out(have.map((x) => 'gh ' + x.split('/')[1] + '\t' + x + '\tv1.0.0').join('\n') + '\n');
 else if (name === 'gh' && args[1] === 'install') have.push(args[2]);
-else if (name === 'codex' && cmd === 'plugin list') out(have.map((x) => x + '  installed').join('\n') + '\n');
+else if (name === 'codex' && cmd === 'plugin list --json') out(JSON.stringify({ installed: have.map((pluginId) => ({ pluginId, installed: true })) }));
 else if (name === 'codex' && args[1] === 'add') have.push(args[2]);
 else if (name === 'bun' && cmd === 'pm ls -g') out(process.env.FAKE_HOME + ' node_modules (' + have.length + ')\n' + have.map((x) => '├── ' + x + '@1.0.0').join('\n') + '\n');
 else if (name === 'bun' && args[0] === 'add') have.push(args[2]);

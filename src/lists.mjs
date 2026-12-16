@@ -606,8 +606,22 @@ export { checkKeepRunning };
 
 // --- Codex plugins from a marketplace the profile names -------------------------------------------
 
-// The plugins Codex reports installed, by id, from codex plugin list --json, the listing src/hooks/hosts.mjs reads.
-const codexInstalled = fromCommand(['codex', 'plugin', 'list', '--json'], (t) => (JSON.parse(t).installed ?? []).filter((x) => x.installed).map((x) => x.pluginId));
+// A failed account lookup can still exit zero with a valid local listing (HOOK-CASES, CASE-44).
+// Never treat an unreadable catalog as an authoritative empty inventory, even on save.
+const codexSignedIn = (ctx) => existsSync(path.join((ctx.env ?? process.env).CODEX_HOME ?? path.join(ctx.home, '.codex'), 'auth.json'));
+const codexInstalled = (remote) => async (ctx) => {
+  const r = await exec(ctx, ['codex', 'plugin', 'list', '--json'], { fresh: true });
+  if (r.missing) return { ok: false, missing: true, reason: r.reason };
+  const unread = (reason) => ({ ok: false, reason: reason + ', check codex plugin list --json and retry' });
+  if (/invalid (?:local )?catalog snapshot/i.test(r.err ?? '')) return unread('Codex reported an invalid catalog snapshot');
+  if (r.status !== 'satisfied') return unread('Codex plugin listing failed');
+  if (remote && /failed to list remote marketplace plugins/i.test(r.err)) return unread('Codex could not list remote plugins');
+  let installed;
+  try { installed = JSON.parse(r.text)?.installed; } catch { return unread('Codex returned invalid JSON'); }
+  if (!Array.isArray(installed) || installed.some((x) => typeof x?.installed !== 'boolean' || typeof x.pluginId !== 'string' || !x.pluginId)) return unread('Codex returned an incomplete plugin list');
+  return { ok: true, have: installed.filter((x) => x.installed).map((x) => x.pluginId) };
+};
+const remoteInstalled = codexInstalled(true);
 
 // The marketplaces Codex has added: the [marketplaces.<name>] tables of its config.toml, the configured marketplace
 // sources codex plugin marketplace add writes to (and the lazycodex adapter reads its pin from).
@@ -771,13 +785,17 @@ export const LISTS = [
     // The catalog answers only a Codex signed in with ChatGPT, and a sign-in is a person's step that
     // agenv never copies between machines, so before it each plugin waits for that person.
     items: (p, ctx) => {
-      const signedIn = existsSync(path.join((ctx.env ?? process.env).CODEX_HOME ?? path.join(ctx.home, '.codex'), 'auth.json'));
+      const signedIn = codexSignedIn(ctx);
       return (p.codexPlugins?.remote ?? []).map((id) => item('codexPlugins.remote', id, signedIn ? {} : { person: 'sign in to Codex with ChatGPT (codex login), then load again to add ' + id }));
     },
-    read: fromCommand(['codex', 'plugin', 'list'], (t) => [...t.matchAll(/^(\S+@\S+)\s+installed/gm)].map((m) => m[1])),
+    read: remoteInstalled,
     present: (e, r) => r.have.includes(e.item),
     ...manager('codex-plugin', (e) => ['codex', 'plugin', 'add', e.item], { owner: 'codex', resource: (id) => 'config:codex-plugin/' + id }),
-    save: (ctx, { have }) => have.filter((id) => id.endsWith('@openai-curated-remote')),
+    save: (ctx, { have }) => {
+      const ids = have.filter((id) => id.endsWith('@openai-curated-remote'));
+      if (!ids.length && !codexSignedIn(ctx)) throw new Error('sign in with codex login before saving remote plugins');
+      return ids;
+    },
   },
   {
     key: 'codexPlugins.marketplace',
@@ -793,7 +811,7 @@ export const LISTS = [
       if (!address) return item('codexPlugins.marketplace', id, { person: 'the profile gives no address for the marketplace ' + marketplace + ' in codexPlugins.marketplaces, as a local path, owner/repo or Git URL that codex plugin marketplace add takes; give it one there and load again, or run codex plugin add ' + id });
       return item('codexPlugins.marketplace', id, { marketplace, address, inputs: { marketplace, address } });
     }),
-    read: codexInstalled,
+    read: codexInstalled(false),
     present: (e, r) => r.have.includes(e.item),
     operation: 'configure', resource: (id) => 'config:codex-plugin/' + id,
     // Two codex steps, each given the 15 minutes manager() gives one.
