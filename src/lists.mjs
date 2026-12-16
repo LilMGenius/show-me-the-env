@@ -186,20 +186,32 @@ function readConnectors(ctx) {
 
 // The extensions of the Chrome profile Chrome shows under a name, as "<id> <name>"; built-in and
 // component ones (no manifest, or location 5 or 10) come with Chrome (Get-ChromeExtensionLines).
-function readChrome(ctx, profileName) {
+function readChrome(ctx, profileName, destination = false) {
   const env = ctx.env ?? process.env;
   const userData = ctx.platform === 'win32' ? path.join(env.LOCALAPPDATA ?? path.join(ctx.home, 'AppData', 'Local'), 'Google', 'Chrome', 'User Data') : ctx.platform === 'darwin' ? path.join(ctx.home, 'Library', 'Application Support', 'Google', 'Chrome') : path.join(ctx.home, '.config', 'google-chrome');
   const localState = path.join(userData, 'Local State');
   if (!existsSync(localState)) return { ok: false, reason: 'no Chrome user data at ' + userData };
   const profiles = readJson(localState).profile?.info_cache ?? {};
-  const dir = Object.keys(profiles).find((d) => profiles[d]?.name === profileName);
-  if (!dir) return { ok: false, reason: 'no Chrome profile named ' + profileName };
+  const named = Object.keys(profiles).filter((d) => profileName && profiles[d]?.name === profileName);
+  // Only load may follow a renamed profile. Never save from a different account or expose its identity.
+  const candidates = named.length || !destination || !profileName ? named : Object.keys(profiles).filter((d) => {
+    const p = profiles[d];
+    return p && !p.is_signin_required && (p.is_consented_primary_account === true || [p.gaia_id, p.user_name].some((v) => typeof v === 'string' && v.trim()));
+  });
+  if (candidates.length !== 1) return { ok: false, reason: 'cannot identify one Chrome profile for ' + profileName + ', check chromeExtensions.profile' };
+  const [dir] = candidates;
+  if (!dir || /[\\/:]/.test(dir) || dir === '.' || dir === '..') return { ok: false, reason: 'invalid Chrome profile directory' };
   const settings = {};
+  let read = false;
   for (const f of ['Preferences', 'Secure Preferences']) {
     const p = path.join(userData, dir, f);
-    if (existsSync(p)) Object.assign(settings, readJson(p).extensions?.settings ?? {});
+    if (!existsSync(p)) continue;
+    Object.assign(settings, readJson(p).extensions?.settings ?? {});
+    read = true;
   }
-  return { ok: true, have: Object.keys(settings).filter((id) => settings[id]?.manifest && ![5, 10].includes(settings[id].location)).map((id) => id + ' ' + String(settings[id].manifest.name).replace(/["\\]/g, '')) };
+  if (!read) return { ok: false, reason: 'no Chrome preferences for ' + dir };
+  const note = named.length ? 'in the Chrome profile ' + profileName : 'using the only signed-in Chrome profile (' + dir + ')';
+  return { ok: true, note, have: Object.keys(settings).filter((id) => settings[id]?.manifest && ![5, 10].includes(settings[id].location)).map((id) => id + ' ' + String(settings[id].manifest.name).replace(/["\\]/g, '')) };
 }
 
 // --- the user environment and PATH -----------------------------------------------------------
@@ -910,9 +922,10 @@ export const LISTS = [
   {
     key: 'chromeExtensions.list',
     // Chrome installs an extension only from the Web Store with a person's click.
-    items: (p) => (p.chromeExtensions?.list ?? []).map((x) => item('chromeExtensions.list', x, { person: 'install ' + x.slice(x.indexOf(' ') + 1) + ' from https://chromewebstore.google.com/detail/' + x.split(' ')[0] + ' in the Chrome profile ' + p.chromeExtensions.profile })),
-    read: async (ctx, p) => readChrome(ctx, p.chromeExtensions?.profile),
-    present: (e, r) => r.have.includes(e.item),
+    items: (p) => (p.chromeExtensions?.list ?? []).map((x) => item('chromeExtensions.list', x, { person: 'install ' + x.slice(x.indexOf(' ') + 1) + ' from https://chromewebstore.google.com/detail/' + x.split(' ')[0] })),
+    read: async (ctx, p) => readChrome(ctx, p.chromeExtensions?.profile, true),
+    saveRead: async (ctx, p) => readChrome(ctx, p.chromeExtensions?.profile),
+    present: (e, r) => r.have.some((x) => x.split(' ')[0] === e.item.split(' ')[0]),
     operation: 'configure', resource: (id) => 'config:chrome-extension/' + id.split(' ')[0], permissions: [],
     save: (ctx, { have }) => have,
   },
@@ -1001,6 +1014,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
     if (!entries.length) { report.push(row); continue; }
     if (!reads.has(spec.key)) reads.set(spec.key, await spec.read(ctx, profile).catch((e) => ({ ok: false, reason: e.message })));
     const r = reads.get(spec.key);
+    if (r.note) row.note = r.note;
     if (!r.ok && !(r.missing && spec.owner && (installing.has(spec.owner) || ownerEntries(profile, spec.owner).length))) {
       row.missing = entries.length;
       row.note = 'not read: ' + r.reason;
@@ -1015,7 +1029,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       if (taken.has(key)) continue;
       taken.add(key);
       const problem = r.ok ? spec.problem?.(e, r) : null;
-      const block = e.block ?? (problem ? { status: 'failed', code: 'list-unreadable', reason: problem } : e.person ? { status: 'needs-consent', code: 'person-step', reason: e.person } : null);
+      const block = e.block ?? (problem ? { status: 'failed', code: 'list-unreadable', reason: problem } : e.person ? { status: 'needs-consent', code: 'person-step', reason: e.person + (r.note ? ' ' + r.note : '') } : null);
       desired.push({ id: actionId(spec.key, e.item), adapterId: 'lists', operation: spec.operation, ...(spec.owner ? { owner: spec.owner } : {}), inputs: { list: spec.key, item: e.item, ...(e.version ? { version: e.version } : {}), ...e.inputs }, writes: [key], afterLists: [...(e.after ?? []), ...(spec.owner ? ownerEntries(profile, spec.owner) : [])], permissions: spec.permissions ?? ['network', 'write-home'], ...(block ? { block } : {}) });
     }
     report.push(row);
