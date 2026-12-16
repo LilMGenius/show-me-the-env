@@ -39,6 +39,19 @@ test('window guard: a reading command that chains a launch is still read', () =>
   assert.equal(windowedReason('rg -n "Start-Process" skills | Select-Object -First 5'), null);
 });
 
+test('window guard: an interactive scheduled task needs a windowless action', () => {
+  const task = [
+    "$action = New-ScheduledTaskAction -Execute 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe' -Argument '-WindowStyle Hidden -File check.ps1'",
+    '$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive',
+    'Register-ScheduledTask -TaskName Probe -Action $action -Principal $principal',
+  ].join('\n');
+  assert.match(windowedReason(task), /wscript|conhost/);
+  assert.match(windowedReason('pwsh -EncodedCommand ' + enc(task)), /wscript|conhost/);
+  assert.equal(windowedReason(task.replace('-LogonType Interactive', '-LogonType ServiceAccount')), null);
+  assert.equal(windowedReason(task.replace('powershell.exe\'', 'wscript.exe\'')), null);
+  assert.equal(windowedReason(task.replace('\n', ' # windowed: inspect this installer console\n')), null);
+});
+
 test('window guard hook: input it cannot read is refused when it names a launch and let through otherwise', () => {
   const feed = (input) => spawnSync(process.execPath, [GUARD], { input, encoding: 'utf8', windowsHide: true });
   const risky = feed('{"tool_input":{"command":"Start-Process node -ArgumentList s.mjs"');

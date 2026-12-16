@@ -16,6 +16,9 @@ const WMI_CREATE = /Win32_Process\b[^\n]*\bCreate\b|\bMethodName\s+Create\b|\bwm
 const START_PROCESS = /\bStart-Process\s+(?:-FilePath\s+)?(?:['"$]|[\w.\\/:-]+\.exe\b|(?:pwsh|powershell|cmd|node|msiexec|wsl|bash|git|python|explorer)\b)/i;
 const NODE_EVAL = /\bnode(?:\.exe)?["']?\s+(?:--\S+\s+)*(?:-e|--eval|-p|--print)\b/i;
 const CHILD_CALL = /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork)\s*\(/;
+const TASK_INTERACTIVE = /\bNew-ScheduledTaskPrincipal\b[^\r\n;]*\s-LogonType\s+['"]?Interactive\b/i;
+const TASK_ACTION = /\bNew-ScheduledTaskAction\b[^\r\n;]*?\s-Execute\s+(?:"([^"]+)"|'([^']+)'|(\S+))/i;
+const CONSOLE_EXECUTABLE = /(?:^|[\\/])(?:powershell|pwsh|cmd)(?:\.exe)?$|\.(?:cmd|bat|ps1)$/i;
 // A command that only searches, prints or records text names a launch without running one.
 const READS_TEXT = /^\s*(?:&\s*)?['"]?(?:rg|grep|git|findstr|Select-String|sls|Get-Content|cat|type|echo|Write-Output|Write-Host)(?:\.exe)?['"]?(?:\s|$)/i;
 
@@ -46,9 +49,17 @@ function scripts(command) {
 
 function reasonIn(text) {
   const lines = text.split(/\r?\n|;\s*(?=\S)/);
+  const interactiveTask = TASK_INTERACTIVE.test(text);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (/windowed:\s*\S/.test(line)) continue;
+    if (interactiveTask) {
+      const action = TASK_ACTION.exec(line);
+      const executable = action && (action[1] ?? action[2] ?? action[3]);
+      if (executable && CONSOLE_EXECUTABLE.test(executable)) {
+        return 'an interactive scheduled task opens its console before the child sees -WindowStyle Hidden: use wscript.exe or conhost.exe --headless as the task action';
+      }
+    }
     const before = lines.slice(Math.max(0, i - 5), i + 1).join('\n');
     if (WMI_CREATE.test(line) && !/ShowWindow/.test(before)) return 'WMI Create shows a console window: ' + FIX.wmi;
     if (START_PROCESS.test(line) && !/-WindowStyle\s+['"]?Hidden|-NoNewWindow/i.test(line)) return 'Start-Process shows a window: ' + FIX.start;
