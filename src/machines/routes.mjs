@@ -65,12 +65,17 @@ export function startRelay({ port, upstream, key = null, token = 'relay', logDir
   };
   const server = http.createServer((req, res) => {
     const started = Date.now();
-    const entry = { at: now().toISOString(), method: req.method, path: req.url, status: null, ms: null, reqBytes: 0, resBytes: 0, model: null, error: null };
-    const done = () => { entry.ms = Date.now() - started; logLine(entry); };
+    const entry = { at: now().toISOString(), method: req.method, path: req.url, status: null, ms: null, reqBytes: 0, resBytes: 0, model: null };
+    const done = (outcome, error = null) => {
+      if (entry.outcome) return;
+      entry.outcome = outcome;
+      entry.ms = Date.now() - started;
+      logLine({ ...entry, error: error?.message ?? null, errorCode: error?.code ?? null });
+    };
     if (!carriesToken(req.headers, token)) {
       entry.status = 401;
       res.writeHead(401, { 'content-type': 'application/json' }).end('{"error":"the relay takes only the placeholder token"}');
-      done();
+      done('rejected');
       return;
     }
     const chunks = [];
@@ -88,16 +93,22 @@ export function startRelay({ port, upstream, key = null, token = 'relay', logDir
         res.writeHead(upRes.statusCode, back);
         res.flushHeaders();
         upRes.on('data', (c) => { entry.resBytes += c.length; res.write(c); });
-        upRes.on('end', () => { res.end(); done(); });
-        upRes.on('error', (e) => { entry.error = e.message; res.destroy(); done(); });
+        upRes.on('end', () => { res.end(); done('upstream-response'); });
+        upRes.on('error', fail);
       });
-      up.on('error', (e) => {
+      function fail(error) {
+        if (entry.outcome) return;
+        if (res.headersSent) {
+          res.destroy();
+          done('stream-interrupted', error);
+          return;
+        }
         entry.status = 502;
-        entry.error = e.message;
-        if (!res.headersSent) res.writeHead(502, { 'content-type': 'application/json' });
-        res.end('{"error":"the relay could not reach the proxy"}');
-        done();
-      });
+        res.writeHead(502, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'the relay could not reach the proxy', code: 'relay_upstream_connection_failed' }));
+        done('connection-failed', error);
+      }
+      up.on('error', fail);
       up.end(body);
     });
   });

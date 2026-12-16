@@ -94,6 +94,55 @@ test('relay: the placeholder reaches the proxy as the key, the answer streams as
   assert.ok(!JSON.stringify(lines).includes(KEY), 'no log line holds the key');
 });
 
+test('relay: a local connection failure and a forwarded 502 carry distinct receipts', async (t) => {
+  const up = await proxy(t, (req, res) => {
+    if (req.url === '/v1/reset') {
+      req.socket.destroy();
+      return;
+    }
+    res.writeHead(502, { 'content-type': 'application/json' }).end('{"error":"upstream failure"}');
+  });
+  const logDir = temp(t, 'relay-log-');
+  const relay = await startRelay({ port: 0, upstream: up.url, logDir });
+  t.after(() => { relay.closeAllConnections(); relay.close(); });
+  const url = 'http://127.0.0.1:' + relay.address().port;
+  const headers = { authorization: 'Bearer relay' };
+
+  const local = await fetch(url + '/v1/reset', { headers });
+  const forwarded = await fetch(url + '/v1/failure', { headers });
+  assert.equal(local.status, 502);
+  assert.equal((await local.json()).code, 'relay_upstream_connection_failed');
+  assert.equal(forwarded.status, 502);
+  assert.deepEqual(await forwarded.json(), { error: 'upstream failure' });
+  assert.equal(up.seen.length, 2);
+  assert.deepEqual(logLines(logDir).map(({ status, outcome, errorCode }) => [status, outcome, errorCode]), [
+    [502, 'connection-failed', 'ECONNRESET'], [502, 'upstream-response', null],
+  ]);
+});
+
+test('relay: a broken stream keeps its announced status and records a failed transfer once', async (t) => {
+  let finish;
+  const received = new Promise((resolve) => { finish = resolve; });
+  const up = await proxy(t, async (_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('event: first\ndata: {}\n\n');
+    await received;
+    res.destroy();
+  });
+  const logDir = temp(t, 'relay-log-');
+  const relay = await startRelay({ port: 0, upstream: up.url, logDir });
+  t.after(() => { finish(); relay.closeAllConnections(); relay.close(); });
+  const url = 'http://127.0.0.1:' + relay.address().port + '/v1/stream';
+  const response = await fetch(url, { headers: { authorization: 'Bearer relay' } });
+  const reader = response.body.getReader();
+  assert.equal(response.status, 200);
+  const first = new TextDecoder().decode((await reader.read()).value);
+  finish();
+  assert.match(first, /event: first/);
+  await assert.rejects(reader.read());
+  assert.deepEqual(logLines(logDir).map(({ status, outcome }) => [status, outcome]), [[200, 'stream-interrupted']]);
+});
+
 test('relay: with no key the placeholder goes on to the proxy, and a port another process holds is taken the moment it is free', async (t) => {
   const up = await proxy(t, async (req, res) => res.end('ok'));
   const holder = net.createServer();
