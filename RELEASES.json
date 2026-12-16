@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.10",
+      "tag": "v0.128.10",
+      "at": "2026-12-17T02:23:32+09:00",
+      "through": "a085fe61cee6d9ea50624855154ffd771b80f87c",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "interactive scheduled actions still opened a console",
+          "breaking": false,
+          "sha": "a085fe61cee6d9ea50624855154ffd771b80f87c"
+        }
+      ]
+    },
+    {
       "version": "0.128.9",
       "tag": "v0.128.9",
       "at": "2026-12-16T15:02:48+09:00",

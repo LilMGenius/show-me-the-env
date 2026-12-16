@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.10": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "interactive scheduled actions still opened a console",
+          "breaking": false,
+          "bullets": [
+            "Refuse direct PowerShell and CMD actions for interactive scheduled tasks",
+            "Keep service-account launches and intentionally visible actions available"
+          ]
+        }
+      ]
+    },
     "0.128.9": {
       "commits": [
         {
