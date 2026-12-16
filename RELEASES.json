@@ -2,6 +2,84 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.8",
+      "tag": "v0.128.8",
+      "at": "2026-12-16T13:33:06+09:00",
+      "through": "77e3596e76760a21e13053e5765208c130d0409b",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "codex",
+          "subject": "merge restored commands once per hook selector",
+          "breaking": false,
+          "sha": "77e3596e76760a21e13053e5765208c130d0409b"
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "preserve health check failures alongside link conflicts",
+          "breaking": false,
+          "sha": "95110307c2a22cc551ab15ec1acde5c731ceccd3"
+        },
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "retain the ownership explanation in conflict messages",
+          "breaking": false,
+          "sha": "02d3748ec2588113d642dcfc66c1466f6aa39577"
+        },
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "report destination conflicts without a stack trace",
+          "breaking": false,
+          "sha": "1fd8d795fbca85fc4317ab1a738b0218eecaeeea"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "preserve non-Windows list ordering and inventory checks",
+          "breaking": false,
+          "sha": "d8f9700399a666ce609acfc80fbcc7d308c041f5"
+        },
+        {
+          "type": "fix",
+          "scope": "codex",
+          "subject": "migrate user hooks and keep approvals local",
+          "breaking": false,
+          "sha": "d42e62228f957d4bc6c672ab3221b28abf41cf88"
+        },
+        {
+          "type": "fix",
+          "scope": "restore",
+          "subject": "expand home tokens even when path casings coincide",
+          "breaking": false,
+          "sha": "0aeea8b772854e2cd0400f4c3f680b0741580b77"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "require usable providers and key writes before signing",
+          "breaking": false,
+          "sha": "39309648d8c06a994fc04a3cdf9c76553b43320c"
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "keep Codex inventory when catalog reads fail",
+          "breaking": false,
+          "sha": "3fde7894ea61e76018d2220dbadac7e7b091c513"
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "resolve renamed Chrome profiles only on load",
+          "breaking": false,
+          "sha": "69dfa6ebb5a017cd6104d46158203432364b631c"
+        }
+      ]
+    },
+    {
       "version": "0.128.7",
       "tag": "v0.128.7",
       "at": "2026-12-15T08:44:24+09:00",
