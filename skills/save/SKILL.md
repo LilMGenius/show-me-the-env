@@ -27,6 +27,8 @@ metadata:
 
 ## Steps
 
+If a person wants Codex user hooks or instructions in an older profile, include `--select codex` in the preview so they can review the new file entries. Report `preview.listsSkipped` even on exit 0. A skipped list keeps its previous contents and still needs verification on the source.
+
 1. **Engine.** Follow [Find the engine](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md#find-the-engine). Use the command prefix whose help check exited 0 for every save call. If none succeeds, stop; an install or PATH change needs separate consent. Do not treat the application checkout as a profile.
 2. **Profile folder:** a folder the person names (it beats the variable); else `AGENV_DATA_ROOT`; else `snapshotDefaults.localPath` from the product manifest (default `{HOME}/.agenv`). Confirm it holds a profile `manifest.json`; if nothing resolves or it is not a profile, ask. Tell the person the full path, where it came from, and whether it is a git repo and its `origin`.
 3. **Preview:** `agenv save --data-root <dir> --json`. When the person asked for secrets, preview both without and with `--include-secrets`, so you can say what the save is without them and what adding them changes or why it is refused. Never print secret files; diffing non-secret configs against the profile copy to describe changes is fine.

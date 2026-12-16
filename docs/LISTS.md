@@ -29,7 +29,13 @@ A profile manifest's lists name what a load installs or sets one item at a time:
 
 `agenv save` keeps the source of each uv tool installed from git or a URL, read from uv's receipt (`<uv tool dir>/<name>/uv-receipt.toml`), as `<name> from=<source> python=X.Y`; a tool from PyPI keeps `<name> python=X.Y`, so an unchanged machine saves an unchanged profile. The extras the receipt's own requirement names join the first word as `<name>[a,b]`, each normalized as PEP 685 does (lowercase, every run of `-`, `_` and `.` one `-`), sorted and joined with commas; a tool installed without extras saves as before. The receipt's other requirements, what `--with` added, are not saved, so a load installs the tool without them. A receipt save cannot read keeps the tool's earlier spelling, and one naming a path on this machine keeps its extras without that path, each with a `list packageLists.uvTools:` line saying so.
 
+## Chrome extensions
+
+Save reads the one profile named by `chromeExtensions.profile`. Load prefers the same name. If the name is absent on the destination, load can use a single signed-in profile and reports its directory. Duplicate matches, no eligible profile and missing preferences leave the list unread. An extension matches by store ID even if its label changed. Install missing extensions yourself from the store links in the plan.
+
 ## Codex plugins from a marketplace
+
+Both plugin lists use the installed IDs in `codex plugin list --json`. If Codex rejects its catalog or the listing is incomplete, save leaves the affected inventory intact and load reports the unreadable list. A failed remote lookup can still leave a usable local listing. Check sign-in and [Codex drift recovery](MAINTENANCE.md#codex-drift-recovery), then repeat the preview. An empty remote listing while signed out cannot clear the saved list.
 
 `codexPlugins.marketplace` holds Codex plugins as `<plugin>@<marketplace>`, each from a Git or local marketplace whose address the profile gives in `codexPlugins.marketplaces` as a local path, `owner/repo` or a Git URL, the sources `codex plugin marketplace add` takes. `codexPlugins.enabled` returns only with `config.toml`, which a [scoped load](SCOPES.md) writes only when its scope names it, so this list is what puts a plugin on a machine that takes no `config.toml`.
 

@@ -86,6 +86,8 @@ Then check with read-only commands against the same profile:
 
 Signing in to each provider is the person's own step. Never read, copy or enter credentials for them.
 
+For Codex, check that each restored user hook has its script on this machine and ask the person to review it in `/hooks`. Existing hook groups and local approval tables stay here. Report an unreadable plugin catalog separately from missing plugins. For Chrome, point out which profile the plan selected and leave store installs to the person. Leave conflicting skill copies and links in place.
+
 Replaced files are recoverable. Each one has a copy under the state root, as described next.
 
 ## Undo requests
