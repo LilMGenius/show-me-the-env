@@ -153,7 +153,7 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
             const expected = new Set(members.map((f) => path.relative(skill, f)));
             let same = installedFiles.length === expected.size;
             for (const rel of installedFiles) if (same && (!expected.has(rel) || !(await fs.readFile(path.join(skill, rel))).equals(await fs.readFile(path.join(directory, rel))))) same = false;
-            if (!same) { conflicts.push(`Existing copy kept at ${directory}`); continue; }
+            if (!same) { conflicts.push(`Kept a directory this source did not create: ${directory}`); continue; }
           }
           operations.push({ kind: 'junction', directory, skill, existing: Boolean(dirInfo) });
           continue;
