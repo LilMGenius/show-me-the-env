@@ -61,4 +61,10 @@ if (-not $task) { throw 'ignored file sync task is not registered; run scripts/r
 if (-not (Test-IgnoredSyncTask $task)) { throw 'ignored file sync task differs from its contract (hidden, hourly at minute ' + $spec.minute + ', the installed script, this profile)' }
 if (-not (Test-Path -LiteralPath $runner)) { throw 'ignored file sync script is not installed' }
 if ((Get-FileHash -LiteralPath $runner).Hash -ne (Get-FileHash -LiteralPath $source).Hash) { throw 'installed ignored file sync script differs from scripts/ignored-sync.mjs' }
+# conhost --headless returns 0 whatever the sync returns (measured 2026-12-17: a child's exit 3 and a node exit 1 both came back
+# 0), so the task's last result says nothing about a failed collect. Each run rewrites the log, so its FAIL lines are the result.
+if ($Check -and (Test-Path -LiteralPath $log)) {
+    $failedLines = @(Get-Content -LiteralPath $log | Where-Object { $_ -match '^\S+ \S+ FAIL\b' })
+    if ($failedLines.Count) { throw ('the last ignored file sync run failed: ' + ($failedLines -join ' | ')) }
+}
 Write-Output ('PASS: ignored file sync task, hourly at minute ' + $spec.minute + ', and the installed script')

@@ -222,3 +222,38 @@ test('Windows load registers the omo shim task for a profile that installs LazyC
   assert.deepEqual(await plan(profile), [], 'a matching task needs no second registration');
   assert.deepEqual(readFileSync(path.join(root, 'registrations.log'), 'utf8').trim().split(/\r?\n/), [product.tasks.omoShims.taskName]);
 });
+
+// conhost --headless reports 0 for every run (measured 2026-12-17), so the ignored sync check reads the last run's log for its result.
+function ignoredSyncCheck(t, log) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-ignored-check-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(path.join(dir, 'common.ps1'), `
+function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ ignoredSync = [pscustomobject]@{ runner='ignored-sync.mjs'; log='sync.log'; taskName='agenv-ignored-sync'; taskPath='\\'; minute=10 } } } }
+function Get-ProfileManifest { [pscustomobject]@{ ignoredSync = [pscustomobject]@{ roots = @('ledgers') } } }
+function Get-DataRoot { 'profile' }
+function Expand-Token($value, $manifest) { Join-Path $PSScriptRoot $value }
+function Test-UserEnvWrite($value) { return $true }
+function ConvertTo-PowerShellLiteral([string]$Value) { "'" + $Value + "'" }
+function New-HiddenPowerShellArguments([string]$Command) { 'hidden' }
+function Get-ScheduledTask {
+  [pscustomobject]@{
+    Actions = @([pscustomobject]@{ Execute = (Join-Path $env:WINDIR 'System32\\conhost.exe'); Arguments = 'hidden' })
+    Triggers = @([pscustomobject]@{ CimClass = [pscustomobject]@{ CimClassName = 'MSFT_TaskTimeTrigger' }; Repetition = [pscustomobject]@{ Interval = 'PT1H' }; StartBoundary = '2026-12-17T10:10:00' })
+    Settings = [pscustomobject]@{ Hidden = $true }
+  }
+}
+`);
+  for (const name of ['repair-ignored-sync-task.ps1', 'ignored-sync.mjs']) copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(dir, name));
+  if (log) writeFileSync(path.join(dir, 'sync.log'), log);
+  return spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(dir, 'repair-ignored-sync-task.ps1'), '-Check'], { encoding: 'utf8', windowsHide: true });
+}
+
+test('the ignored sync check fails on a FAIL line in the last run log, since the task result is always 0', { skip: process.platform !== 'win32' }, (t) => {
+  const failed = ignoredSyncCheck(t, '2026-12-15 09:10:01 FAIL collect: the files kept changing under three previews\n2026-12-15 09:10:05 DESKTOP-X PASS 3 file(s) match the manifest at 0123456789ab\n');
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.stderr, /the last ignored file sync run failed: .*FAIL collect: the files kept changing/);
+  const clean = ignoredSyncCheck(t, '2026-12-15 11:10:01 collect: copied 2 and dropped 0 file(s)\n');
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /PASS: ignored file sync task/);
+});
+

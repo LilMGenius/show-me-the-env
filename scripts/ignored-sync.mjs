@@ -245,4 +245,6 @@ if (kept) commitProfile(kept);
 if (hosts.length && !hasManifest) fail('mirror: the profile holds no ignored/manifest.json yet');
 const commit = hosts.length && kept ? mirrorCommit(kept) : null;
 if (commit) for (const host of hosts) sendTo(host, commit);
+// The scheduled task runs this under conhost --headless, which reports 0 whatever this returns, so the task check
+// (scripts/repair-ignored-sync-task.ps1 -Check) reads the FAIL lines of the log this run wrote.
 process.exit(failed ? 1 : 0);
