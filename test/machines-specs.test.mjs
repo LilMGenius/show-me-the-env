@@ -90,7 +90,7 @@ test('register through the command reads the machine and writes its row into the
   const out = await main(['machine', 'register', '--host', 'local', '--id', 'self', '--place', 'test bench', '--register', register], env);
   assert.equal(out.exitCode, 0, out.text);
   const row = JSON.parse(readFileSync(register, 'utf8')).machines[0];
-  assert.deepEqual([row.id, row.place, row.host], ['self', 'test bench', 'local']);
+  assert.deepEqual([row.id, row.place, row.host], ['self', 'test bench', os.hostname()]);
   assert.ok(row.memoryGB > 0 && row.cpu && row.os);
   const again = await main(['machine', 'register', '--host', 'local', '--id', 'self', '--register', register], env);
   assert.match(again.text, /already|unchanged|nothing/i);

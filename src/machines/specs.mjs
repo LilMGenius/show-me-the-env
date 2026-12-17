@@ -2,6 +2,7 @@
 // on the machine over the same ssh hop as a run; this file parses the answer and builds the row. A row never holds a serial number,
 // a user name or an address of the machine's network: the reading does not ask for them.
 import { readFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run } from '../runtime.mjs';
@@ -53,7 +54,7 @@ export function registerRow(specs, { id, host, place, role, reach, state, now = 
     storage: join(specs.disks ?? [], (d) => d.model + ' ' + d.gb + ' GB'),
     display: specs.display,
     network: join(specs.adapters ?? [], (a) => a.name + (a.speed ? ' ' + a.speed : '')),
-    host, place, role, reach, state,
+    host: host === 'local' ? hostname() : host, place, role, reach, state,
     source: 'agenv machine specs, read ' + now.toISOString().slice(0, 10),
   };
   return Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined && v !== ''));
