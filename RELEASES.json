@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.14",
+      "tag": "v0.128.14",
+      "at": "2026-12-17T21:36:19+09:00",
+      "through": "0a81ee696ef069cf658f3a4e45dcebd00fc2b03f",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "machine",
+          "subject": "keep local registrations portable",
+          "breaking": false,
+          "sha": "0a81ee696ef069cf658f3a4e45dcebd00fc2b03f"
+        }
+      ]
+    },
+    {
       "version": "0.128.13",
       "tag": "v0.128.13",
       "at": "2026-12-17T19:51:11+09:00",
