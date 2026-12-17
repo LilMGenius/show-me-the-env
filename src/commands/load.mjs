@@ -10,6 +10,7 @@ import { applyLoad, LoadError, planLoad } from '../load.mjs';
 import { builtinRegistry, inspect, loadSupport } from '../inventory.mjs';
 import { executorAdapter, planTools } from '../lifecycle.mjs';
 import { listAdapter, planLists, toolOwnedPackages } from '../lists.mjs';
+import { localMachineRole } from '../machines/register.mjs';
 import { EXIT } from '../schema.mjs';
 import { launchesOf, ownCopies, ownGlobals, readCopies } from '../own-copy.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
@@ -45,6 +46,10 @@ export async function load(values, m) {
   const parallel = jobs(values);
   const archives = parseToolArchives(values);
   const { dataRoot, profile: whole } = profileRoot(values, m.env);
+  let role;
+  try { role = localMachineRole(dataRoot, { platform: m.platform }) ?? ''; }
+  catch (e) { throw new UsageError('could not read the machine register: ' + e.message); }
+  const runner = /\brunner\b/i.test(role) && !/\bleader\b/i.test(role);
   // The load log is filed by the day in the profile's zone, the one its snapshot tags are named in.
   const { timeZone } = tagSettings(whole);
   const { registry, ctx, cpaHome, listCtx } = await loadContext(whole, dataRoot, m);
@@ -66,9 +71,11 @@ export async function load(values, m) {
   }
   // The context its lists and skills plan and apply in: under a scope on Linux and macOS, with the own node
   // its npmGlobals items go into.
-  const itemCtx = ownNpm ? { ...listCtx, ownNpm } : listCtx;
+  const itemCtx = { ...listCtx, runner, ...(ownNpm ? { ownNpm } : {}) };
   const tools = own?.registry ?? registry;
-  const profile = scope ? scopedProfile(whole, scope) : whole;
+  const selected = scope ? scopedProfile(whole, scope) : whole;
+  // Installing these tools can change Codex's provider or plugin settings.
+  const profile = runner ? { ...selected, tools: selected.tools?.filter((t) => !['opencodex', 'lazycodex'].includes(t.id)) } : selected;
   // The list entries are the whole profile's, with a uv tool the scope names with fewer extras spelled as
   // the scope spells it: a scope only chooses which of them to plan, and how many of a uv tool's extras.
   const listed = scope ? listProfile(whole, scopedLists) : whole;
@@ -94,7 +101,7 @@ export async function load(values, m) {
   // sha256 joins that action's inputs, so the digest binds the file.
   const checkedLists = await checkListArchives(archives.filter((a) => a.kind !== 'tool'), { desired: lists.desired, profile: listed, ctx: itemCtx, only: scopedLists });
   for (const c of checkedLists) if (!c.unused) { const d = lists.desired.find((x) => x.id === c.id); d.inputs = { ...d.inputs, archive: c.inputs }; }
-  const planned = planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, includeSecrets, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired: scope ? [] : findRetiredPlugins(ctx), launchers, skills, scope });
+  const planned = planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, includeSecrets, runner, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired: scope ? [] : findRetiredPlugins(ctx), launchers, skills, scope });
   const actions = planned.plan.actions.map((a) => {
     const archive = archiveFor(checked, a.action) ?? listArchiveFor(checkedLists, a.action.inputs, m.home);
     return { actionId: a.action.actionId, adapterId: a.action.adapterId, operation: a.action.operation, target: targetOf(a.action, m), requires: a.requires, ...(a.blocked ? { blocked: a.blocked } : {}), ...(archive ? { archive } : {}) };
