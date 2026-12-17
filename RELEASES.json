@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.11",
+      "tag": "v0.128.11",
+      "at": "2026-12-17T12:03:00+09:00",
+      "through": "34671c17733224ab44132d7cb00a96f76395da6b",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "ignored-sync",
+          "subject": "a failed collect left the hourly task reporting success",
+          "breaking": false,
+          "sha": "34671c17733224ab44132d7cb00a96f76395da6b"
+        }
+      ]
+    },
+    {
       "version": "0.128.10",
       "tag": "v0.128.10",
       "at": "2026-12-17T02:23:32+09:00",
