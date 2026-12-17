@@ -48,7 +48,7 @@ const HELP = [
   "  --stop                follow: stop following; no later revision is applied",
   "  --adapter, --os, --operation, --kind, --receipt, --summary, --revision, --send, --withdraw, --head",
   "                        contribute: the finding, its evidence and the draft to send or withdraw",
-  "  --readiness           doctor: ask the selected agent CLIs for sign-in and sandbox state",
+  "  --readiness           doctor: verify selected CLI sign-ins and agent sandbox state",
   "  --no-open             ui: print the address instead of opening the default browser",
   "  --host, --runner-root, --lanes, --repo, --commit, --holder, --install, --no-install, --timeout, --wait, --system-temp, --show",
   "                        run: the machine and folder to run on (--host local uses a folder here), then `-- <command>`",

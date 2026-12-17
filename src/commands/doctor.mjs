@@ -31,7 +31,11 @@ export async function toolEnv(m) {
 
 export async function doctor(values, m) {
   let select = [];
-  if (values['data-root'] || m.env.AGENV_DATA_ROOT) select = (profileRoot(values, m.env).profile.tools ?? []).map((t) => t.id);
+  if (values['data-root'] || m.env.AGENV_DATA_ROOT) {
+    const { profile } = profileRoot(values, m.env);
+    select = (profile.tools ?? []).map((t) => t.id);
+    if (values.readiness && (profile.npmGlobals ?? []).some((pkg) => /^vercel@/.test(pkg))) select.push('vercel');
+  }
   const registry = m.registry ?? (await builtinRegistry());
   const env = await toolEnv(m);
   const inventory = await inspect({ registry, select: select.filter((id) => registry.get(id)), gaps: Boolean(values.gaps), ctx: { env, platform: m.platform, home: m.home } });
@@ -46,9 +50,9 @@ export async function doctor(values, m) {
   // are observed separately, never inferred from an installed or runnable command.
   const readiness = [];
   if (values.readiness) {
-    for (const t of inventory.tools.filter((x) => x.installed && x.executable && ['claude-code', 'codex'].includes(x.id))) {
+    for (const t of inventory.tools.filter((x) => x.installed && x.executable && ['claude-code', 'codex', 'vercel'].includes(x.id))) {
       const mod = await import('../../adapters/' + t.id + '/adapter.mjs');
-      const ctx = { env: m.env, platform: m.platform, home: m.home };
+      const ctx = { env, platform: m.platform, home: m.home };
       const auth = await mod.authStatus(ctx, t.route.realPath);
       const sandbox = mod.sandboxReadiness ? await mod.sandboxReadiness(ctx, t.route.realPath) : null;
       readiness.push({ id: t.id, auth, sandbox, inferenceVerified: null });
@@ -63,6 +67,11 @@ export async function doctor(values, m) {
     ...(pending.length ? ['saves waiting for approval: ' + pending.join(', ')] : []),
     ...readiness.flatMap((r) => [r.id + ' sign-in: ' + (r.auth.status === 'satisfied' ? 'signed in (' + r.auth.provider + ')' : r.auth.status + (r.auth.recovery ? ', ' + r.auth.recovery : r.auth.reason ? ', ' + r.auth.reason : '')), ...(r.sandbox ? [r.id + ' sandbox: ' + r.sandbox.status + (r.sandbox.reason ? ', ' + r.sandbox.reason : '')] : []), r.id + ' inference: not checked; agenv makes no model request']),
   ];
+  if (values.readiness && select.includes('vercel')) {
+    const auth = readiness.find((entry) => entry.id === 'vercel')?.auth;
+    if (!auth) problems.push('Vercel CLI was selected but could not run');
+    else if (auth.status !== 'satisfied') problems.push('Vercel CLI sign-in was not verified');
+  }
   const exitCode = problems.length ? EXIT.failure : EXIT.ok;
   return { status: problems.length ? 'failed' : 'satisfied', exitCode, inventory, orphans, signing, pending, readiness, problems, lines };
 }
