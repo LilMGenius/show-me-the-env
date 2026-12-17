@@ -24,7 +24,7 @@ const isolated = (home) => ({ ...Object.fromEntries(Object.entries(process.env).
 const step = (name) => browserSkillSteps(KIT).find((s) => s.name === name);
 const extensionId = new URL(KIT.extensionStoreUrl).pathname.split('/').at(-1);
 
-function chromeFixture(t, { profiles, online = 1 }) {
+function chromeFixture(t, { profiles, online = 1, operable = true }) {
   const home = scratch(t);
   const local = path.join(home, 'AppData', 'Local');
   const chrome = path.join(local, 'Google', 'Chrome', 'User Data');
@@ -34,10 +34,19 @@ function chromeFixture(t, { profiles, online = 1 }) {
     writeFileSync(file, JSON.stringify(data));
   };
   if (profiles !== undefined) json(path.join(local, 'agenv', 'browser-skill.json'), { chromeProfiles: profiles });
-  const status = { daemon_version: KIT.version, ws_port: KIT.daemonPort, browsers: Array.from({ length: online }, () => ({ browser_name: 'chrome' })) };
+  const status = { daemon_version: KIT.version, ws_port: KIT.daemonPort, browsers: Array.from({ length: online }, (_, index) => ({ browser_name: 'chrome', instance_id: 'browser-' + index })) };
   const bin = path.join(home, '.local', 'bin');
   mkdirSync(bin, { recursive: true });
-  writeFileSync(path.join(bin, 'bsk.cmd'), `@echo off\r\nif "%1"=="--version" (echo bsk ${KIT.version}) else (echo ${JSON.stringify(status)})\r\n`);
+  writeFileSync(path.join(bin, 'bsk.cmd'), [
+    '@echo off',
+    `if "%1"=="--version" (echo bsk ${KIT.version} & exit /b 0)`,
+    `if "%1"=="status" (echo ${JSON.stringify(status)} & exit /b 0)`,
+    `if "%1"=="open" (exit /b ${operable ? 0 : 1})`,
+    'if "%1"=="click" (exit /b 0)',
+    'if "%1"=="snapshot" (echo BrowserSkill probe complete & exit /b 0)',
+    'if "%1"=="close" (exit /b 0)',
+    'exit /b 2',
+  ].join('\r\n'));
   return {
     chrome,
     json,
@@ -100,6 +109,23 @@ test('closed Chrome profiles can all be enabled with no browser connected to the
   assert.equal(result.next, null);
   assert.deepEqual(result.profiles.map((p) => p.status), ['enabled', 'enabled']);
   assert.match(result.lines.join('\n'), /No browser is currently connected/);
+});
+
+test('a connected Chrome must actually let BrowserSkill operate a page', windowsOnly, async (t) => {
+  const f = chromeFixture(t, { profiles: ['Default'], operable: false });
+  f.preferences('Default', 'Secure Preferences', { disable_reasons: [] });
+  const result = await f.setup();
+  assert.equal(result.ok, false);
+  assert.equal(result.browsers, 1);
+  assert.match(result.error, /could not observe the loopback page/);
+});
+
+test('BrowserSkill reports the observed synthetic click in connected Chrome', windowsOnly, async (t) => {
+  const f = chromeFixture(t, { profiles: ['Default'] });
+  f.preferences('Default', 'Secure Preferences', { disable_reasons: [] });
+  const result = await f.setup();
+  assert.equal(result.ok, true);
+  assert.match(result.lines.join('\n'), /controlled the loopback page in 1 connected Chrome/);
 });
 
 test('inconclusive profile data and Chrome blocklisting never look like an install prompt', windowsOnly, async (t) => {

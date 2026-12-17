@@ -30,6 +30,7 @@ export function browserSkillSteps(kit) {
     { name: 'shortcut', words: 'a desktop shortcut to the extension page', needed: false },
     { name: 'check', words: 'the daemon answering with that version', needed: true },
     { name: 'profiles', words: 'checking BrowserSkill in the agent Chrome profiles', needed: true },
+    { name: 'live', words: 'controlling a page in each connected Chrome browser', needed: true },
   ].map((s) => ({ ...s, script: fill(part(s.name), values) }));
 }
 
@@ -72,6 +73,7 @@ export async function setUpBrowserSkill({ kit = browserSkillKit(), command, time
   let browsers = null;
   let profiles = null;
   for (const s of browserSkillSteps(kit)) {
+    if (s.name === 'live' && profiles && !reportProfiles(kit, browsers, profiles, []).ok) break;
     const r = await run({ ...(await command(s.script)), timeoutMs });
     const said = r.stdout.text.split(/\r?\n/).filter((l) => l.startsWith(MARKER)).map((l) => l.slice(MARKER.length));
     if (r.exit !== 0 || r.error) {
@@ -90,6 +92,17 @@ export async function setUpBrowserSkill({ kit = browserSkillKit(), command, time
         const error = 'Could not read the BrowserSkill extension check from the target machine.';
         return { ok: false, browsers, error, lines: [...lines, error] };
       }
+      continue;
+    }
+    if (s.name === 'live') {
+      const receipt = said.find((line) => /^page (offline|ready [1-9]\d*)$/.test(line));
+      if (!receipt) {
+        const error = 'Could not read the BrowserSkill page check from the target machine.';
+        return { ok: false, browsers, profiles, error, lines: [...lines, error] };
+      }
+      lines.push(receipt === 'page offline'
+        ? 'Live BrowserSkill page check deferred until Chrome connects.'
+        : 'BrowserSkill controlled the loopback page in ' + receipt.slice(11) + ' connected Chrome browser(s).');
       continue;
     }
     lines.push('Done: ' + s.words + (said.length ? ' (' + said.join('; ') + ')' : '') + '.');

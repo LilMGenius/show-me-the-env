@@ -5,7 +5,7 @@
   "taskPrefix": "agenv-",
   "machineKit": {
     "browserSkill": {
-      "version": "0.6.0",
+      "version": "0.7.0",
       "installerUrl": "https://raw.githubusercontent.com/Tencent/BrowserSkill/main/install.ps1",
       "daemonPort": 52800,
       "taskName": "agenv-bsk-daemon",
