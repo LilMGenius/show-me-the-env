@@ -20,6 +20,9 @@ import { heldKeys, signingAdapter } from '../signing.mjs';
 import { archiveFor, archiveValues, checkListArchives, checkToolArchives, describeArchive, listArchiveFor, parseToolArchives, placeListArchives, placeToolArchives, unusedLines } from '../tool-archive.mjs';
 import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, jobs, knownTools, profileRoot, UsageError } from './context.mjs';
 
+// These tools can change the Codex provider or plugin settings when installed.
+const writesCodexConfig = (id) => id === 'opencodex' || id === 'lazycodex';
+
 // What a load reads a profile with. m.registry and m.ctx stand in for the shipped adapters and for the
 // programs, downloads, fresh launches and PATH writes a load starts (ctx.run, fetchImpl, cacheDir,
 // freshLaunch, addToPath), in tests, and m.toolCtx for the network and the download cache a
@@ -66,7 +69,8 @@ export async function load(values, m) {
     scope = readScope({ dataRoot, name: values.scope, profile: whole });
     knownTools(scope.tools, registry, '--scope ' + scope.name);
     scopedLists = checkScope(scope, whole, listCtx);
-    own = ownCopies({ scope, profile: whole, registry, ctx });
+    const copyScope = runner ? { ...scope, tools: scope.tools.filter((id) => !writesCodexConfig(id)) } : scope;
+    own = ownCopies({ scope: copyScope, profile: whole, registry, ctx });
     ownNpm = ownGlobals({ scope, items: scopedLists.get('npmGlobals'), profile: whole, registry, ctx });
   }
   // The context its lists and skills plan and apply in: under a scope on Linux and macOS, with the own node
@@ -74,8 +78,7 @@ export async function load(values, m) {
   const itemCtx = { ...listCtx, runner, ...(ownNpm ? { ownNpm } : {}) };
   const tools = own?.registry ?? registry;
   const selected = scope ? scopedProfile(whole, scope) : whole;
-  // Installing these tools can change Codex's provider or plugin settings.
-  const profile = runner ? { ...selected, tools: selected.tools?.filter((t) => !['opencodex', 'lazycodex'].includes(t.id)) } : selected;
+  const profile = runner ? { ...selected, tools: selected.tools?.filter((t) => !writesCodexConfig(t.id)) } : selected;
   // The list entries are the whole profile's, with a uv tool the scope names with fewer extras spelled as
   // the scope spells it: a scope only chooses which of them to plan, and how many of a uv tool's extras.
   const listed = scope ? listProfile(whole, scopedLists) : whole;
