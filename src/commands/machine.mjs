@@ -10,7 +10,7 @@ import { startBootstrapServer } from '../machines/bootstrap-server.mjs';
 import { detach } from '../machines/detach.mjs';
 import { closeServePort, openServePort, serveRuleExists } from '../machines/firewall.mjs';
 import { lanesCommand } from './machine-lanes.mjs';
-import { upsertMachine } from '../machines/register.mjs';
+import { profileRegister, upsertMachine } from '../machines/register.mjs';
 import { readSpecs, registerRow, specsScript, specsWords } from '../machines/specs.mjs';
 import { powershellCommand, sshProgram } from '../machines/transport.mjs';
 import { lanCandidates, parseCidr, toCidr } from '../machines/subnet.mjs';
@@ -89,7 +89,7 @@ async function specs(values, m) {
 // The register is a private file: --register names it, otherwise it is secrets/machines.json in the profile folder.
 function registerFile(values, m) {
   if (values.register) return path.resolve(values.register);
-  try { return path.join(dataRootOf(values, m.env), 'secrets', 'machines.json'); } catch (e) { throw new UsageError('Say where the register of machines is with --register <file>, or name your profile folder with --data-root (' + e.message + ').'); }
+  try { return profileRegister(dataRootOf(values, m.env)); } catch (e) { throw new UsageError('Say where the register of machines is with --register <file>, or name your profile folder with --data-root (' + e.message + ').'); }
 }
 
 async function register(values, m) {

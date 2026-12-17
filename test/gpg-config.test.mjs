@@ -3,9 +3,11 @@ import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync }
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { openJournal } from '../src/journal.mjs';
 import { applyLoad, planLoad } from '../src/load.mjs';
 import { profileEntries } from '../src/profiles/files.mjs';
+import { run } from '../src/runtime.mjs';
 import { commitSave, prepareSave } from '../src/save.mjs';
 
 const agent = { repo: 'configs/gnupg/gpg-agent.conf', live: '{HOME}/.gnupg/gpg-agent.conf', optional: true };
@@ -40,6 +42,20 @@ test('the GnuPG profile can save and configure the agent settings without copyin
   assert.equal(result.exitCode, 0);
   assert.equal(readFileSync(path.join(home, '.gnupg', 'gpg-agent.conf'), 'utf8'), config);
   assert.deepEqual(planLoad({ dataRoot: w.dataRoot, profile, home }).plan.actions, []);
+});
+
+test('save --select gpg adds the agent settings to an older profile', async (t) => {
+  const { root, home, dataRoot } = world(t, { files: [], dirs: [] });
+  writeFileSync(path.join(home, '.gnupg', 'gpg-agent.conf'), config);
+  const bin = fileURLToPath(new URL('../bin/agenv.mjs', import.meta.url));
+  const result = await run({
+    executable: process.execPath,
+    args: [bin, 'save', '--data-root', dataRoot, '--select', 'gpg', '--json'],
+    env: { ...process.env, HOME: home, USERPROFILE: home, AGENV_STATE_ROOT: path.join(root, 'state') },
+  });
+  assert.equal(result.exit, 3, result.stderr.text || result.stdout.text);
+  const { preview } = JSON.parse(result.stdout.text);
+  assert.deepEqual(preview.changes.map(({ path }) => path), [agent.repo, 'manifest.json']);
 });
 
 test('an agent config name does not grant access to another key store file or a key hard link', async (t) => {

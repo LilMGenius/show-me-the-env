@@ -63,6 +63,7 @@ export const COVERAGE = Object.freeze({
 
 const get = (obj, dotted) => dotted.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
 const norm = (s) => String(s).toLowerCase();
+const gitSigning = /^(?:gpg\.|(?:commit|tag|push)\.gpgsign$|tag\.forcesignannotated$|user\.signingkey$)/i;
 
 // The sections of profile that neither save nor load handles and no exclusion explains, as
 // '<section> (save|load)'; packageLists keys need a list handler each, to pass verification.
@@ -675,8 +676,9 @@ export const LISTS = [
     // git.config pairs, and on Windows the gpg Git for Windows ships with its folder on PATH, since
     // commit.gpgsign fails every commit while gpg cannot be started (bootstrap.ps1 step 4).
     items: (p, ctx) => {
-      const out = Object.entries(p.git?.config ?? {}).map(([k, v]) => item('git', k + '=' + v, { name: k, value: String(v) }));
-      const gpg = ctx.platform === 'win32' ? p.git?.gpgProgram?.windows : null;
+      const config = Object.entries(p.git?.config ?? {}).filter(([key]) => !ctx.runner || !gitSigning.test(key));
+      const out = config.map(([k, v]) => item('git', k + '=' + v, { name: k, value: String(v) }));
+      const gpg = ctx.platform === 'win32' && !ctx.runner ? p.git?.gpgProgram?.windows : null;
       // The gpg is either here already or arrives with Git for Windows from the winget list of the
       // same load (agenv's own git is MinGit, which ships none); then both entries wait for it.
       const gitForWindows = (p.packageLists?.wingetPackages ?? []).find((x) => /^(winget:)?Git\.Git$/i.test(x));
@@ -693,7 +695,7 @@ export const LISTS = [
       // git config --list exits 1 when the global file does not exist yet, which is an empty list.
       const values = {};
       if (r.status === 'satisfied') for (const l of lines(r.text)) { const at = l.indexOf('='); if (at > 0) values[norm(l.slice(0, at))] = l.slice(at + 1); }
-      const gpg = ctx.platform === 'win32' ? p.git?.gpgProgram?.windows : null;
+      const gpg = ctx.platform === 'win32' && !ctx.runner ? p.git?.gpgProgram?.windows : null;
       const dirOn = gpg ? await onUserPath(ctx, path.win32.dirname(gpg.replaceAll('/', '\\'))) : false;
       return { ok: true, values, dirOn };
     },
@@ -805,7 +807,7 @@ export const LISTS = [
     // such as one a scope loads without that file, where codexPlugins.enabled never arrives. A person adds each
     // item and save leaves the list as written. The action adds the marketplace when Codex has none of that name,
     // then the plugin.
-    items: (p) => (p.codexPlugins?.marketplace ?? []).map((id) => {
+    items: (p, ctx) => (ctx.runner ? [] : p.codexPlugins?.marketplace ?? []).map((id) => {
       const marketplace = id.slice(id.indexOf('@') + 1);
       const address = marketplaceAddress(p.codexPlugins?.marketplaces?.[marketplace]);
       if (!address) return item('codexPlugins.marketplace', id, { person: 'the profile gives no address for the marketplace ' + marketplace + ' in codexPlugins.marketplaces, as a local path, owner/repo or Git URL that codex plugin marketplace add takes; give it one there and load again, or run codex plugin add ' + id });

@@ -41,11 +41,22 @@ function listTree(root, rel = '') {
   return out.sort();
 }
 
-function wanted({ dataRoot, profile, home, platform, includeSecrets }) {
+const CPA_ACCOUNTS = 'secrets/cli-proxy-api-auth';
+
+function runnerOwnsFile(repo, target, home, platform) {
+  const relative = path.relative(home, target).split(path.sep).join('/');
+  const live = platform === 'win32' ? relative.toLowerCase() : relative;
+  return repo === 'configs/wsl/.wslconfig' || repo === CODEX_CONFIG || repo.startsWith(CPA_ACCOUNTS + '/')
+    || ['.wslconfig', '.codex/config.toml', '.gitconfig', '.config/git/config'].includes(live)
+    || (live.startsWith('.cli-proxy-api/') && live.endsWith('.json'));
+}
+
+function wanted({ dataRoot, profile, home, platform, includeSecrets, runner, skip }) {
   const out = [];
   const add = (repo, live, rewrite, omit, only) => {
     const src = path.join(dataRoot, repo);
     if (!existsSync(src)) return;
+    if (skip(repo, live)) return;
     const raw = readFileSync(src);
     out.push({ repo, live, omit, only, bytes: rewrite ? Buffer.from(fromPortable(raw.toString('utf8'), home)) : raw });
   };
@@ -56,6 +67,7 @@ function wanted({ dataRoot, profile, home, platform, includeSecrets }) {
   }
   for (const d of profile.dirs ?? []) {
     if (d.repo.startsWith('secrets/') && !includeSecrets) continue;
+    if (runner && d.repo.replace(/\/$/, '') === CPA_ACCOUNTS) continue;
     if (!existsSync(path.join(dataRoot, d.repo))) continue;
     for (const rel of listTree(path.join(dataRoot, d.repo))) {
       const posix = rel.split(path.sep).join('/');
@@ -74,7 +86,7 @@ function wanted({ dataRoot, profile, home, platform, includeSecrets }) {
 // product's desktop launchers, each judged against the Desktop entry and the product file as found.
 // skills and scope come only with a load scope: skills is what planSkills (src/scope.mjs) found of the
 // skills it names, and scope ({ name, sha256 }) goes into the plan, so its digest names the scope.
-export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, includeSecrets = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [], launchers = [], skills = [], scope = null }) {
+export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, includeSecrets = false, runner = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [], launchers = [], skills = [], scope = null }) {
   const os = { win32: 'windows', darwin: 'macos', linux: 'linux' }[platform];
   const expand = (live) => expandTokens(live, { home, cliProxyApiHome, windows: platform === 'win32' });
   const files = new Map();
@@ -102,7 +114,8 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
   const appWrites = new Map(Object.values(table).flatMap((v) => v.files.filter((f) => f.appWrites).map((f) => [f.repo, f.appWrites])));
   const derivedRepos = new Map(Object.entries(table).flatMap(([id, v]) => (v.derived ?? []).map((d) => [d.repo, { owner: id, reason: d.reason }])));
   const derived = [];
-  for (const w of wanted({ dataRoot, profile, home, platform, includeSecrets })) {
+  const skip = (repo, live) => runner && !derivedRepos.has(repo) && runnerOwnsFile(repo, expand(live), home, platform);
+  for (const w of wanted({ dataRoot, profile, home, platform, includeSecrets, runner, skip })) {
     if (derivedRepos.has(w.repo)) { derived.push({ repo: w.repo, ...derivedRepos.get(w.repo) }); continue; }
     const target = expand(w.live);
     // A profile writes only under the home, or the CLIProxyAPI home it names; a live path that
@@ -174,8 +187,10 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     desired.push({ ...l, after, soft: [...softAfterTools, ...(l.soft ?? [])] });
   }
   // The plugin an earlier release of the product installed is removed by every load that finds it,
-  // whatever the profile says (retired are the installs src/retired-plugins.mjs found).
+  // whatever the profile says (retired are the installs src/retired-plugins.mjs found). Removing
+  // a retired Codex plugin also edits config.toml, which belongs to the runner.
   for (const r of retired) {
+    if (runner && r.host === 'codex') continue;
     const key = retireKey(r);
     observed[key] = { digest: 'present' };
     desired.push({ id: key, adapterId: 'retired-plugins', operation: 'uninstall', inputs: { host: r.host, plugin: r.id }, writes: [key], permissions: ['write-home'] });
