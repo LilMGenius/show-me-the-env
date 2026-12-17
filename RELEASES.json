@@ -2,6 +2,28 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.15",
+      "tag": "v0.128.15",
+      "at": "2026-12-17T23:23:06+09:00",
+      "through": "f523cbc20db6d8fca5eb10ccc52dd608efb6305c",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "machine",
+          "subject": "verify GitHub CLI sign-in on restore",
+          "breaking": false,
+          "sha": "f523cbc20db6d8fca5eb10ccc52dd608efb6305c"
+        },
+        {
+          "type": "fix",
+          "scope": "machine",
+          "subject": "verify Vercel CLI sign-in on restore",
+          "breaking": false,
+          "sha": "8fd47c4fb9bb3a6f1a389fc51c6b4a354d4bb13a"
+        }
+      ]
+    },
+    {
       "version": "0.128.14",
       "tag": "v0.128.14",
       "at": "2026-12-17T21:36:19+09:00",

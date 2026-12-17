@@ -1,6 +1,24 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.15": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "machine",
+          "subject": "verify GitHub CLI sign-in on restore",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "fix",
+          "scope": "machine",
+          "subject": "verify Vercel CLI sign-in on restore",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.128.14": {
       "commits": [
         {
