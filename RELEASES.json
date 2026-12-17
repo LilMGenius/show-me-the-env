@@ -2,6 +2,28 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.16",
+      "tag": "v0.128.16",
+      "at": "2026-12-18T05:13:42+09:00",
+      "through": "6dcef5d62268173ce37a2f09941ab2228efffbeb",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "exclude runner-local tools from scoped copies",
+          "breaking": false,
+          "sha": "6dcef5d62268173ce37a2f09941ab2228efffbeb"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "preserve settings owned by the runner",
+          "breaking": false,
+          "sha": "7c81414910051dccb7821cb027e22a8b2bcd18e1"
+        }
+      ]
+    },
+    {
       "version": "0.128.15",
       "tag": "v0.128.15",
       "at": "2026-12-17T23:23:06+09:00",

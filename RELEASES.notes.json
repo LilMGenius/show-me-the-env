@@ -1,6 +1,24 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.16": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "exclude runner-local tools from scoped copies",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "preserve settings owned by the runner",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.128.15": {
       "commits": [
         {
