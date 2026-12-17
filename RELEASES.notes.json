@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.12": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "CASE-47 timed a fast machine's scan cost instead of the restores",
+          "breaking": false,
+          "bullets": [
+            "Read from each restore's logged stages how many ran at once, and require half the watcher's eight",
+            "Keep the time against one root alone as a diagnostic, since a 19 ms root let the scan's fixed cost pass the old bound",
+            "Ten runs on the leader saw 8 restores at once every time; with one restore thread the test sees 1 and fails"
+          ]
+        }
+      ]
+    },
     "0.128.11": {
       "commits": [
         {

@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.12",
+      "tag": "v0.128.12",
+      "at": "2026-12-17T12:20:31+09:00",
+      "through": "ec335d692a0bd582733f610037fbb7f47eca4041",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "CASE-47 timed a fast machine's scan cost instead of the restores",
+          "breaking": false,
+          "sha": "ec335d692a0bd582733f610037fbb7f47eca4041"
+        }
+      ]
+    },
+    {
       "version": "0.128.11",
       "tag": "v0.128.11",
       "at": "2026-12-17T12:03:00+09:00",
