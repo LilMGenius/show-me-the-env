@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.13": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "machine",
+          "subject": "verify BrowserSkill can control a page",
+          "breaking": false,
+          "bullets": [
+            "Exercise an isolated local page in each connected Chrome instance and verify the click changed the page",
+            "Pin the CLI to the version compatible with the current browser extension"
+          ]
+        }
+      ]
+    },
     "0.128.12": {
       "commits": [
         {
