@@ -4,9 +4,10 @@
 // needed, so a clean machine gets the exact version a profile pins. A version without a recorded
 // digest is refused, never downloaded unchecked. Signing in stays the person's own step.
 import path from 'node:path';
-import { commandAdapter } from '../../src/adapters.mjs';
+import { commandAdapter, launchCommand } from '../../src/adapters.mjs';
 import { LifecycleError, lifecycleAdapter, route, unsupported, userAuth } from '../../src/lifecycle.mjs';
 import { archiveRoot, windowsTar } from '../../src/managers.mjs';
+import { run } from '../../src/runtime.mjs';
 
 const SOURCES = ['https://github.com/cli/cli/releases', 'https://cli.github.com/manual/gh_auth_login'];
 
@@ -41,6 +42,23 @@ function archiveSteps(ctx, { version }) {
 
 const release = route({ os: ['windows', 'macos', 'linux'], name: 'GitHub release archive', manager: 'tar', owner: 'agenv', pin: 'table', permissions: ['network', 'path', 'write-home'], installRoot: 'the agenv tools folder (gh/v<version>), for this user', integrity: 'sha256 from the release gh_<version>_checksums.txt, checked before unpacking', source: SOURCES[0], plan: archiveSteps });
 
+const recovery = 'run gh auth login --hostname github.com --web in a live terminal; approve that device request, then rerun doctor --readiness';
+
+export async function authStatus(ctx, executable, execute = run) {
+  const source = SOURCES[1];
+  const launch = await launchCommand(executable, ['api', '--hostname', 'github.com', 'user', '--jq', '.login'], ctx);
+  if (launch.ambiguity) return { status: 'failed', reason: launch.ambiguity.detail, provider: 'github', source };
+  const result = await execute({ executable: launch.executable, args: launch.args, env: { ...ctx.env, GH_PROMPT_DISABLED: '1' }, timeoutMs: 30_000 });
+  const reply = result.stdout.text + '\n' + result.stderr.text;
+  if (result.exit === 0 && !result.stdout.truncated && /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\[bot\])?$/i.test(result.stdout.text.trim())) {
+    return { status: 'satisfied', authenticated: true, provider: 'github', source };
+  }
+  if (result.exit === 4 || (result.exit !== 0 && /\bHTTP 401\b|\(401\)/i.test(reply))) {
+    return { status: 'needs-auth', authenticated: false, provider: 'github', recovery, source };
+  }
+  return { status: 'failed', reason: 'GitHub could not verify the CLI sign-in', provider: 'github', source };
+}
+
 export const adapters = [
   lifecycleAdapter({
     id: 'gh',
@@ -53,7 +71,7 @@ export const adapters = [
       update: release,
       configure: unsupported('gh settings (config.yml) are profile files, which load writes through the files adapter', 'https://cli.github.com/manual/gh_config'),
       repair: unsupported('agenv does not repair gh in place; install the pinned version again', SOURCES[0]),
-      auth: userAuth({ instruction: 'gh auth login', source: SOURCES[1] }),
+      auth: userAuth({ instruction: 'gh auth login', source: SOURCES[1], probe: authStatus }),
       service: unsupported('gh runs no background service', SOURCES[0]),
       uninstall: unsupported('agenv never removes a prerequisite other tools and profiles may depend on; delete its folder under the agenv tools folder', SOURCES[0]),
     },

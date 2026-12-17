@@ -50,7 +50,7 @@ export async function doctor(values, m) {
   // are observed separately, never inferred from an installed or runnable command.
   const readiness = [];
   if (values.readiness) {
-    for (const t of inventory.tools.filter((x) => x.installed && x.executable && ['claude-code', 'codex', 'vercel'].includes(x.id))) {
+    for (const t of inventory.tools.filter((x) => x.installed && x.executable && ['claude-code', 'codex', 'gh', 'vercel'].includes(x.id))) {
       const mod = await import('../../adapters/' + t.id + '/adapter.mjs');
       const ctx = { env, platform: m.platform, home: m.home };
       const auth = await mod.authStatus(ctx, t.route.realPath);
@@ -67,10 +67,12 @@ export async function doctor(values, m) {
     ...(pending.length ? ['saves waiting for approval: ' + pending.join(', ')] : []),
     ...readiness.flatMap((r) => [r.id + ' sign-in: ' + (r.auth.status === 'satisfied' ? 'signed in (' + r.auth.provider + ')' : r.auth.status + (r.auth.recovery ? ', ' + r.auth.recovery : r.auth.reason ? ', ' + r.auth.reason : '')), ...(r.sandbox ? [r.id + ' sandbox: ' + r.sandbox.status + (r.sandbox.reason ? ', ' + r.sandbox.reason : '')] : []), r.id + ' inference: not checked; agenv makes no model request']),
   ];
-  if (values.readiness && select.includes('vercel')) {
-    const auth = readiness.find((entry) => entry.id === 'vercel')?.auth;
-    if (!auth) problems.push('Vercel CLI was selected but could not run');
-    else if (auth.status !== 'satisfied') problems.push('Vercel CLI sign-in was not verified');
+  const requiredCLIs = [['gh', 'GitHub'], ['vercel', 'Vercel']];
+  for (const [id, name] of requiredCLIs) {
+    if (!values.readiness || !select.includes(id)) continue;
+    const auth = readiness.find((entry) => entry.id === id)?.auth;
+    if (!auth) problems.push(name + ' CLI was selected but could not run');
+    else if (auth.status !== 'satisfied') problems.push(name + ' CLI sign-in was not verified');
   }
   const exitCode = problems.length ? EXIT.failure : EXIT.ok;
   return { status: problems.length ? 'failed' : 'satisfied', exitCode, inventory, orphans, signing, pending, readiness, problems, lines };
