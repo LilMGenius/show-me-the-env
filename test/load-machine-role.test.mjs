@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { load } from '../src/commands/load.mjs';
 import { profileEntries } from '../src/profiles/files.mjs';
 import { run } from '../src/runtime.mjs';
 
@@ -16,7 +17,7 @@ const plugin = 'sample@fixture';
 const accounts = ['first.json', 'second.json'];
 const signing = ['git commit.gpgsign=true', 'git tag.gpgSign=true', 'git user.signingkey=example-key', 'git gpg.format=ssh'];
 
-function fixture(t, role) {
+function fixture(t, role, tools) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-load-role-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dataRoot = path.join(root, 'profile');
@@ -32,9 +33,10 @@ function fixture(t, role) {
     dirs: dirs.filter((d) => d.repo === 'secrets/cli-proxy-api-auth'),
     git: { config: { 'commit.gpgsign': true, 'tag.gpgSign': true, 'user.signingkey': 'example-key', 'gpg.format': 'ssh', 'core.editor': 'example-editor' } },
     codexPlugins: { marketplace: [plugin], marketplaces: { fixture: 'fixture-owner/fixture-marketplace' } },
+    tools,
   };
   put(dataRoot, 'manifest.json', JSON.stringify(profile));
-  put(dataRoot, 'scopes/settings.json', JSON.stringify({ files: [wsl, codex, agent], lists: { 'codexPlugins.marketplace': [plugin] } }));
+  put(dataRoot, 'scopes/settings.json', JSON.stringify({ tools: tools?.map((t) => t.id), files: [wsl, codex, agent], lists: { 'codexPlugins.marketplace': [plugin] } }));
   put(dataRoot, register, JSON.stringify({ machines: [
     { id: 'other', role: 'leader', host: 'other-machine.invalid' },
     { id: 'current', role, host: os.hostname().toUpperCase() },
@@ -67,7 +69,7 @@ function fixture(t, role) {
     assert.equal(result.exit, 3, result.stderr.text || result.stdout.text);
     return JSON.parse(result.stdout.text).plan.actions.map((a) => a.target);
   }
-  return { home, local, preview };
+  return { dataRoot, home, env, local, preview };
 }
 
 test('runner load previews preserve WSL, Codex, Git signing, and CPA accounts while planning GnuPG agent settings', async (t) => {
@@ -99,4 +101,11 @@ test('leader load previews still plan the profile settings and gate CPA accounts
     assert.ok(withSecrets.includes(target), target);
     assert.ok(!withoutSecrets.includes(target), target);
   }
+});
+
+test('a scoped Linux runner needs no own Node copy for tools that would change its Codex settings', async (t) => {
+  const { dataRoot, home, env } = fixture(t, 'runner', [{ id: 'opencodex', version: '2.97.0' }]);
+  const result = await load({ 'data-root': dataRoot, scope: 'settings' }, { home, env, platform: 'linux', stateRoot: env.AGENV_STATE_ROOT });
+  assert.equal(result.exitCode, 3);
+  assert.deepEqual(result.plan.actions.map((action) => action.target), [agent]);
 });
