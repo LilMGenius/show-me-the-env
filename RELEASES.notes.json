@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.128.17": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "routes",
+          "subject": "competing keepers evicted live SSH tunnels",
+          "breaking": false,
+          "bullets": [
+            "Preserve the remote listener when another keeper refuses an SSH bind",
+            "Verify that a free port is acquired without displacing a live listener"
+          ]
+        }
+      ]
+    },
     "0.128.16": {
       "commits": [
         {

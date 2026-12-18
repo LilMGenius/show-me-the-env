@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.128.17",
+      "tag": "v0.128.17",
+      "at": "2026-12-18T23:37:09+09:00",
+      "through": "3acdcc058b554fec8241fcfe2d80891ad7d64874",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "routes",
+          "subject": "competing keepers evicted live SSH tunnels",
+          "breaking": false,
+          "sha": "3acdcc058b554fec8241fcfe2d80891ad7d64874"
+        }
+      ]
+    },
+    {
       "version": "0.128.16",
       "tag": "v0.128.16",
       "at": "2026-12-18T05:13:42+09:00",
