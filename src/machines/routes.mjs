@@ -146,8 +146,8 @@ export function adoptTunnels(procs, tunnels) {
 }
 
 // One tunnel kept up until the signal. An ssh that exits is logged and started again after 10 s, 10 s more for each exit within a minute
-// of its start, at most a minute; one refused because its runner still listens on the port for an sshd whose client is gone has that
-// sshd stopped first. On the signal the ssh keeps running, for the next keeper to adopt.
+// of its start, at most a minute. A bind refusal tells us nothing about who owns the runner's listener, so leave it alone.
+// On the signal the ssh keeps running, for the next keeper to adopt.
 async function keepTunnel(t, s, { io, log, signal }) {
   const name = tunnelName(t);
   while (!signal?.aborted) {
@@ -161,7 +161,7 @@ async function keepTunnel(t, s, { io, log, signal }) {
     const secs = Math.round((io.now() - s.since) / 1000);
     s.pid = null;
     log(name + ': ssh ' + child.pid + ' exited with ' + ended.code + ' after ' + secs + ' s' + (ended.err ? ': ' + ended.err : ''));
-    if (/remote port forwarding failed/i.test(ended.err)) log(name + ': port ' + t.remote + ' on ' + t.host + ' was held: ' + ((await io.clearPort(t)) || 'no sshd listened there'));
+    if (/remote port forwarding failed/i.test(ended.err)) log(name + ': possible port contention on ' + t.host + ', retrying without stopping any listener');
     s.fails = secs < 60 ? s.fails + 1 : 0;
     await io.sleep(Math.min(60_000, 10_000 * Math.max(1, s.fails)), signal);
   }
@@ -241,7 +241,6 @@ export function routeIo(tools, platform = process.platform) {
       return { pid: child.pid, exited };
     },
     remote: (host, script) => ps(tools, host, script, 60_000),
-    clearPort: async (t) => (await ps(tools, t.host, 'Get-NetTCPConnection -State Listen -LocalPort ' + t.remote + " -ErrorAction SilentlyContinue | ForEach-Object { $p = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; if ($p -and $p.Name -match '^sshd') { Stop-Process -Id $p.Id -Force; 'stopped sshd ' + $p.Id } }", 60_000)).out.trim(),
   };
 }
 

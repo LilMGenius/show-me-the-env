@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
 import { readRouteSettings as readFleet } from '../src/machines/route-settings.mjs';
-import { adoptTunnels, cliProxyKey, keepTunnels, startRelay, tunnelArgs } from '../src/machines/routes.mjs';
+import { adoptTunnels, cliProxyKey, keepTunnels, routeIo, startRelay, tunnelArgs } from '../src/machines/routes.mjs';
 
 // The routes agenv run --routes keeps (docs/MACHINES.md, the model routes). Every value is invented: the key, hosts, ports and folders.
 const KEY = 'test-key-' + 'x'.repeat(24);
@@ -36,7 +36,7 @@ async function proxy(t, answer) {
 // Processes as the keeper sees them, on a clock that moves only when the keeper sleeps; startTunnel hands out ssh children whose end
 // the test decides through ends (a list of { code, err } in start order, or null for one that keeps running).
 function fakeIo({ procs = [], ends = [], listening = '' } = {}) {
-  const io = { clock: 0, started: [], killed: [], cleared: [], children: [] };
+  const io = { clock: 0, started: [], killed: [], children: [] };
   return Object.assign(io, {
     now: () => io.clock,
     sleep: async (ms) => { io.clock += ms; await new Promise((r) => setImmediate(r)); },
@@ -53,7 +53,6 @@ function fakeIo({ procs = [], ends = [], listening = '' } = {}) {
       return child;
     },
     remote: async () => ({ ok: true, out: listening, err: '' }),
-    clearPort: async (t) => { io.cleared.push(t.host + ':' + t.remote); return 'stopped sshd 77'; },
   });
 }
 const TUNNEL = { runner: 'RUNNER-A', host: 'runner-a.example', remote: 7001, local: 7101 };
@@ -184,18 +183,73 @@ test('tunnels: an ssh holding a tunnel is taken over by its command line, and an
   assert.deepEqual(adoptTunnels(procs, [TUNNEL, other]), { 'RUNNER-A 7001 to 7101': 11 });
 });
 
-test('tunnels: an ssh that exits starts again with the same forward, and one the runner refused because its port was held has that listener cleared first', async () => {
-  const io = fakeIo({ ends: [{ code: 255, err: 'Error: remote port forwarding failed for listen port 7001' }, null], listening: '7001' });
+test('tunnels: a live foreign listener survives refused binds and the same keeper takes the port after release', async () => {
+  const owner = net.createServer().listen(0, '127.0.0.1');
+  await once(owner, 'listening');
+  const tunnel = { ...TUNNEL, remote: owner.address().port };
+  const forward = net.createServer();
+  const io = fakeIo();
+  const { startTunnel, sleep } = io;
+  const checkMs = 120_000;
+  io.clearPort = () => owner.close(); // The old reclaim would evict the real listener before the second bind.
+  // Stand in for the runner's sshd with a real loopback bind on each ssh attempt.
+  io.startTunnel = (args) => {
+    const child = startTunnel(args);
+    forward.listen(tunnel.remote, '127.0.0.1');
+    return child;
+  };
+  forward.on('error', (e) => {
+    if (e.code !== 'EADDRINUSE') throw e;
+    io.children.at(-1).end({ code: 255, err: 'Error: remote port forwarding failed for listen port ' + tunnel.remote });
+  });
+  const retries = [];
+  io.sleep = (ms, signal) => {
+    if (ms === checkMs) return once(signal, 'abort');
+    retries.push({ ms, held: owner.listening });
+    if (retries.length === 2) owner.close();
+    return sleep(ms);
+  };
   const lines = [];
   const stop = new AbortController();
-  const keeping = keepTunnels({ tunnels: [TUNNEL], io, log: (l) => lines.push(l), signal: stop.signal, checkMs: 60_000 });
-  await settle(() => io.started.length === 2);
+  const keeping = keepTunnels({ tunnels: [tunnel], io, log: (l) => lines.push(l), signal: stop.signal, checkMs });
+  try {
+    await settle(() => forward.listening);
+    assert.deepEqual(retries, [{ ms: 10_000, held: true }, { ms: 20_000, held: true }], 'the foreign listener must survive both attempts');
+    assert.deepEqual(io.started, Array(3).fill(tunnelArgs(tunnel)));
+    assert.equal(forward.address().port, tunnel.remote);
+    assert.ok(lines.some((l) => l.includes('port contention on ' + tunnel.host)), lines.join('\n'));
+    assert.deepEqual(io.killed, []);
+  } finally {
+    stop.abort();
+    if (owner.listening) owner.close();
+    if (forward.listening) forward.close();
+    await keeping;
+  }
+});
+
+test('tunnels: only the dropped ssh retries and abort cancels its next retry while the other route stays up', { timeout: 5000 }, async () => {
+  const other = { ...TUNNEL, remote: 7002, local: 7102 };
+  const io = fakeIo({ ends: [
+    { code: 255, err: 'Connection reset by peer' },
+    null,
+    { code: 255, err: 'remote port forwarding failed for listen port 7001' },
+  ] });
+  const { sleep } = routeIo({});
+  const delays = [];
+  io.sleep = (ms, signal) => {
+    if (ms === 60_000) return sleep(ms, signal);
+    delays.push(ms);
+    return delays.length === 1 ? Promise.resolve() : sleep(ms, signal);
+  };
+  const stop = new AbortController();
+  const keeping = keepTunnels({ tunnels: [TUNNEL, other], io, log: () => {}, signal: stop.signal });
+  await settle(() => delays.length === 2);
   stop.abort();
   await keeping;
-  assert.deepEqual(io.started, [tunnelArgs(TUNNEL), tunnelArgs(TUNNEL)]);
-  assert.deepEqual(io.cleared, ['runner-a.example:7001']);
-  assert.ok(lines.some((l) => /port 7001 on runner-a\.example was held: stopped sshd 77/.test(l)), lines.join('\n'));
-  assert.deepEqual(io.killed, [], 'a tunnel whose port listens is left alone');
+  assert.deepEqual(delays, [10_000, 20_000]);
+  assert.deepEqual(io.started, [tunnelArgs(TUNNEL), tunnelArgs(other), tunnelArgs(TUNNEL)]);
+  assert.equal(io.children[1].ended, false);
+  assert.deepEqual(io.killed, []);
 });
 
 test('tunnels: a port closed on its runner for two readings while its ssh runs gets that ssh restarted', async () => {
