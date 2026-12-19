@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyLoad, planLoad, LoadError } from '../src/load.mjs';
+import { applyLoad, planLoad, LoadError, profileCoverage } from '../src/load.mjs';
 import { load } from '../src/commands/load.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { rollback } from '../src/rollback.mjs';
@@ -48,6 +48,45 @@ function world(t) {
 }
 
 const plan = (w, extra = {}) => planLoad({ dataRoot: w.dataRoot, profile, home: w.home, support: loadSupport(), ...extra });
+
+test('a runner keeps signing material local even when a parent folder restores other secrets', async (t) => {
+  const w = world(t);
+  const signingKeys = { repo: 'secrets/shared/signer', keys: ['A'.repeat(40)] };
+  const files = [
+    { repo: 'configs/gnupg/gpg-agent.conf', live: '{HOME}/.gnupg/gpg-agent.conf' },
+    { repo: 'secrets/export/blob', live: '{HOME}/.local/signing', keyMaterial: true },
+    { repo: 'secrets/legacy/blob', live: '{HOME}/.gnupg/private-keys-v1.d/fixture' },
+  ];
+  const dirs = [
+    { repo: 'secrets/shared', live: '{HOME}/shared' },
+    { repo: 'secrets/opaque', live: '{HOME}/.local/opaque', keyMaterial: true },
+  ];
+  const ordinary = 'secrets/shared/signer-settings/preferences';
+  const paths = [...files.map((f) => f.repo), ordinary, 'secrets/shared/signer/ownertrust.txt', 'secrets/opaque/material'];
+  for (const repo of paths) put(w.dataRoot, repo, 'fixture');
+  put(w.home, '.gnupg/private-keys-v1.d/fixture', 'local');
+  const options = { profile: { files, dirs, signingKeys }, includeSecrets: true, signing: { gpg: 'unused', held: [] } };
+  put(w.dataRoot, 'manifest.json', JSON.stringify(options.profile));
+  const ctx = { home: w.home, stateRoot: w.stateRoot, platform: process.platform, arch: process.arch, env: { PATH: '', HOME: w.home, USERPROFILE: w.home } };
+  for (const role of ['runner', 'signing leader']) {
+    put(w.dataRoot, 'secrets/machines.json', JSON.stringify({ machines: [{ id: 'fixture', role, host: os.hostname() }] }));
+    const preview = await load({ 'data-root': w.dataRoot, 'include-secrets': true }, ctx);
+    const actions = preview.plan.actions.filter((a) => ['files', 'signing-keys'].includes(a.adapterId));
+    assert.deepEqual(actions.map((a) => a.target).sort(), role === 'runner' ? [files[0].repo, ordinary] : [...paths, signingKeys.repo].sort());
+  }
+  const runner = plan(w, { ...options, runner: true });
+  const repos = (p) => p.plan.actions.map(({ action }) => action.inputs.repo).sort();
+  assert.deepEqual(repos(runner), [files[0].repo, ordinary]);
+  assert.deepEqual(repos(plan(w, { ...options, runner: true, includeSecrets: false })), [files[0].repo]);
+  const leader = plan(w, options);
+  assert.deepEqual(repos(leader), [...paths, signingKeys.repo].sort());
+  assert.equal(leader.plan.actions.find(({ action }) => action.adapterId === 'signing-keys').action.inputs.keys, signingKeys.keys[0]);
+  const result = await applyLoad({ planned: runner, approval: runner.digest, stateRoot: w.stateRoot, journal: w.journal });
+  assert.equal(result.exitCode, 0);
+  assert.equal(readFileSync(path.join(w.home, '.gnupg/private-keys-v1.d/fixture'), 'utf8'), 'local');
+  assert.equal(readFileSync(path.join(w.home, 'shared/signer-settings/preferences'), 'utf8'), 'fixture');
+  assert.equal(existsSync(path.join(w.home, 'shared/signer')), false);
+});
 
 test('a first load changes only the declared resources that differ', async (t) => {
   const w = world(t);
@@ -295,4 +334,54 @@ test('two profile files naming one live file never write at once, so --jobs 4 en
   }
   assert.equal(new Set(outcomes).size, 1, outcomes.join('\n'));
   assert.deepEqual(JSON.parse(outcomes[0]).statuses, ['changed', 'conflict']);
+});
+
+test('full restore detects a manifest-only profile without exposing missing source names', (t) => {
+  const dataRoot = tmp(t, 'sparse');
+  const profile = {
+    files: [{ repo: 'configs/client.json', live: '{HOME}/.client', optional: true },
+      { repo: 'secrets/personal-token', live: '{HOME}/.example', optional: true }],
+    dirs: [{ repo: 'configs/prefs', live: '{HOME}/.prefs', optional: true }],
+    signingKeys: { repo: 'secrets/signing', keys: ['PRIVATE-TEST-ID'] },
+  };
+  const scan = (options = {}) => profileCoverage({ dataRoot, profile, ...options });
+  const incomplete = scan({ includeSecrets: true });
+  assert.deepEqual(incomplete, { complete: false, missing: { files: 2, directories: 1, signing: 1 }, excluded: { role: 0, protected: 0 } });
+  assert.doesNotMatch(JSON.stringify(incomplete), /personal-token|PRIVATE-TEST-ID/);
+  put(dataRoot, 'configs/client.json', '{}');
+  put(dataRoot, 'configs/prefs/a', 'one');
+  assert.equal(scan().complete, true);
+  assert.equal(scan().excluded.protected, 2);
+  put(dataRoot, 'secrets/personal-token', 'synthetic');
+  assert.equal(scan({ includeSecrets: true }).complete, false);
+  const worker = scan({ includeSecrets: true, runner: true });
+  assert.equal(worker.complete, true);
+  assert.equal(worker.excluded.role, 1);
+  mkdirSync(path.join(dataRoot, 'secrets/signing'));
+  assert.equal(scan({ includeSecrets: true }).complete, false);
+  put(dataRoot, 'secrets/signing/public-keys.asc', 'synthetic');
+  assert.equal(scan({ includeSecrets: true }).complete, false);
+  put(dataRoot, 'secrets/signing/ownertrust.txt', 'synthetic');
+  assert.equal(scan({ includeSecrets: true }).complete, true);
+});
+
+test('coverage respects host-specific selections and rejects the wrong input type', (t) => {
+  const dataRoot = tmp(t, 'wrong-kind');
+  const profile = { files: [{ repo: 'configs/windows.ini', windowsOnly: true }], dirs: [{ repo: 'configs/prefs' }] };
+  put(dataRoot, 'configs/prefs', '{}');
+  assert.deepEqual(profileCoverage({ dataRoot, profile, platform: 'linux' }).missing, { files: 0, directories: 1, signing: 0 });
+  assert.deepEqual(profileCoverage({ dataRoot, profile, platform: 'win32' }).missing, { files: 1, directories: 1, signing: 0 });
+});
+
+test('held records must be present for full recovery and are never installed as settings', (t) => {
+  const dataRoot = tmp(t, 'held');
+  const profile = { held: ['secrets/synthetic/record.json'] };
+  const ordinary = profileCoverage({ dataRoot, profile });
+  assert.equal(ordinary.excluded.protected, 1);
+  assert.equal(ordinary.complete, true);
+  const inspect = () => profileCoverage({ dataRoot, profile, includeSecrets: true });
+  assert.equal(inspect().missing.files, 1);
+  put(dataRoot, 'secrets/synthetic/record.json', '{}');
+  assert.equal(inspect().complete, true);
+  assert.deepEqual(planLoad({ dataRoot, profile, home: dataRoot, includeSecrets: true }).plan.actions, []);
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -44,6 +44,13 @@ test('status --slow names the hook whose launcher start spends half its timeout,
     assert.ok(Number(m[1].replace(/,/g, '')) >= 1500, 'the measured start includes the slow launcher, got ' + m[1] + ' ms');
     assert.match(out, /slow hooks: 2 Codex hook\(s\), 1 launcher\(s\) started here/, out);
     assert.equal(existsSync(ran), false, 'no hook ran');
+    const file = join(home, '.codex', 'hooks.json');
+    const before = readFileSync(file);
+    const patch = spawnSync(process.execPath, [CLI, 'patch', 'codex', '--slow'], { encoding: 'utf8', windowsHide: true, env, timeout: 120_000 });
+    assert.equal(patch.status, 0, patch.stderr);
+    assert.match(patch.stdout, /slow hook  hooks\.json \[UserPromptSubmit\]  timeout 1 s, launcher start/, patch.stdout);
+    assert.deepEqual(readFileSync(file), before, 'a short timeout alone does not authorize rewriting a hook');
+    assert.equal(existsSync(ran), false, 'patch did not run the hook');
     const plain = spawnSync(process.execPath, [CLI, 'status', 'codex'], { encoding: 'utf8', windowsHide: true, env, timeout: 60_000 });
     assert.doesNotMatch(plain.stdout + plain.stderr, /slow hooks?/, 'status without --slow starts no launcher');
   } finally {

@@ -124,6 +124,10 @@ $layoutRoots = @(@($product.profileLayout.files) + @($product.profileLayout.dirs
 Test-Check ($layoutRoots.Count -eq 0) 'every profile layout entry stays under configs/ or secrets/ of the data root'
 
 Write-Step 'Regressions'
+if ($IsWindows) {
+    & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'engine-installations.test.ps1')
+    Test-Check ($LASTEXITCODE -eq 0) 'game engine and launcher inventory distinguishes missing, duplicate and inconsistent installations'
+}
 & node --test (Join-Path $app 'scripts/link-skills.test.mjs') (Join-Path $app 'scripts/skill-twins.test.mjs') (Join-Path $app 'scripts/support-table.test.mjs') (Join-Path $app 'scripts/skill-meta.test.mjs') (Join-Path $app 'scripts/package-check.test.mjs') @(Get-ChildItem -LiteralPath (Join-Path $app 'test') -Filter '*.test.mjs' | Where-Object Name -ne 'qa.test.mjs' | Sort-Object Name | ForEach-Object FullName)
 Test-Check ($LASTEXITCODE -eq 0) 'source-link identity, skill twins, the support registry, the package boundary and every engine suite under test/ (needs npm ci)'
 & (Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })) -NoProfile -File (Join-Path $PSScriptRoot 'omo-shims.test.ps1')

@@ -25,6 +25,12 @@ metadata:
 - **`held` records** named in the profile manifest are files kept in the profile itself: they show as `add`/`update` against their last git commit, save writes nothing to them and does not scan them for tokens, so check them (without printing values) before any commit. `signingKeys` exports public GPG keys only with `--include-secrets`.
 - **Secrets otherwise:** without the flag, `secrets/` entries appear only under `authRequirements` (sign in on the target machine). With it they are copied as-is, live tokens included, with no token or canary check; restoring them needs `agenv load --include-secrets`.
 
+## Provider checks
+
+On Windows, save and load can return `providerChecks` in JSON for selected GitHub CLI and Vercel tools. Each entry is a read-only command argument array for this machine. Use it when checking sign-in, without saving the result in the profile. If the helper is absent, use `agenv doctor --data-root <dir> --readiness`. Never infer project or repository access from sign-in.
+
+Only when the person explicitly requests sign-in, append `-OpenLogin` to that provider's command, for example `powershell.exe -NoProfile -File .\scripts\provider-login.ps1 -Provider gh -OpenLogin` from the application checkout. Use `vercel` for Vercel. A one-time interactive Windows task checks the same user's desktop and opens the official CLI only for a missing sign-in. The person approves in that window. Report the desktop and caller results separately, including any SSH failure after desktop success. Never transfer credentials.
+
 ## Steps
 
 If a person wants Codex user hooks or instructions in an older profile, include `--select codex` in the preview so they can review the new file entries. Report `preview.listsSkipped` even on exit 0. A skipped list keeps its previous contents and still needs verification on the source.

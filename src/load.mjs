@@ -7,8 +7,9 @@
 // rollback copy, a file that moved after planning is a conflict, and a second load of the same
 // profile has nothing to do. Credentials are never written unless explicitly included, and the
 // machine's own identity and local state are never touched (found by a downstream project).
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { PUBLIC, TRUST } from './signing.mjs';
 import { sha256 } from './canonical.mjs';
 import { desktopLaunchersAdapter, launcherKey } from './desktop-launchers.mjs';
 import { execute } from './executor.mjs';
@@ -16,6 +17,7 @@ import { compilePlan } from './planner.mjs';
 import { fromPortable, TEXT_EXTENSIONS } from './portable.mjs';
 import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './profiles/codex.mjs';
 import { keepPaths, mergeAgentCache, putPaths, readProfileFiles, sameAt, sameWithAppWrites, signingAgent } from './profiles/files.mjs';
+import { neverSaved } from './profiles/save-policy.mjs';
 import { fileDigest, ownedWrite } from './rollback.mjs';
 import { dayIn } from './profile-tags.mjs';
 import { retireKey } from './retired-plugins.mjs';
@@ -51,9 +53,55 @@ function runnerOwnsFile(repo, target, home, platform) {
     || (live.startsWith('.cli-proxy-api/') && live.endsWith('.json'));
 }
 
+// A declaration is not a backup. A full recovery must also have the selected sources
+// on disk. Even optional items can be absent in sparse checkouts or manifest-only copies.
+// Count them without including any personal path, key ID or contents in reports.
+export function profileCoverage({ dataRoot, profile, includeSecrets = false, runner = false,
+  platform = process.platform, home, cliProxyApiHome, scope = null }) {
+  const missing = { files: 0, directories: 0, signing: 0 };
+  const excluded = { protected: 0, role: 0 };
+  const inspect = (entry, kind) => {
+    if (entry.windowsOnly && platform !== 'win32') return;
+    if (runner && (kind === 'signing' || entry.keyMaterial || entry.repo.replace(/\/$/, '') === CPA_ACCOUNTS)) {
+      excluded.role++;
+      return;
+    }
+    if (!includeSecrets && (kind === 'signing' || entry.repo.startsWith('secrets/'))) {
+      excluded.protected++;
+      return;
+    }
+    if (runner && home && entry.live && runnerOwnsFile(entry.repo, expandTokens(entry.live,
+      { home, cliProxyApiHome, windows: platform === 'win32' }), home, platform)) {
+      excluded.role++;
+      return;
+    }
+    const source = path.resolve(dataRoot, entry.repo);
+    const info = within(dataRoot, source) && statSync(source, { throwIfNoEntry: false });
+    const present = kind === 'files' ? info && info.isFile() : info && info.isDirectory();
+    if (!present || (kind === 'signing' && ![PUBLIC, TRUST].every((name) =>
+      statSync(path.join(source, name), { throwIfNoEntry: false })?.isFile()))) missing[kind]++;
+  };
+  for (const file of profile.files ?? []) inspect(file, 'files');
+  for (const dir of profile.dirs ?? []) inspect(dir, 'directories');
+  // Held entries stay in this profile. Check their presence without mapping them to the home.
+  if (!scope) for (const repo of profile.held ?? []) inspect({ repo }, 'files');
+  if (!scope && profile.signingKeys?.keys?.length) inspect(profile.signingKeys, 'signing');
+  return { complete: Object.values(missing).every((count) => count === 0), missing, excluded };
+}
+
 function wanted({ dataRoot, profile, home, platform, includeSecrets, runner, skip }) {
   const out = [];
+  // A parent directory can also supply a file declared separately as key material.
+  const keyRoots = runner ? [...(profile.files ?? []), ...(profile.dirs ?? [])]
+    .filter((entry) => entry.keyMaterial).map((entry) => entry.repo) : [];
+  if (runner && profile.signingKeys) keyRoots.push(profile.signingKeys.repo);
+  const pathApi = platform === 'win32' ? path.win32 : path.posix;
+  const protectedRepo = (repo) => keyRoots.some((root) => {
+    const rel = pathApi.relative(root, repo);
+    return rel !== '..' && !rel.startsWith('..' + pathApi.sep) && !pathApi.isAbsolute(rel);
+  });
   const add = (repo, live, rewrite, omit, only) => {
+    if (runner && (protectedRepo(repo) || ['the GnuPG key store', 'a private key'].includes(neverSaved(live, repo)))) return;
     const src = path.join(dataRoot, repo);
     if (!existsSync(src)) return;
     if (skip(repo, live)) return;
@@ -67,7 +115,7 @@ function wanted({ dataRoot, profile, home, platform, includeSecrets, runner, ski
   }
   for (const d of profile.dirs ?? []) {
     if (d.repo.startsWith('secrets/') && !includeSecrets) continue;
-    if (runner && d.repo.replace(/\/$/, '') === CPA_ACCOUNTS) continue;
+    if (runner && (d.repo.replace(/\/$/, '') === CPA_ACCOUNTS || protectedRepo(d.repo))) continue;
     if (!existsSync(path.join(dataRoot, d.repo))) continue;
     for (const rel of listTree(path.join(dataRoot, d.repo))) {
       const posix = rel.split(path.sep).join('/');
@@ -150,7 +198,7 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
   // every secrets/ file of this load is written, since their secret key files are among them.
   // signing is what heldKeys (src/signing.mjs) found on this machine.
   const sk = profile.signingKeys;
-  if (sk && includeSecrets && signing && existsSync(path.join(dataRoot, sk.repo))) {
+  if (!runner && sk && includeSecrets && signing && existsSync(path.join(dataRoot, sk.repo))) {
     const missing = sk.keys.filter((k) => !signing.held.includes(k));
     // agenv's own git is MinGit, which ships no gpg; Git for Windows or GnuPG from the winget list of
     // the same load brings the gpg the profile names, so the import waits for that entry instead.

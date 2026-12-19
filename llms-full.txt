@@ -217,6 +217,10 @@ This guide covers each way to get `agenv` and what it requires. The README, skil
 
 ## Install routes
 
+Reuse a working installation. Leave the destination to the installer unless the person requests a specific directory. A detected executable, an old profile and a checkout are discovery information only. Do not move a working copy or add another to fix command lookup. After installation, start the command in a fresh shell outside the checkout and check the resolved path and version.
+
+For archives that agenv itself unpacks during restore, the default tools directory is `AppData\Local\agenv\tools` under the current Windows home or `~/.local/share/agenv/tools` on Linux and macOS. Set `AGENV_INSTALL_ROOT` to an absolute directory only for an explicit override. A blank value selects the default. Package managers keep their own destinations.
+
 The npm package is the public download. Use npm if you have not been given a trusted native release-candidate folder; the GitHub release page does not carry those builds. You can also build from the public source checkout.
 
 1. **npm.** With Node 22 or newer, `npx show-me-the-env <command>` runs `agenv` once (the package is named show-me-the-env and its one command is `agenv`, which npx runs as the package's only command), and `npm install -g show-me-the-env --allow-scripts=show-me-the-env` puts `agenv` on your PATH; npm 12 runs a global package's install script only when the install allows it, and this one brings the copies agenv's scheduled tasks run to the new release. Each version is published by this repository's release workflow through npm trusted publishing, so it carries a provenance statement that `npm audit signatures` checks.
@@ -252,16 +256,28 @@ show-me-the-env keeps two roots apart. The application root is this repository: 
 
 1. Each pinned tool through its adapter, and on Windows the current user's hidden `agenv-cli-proxy-api` logon task from the product manifest's `tasks.cliProxyApi` rather than machine-specific XML; its launcher is the product file `tasks.cliProxyApi.launcherSource` names under `launchers/`, copied to the product's own location, so a profile never carries it.
 2. Every `env` entry and `pathEntries` item, persisted where supported, and each launcher declared in `desktopLaunchers` on the desktop, picking the file for the running platform; Windows gets a hardlink to the checkout file. A value shaped for one platform declares its counterpart as `<NAME>_POSIX`, and the running platform selects between the pair.
-3. Git identity and `gpg.program`. With secrets included, signing key import waits for the key files and any planned `gpg.program` change to succeed. MinGit supplies no GPG executable. The import checks that GPG lists each named secret key.
+3. Git identity and `gpg.program`. Registered runners keep their own signing state even with `--include-secrets`. Load skips `keyMaterial` entries, the `signingKeys.repo` tree and private key stores, including entries reached through a parent directory. It never schedules a signing import there. On other machines with secrets included, signing key import waits for the key files and any planned `gpg.program` change to succeed. MinGit supplies no GPG executable. The import checks that GPG lists each named secret key.
 4. Configuration files and directories, converting only portable `{{HOME*}}` tokens and keeping a rollback copy of each live file it replaces.
 5. Every list: npm globals, Claude marketplaces and plugins, each `codexPlugins.remote` plugin the signed-in Codex account lacks (recorded per ChatGPT account rather than in `config.toml`, so this is what keeps them when Codex signs in with another account), each `codexPlugins.marketplace` plugin with its marketplace ([profile lists](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/LISTS.md#codex-plugins-from-a-marketplace)), skill packages, skill links and the Windows skill tasks, the Windows `agenv-omo-shims` task when the profile pins `lazycodex` (the `omoShims.task` list), package lists, VS Code and gh extensions.
 6. The programs the person keeps running, from the profile's `keepRunning` list (Programs kept running, below).
+
+<a id="provider-sign-in"></a>
+
+Without a scope, `--recover-login` checks profile coverage before preview and again before applying. Missing selected sources, even optional declarations absent from this checkout, stop full restore and sign-in with exit code 5. The `coverage` result counts missing files, directories and signing records separately from protected or role-excluded entries. Ordinary loads can still restore available entries.
+
+On Windows with the bundled helper, `agenv load --data-root <dir> --recover-login` includes the selected GitHub CLI and Vercel checks in the approval digest. Review `plan.recoverLogin` and use the printed approval command. A preview never opens a login. A successful approved restore checks the native CLIs and offers missing sign-ins in the user's interactive session. Each prompt requires the user's own approval. The helper rechecks the desktop and caller separately, and `loginRecovery` reports only provider, session statuses and verification. A failed check makes the command fail without undoing restored files. Preview again to retry even when there are no file changes. Sign-in alone does not establish access to any repository or project.
+
+For Codex and Claude Code, the approved recovery checks the local CLI after restore without making a model request. A missing CLI, an unauthenticated session and a failed check remain separate outcomes. For a declared browser, `browserRecovery` reports the official sync page and extension checks. Run its `open` argument vector locally to choose a profile and open the settings pages, or use `check` for a review without launching the browser. The load returns exit code 3 while browser review remains. A local review reports its own result and does not turn earlier runs into confirmed restores. Cookies and browser sessions do not travel with settings.
 
 Load checks the profile's machine register before planning, including previews without `--include-secrets`. On a registered runner it keeps the local `~/.wslconfig`, Codex `config.toml`, Git signing settings and CLIProxyAPI account files. This applies to scoped loads and loads with secrets. Local Codex plugin changes and the OpenCodex and LazyCodex tool actions that can change Codex settings are also skipped. Leader and unregistered machines use the profile's declared settings. [Machine register](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md#the-register-of-machines)
 
 Derived runtime files and the retirement of the old quota guard task are not in the plan yet; [the roadmap](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/ROADMAP.md#powershell-scripts-that-remain) names the script that still does each.
 
 `agenv load --tool-archive <tool>=<file>` installs from a file whose sha256 is the one agenv carries, widening no trust. Its key forms take a list item's file, whose sha256 the plan's digest binds instead, so the preview and `--approve` must be given the same file: `uv:<name>=<wheel>` installs a `packageLists.uvTools` item from a wheel of that name, `uv:<name>=<wheelhouse>` from a `.zip` or `.tar.gz` holding only wheels, one of them of that name, through `uv tool install --no-index --find-links` so uv asks no package index, and `skills:<source>=<archive>` installs a `skillPackages` item from the skill folders the skills CLI would write, as a `.tar.gz` or `.zip`, with no npx ([exit 2 cases](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TOOL-ARCHIVE.md)). A uv item spelled `<name> from=<source> python=X.Y` installs with `uv tool install --from <source> <name>`. One spelled `<name>[a,b] ...` installs those extras: `uv tool install <name>[a,b]` from an index, and `uv tool install --from '<name>[a,b] @ <source>' <name>`, the PEP 508 direct reference, from a source or from a single wheel's file URL. A uv tool counts as present by its name alone; the extras it was installed with are not compared.
+
+## Windows game engines and launchers
+
+From the installed package root, run `pwsh -NoProfile -File scripts/engine-installations.ps1` to check Epic Games Launcher, Unreal Engine, Unity Hub, Unity Editor and Blender. The read-only inventory compares registration and file evidence and reports missing programs, duplicates and conflicts. Review the suggested action for each required program. Conflicts or duplicate versions return exit code 1. A registered installation alone does not establish activation or build readiness.
 
 ## Runtime chain
 
@@ -307,7 +323,7 @@ Snapshot only hand-edited configuration and the four hand-edited Codex agents li
 
 Snapshot defaults (repository name, provider fallback, local checkout, visibility) are read from the product manifest's `snapshotDefaults`, and secrets are excluded unless `$save` receives explicit confirmation.
 
-`agenv save` refuses key stores, private keys and `identity.json`/`logins.json` records by what they are, secrets included or not, with one opening a person declares in their own profile manifest: a `files` or `dirs` entry under `secrets/` marked `keyMaterial`, a `held` record they keep in the data root itself (an identity or login register; a `.local` name cannot be held), and `signingKeys` (`repo` under `secrets/` and the fingerprints), whose public keys and owner trust gpg exports while the secret key files travel as a `keyMaterial` entry over `~/.gnupg/private-keys-v1.d`, still protected by their passphrase. Each needs `--include-secrets`, and a save that would write any `secrets/` path is refused with nothing written unless GitHub reports the data root's `origin` private; a public or internal remote, no remote and a `gh` that cannot answer all refuse. A save commits only the paths it wrote and `manifest.json`, so a local-only file in the checkout stays local. `agenv load --include-secrets` writes the key files, then imports the public keys and owner trust and fails unless gpg lists every named secret key.
+`agenv save` refuses key stores, private keys and `identity.json`/`logins.json` records by what they are, secrets included or not, with one opening a person declares in their own profile manifest: a `files` or `dirs` entry under `secrets/` marked `keyMaterial`, a `held` record they keep in the data root itself (an identity or login register; a `.local` name cannot be held), and `signingKeys` (`repo` under `secrets/` and the fingerprints), whose public keys and owner trust gpg exports while the secret key files travel as a `keyMaterial` entry over `~/.gnupg/private-keys-v1.d`, still protected by their passphrase. Each needs `--include-secrets`, and a save that would write any `secrets/` path is refused with nothing written unless GitHub reports the data root's `origin` private; a public or internal remote, no remote and a `gh` that cannot answer all refuse. A save commits only the paths it wrote and `manifest.json`, so a local-only file in the checkout stays local. Outside registered runners, `agenv load --include-secrets` writes the key files, then imports the public keys and owner trust and fails unless gpg lists every named secret key.
 
 ### Profile tags
 
@@ -795,6 +811,12 @@ metadata:
 - **`held` records** named in the profile manifest are files kept in the profile itself: they show as `add`/`update` against their last git commit, save writes nothing to them and does not scan them for tokens, so check them (without printing values) before any commit. `signingKeys` exports public GPG keys only with `--include-secrets`.
 - **Secrets otherwise:** without the flag, `secrets/` entries appear only under `authRequirements` (sign in on the target machine). With it they are copied as-is, live tokens included, with no token or canary check; restoring them needs `agenv load --include-secrets`.
 
+## Provider checks
+
+On Windows, save and load can return `providerChecks` in JSON for selected GitHub CLI and Vercel tools. Each entry is a read-only command argument array for this machine. Use it when checking sign-in, without saving the result in the profile. If the helper is absent, use `agenv doctor --data-root <dir> --readiness`. Never infer project or repository access from sign-in.
+
+Only when the person explicitly requests sign-in, append `-OpenLogin` to that provider's command, for example `powershell.exe -NoProfile -File .\scripts\provider-login.ps1 -Provider gh -OpenLogin` from the application checkout. Use `vercel` for Vercel. A one-time interactive Windows task checks the same user's desktop and opens the official CLI only for a missing sign-in. The person approves in that window. Report the desktop and caller results separately, including any SSH failure after desktop success. Never transfer credentials.
+
 ## Steps
 
 If a person wants Codex user hooks or instructions in an older profile, include `--select codex` in the preview so they can review the new file entries. Report `preview.listsSkipped` even on exit 0. A skipped list keeps its previous contents and still needs verification on the source.
@@ -839,6 +861,10 @@ Load makes this machine match a profile folder. The person sees this machine's w
 - Don't pull, edit or commit the profile. If it is a git checkout, you may read its current commit.
 
 ## 3. Preview
+
+Only if the person explicitly requests sign-in recovery, add `--recover-login` to the Windows preview. Show `plan.recoverLogin` alongside the restore actions. Use the returned approval command unchanged, even if only sign-in remains. The person approves each required provider prompt on their desktop. Report `loginRecovery` per session. Codex and Claude Code use their own status commands. Verify project access separately. For `browserRecovery`, use its local `open` or `check` arguments in the intended browser profile. A present extension may still be disabled. Treat exit 3 with a pending review as unfinished and never copy a browser session. If `coverage.complete` is false, restore the missing sources from the saved profile before retrying. [Restore contract](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/CONTRACT.md#provider-sign-in)
+
+- For every tool in the plan, follow [Install routes](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md#install-routes) for destination selection. Never replay a discovered profile path as an install override.
 
 Run `agenv load --data-root <dir> --json`. It changes nothing. Exit 3 means there is a plan to approve. Exit 0 with status `satisfied` and no actions means the machine already matches: say that nothing needed to change and that nothing changed, and stop. Exit 2 means invalid input, for example `no profile manifest.json in data root`.
 
@@ -897,7 +923,7 @@ Then check with read-only commands against the same profile:
 - `agenv doctor --data-root <dir>` reports the tools. "no tools selected" there only means the profile lists no tools.
 - `agenv doctor --data-root <dir> --readiness` asks the installed agent CLIs about sign-in without reading any credential.
 
-Signing in to each provider is the person's own step. Never read, copy or enter credentials for them.
+For a Windows profile with GitHub CLI or Vercel, use the same [provider checks](https://github.com/LilMGenius/show-me-the-env/blob/main/skills/save/SKILL.md#provider-checks) after restore. Signing in to each provider is the person's own step. Never read, copy or enter credentials for them.
 
 For Codex, check that each restored user hook has its script on this machine and ask the person to review it in `/hooks`. Existing hook groups and local approval tables stay here. Report an unreadable plugin catalog separately from missing plugins. For Chrome, point out which profile the plan selected and leave store installs to the person. Leave conflicting skill copies and links in place.
 

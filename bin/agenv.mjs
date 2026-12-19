@@ -49,6 +49,7 @@ const HELP = [
   "  --adapter, --os, --operation, --kind, --receipt, --summary, --revision, --send, --withdraw, --head",
   "                        contribute: the finding, its evidence and the draft to send or withdraw",
   "  --readiness           doctor: verify selected CLI sign-ins and agent sandbox state",
+  "  --recover-login       load: review browser settings, check selected agents and offer Windows provider sign-ins after approval",
   "  --no-open             ui: print the address instead of opening the default browser",
   "  --host, --runner-root, --lanes, --repo, --commit, --holder, --install, --no-install, --timeout, --wait, --system-temp, --show",
   "                        run: the machine and folder to run on (--host local uses a folder here), then `-- <command>`",
@@ -65,6 +66,7 @@ const HELP = [
   "  --create              save: make the snapshot repository snapshotDefaults names when it is missing",
   "  --commit <rev>        tags create: the profile commit to tag (default: the profile's HEAD)",
   "  --include-secrets     save and load: include secrets/ entries (off by default)",
+  "  --preserve-list <key> save: add captured entries without removing existing ones (repeatable)",
   "  --tool-archive <tool>=<file>",
   "                        load: take that tool's planned download from the file when its sha256 is the one agenv carries (repeatable);",
   "                        uv:<name>=<wheel> and skills:<source>=<archive> install a uv tool or skill package from a file the plan binds",
@@ -102,7 +104,8 @@ const TAKES_ARGUMENTS = new Set(['run', 'machine', 'queue', 'tags', 'lists']);
 const RUN_OPTIONS = { host: { type: 'string' }, 'runner-root': { type: 'string' }, lanes: { type: 'string' }, repo: { type: 'string' }, commit: { type: 'string' }, holder: { type: 'string' }, install: { type: 'string', multiple: true }, 'no-install': { type: 'boolean' }, timeout: { type: 'string' }, wait: { type: 'string' }, 'system-temp': { type: 'boolean' }, show: { type: 'boolean' }, queue: { type: 'string' }, fleet: { type: 'string' }, watch: { type: 'boolean' }, shadow: { type: 'boolean' }, skip: { type: 'string' }, hold: { type: 'string' }, release: { type: 'string' }, retry: { type: 'string' }, only: { type: 'string' }, cap: { type: 'string' }, effort: { type: 'string' }, session: { type: 'string' }, runner: { type: 'string' }, prompt: { type: 'string' }, write: { type: 'boolean' }, model: { type: 'string' }, inputs: { type: 'string' }, sessions: { type: 'boolean' }, fetch: { type: 'string' }, also: { type: 'string', multiple: true }, routes: { type: 'boolean' } };
 const MACHINE_OPTIONS = { 'key-file': { type: 'string' }, 'also-allow': { type: 'string', multiple: true }, 'rule-name': { type: 'string' }, minutes: { type: 'string' }, once: { type: 'boolean' }, bind: { type: 'string' }, subnet: { type: 'string' }, port: { type: 'string' }, id: { type: 'string' }, place: { type: 'string' }, reach: { type: 'string' }, state: { type: 'string' }, register: { type: 'string' }, 'open-firewall': { type: 'boolean' }, print: { type: 'boolean' }, from: { type: 'string' }, branch: { type: 'string' }, sha: { type: 'string' }, root: { type: 'string', multiple: true }, classes: { type: 'string' }, class: { type: 'string' }, restore: { type: 'boolean' }, 'settled-before': { type: 'string' }, counts: { type: 'string' }, out: { type: 'string' } };
 const OPTIONS = { 'data-root': { type: 'string' }, 'state-root': { type: 'string' }, approve: { type: 'string' }, jobs: { type: 'string' }, scope: { type: 'string' }, select: { type: 'string' }, role: { type: 'string' }, gaps: { type: 'boolean' }, readiness: { type: 'boolean' }, profile: { type: 'string' }, policy: { type: 'string' }, keep: { type: 'string' }, stop: { type: 'boolean' }, create: { type: 'boolean' }, adapter: { type: 'string' }, os: { type: 'string' }, operation: { type: 'string' }, kind: { type: 'string' }, receipt: { type: 'string', multiple: true }, summary: { type: 'string' }, revision: { type: 'string' }, send: { type: 'string' }, withdraw: { type: 'string' }, head: { type: 'string' }, 'no-open': { type: 'boolean' }, 'include-secrets': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' } };
-const LOAD_OPTIONS = { 'tool-archive': { type: 'string', multiple: true } };
+const LOAD_OPTIONS = { 'tool-archive': { type: 'string', multiple: true }, 'recover-login': { type: 'boolean' } };
+const SAVE_OPTIONS = { 'preserve-list': { type: 'string', multiple: true } };
 
 // Commands that wait for Ctrl+C themselves to stop a server (ui, desktop) keep their own handling.
 const STOPS_ITSELF = new Set(['ui', 'desktop']);
@@ -159,13 +162,15 @@ export async function main(argv, env = process.env, { interrupts = false } = {})
   // hooks reads its own words and flags, so they reach its CLI unparsed.
   if (argv[0] === 'hooks') return hooks(argv.slice(1), env);
   let parsed;
-  try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...LOAD_OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS }, allowPositionals: true, strict: true }); }
+  try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...LOAD_OPTIONS, ...SAVE_OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS }, allowPositionals: true, strict: true }); }
   catch (e) { return { exitCode: EXIT.invalidInput, text: e.message + '\n\n' + HELP }; }
   const { values, positionals } = parsed;
   // The version is the published package's, read only when asked so no other command depends on the file.
   if (values.version) return { exitCode: EXIT.ok, text: JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version };
   if (values.help || positionals.length === 0) return { exitCode: values.help ? EXIT.ok : EXIT.invalidInput, text: HELP };
   const [name, ...rest] = positionals;
+  if (values['recover-login'] && name !== 'load') return { exitCode: EXIT.invalidInput, text: '--recover-login requires load' };
+  if (values['preserve-list'] && name !== 'save') return { exitCode: EXIT.invalidInput, text: '--preserve-list requires save' };
   const resolveCommand = COMMANDS.get(name);
   if (!resolveCommand || (rest.length && !TAKES_ARGUMENTS.has(name))) return { exitCode: EXIT.invalidInput, text: (resolveCommand ? 'unexpected argument: ' + rest[0] : 'unknown command: ' + name) + '\n\n' + HELP };
   const [command, { machine, UsageError }] = await Promise.all([resolveCommand(), import('../src/commands/context.mjs')]);
@@ -184,6 +189,10 @@ export async function main(argv, env = process.env, { interrupts = false } = {})
   finally { release(); }
   if (controller.signal.aborted) out = { ...out, status: 'cancelled', exitCode: EXIT.cancelled, lines: [...out.lines, 'cancelled: nothing was started after the interrupt'] };
   const { lines, ...rest2 } = out;
+  for (const check of out.providerChecks ?? []) {
+    const args = check.map((arg) => /^[\w.-]+$/.test(arg) ? arg : "'" + arg.replaceAll("'", "''") + "'");
+    lines.unshift('optional sign-in check (PowerShell): ' + args.join(' '));
+  }
   return { exitCode: out.exitCode, text: values.json ? JSON.stringify({ command: name, ...rest2 }, null, 2) : lines.join('\n') };
 }
 

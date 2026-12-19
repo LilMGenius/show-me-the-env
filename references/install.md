@@ -10,6 +10,10 @@ This guide covers each way to get `agenv` and what it requires. The README, skil
 
 ## Install routes
 
+Reuse a working installation. Leave the destination to the installer unless the person requests a specific directory. A detected executable, an old profile and a checkout are discovery information only. Do not move a working copy or add another to fix command lookup. After installation, start the command in a fresh shell outside the checkout and check the resolved path and version.
+
+For archives that agenv itself unpacks during restore, the default tools directory is `AppData\Local\agenv\tools` under the current Windows home or `~/.local/share/agenv/tools` on Linux and macOS. Set `AGENV_INSTALL_ROOT` to an absolute directory only for an explicit override. A blank value selects the default. Package managers keep their own destinations.
+
 The npm package is the public download. Use npm if you have not been given a trusted native release-candidate folder; the GitHub release page does not carry those builds. You can also build from the public source checkout.
 
 1. **npm.** With Node 22 or newer, `npx show-me-the-env <command>` runs `agenv` once (the package is named show-me-the-env and its one command is `agenv`, which npx runs as the package's only command), and `npm install -g show-me-the-env --allow-scripts=show-me-the-env` puts `agenv` on your PATH; npm 12 runs a global package's install script only when the install allows it, and this one brings the copies agenv's scheduled tasks run to the new release. Each version is published by this repository's release workflow through npm trusted publishing, so it carries a provenance statement that `npm audit signatures` checks.

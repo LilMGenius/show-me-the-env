@@ -30,8 +30,13 @@ export function machine(values, env = process.env) {
   // AGENV_CATALOG_ROOT points catalog, adopt, follow and the window at another catalog (a test's
   // disposable one); unset, the catalog the package ships is used.
   const catalogRoot = env.AGENV_CATALOG_ROOT ? path.resolve(env.AGENV_CATALOG_ROOT) : undefined;
-  // Where adapters that own their install (cli-proxy-api's versioned releases) put it, per user.
-  const installRoot = path.resolve(env.AGENV_INSTALL_ROOT ?? (process.platform === 'win32' && env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'agenv', 'tools') : path.join(home, '.local', 'share', 'agenv', 'tools')));
+  // Only agenv-managed archives use this root. A restore can inherit LOCALAPPDATA from another profile.
+  const requested = env.AGENV_INSTALL_ROOT;
+  if (requested?.trim() && (!path.isAbsolute(requested) || path.parse(requested).root.length === 1 && process.platform === 'win32')) {
+    throw new UsageError('AGENV_INSTALL_ROOT must be an absolute path');
+  }
+  const local = process.platform === 'win32' ? path.join(home, 'AppData', 'Local') : path.join(home, '.local', 'share');
+  const installRoot = requested?.trim() ? path.normalize(requested) : path.join(local, 'agenv', 'tools');
   return { home, stateRoot, catalogRoot, installRoot, platform: process.platform, arch: process.arch, env, journal: () => (journal ??= openJournal({ stateRoot, home })) };
 }
 

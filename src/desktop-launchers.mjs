@@ -126,10 +126,12 @@ async function judge(e, { windows, folder, root, receipts, ctx }) {
 // its Desktop file, or remove a shortcut to it) or that is blocked, with the reason. A launcher already in
 // place gives none, and so does a machine without a Desktop folder (a server, a container, WSL), since load
 // makes no Desktop. receipts returns this machine's journal operations, read only when a Desktop file needs it.
-export async function planDesktopLaunchers({ applicationRoot, home, platform, env, receipts }) {
+export async function planDesktopLaunchers({ applicationRoot, profile, home, platform, env, receipts }) {
   const windows = platform === 'win32';
   const pairs = JSON.parse(readFileSync(path.join(applicationRoot, 'manifest.json'), 'utf8')).desktopLaunchers ?? [];
-  const entries = (folder) => pairs.map((pair) => {
+  const proxy = !Array.isArray(profile?.tools) || profile.tools.some((t) => t.id === 'cli-proxy-api');
+  const selected = proxy ? pairs : pairs.filter((pair) => !pair.windows.startsWith('launchers/cli-proxy-api-'));
+  const entries = (folder) => selected.map((pair) => {
     const launcher = windows ? pair.windows : pair.posix;
     const name = path.basename(launcher);
     return { launcher, name, source: path.join(applicationRoot, launcher), destination: folder ? path.join(folder, name) : name, mode: windows ? 'hardlink' : 'copy', install: null, shortcut: null };

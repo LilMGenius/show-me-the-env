@@ -79,6 +79,26 @@ test('a save previews, commits only with its approval, and restores the captured
   assert.equal(again.status, 'satisfied');
 });
 
+test('a save can retain a selected list from machines with different packages', async (t) => {
+  const { home, dataRoot } = machine(t, { '.tool/settings.json': '{}', '.tool/rules/a.rules': 'allow x' });
+  const key = 'packageLists.wingetPackages';
+  writeManifest(dataRoot, { packageLists: { wingetPackages: ['Runner.Only', 'Shared.Package'] } });
+  const prepared = await prepareSave({ dataRoot, profile, home, lists: {
+    [key]: ['Shared.Package', 'Leader.New'],
+    npmGlobals: ['keep@1.0.0'],
+  } });
+  const retained = preview({ ...prepared, preserveLists: new Set([key]), preview: null });
+  assert.deepEqual(retained.preview.listChanges, [
+    { key, removed: [], added: ['Leader.New'] },
+    { key: 'npmGlobals', removed: ['gone@2.0.0'], added: [] },
+  ]);
+  assert.notEqual(retained.preview.digest, prepared.preview.digest);
+  commitSave(retained, { approval: retained.preview.digest });
+  const manifest = JSON.parse(readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8'));
+  assert.deepEqual(manifest.packageLists.wingetPackages, ['Runner.Only', 'Shared.Package', 'Leader.New']);
+  assert.deepEqual(manifest.npmGlobals, ['keep@1.0.0']);
+});
+
 // A tool pin is what load installs, so a pinned tool that runs here at another version moves its pin,
 // and one not seen running keeps it (an update outside agenv once left cli-proxy-api pinned two
 // releases behind the binary the machine ran).

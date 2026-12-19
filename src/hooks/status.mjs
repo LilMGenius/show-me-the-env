@@ -5,7 +5,7 @@
 // goes to starting the session shell and the hook's interpreter, which Codex counts against the
 // timeout. So each hook's launcher is started here with a no-op, the session shell running the
 // hook's interpreter with nothing to do, never the hook itself, so nothing a hook does runs. It
-// starts processes, which is why only `status --slow` asks for it.
+// starts processes, which is why only an explicit --slow on status or patch asks for it.
 
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -75,7 +75,7 @@ function startMs(shell, noOp) {
 const ADVICE = {
   user: () => 'a user hook: raise its timeout in the file its installer writes hooks.json from, then trust it again in /hooks',
   toml: (h) => 'a user hook: raise its timeout at ' + h.source + ', then trust it again in /hooks',
-  plugin: () => 'a plugin hook: its owner raises the timeout or starts it faster; an edit in the plugin cache changes its bundle hash',
+  plugin: () => 'a plugin hook: ask its owner to raise the timeout or start it faster. Editing the cache changes the bundle hash. Review the update in the Codex CLI /hooks before trusting it',
 };
 
 // Each hook whose launcher, started here, spends at least half its timeout. Each launcher is timed once.

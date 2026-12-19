@@ -10,7 +10,8 @@
 //   status [host]  report, change nothing; --slow also starts each Codex
 //                  hook's launcher with a no-op and names the hooks whose
 //                  start spends half their timeout (CASE-50)
-//   patch [host]   report, repair what is not healthy, prove the result
+//   patch [host]   report, repair what is not healthy, prove the result;
+//                  --slow measures the launchers on the resulting host
 //
 // Progress goes to stderr, never stdout: a UserPromptSubmit hook's stdout is
 // injected into the model's context. `status`, `patch`, and an announced heal
@@ -51,7 +52,7 @@ else if (command === 'heal' && flags.has('--changed-only') && !flags.has('--anno
   healInBackground(hostIds, fileURLToPath(import.meta.url), BACKGROUND);
 } else if (command === 'heal') runHeal(flags.has('--announce'), flags.has(BACKGROUND));
 else {
-  console.log(hostIds.map(command === 'patch' ? patchHost : statusOf).join('\n\n'));
+  console.log(hostIds.map((id) => command === 'patch' ? patchHost(id) : statusOf(id)).join('\n\n'));
   process.exit(0);
 }
 
@@ -128,7 +129,7 @@ function summarize({ host, patched, failed, settings, issues, fixes }) {
 // so splitting the two only asks the user which one they needed (CASE-30).
 function patchHost(id) {
   const before = inspect(id);
-  if (healthy(before)) return report(before) + pastVacancies(before) + heartbeat(before);
+  if (healthy(before)) return statusOf(id, before);
 
   try {
     heal(id);
@@ -137,7 +138,7 @@ function patchHost(id) {
   }
 
   const after = inspect(id);
-  return report(before) + '\n\n' + report(after, 'after repair') + pastVacancies(after) + heartbeat(after)
+  return report(before) + '\n\n' + statusOf(id, after, 'after repair')
     + (healthy(after) ? '\n  repairs are on disk - run /reload-plugins to apply them to this session.' : '\n  some hook issues remain after repair.')
     + retrustNotes(before.settings).map((note) => '\n  ' + note).join('');
 }
@@ -152,10 +153,9 @@ function retrustNotes(settings) {
     .map((file) => file + ' changed, so Codex skips its hooks until you trust them again in /hooks');
 }
 
-function statusOf(id) {
-  const state = inspect(id);
+function statusOf(id, state = inspect(id), label) {
   const slow = flags.has('--slow') && id === 'codex' ? slowReport(slowHooks(state.host, state.plugins)) : '';
-  return report(state) + pastVacancies(state) + slow + heartbeat(state);
+  return report(state, label) + pastVacancies(state) + slow + heartbeat(state);
 }
 
 // A root an open session runs from and cannot find is a broken session, even

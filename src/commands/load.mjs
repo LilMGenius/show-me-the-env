@@ -4,9 +4,12 @@
 // On Linux and macOS a scoped node and its npm tools are agenv's own copies, and the scope's npmGlobals
 // items go into that node's prefix (src/own-copy.mjs).
 import { existsSync } from 'node:fs';
+import { restoreBrowsers } from '../browser-restore.mjs';
+import { checkAgentAccounts, providerChecks, recoverProviders } from './doctor.mjs';
+import { digest } from '../canonical.mjs';
 import path from 'node:path';
 import { describeLauncher, planDesktopLaunchers } from '../desktop-launchers.mjs';
-import { applyLoad, LoadError, planLoad } from '../load.mjs';
+import { applyLoad, LoadError, planLoad, profileCoverage } from '../load.mjs';
 import { builtinRegistry, inspect, loadSupport } from '../inventory.mjs';
 import { executorAdapter, planTools } from '../lifecycle.mjs';
 import { listAdapter, planLists, toolOwnedPackages } from '../lists.mjs';
@@ -80,6 +83,13 @@ export async function load(values, m) {
   const tools = own?.registry ?? registry;
   const selected = scope ? scopedProfile(whole, scope) : whole;
   const profile = runner ? { ...selected, tools: selected.tools?.filter((t) => !writesCodexConfig(t.id)) } : selected;
+  const coverage = values['recover-login'] && !scope ? profileCoverage({ dataRoot, profile, includeSecrets, runner, scope, platform: m.platform, home: m.home, cliProxyApiHome: cpaHome }) : undefined;
+  if (coverage?.complete === false) {
+    const { files, directories, signing } = coverage.missing;
+    return { status: 'failed', exitCode: EXIT.failure, coverage, lines: [
+      'Incomplete profile. Missing files: ' + files + ', directories: ' + directories + ', signing records: ' + signing + '. Restore the missing data and preview again.',
+    ] };
+  }
   // The list entries are the whole profile's, with a uv tool the scope names with fewer extras spelled as
   // the scope spells it: a scope only chooses which of them to plan, and how many of a uv tool's extras.
   const listed = scope ? listProfile(whole, scopedLists) : whole;
@@ -90,7 +100,7 @@ export async function load(values, m) {
   for (const t of toolPlan) if (own?.tools.has(t.id) && t.operation !== 'configure') t.inputs = { ...t.inputs, own: own.tools.get(t.id).path };
   // Each --tool-archive file is checked against the digest its planned download carries before anything is written.
   const checked = await checkToolArchives(archives.filter((a) => a.kind === 'tool'), toolPlan, select);
-  const signing = profile.signingKeys && includeSecrets ? await heldKeys({ keys: profile.signingKeys.keys, env: m.env, platform: m.platform }) : null;
+  const signing = !runner && profile.signingKeys && includeSecrets ? await heldKeys({ keys: profile.signingKeys.keys, env: m.env, platform: m.platform }) : null;
   const installing = new Set(toolPlan.filter((t) => t.operation && t.operation !== 'configure' && t.preflight?.status !== 'blocked').map((t) => t.id));
   // The product's desktop launchers this machine lacks; what its agenv installed before is read from the
   // journal, which a preview opens only when it already exists, since opening it makes the state root. A
@@ -98,7 +108,7 @@ export async function load(values, m) {
   const operations = path.join(m.stateRoot, 'journal', 'operations.jsonl');
   const [lists, launchers, skills] = await Promise.all([
     planLists({ profile: listed, ctx: itemCtx, installing, only: scopedLists }),
-    scope ? [] : planDesktopLaunchers({ applicationRoot: APPLICATION_ROOT, home: m.home, platform: m.platform, env: m.env, receipts: () => (existsSync(operations) ? m.journal().operations() : []) }),
+    scope ? [] : planDesktopLaunchers({ applicationRoot: APPLICATION_ROOT, profile, home: m.home, platform: m.platform, env: m.env, receipts: () => (existsSync(operations) ? m.journal().operations() : []) }),
     scope ? planSkills({ scope, profile: whole, ctx: itemCtx, lists: scopedLists }) : [],
   ]);
   // A list item's file (--tool-archive uv:<name>=<wheel>) is checked against the item's action, and its
@@ -120,7 +130,20 @@ export async function load(values, m) {
   const copyStatus = (status) => (c) => ({ ...c, status: ownAction.has(c.id) ? status(ownAction.get(c.id)) : 'satisfied' });
   const scopeReport = (status, owned = copies.map(copyStatus((a) => (a.blocked ? 'blocked' : 'planned')))) => (scope ? { scope: { name: scope.name, file: scope.file, sha256: scope.sha256, ...(own ? { tools: owned } : {}), skills: receipts(status) } } : {});
   const planStatus = (s, a) => (s.satisfied ? 'satisfied' : a?.blocked ? 'blocked' : 'planned');
-  const report = { plan: { digest: planned.digest, actions }, lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}), ...scopeReport(planStatus) };
+  const checks = providerChecks(m.platform, profile, scopedLists);
+  const requested = Boolean(values['recover-login']);
+  const agents = requested ? select.filter((id) => id === 'codex' || id === 'claude-code') : [];
+  const browserPlan = requested && (whole.chromeExtensions || whole.edgeExtensions || whole.browserSettings)
+    ? restoreBrowsers({ profile: whole, only: scopedLists, lists, declaredOnly: true }) : null;
+  const browsers = browserPlan?.browsers.length ? browserPlan.browsers : [];
+  const recovery = requested ? checks.providerChecks ?? [] : undefined;
+  if (requested && !recovery.length && !agents.length && !browsers.length) {
+    throw new UsageError('--recover-login needs a selected agent, browser or supported Windows CLI');
+  }
+  const approvedPlan = requested ? { ...planned, digest: digest({ plan: planned.digest, recovery, agents, browsers }) } : planned;
+  const login = requested ? { recoverLogin: [...recovery.map((check) => check.at(-1)), ...agents] } : {};
+  const review = browsers.length ? { browserRecovery: { status: browserPlan.status, browsers } } : {};
+  const report = { plan: { digest: approvedPlan.digest, actions, ...login }, ...(coverage ? { coverage } : {}), lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}), ...scopeReport(planStatus), ...checks, ...review };
   const agent = scope ? null : signingAgent(profile);
   if (agent && (!agent.declared || !existsSync(path.join(dataRoot, agent.entry.repo)))) {
     report.warnings = [agent.collision && !agent.declared
@@ -134,13 +157,16 @@ export async function load(values, m) {
   const scopeLines = scope ? ['scope ' + scope.name + ' (' + scope.file + '): ' + scope.tools.length + ' tools, ' + scope.files.length + ' files, ' + [...scopedLists.values()].reduce((n, s) => n + s.size, 0) + ' list items, ' + skills.length + ' skills (' + skills.filter((s) => s.satisfied).length + ' already copied here)'] : [];
   const copyLines = copies.map((c) => c.id + ' ' + c.pin + ": agenv's own copy " + c.path + (c.version ? ' reports ' + c.version : ' is not here') + (c.others.length ? '; left as found: ' + c.others.map((o) => o.path + ' ' + (o.version ?? '(no version)')).join(', ') : ''));
   const listLines = [...agentLines, ...scopeLines, ...copyLines, ...derivedLines, ...unusedLines([...checked, ...checkedLists]), ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];
-  if (!actions.length) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, agentLines.length ? 'nothing else to load' : 'nothing to load; this machine already matches the ' + (scope ? 'scope ' + scope.name : 'profile')] };
+  if (recovery?.length) listLines.push('After restore, check and open missing sign-ins on the Windows desktop for ' + recovery.map((check) => check.at(-1)).join(', '));
+  if (agents.length) listLines.push('Check sign-in status without model requests: ' + agents.join(', '));
+  if (browsers.length) listLines.push(...browserPlan.lines);
+  if (!actions.length && !recovery) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, agentLines.length ? 'nothing else to load' : 'nothing to load; this machine already matches the ' + (scope ? 'scope ' + scope.name : 'profile')] };
   const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.archive ? describeArchive(a.archive) : '') + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : ''))];
-  const next = approveCommand('load', { ...values, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'include-secrets', 'jobs', 'tool-archive'], planned.digest);
+  const next = approveCommand('load', { ...values, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'include-secrets', 'jobs', 'tool-archive', 'recover-login'], approvedPlan.digest);
   if (!values.approve) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [...lines, 'to apply this plan run: ' + next.line] };
   // A refused approval is answered before the journal opens, since opening it creates the state
   // root, and a stale or forged request must leave the machine as it was.
-  if (values.approve !== planned.digest) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: ['approval does not name this plan; to apply the current plan run: ' + next.line] };
+  if (values.approve !== approvedPlan.digest) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: ['approval does not name this plan; to apply the current plan run: ' + next.line] };
   await placeToolArchives(checked, ctx);
   const placed = await placeListArchives(checkedLists, ctx);
   try {
@@ -148,7 +174,7 @@ export async function load(values, m) {
     if (signing) adapters['signing-keys'] = signingAdapter({ dataRoot, gpg: signing.gpg, configuredGpg: m.platform === 'win32' ? profile.git?.gpgProgram?.windows : null, env: m.env, platform: m.platform });
     adapters.lists = listAdapter({ profile: listed, ctx: itemCtx, archives: placed });
     adapters['retired-plugins'] = retiredPluginsAdapter(ctx);
-    const run = await applyLoad({ planned, approval: values.approve, stateRoot: m.stateRoot, journal: m.journal(), jobs: parallel, adapters, signal: m.signal, timeZone, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });
+    const run = await applyLoad({ planned: approvedPlan, approval: values.approve, stateRoot: m.stateRoot, journal: m.journal(), jobs: parallel, adapters, signal: m.signal, timeZone, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });
     const results = run.results.map((r) => ({ actionId: r.actionId, operation: r.operation, status: r.status, summary: r.evidence[0]?.summary, ...(r.evidence.length > 1 ? { steps: r.evidence.slice(1).map((e) => e.summary) } : {}) }));
     const outcome = new Map(results.map((r) => [r.actionId, r.status]));
     // Each own copy is read again, and for each one this run installed, which copy a fresh login shell
@@ -157,7 +183,15 @@ export async function load(values, m) {
     const launched = own ? new Map((await launchesOf(own, after.filter((c) => c.status === 'changed'), ctx)).map((c) => [c.id, c])) : new Map();
     const owned = after.map((c) => launched.get(c.id) ?? c);
     const warnings = owned.filter((c) => c.warning).map((c) => 'warning: ' + c.warning);
-    return { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, results, lines: [...agentLines, ...results.map((r) => r.status + ' ' + r.summary), ...warnings] };
+    const restored = { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, results, lines: [...agentLines, ...results.map((r) => r.status + ' ' + r.summary), ...warnings] };
+    if (!recovery || run.exitCode !== EXIT.ok) return restored;
+    const loginRecovery = recovery.length ? await recoverProviders(recovery, ctx, m.signal) : [];
+    if (agents.length && !m.signal?.aborted) loginRecovery.push(...await checkAgentAccounts(agents, m));
+    const verified = loginRecovery.length === login.recoverLogin.length && loginRecovery.every((r) => r.verified);
+    const exitCode = m.signal?.aborted ? EXIT.cancelled : !verified ? EXIT.failure : browsers.length ? EXIT.userAction : EXIT.ok;
+    const loginLines = loginRecovery.map(({ provider, verified, ...states }) => provider + (verified ? ' verified ' : ' unverified ') + Object.entries(states).map(([session, state]) => session + '=' + state).join(' '));
+    const status = exitCode === EXIT.userAction ? 'needs-consent' : exitCode ? 'failed' : actions.length ? 'changed' : 'satisfied';
+    return { ...restored, status, exitCode, loginRecovery, lines: [...restored.lines, ...loginLines, ...(browserPlan?.lines ?? [])] };
   } catch (e) {
     if (e instanceof LoadError) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [e.message + '; to apply the current plan run: ' + next.line] };
     throw e;

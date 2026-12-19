@@ -160,30 +160,85 @@ function alignIndex() {
   if (r.status !== 0) fail('profile: its index still differs from HEAD under ignored/:', why(r));
 }
 
-// The profile's commit is its HEAD with ignored/ replaced by the kept tree, and it moves HEAD only while HEAD is still the commit it
-// was built on, so a commit that landed meanwhile is never undone and another session's staged or unstaged work stays where it is. The
-// profile is brought up to its remote first when that is a fast-forward git can make around the other work, so the push lands.
-function commitProfile(kept) {
-  if (git(['fetch', '-q', 'origin']).status === 0) git(['merge', '--ff-only', '-q', '@{upstream}']);
+const PROFILE_SUBJECT = 'chore(ignored): keep the ignored files this machine holds';
+const profileBody = (count) => '- ' + count + ' path(s) under ignored/, the files its manifest lists';
+
+// An intervening personal commit can disappear from the final diff and still be sent with the history.
+function onlySyncCommits(base, head) {
+  const range = git(['rev-list', '--parents', base + '..' + head]);
+  if (range.status !== 0 || !out(range)) return false;
+  let tip = head;
+  for (const line of out(range).split('\n')) {
+    const [commit, parent, merge] = line.split(' ');
+    if (commit !== tip || !parent || merge) return false;
+    const diff = git(['diff-tree', '-r', '-z', '--no-renames', '--name-only', parent, commit]);
+    const message = git(['show', '-s', '--no-show-signature', '--format=%B', commit]);
+    if (diff.status !== 0 || message.status !== 0) return false;
+    const files = diff.stdout.split('\0').filter(Boolean);
+    if (!files.length || files.some((file) => !file.startsWith('ignored/'))) return false;
+    if (out(message) !== PROFILE_SUBJECT + '\n\n' + profileBody(files.length)) return false;
+    tip = parent;
+  }
+  return tip === base;
+}
+
+function pushProfile(upstream, commit) {
+  const pushed = git(['push', '-q', '--no-follow-tags', '--recurse-submodules=no', '--', upstream.remote, commit + ':' + upstream.ref]);
+  if (pushed.status !== 0) return fail('profile: committed ' + commit.slice(0, 7) + ' but the push failed:', why(pushed));
+  return true;
+}
+
+// Fast-forward before reading ignored/. The incoming commit can itself change the manifest and its files.
+function prepareProfile() {
+  const branch = git(['symbolic-ref', '--quiet', 'HEAD']);
+  if (branch.status !== 0) return fail('profile: expected a checked out branch');
+  const tracking = git(['for-each-ref', '--format=%(upstream)%00%(upstream:remotename)%00%(upstream:remoteref)', out(branch)]);
+  if (tracking.status !== 0) return fail('profile: cannot read upstream:', why(tracking));
+  const [name, remote, ref] = out(tracking).split('\0');
+  if (!name && git(['config', '--get', 'branch.' + out(branch).slice('refs/heads/'.length) + '.merge']).status !== 1) {
+    return fail('profile: cannot resolve configured upstream');
+  }
+  let base;
+  if (name) {
+    if (!remote || !ref?.startsWith('refs/heads/')) return fail('profile: cannot resolve upstream branch');
+    const fetched = git(['fetch', '-q', '--no-tags', '--no-recurse-submodules', '--', remote, ref]);
+    if (fetched.status !== 0) return fail('profile: fetch failed:', why(fetched));
+    const tip = git(['rev-parse', '--verify', name + '^{commit}']);
+    if (tip.status !== 0) return fail('profile: cannot read fetched upstream:', why(tip));
+    base = out(tip);
+    const merged = git(['merge', '-q', '--ff-only', '--no-autostash', base]);
+    if (merged.status !== 0) return fail('profile: cannot fast-forward to upstream:', why(merged));
+  }
   const head = out(git(['rev-parse', '--verify', '-q', 'HEAD']));
   if (!head) return fail('profile: no commit to add ignored/ to');
+  return { head, upstream: name ? { base, remote, ref } : null };
+}
+
+// Retry only verified snapshots before adding another. Pin each push to the commit we checked or just built.
+function commitProfile(kept, { head, upstream }) {
+  if (!upstream) say('profile: no upstream, keeping the snapshot local');
+  else if (head !== upstream.base) {
+    if (!onlySyncCommits(upstream.base, head)) return fail('profile: ahead of upstream with unverified commits, nothing pushed');
+    if (!pushProfile(upstream, head)) return null;
+    say('profile: retried pending ignored/ commits through ' + head.slice(0, 7));
+  }
   if (out(git(['rev-parse', '--verify', '-q', head + ':ignored'])) === kept) { alignIndex(); return say('profile: ignored/ is committed as it is'); }
   const tree = indexSteps('profile', [[['read-tree', head]], [['rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'ignored']], [['read-tree', '--prefix=ignored/', kept]], [['write-tree']]]);
   if (!tree) return null;
-  const count = out(git(['diff-tree', '-r', '--name-only', head, tree])).split('\n').filter(Boolean).length;
+  const changes = git(['diff-tree', '-r', '-z', '--no-renames', '--name-only', head, tree]);
+  if (changes.status !== 0) return fail('profile: cannot check changed paths:', why(changes));
+  const count = changes.stdout.split('\0').filter(Boolean).length;
   const block = signingBlock();
   if (block) return fail('profile: ignored/ was left uncommitted, ' + block + '; the runners still receive it');
   // commit-tree signs only when asked, whatever commit.gpgsign says.
-  const subject = 'chore(ignored): keep the ignored files this machine holds';
-  const made = git(['commit-tree', tree, '-p', head, ...(signs() ? ['-S'] : []), '-m', subject, '-m', '- ' + count + ' path(s) under ignored/, the files its manifest lists']);
+  const made = git(['commit-tree', tree, '-p', head, ...(signs() ? ['-S'] : []), '-m', PROFILE_SUBJECT, '-m', profileBody(count)]);
   const commit = out(made);
   if (made.status !== 0 || !commit) return fail('profile: commit failed:', why(made));
-  const moved = git(['update-ref', '-m', 'commit: ' + subject, 'HEAD', commit, head]);
+  const moved = git(['update-ref', '-m', 'commit: ' + PROFILE_SUBJECT, 'HEAD', commit, head]);
   if (moved.status !== 0) return fail('profile: HEAD moved while ' + commit.slice(0, 7) + ' was made, so it was left out:', why(moved));
   alignIndex();
-  const push = git(['push', '-q', 'origin', 'HEAD:main']);
-  if (push.status !== 0) return fail('profile: committed ' + commit.slice(0, 7) + ' but the push failed:', why(push));
-  return say('profile: committed and pushed ' + count + ' path(s) as ' + commit.slice(0, 7));
+  if (upstream && !pushProfile(upstream, commit)) return null;
+  return say('profile: committed' + (upstream ? ' and pushed' : ' locally') + ' ' + count + ' path(s) as ' + commit.slice(0, 7));
 }
 
 const MIRROR = 'refs/agenv/ignored-mirror';
@@ -240,8 +295,9 @@ function sendTo(host, commit) {
 if (!values['no-collect']) collect();
 if (values['dry-run']) { say('dry run: would commit the files ignored/manifest.json lists in ' + dataRoot + ' and send them to ' + (hosts.join(', ') || 'no runner')); process.exit(failed ? 1 : 0); }
 const hasManifest = fs.existsSync(path.join(dataRoot, 'ignored', 'manifest.json'));
-const kept = hasManifest ? keptTree() : null;
-if (kept) commitProfile(kept);
+const profile = hasManifest ? prepareProfile() : null;
+const kept = profile ? keptTree() : null;
+if (kept) commitProfile(kept, profile);
 if (hosts.length && !hasManifest) fail('mirror: the profile holds no ignored/manifest.json yet');
 const commit = hosts.length && kept ? mirrorCommit(kept) : null;
 if (commit) for (const host of hosts) sendTo(host, commit);

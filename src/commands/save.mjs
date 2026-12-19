@@ -15,6 +15,7 @@ import { exportSigning } from '../signing.mjs';
 import { ensureSnapshot, publishSnapshot, remoteOf, SnapshotError } from '../snapshot.mjs';
 import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, knownTools, profileRoot, UsageError } from './context.mjs';
 import { withTools } from './init.mjs';
+import { providerChecks } from './doctor.mjs';
 
 // With no --data-root and no AGENV_DATA_ROOT, save goes to the snapshot repository S that
 // snapshotDefaults names; --create makes S first. An approved save into S is committed and pushed.
@@ -58,7 +59,7 @@ export async function save(values, m) {
     const next = JSON.stringify(profile, null, 2) + '\n';
     if (next !== now) manifestBytes = Buffer.from(next);
   }
-  const where = snapshot ? { snapshot: { dataRoot, repository: snapshot.repository, visibility: snapshot.visibility, created: snapshot.created } } : {};
+  const where = { ...providerChecks(m.platform, profile), ...(snapshot ? { snapshot: { dataRoot, repository: snapshot.repository, visibility: snapshot.visibility, created: snapshot.created } } : {}) };
   let prepared = await prepareSave({ dataRoot, profile, home: m.home, platform: m.platform, cliProxyApiHome: listCtx.cliProxyApiHome, includeSecrets: Boolean(values['include-secrets']), policy: await readPolicy(m.stateRoot) });
   if (manifestBytes) { prepared.entries.push({ repo: 'manifest.json', bytes: manifestBytes }); prepared = preview({ ...prepared, preview: null }); }
   // The manifest lists follow this machine: each is read from the program that owns it, or from the
@@ -70,6 +71,12 @@ export async function save(values, m) {
   };
   const lists = await readLists({ profile, ctx: listCtx, file: fileText });
   prepared.lists = lists.values;
+  prepared.preserveLists = new Set(values['preserve-list']);
+  for (const key of prepared.preserveLists) {
+    if (!Object.hasOwn(lists.values, key) && !lists.skipped.some((list) => list.key === key)) {
+      throw new UsageError('--preserve-list requires a captured list in this profile: ' + key);
+    }
+  }
   prepared.pins = await runningVersions(profile, m, registry);
   prepared = preview({ ...prepared, preview: null });
   prepared = await withHeldAndKeys(prepared, { dataRoot, profile, includeSecrets: Boolean(values['include-secrets']), m });
@@ -81,7 +88,7 @@ export async function save(values, m) {
   const report = { ...where, preview: { digest: p.digest, changes: p.changes, pinChanges: p.pinChanges, listChanges: p.listChanges, listsSkipped: lists.skipped, ...(lists.notes.length ? { listNotes: lists.notes } : {}), authRequirements: p.authRequirements, conflicts: p.conflicts, refused: p.refused, failures: p.failures } };
   if (prepared.status === 'satisfied') return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listNote, 'nothing to save; the profile matches this machine'] };
   if (p.blocked) return { status: prepared.status, exitCode: prepared.status === 'conflict' ? EXIT.conflict : EXIT.failure, ...report, lines };
-  const next = approveCommand('save', values, ['data-root', 'state-root', 'select', 'include-secrets'], p.digest);
+  const next = approveCommand('save', values, ['data-root', 'state-root', 'select', 'include-secrets', 'preserve-list'], p.digest);
   if (!values.approve) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [...lines, 'to write these changes run: ' + next.line] };
   try {
     const done = commitSave(prepared, { approval: values.approve });

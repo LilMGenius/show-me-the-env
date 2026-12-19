@@ -117,6 +117,8 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `--create` | save: makes the snapshot repository when it is missing | no | none; the ledger shows save's refusal in its own words when there is none |
 | `--commit <rev>` (tags create) | tags create: the profile commit to tag | no | none |
 | `--include-secrets` | save and load: includes `secrets/` entries | partly | chosen when `agenv ui` starts and shown in the header |
+| `--preserve-list <key>` | Save adds discovered entries to the named list without dropping existing entries | no | none |
+| `--recover-login` | Load binds sign-in checks and browser review to the approved plan | no | none |
 | `--tool-archive <tool>=<file>` | load: takes a tool's planned download from a file whose sha256 is the one agenv carries, and with `uv:<name>=` or `skills:<source>=` a uv tool's wheel or a skill package's folders, whose sha256 the plan binds | no | none |
 | `--json` | Prints one JSON object instead of text | yes | every `/api/` route answers JSON, and Plan details shows the engine's answer |
 | `-h`, `--help` | Shows the help | no | none |

@@ -217,3 +217,16 @@ test('agenv load on a home with a Desktop places the product launchers once appr
   const again = await load();
   assert.deepEqual([again.exit, again.json.status, again.json.plan.actions.length], [0, 'satisfied', 0]);
 });
+
+test('an explicit tool list without CLIProxyAPI does not recreate its launchers', async (t) => {
+  const w = world(t);
+  const { planDesktopLaunchers } = await launchers();
+  const proxy = { windows: 'launchers/cli-proxy-api-start.cmd', posix: 'launchers/cli-proxy-api-start.command' };
+  writeFileSync(path.join(w.product, 'manifest.json'), JSON.stringify({ desktopLaunchers: [...PAIRS, proxy] }));
+  writeFileSync(path.join(w.product, own(proxy)), 'echo proxy');
+  const planFor = (tools) => planDesktopLaunchers({ applicationRoot: w.product, home: w.home,
+    profile: { tools }, platform: process.platform, env: process.env, receipts: () => [] });
+  assert.equal((await planFor([{ id: 'node' }])).length, PAIRS.length);
+  assert.equal((await planFor([])).length, PAIRS.length);
+  assert.equal((await planFor([{ id: 'cli-proxy-api' }])).length, PAIRS.length + 1);
+});

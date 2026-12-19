@@ -178,8 +178,8 @@ function setListAt(manifest, key, values) {
 // changed keeps its remaining entries where they were and adds the new ones sorted at the end.
 // An entry that is an object (a keepRunning program) compares by its JSON text.
 const listKey = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v);
-function nextList(now, values) {
-  const want = new Map(values.map((v) => [listKey(v), v]));
+function nextList(now, values, preserve = false) {
+  const want = new Map((preserve ? [...now, ...values] : values).map((v) => [listKey(v), v]));
   const have = new Set(now.map(listKey));
   const kept = now.filter((v) => want.has(listKey(v)));
   const added = [...want.keys()].filter((k) => !have.has(k)).sort().map((k) => want.get(k));
@@ -204,7 +204,7 @@ export function preview(prepared) {
   const listChanges = [];
   for (const [key, values] of Object.entries(prepared.lists)) {
     const now = Array.isArray(listAt(manifest, key)) ? listAt(manifest, key) : [];
-    const next = nextList(now, values);
+    const next = nextList(now, values, prepared.preserveLists?.has(key));
     const removed = now.filter((v) => !listHas(next, v));
     const added = next.filter((v) => !listHas(now, v));
     if (removed.length || added.length) listChanges.push({ key, removed, added });
@@ -243,7 +243,10 @@ export function commitSave(prepared, { approval }) {
   if (prepared.preview.listChanges.length || prepared.preview.pinChanges.length) {
     const file = path.join(prepared.dataRoot, 'manifest.json');
     const manifest = currentManifest(prepared.dataRoot);
-    for (const { key } of prepared.preview.listChanges) setListAt(manifest, key, nextList(Array.isArray(listAt(manifest, key)) ? listAt(manifest, key) : [], prepared.lists[key]));
+    for (const { key } of prepared.preview.listChanges) {
+      const now = listAt(manifest, key);
+      setListAt(manifest, key, nextList(Array.isArray(now) ? now : [], prepared.lists[key], prepared.preserveLists?.has(key)));
+    }
     for (const { id, to } of prepared.preview.pinChanges) for (const t of manifest.tools ?? []) if (t.id === id) t.version = to;
     writeAtomic(file, JSON.stringify(manifest, null, 2) + '\n');
     written.push('manifest.json');

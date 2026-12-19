@@ -6,12 +6,29 @@ import path from 'node:path';
 import { commandAdapter, createRegistry } from '../src/adapters.mjs';
 import { agenvOnPath } from '../src/diagnostics.mjs';
 import { machine } from '../src/commands/context.mjs';
+import { archiveRoot } from '../src/managers.mjs';
 import { doctor } from '../src/commands/doctor.mjs';
 
 // A PATH folder named agenv that holds no agenv program makes the name look installed while it resolves to nothing, so a skill that
 // asks agenv --help first reads "missing" on a machine that has the engine in a checkout. doctor says so and names the fix.
 const win = process.platform === 'win32';
 const program = win ? 'agenv.cmd' : 'agenv';
+
+test('a restored archive uses the local user default unless given an absolute install root', (t) => {
+  const w = world(t);
+  const local = path.join(os.homedir(), 'AppData', 'Local');
+  const standard = path.join(win ? local : path.join(os.homedir(), '.local', 'share'), 'agenv', 'tools');
+  const archive = (env) => archiveRoot(machine({ 'state-root': w.base }, env), 'git', '1.0');
+  const expected = path.join(standard, 'git', 'v1.0');
+  for (const AGENV_INSTALL_ROOT of ['', '   ', undefined]) {
+    assert.equal(archive({ LOCALAPPDATA: local, AGENV_INSTALL_ROOT }), expected);
+  }
+  assert.equal(archive({ LOCALAPPDATA: path.join(w.base, 'another-profile', 'AppData', 'Local') }), expected);
+  assert.equal(archive({ LOCALAPPDATA: '.' }), expected);
+  assert.throws(() => archive({ AGENV_INSTALL_ROOT: './checkout' }), /AGENV_INSTALL_ROOT/);
+  const custom = path.join(w.base, 'requested tools');
+  assert.equal(archive({ AGENV_INSTALL_ROOT: custom }), path.join(custom, 'git', 'v1.0'));
+});
 
 function world(t) {
   const base = mkdtempSync(path.join(os.tmpdir(), 'agenv-pathcheck-'));

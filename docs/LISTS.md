@@ -13,6 +13,8 @@ A profile manifest's lists name what a load installs or sets one item at a time:
 
 `agenv lists add <key> <item>` and `agenv lists remove <key> <item>` change one item of a list the person writes. For a list save fills they take no item and start or stop keeping the whole list, since save reads a list only once the manifest names it. [`src/profile-lists.mjs`](../src/profile-lists.mjs) owns the rules and [`test/lists-command.test.mjs`](../test/lists-command.test.mjs) checks them.
 
+When machines share a profile but install different packages, `agenv save --preserve-list packageLists.wingetPackages` adds the saving machine's packages to the existing list. The flag can be repeated for other captured lists. The approved command carries the same flags and leaves every unselected list under its usual save rules.
+
 - The preview prints each line of `manifest.json` the change takes out (`- <line number> <text>`) and writes (`+ ...`), and a digest; `--approve <digest>` writes only that change and commits nothing. A new item takes the indentation of the list's last item and the file's line ends, one added to an empty list opens it onto lines of its own, and taking out the only item closes the list as `[]`, so an add and the remove after it give back the same bytes. Every other byte stays as it was.
 - The digest binds the manifest's bytes, so after any change to the file, or with a digest printed for another change, `--approve` exits 3 and writes nothing.
 - `npmGlobals` takes `<name>@<x.y.z>`, the exact version load installs, since a name alone never reads back as installed; remove takes the item or the package name. A package a pinned tool installs stays in that pin and is refused.
