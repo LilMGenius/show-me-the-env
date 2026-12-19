@@ -1,6 +1,23 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.130.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "restore",
+          "subject": "verify profile recovery and retry pending syncs",
+          "breaking": false,
+          "bullets": [
+            "Bind sign-in checks and browser review to explicit load approval",
+            "Keep selected package lists on save and preserve runner-owned settings",
+            "Check Windows engine registrations, default paths and desktop launchers",
+            "Report slow hook launchers after repair when requested",
+            "Stop on upstream errors and retry only pending ignored-file snapshots"
+          ]
+        }
+      ]
+    },
     "0.129.4": {
       "commits": [
         {

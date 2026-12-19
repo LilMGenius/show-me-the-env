@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.130.0",
+      "tag": "v0.130.0",
+      "at": "2026-12-19T21:53:20+09:00",
+      "through": "d2b86a9e60c701b852d0d5c2191b824d70f6b0c3",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "restore",
+          "subject": "verify profile recovery and retry pending syncs",
+          "breaking": false,
+          "sha": "d2b86a9e60c701b852d0d5c2191b824d70f6b0c3"
+        }
+      ]
+    },
+    {
       "version": "0.129.4",
       "tag": "v0.129.4",
       "at": "2026-12-19T20:21:24+09:00",
