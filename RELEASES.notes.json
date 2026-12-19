@@ -1,6 +1,17 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.129.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "check scheduled console actions passed by variable",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.129.2": {
       "commits": [
         {

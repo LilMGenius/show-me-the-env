@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.129.3",
+      "tag": "v0.129.3",
+      "at": "2026-12-19T19:36:12+09:00",
+      "through": "1c644af57aa65cc418f90bb1c086b8e1914b69fb",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "check scheduled console actions passed by variable",
+          "breaking": false,
+          "sha": "1c644af57aa65cc418f90bb1c086b8e1914b69fb"
+        }
+      ]
+    },
+    {
       "version": "0.129.2",
       "tag": "v0.129.2",
       "at": "2026-12-19T14:38:23+09:00",
