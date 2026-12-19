@@ -1,6 +1,17 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.129.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "profile",
+          "subject": "restore missing GPG agent settings for existing signing profiles",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.129.3": {
       "commits": [
         {
