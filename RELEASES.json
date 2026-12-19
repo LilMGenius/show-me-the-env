@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.129.1",
+      "tag": "v0.129.1",
+      "at": "2026-12-19T13:12:42+09:00",
+      "through": "a47610b1246625926613d658a41042778fed0ab9",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "a publisher tried to copy skills to itself over SSH",
+          "breaking": false,
+          "sha": "a47610b1246625926613d658a41042778fed0ab9"
+        }
+      ]
+    },
+    {
       "version": "0.129.0",
       "tag": "v0.129.0",
       "at": "2026-12-19T13:01:20+09:00",

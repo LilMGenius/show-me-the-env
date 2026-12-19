@@ -1,6 +1,17 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.129.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "a publisher tried to copy skills to itself over SSH",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.129.0": {
       "commits": [
         {
