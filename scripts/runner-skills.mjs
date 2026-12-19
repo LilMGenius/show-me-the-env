@@ -6,10 +6,8 @@
 // plugin cache, newest version, copied by plugin and version and linked beside them; a source skill of the same name is left to that
 // copy, since the sessions name it by its plugin and one folder name holds one link. A folder an earlier hand copy left under a
 // source skill's name is moved aside whole, never deleted, since link-skills refuses to displace what it did not create. A source
-// named with --install <source>=<script> installs more than skills (hooks, an instruction file a host loads): it also gets a full
-// worktree at <root>/install/<source> on the same commit, and its script runs there with node after the links, so every runner keeps
-// that install at the source's origin/main; the script's exit 0 is the pass. The machine running this (the one that loads the
-// profile) runs each install script too, in the source's own checkout that its skill links point at, and logs it as the host local.
+// named with --install <source>=<script> needs its full checkout. Expand that same skill source and run the installer
+// there, so its hooks and the worker cannot diverge. The local publisher runs the script only at the same revision.
 //   node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources]
 //                                  [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]...
 //                                  [--data-root <profile>] [--dry-run]
@@ -58,6 +56,7 @@ function logCheck(file) {
     const hours = (Date.now() - timed[0].at) / 3_600_000;
     if (hours > 2) problems.push('the last run is ' + hours.toFixed(1) + ' hours old: the agenv-runner-skills task stopped');
     if (!timed.some((l) => /^end /.test(l.text))) problems.push('the last run has no end line, so it was cut off' + (refusal ? ': ' + refusal : ''));
+    if (timed.at(-1)?.text !== 'end every runner passed') problems.push('the last run did not finish successfully');
   }
   // The machine that runs the task installs from its own checkouts in the same run and writes the host local, unless the profile
   // names local as a runner, which already reads its install lines.
@@ -177,22 +176,47 @@ for (const host of hosts) {
   say(host, 'prepare', clean(ps(host, "New-Item -ItemType Directory -Force '" + root + "/bin','" + root + "/skill-src' | Out-Null; " + plan.map((p) => "if (-not (Test-Path '" + root + '/' + p.name + ".git')) { git init --bare -q '" + root + '/' + p.name + ".git'; 'created " + p.name + "' }").join('; ')).stdout).replace(/\r?\n/g, ' | ') || 'ready');
   const linkerState = clean(ps(host, "if ((Test-Path '" + root + "/bin/link-skills.mjs') -and (Get-FileHash -Algorithm SHA256 '" + root + "/bin/link-skills.mjs').Hash -eq '" + linkerHash + "') { 'current' } else { 'stale' }").stdout);
   if (linkerState !== 'current' && send(host, linker, root + '/bin/link-skills.mjs') !== 0) { say(host, 'FAIL linker copy'); failed++; continue; }
+  let sent = true;
   for (const p of plan) {
-    const pushed = git(['-C', p.repo, 'push', '-q', '--force', ...(isLocal(host) ? [] : ['--receive-pack=git receive-pack']), (isLocal(host) ? '' : host + ':') + root + '/' + p.name + '.git', p.sha + ':refs/skills/main']);
-    if (pushed.status !== 0) say(host, 'push', p.name, 'FAILED', clean(pushed.stderr).slice(-300));
+    // A stale sender cannot move an active runner back to an ancestor of its installed main.
+    const pushed = git(['-C', p.repo, 'push', '-q', ...(isLocal(host) ? [] : ['--receive-pack=git receive-pack']), (isLocal(host) ? '' : host + ':') + root + '/' + p.name + '.git', p.sha + ':refs/skills/main']);
+    if (pushed.status !== 0) { say(host, 'FAIL push', p.name, clean(pushed.stderr).slice(-300)); sent = false; }
   }
+  if (!sent) { failed++; continue; }
   if (plan.length) {
-    say(host, 'checkout', clean(ps(host, plan.map((p) => {
-      const wt = root + '/skill-src/' + p.name;
-      return "if (-not (Test-Path '" + wt + "/.git')) { git --git-dir='" + root + '/' + p.name + ".git' worktree add -q --detach --no-checkout '" + wt + "' refs/skills/main 2>&1 | Out-Null }; git -C '" + wt + "' sparse-checkout set --cone " + p.subs.join(' ') + " 2>&1 | Out-Null; git -C '" + wt + "' checkout -q --detach --force refs/skills/main 2>&1 | Out-Null; '" + p.name + " ' + (git -C '" + wt + "' rev-parse --short HEAD)";
-    }).join('; ')).stdout).replace(/\r?\n/g, ' | '));
+    const checkout = ps(host, plan.map(({ name, subs, sha }) => {
+      const wt = root + '/skill-src/' + name;
+      const full = installs.some((p) => p.name === name);
+      const gitAt = "git -C '" + wt + "' ";
+      const layout = full ? 'sparse-checkout disable' : 'sparse-checkout set --cone ' + subs.join(' ');
+      return [
+        "$new = -not (Test-Path '" + wt + "/.git')",
+        "if ($new) { git -c core.symlinks=true --git-dir='" + root + '/' + name + ".git' worktree add -q --detach --no-checkout '" + wt + "' " + sha + "; if ($LASTEXITCODE) { exit 1 } }",
+        "if (-not $new) { $dirty = " + gitAt + "status --porcelain --untracked-files=no; if ($LASTEXITCODE -or $dirty) { throw 'Modified skill source: " + name + "' } }",
+        gitAt + layout + "; if ($LASTEXITCODE) { exit 1 }",
+        gitAt + "checkout -q --detach " + sha + "; if ($LASTEXITCODE) { exit 1 }",
+        "$head = " + gitAt + "rev-parse HEAD; if ($head -ne '" + sha + "') { exit 1 }",
+        "'" + name + " ' + $head",
+      ].join('; ');
+    }).join('; '));
+    const checked = clean(checkout.stdout).split(/\r?\n/);
+    const stale = plan.filter(p => !checked.includes(p.name + ' ' + p.sha));
+    if (checkout.status !== 0 || stale.length) {
+      say(host, 'FAIL checkout', stale.map(p => p.name).join(','), clean(checkout.stderr).slice(-250));
+      failed++; continue;
+    }
+    say(host, 'checkout', checked.join(' | '));
     const names = shipped.filter((n) => !skip.includes(n)).map((n) => "'" + n + "'").join(',');
     say(host, 'aside', clean(ps(host, "$names = @(" + names + "); $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'; foreach ($n in $names) { $p = Join-Path $HOME ('" + skillRoot + "/' + $n); $i = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; if ($i -and -not $i.LinkType) { New-Item -ItemType Directory -Force '" + root + "/skill-src/_replaced' | Out-Null; $to = '" + root + "/skill-src/_replaced/' + $n + '-' + $stamp; Move-Item -LiteralPath $p -Destination $to; 'moved ' + $p + ' to ' + $to } }").stdout).replace(/\r?\n/g, ' | ') || 'nothing in the way');
-    say(host, 'link', clean(ps(host, "node '" + root + "/bin/link-skills.mjs' " + plan.flatMap((p) => p.subs.map((sub) => "--source '" + root + '/skill-src/' + p.name + '/' + sub + "'")).join(' ') + " --target (Join-Path $HOME '" + skillRoot + "')" + skip.map((n) => " --skip '" + n + "'").join('') + " --link-mode junction --prune --apply > '" + root + "/skill-src/link-skills.log' 2>&1; 'exit ' + $LASTEXITCODE; Get-Content '" + root + "/skill-src/link-skills.log' -Tail 3").stdout).replace(/\r?\n/g, ' | '));
+    const link = ps(host, "node '" + root + "/bin/link-skills.mjs' " + plan.flatMap((p) => p.subs.map((sub) => "--source '" + root + '/skill-src/' + p.name + '/' + sub + "'")).join(' ') + " --target (Join-Path $HOME '" + skillRoot + "')" + skip.map((n) => " --skip '" + n + "'").join('') + " --link-mode junction --prune --apply > '" + root + "/skill-src/link-skills.log' 2>&1; $code = $LASTEXITCODE; Get-Content '" + root + "/skill-src/link-skills.log' -Tail 3; exit $code");
+    if (link.status !== 0) { say(host, 'FAIL link', clean(link.stdout || link.stderr).slice(-380)); failed++; continue; }
+    say(host, 'link verified', clean(link.stdout).split(/\r?\n/).at(-1));
     for (const { name, script } of installs) {
-      const wt = root + '/install/' + name;
-      const res = clean(ps(host, "if (-not (Test-Path '" + wt + "/.git')) { git -c core.symlinks=true --git-dir='" + root + '/' + name + ".git' worktree add -q --detach --force '" + wt + "' refs/skills/main 2>&1 | Out-Null }; git -C '" + wt + "' -c core.symlinks=true checkout -q --detach --force refs/skills/main 2>&1 | Out-Null; $o = @(node '" + wt + '/' + script + "' 2>&1 | ForEach-Object { [string]$_ }); 'exit ' + $LASTEXITCODE + ' at ' + (git -C '" + wt + "' rev-parse --short HEAD) + ' | ' + ($o | Select-Object -Last 1)").stdout).replace(/\r?\n/g, ' | ');
-      const ok = /^exit 0 /.test(res);
+      const wt = root + '/skill-src/' + name;
+      const sha = plan.find((p) => p.name === name).sha;
+      const result = ps(host, "$o = @(node '" + wt + '/' + script + "' 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE; $at = git -C '" + wt + "' rev-parse HEAD; 'exit ' + $code + ' at ' + $at + ' | ' + ($o | Select-Object -Last 1); exit $code");
+      const res = clean(result.stdout);
+      const ok = result.status === 0 && res.startsWith('exit 0 at ' + sha + ' |');
       say(host, (ok ? 'PASS' : 'FAIL') + ' install ' + name, res);
       if (!ok) failed++;
     }
@@ -241,7 +265,11 @@ for (const host of hosts) {
 // runners held a harness install and this machine did not, until a person ran the script by hand. The script runs in the source's
 // own checkout, which this machine's skill links point at; a profile naming local as a runner already ran it above.
 if (!hosts.includes('local')) for (const { name, script } of installs) {
-  const { repo } = plan.find((p) => p.name === name);
+  const { repo, sha } = plan.find((p) => p.name === name);
+  if (git(['-C', repo, 'rev-parse', 'HEAD']).stdout.trim() !== sha) {
+    say('local', 'FAIL install', name, 'source differs from the published commit', sha);
+    failed++; continue;
+  }
   const r = spawnSync(process.execPath, [path.join(repo, script)], { cwd: repo, encoding: 'utf8', windowsHide: true, timeout: 900000 });
   const last = clean([r.stdout, r.stderr, r.error?.message].filter(Boolean).join('\n')).split(/\r?\n/).filter((l) => l.trim()).at(-1) ?? '';
   const ok = r.status === 0;

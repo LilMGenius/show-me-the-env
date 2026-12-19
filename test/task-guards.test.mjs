@@ -123,6 +123,24 @@ test('fresh Windows launch refuses a foreign home before creating a probe task',
   assert.match(result.stderr, /refusing to register a user task/);
 });
 
+test('recurring actions reject staging directories, including a profile nested beneath one', { skip: process.platform !== 'win32' }, (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-task-profile-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const common = path.resolve(import.meta.dirname, '../scripts/common.ps1').replaceAll("'", "''");
+  for (const [folder, expected] of [['profile', 0], ['agenv-secrets.local', 1], ['restore.local/profile', 1]]) {
+    const profile = path.join(root, folder);
+    mkdirSync(profile, { recursive: true });
+    writeFileSync(path.join(profile, 'manifest.json'), '{}');
+    const script = `$ErrorActionPreference='Stop'; . '${common}'; function Test-UserEnvWrite { $true }; Set-DataRoot $env:TEST_PROFILE; Get-ScheduledDataRoot`;
+    const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      env: { ...process.env, TEST_PROFILE: profile }, windowsHide: true, encoding: 'utf8',
+    });
+    assert.equal(result.status, expected, result.stderr);
+    if (expected) assert.match(result.stderr, /durable profile/);
+    else assert.equal(result.stdout.trim(), profile);
+  }
+});
+
 // Run the actual load list and repair scripts, substituting only the scheduler and the installed paths.
 test('Windows load refreshes both skill task actions when the profile drops a source', { skip: process.platform !== 'win32' }, async (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-task-refresh-'));
@@ -131,7 +149,8 @@ test('Windows load refreshes both skill task actions when the profile drops a so
   const dataRoot = path.join(root, 'test profile');
   const retained = path.join(root, 'kept checkout');
   const dropped = path.join(root, 'retired checkout');
-  for (const dir of [scripts, dataRoot, retained, dropped]) mkdirSync(dir);
+  for (const dir of [scripts, dataRoot, retained, dropped, path.join(root, 'launchers')]) mkdirSync(dir);
+  copyFileSync(path.resolve(import.meta.dirname, '../launchers/keep-running.vbs'), path.join(root, 'launchers/keep-running.vbs'));
   const product = JSON.parse(readFileSync(path.resolve(import.meta.dirname, '../manifest.json'), 'utf8'));
   for (const key of ['skillLinks', 'runnerSkills']) {
     for (const field of ['runner', 'log']) product.tasks[key][field] = path.join(root, 'installed', path.basename(product.tasks[key][field]));
@@ -140,7 +159,7 @@ test('Windows load refreshes both skill task actions when the profile drops a so
   for (const name of skillTasks) copyFileSync(path.resolve(import.meta.dirname, `../scripts/repair-${name}-task.ps1`), path.join(scripts, `repair-${name}-task.ps1`));
   copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(scripts, 'product-common.ps1'));
   writeFileSync(path.join(scripts, 'link-skills.mjs'), "console.log('0 repairs');\n");
-  writeFileSync(path.join(scripts, 'runner-skills.mjs'), "throw new Error('scheduled actions must not run in this test');\n");
+  writeFileSync(path.join(scripts, 'runner-skills.mjs'), "process.exit(37);\n");
   writeFileSync(path.join(scripts, 'common.ps1'), FAKE_COMMON);
   const ctx = { home: os.userInfo().homedir, platform: 'win32', applicationRoot: root, dataRoot };
   const profile = { skillLinks: { sources: [retained, dropped], runners: { hosts: ['runner-a'], root: 'C:/runner', exclude: [], plugins: ['tool/helper'] } } };
@@ -166,7 +185,15 @@ test('Windows load refreshes both skill task actions when the profile drops a so
   assert.equal(taskFiles.some(existsSync), false, 'preview does not create tasks');
   await apply(initial);
   for (const args of actions()) assert.ok(args.includes(dropped));
+  for (const args of actions()) assert.match(args, /; exit \$LASTEXITCODE$/, 'the scheduler must see a failed sync');
   assert.equal(registrations().length, 2);
+  for (const [index, file] of taskFiles.entries()) {
+    const action = JSON.parse(readFileSync(file, 'utf8')).Actions[0];
+    assert.match(action.Execute, /wscript\.exe$/i);
+    const args = action.Arguments.match(/"[^"]*"|\S+/g).map((s) => s.replace(/^"|"$/g, ''));
+    const run = spawnSync(action.Execute, args, { windowsHide: true });
+    assert.equal(run.status, index === 0 ? 0 : 37, run.error?.message);
+  }
 
   profile.skillLinks.sources = [retained];
   const refresh = await plan();
@@ -223,21 +250,21 @@ test('Windows load registers the omo shim task for a profile that installs LazyC
   assert.deepEqual(readFileSync(path.join(root, 'registrations.log'), 'utf8').trim().split(/\r?\n/), [product.tasks.omoShims.taskName]);
 });
 
-// conhost --headless reports 0 for every run (measured 2026-12-17), so the ignored sync check reads the last run's log for its result.
+// Retain detailed collect errors from the last run, including failures recorded by older launchers.
 function ignoredSyncCheck(t, log) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-ignored-check-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(path.join(dir, 'common.ps1'), `
 function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ ignoredSync = [pscustomobject]@{ runner='ignored-sync.mjs'; log='sync.log'; taskName='agenv-ignored-sync'; taskPath='\\'; minute=10 } } } }
 function Get-ProfileManifest { [pscustomobject]@{ ignoredSync = [pscustomobject]@{ roots = @('ledgers') } } }
-function Get-DataRoot { 'profile' }
+function Get-ScheduledDataRoot { 'profile' }
 function Expand-Token($value, $manifest) { Join-Path $PSScriptRoot $value }
 function Test-UserEnvWrite($value) { return $true }
 function ConvertTo-PowerShellLiteral([string]$Value) { "'" + $Value + "'" }
 function New-HiddenPowerShellArguments([string]$Command) { 'hidden' }
 function Get-ScheduledTask {
   [pscustomobject]@{
-    Actions = @([pscustomobject]@{ Execute = (Join-Path $env:WINDIR 'System32\\conhost.exe'); Arguments = 'hidden' })
+    Actions = @([pscustomobject]@{ Execute = (Join-Path $env:WINDIR 'System32\\wscript.exe'); Arguments = 'hidden' })
     Triggers = @([pscustomobject]@{ CimClass = [pscustomobject]@{ CimClassName = 'MSFT_TaskTimeTrigger' }; Repetition = [pscustomobject]@{ Interval = 'PT1H' }; StartBoundary = '2026-12-17T10:10:00' })
     Settings = [pscustomobject]@{ Hidden = $true }
   }
@@ -248,7 +275,7 @@ function Get-ScheduledTask {
   return spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(dir, 'repair-ignored-sync-task.ps1'), '-Check'], { encoding: 'utf8', windowsHide: true });
 }
 
-test('the ignored sync check fails on a FAIL line in the last run log, since the task result is always 0', { skip: process.platform !== 'win32' }, (t) => {
+test('the ignored sync check fails on a FAIL line in the last run log', { skip: process.platform !== 'win32' }, (t) => {
   const failed = ignoredSyncCheck(t, '2026-12-15 09:10:01 FAIL collect: the files kept changing under three previews\n2026-12-15 09:10:05 DESKTOP-X PASS 3 file(s) match the manifest at 0123456789ab\n');
   assert.notEqual(failed.status, 0);
   assert.match(failed.stderr, /the last ignored file sync run failed: .*FAIL collect: the files kept changing/);

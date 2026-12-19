@@ -36,7 +36,7 @@ if (-not $hosts.Count) {
     return
 }
 $log = Expand-Token $spec.log $manifest
-$conhost = Join-Path $env:WINDIR 'System32\conhost.exe'
+$hostExe = Join-Path $env:WINDIR 'System32\wscript.exe'
 $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
 $runnerArgs = @($hosts | ForEach-Object { '--host ' + (ConvertTo-PowerShellLiteral $_) }) + ('--root ' + (ConvertTo-PowerShellLiteral $runners.root))
 foreach ($name in 'exclude', 'plugins', 'install') {
@@ -45,13 +45,13 @@ foreach ($name in 'exclude', 'plugins', 'install') {
 }
 $discover = $links.PSObject.Properties.Match('discover') | Select-Object -ExpandProperty Value
 if ($discover) {
-    $runnerArgs += '--data-root ' + (ConvertTo-PowerShellLiteral (Get-DataRoot))
+    $runnerArgs += '--data-root ' + (ConvertTo-PowerShellLiteral (Get-ScheduledDataRoot))
 } else {
     $sources = @(Get-SkillLinkSources $manifest)
     $runnerArgs += if ($sources.Count) { $sources | ForEach-Object { '--source ' + (ConvertTo-PowerShellLiteral $_) } } else { '--no-sources' }
 }
-$command = "& $(ConvertTo-PowerShellLiteral $node) $(ConvertTo-PowerShellLiteral $runner) $($runnerArgs -join ' ') *> $(ConvertTo-PowerShellLiteral $log)"
-$arguments = New-HiddenPowerShellArguments $command
+$command = "& $(ConvertTo-PowerShellLiteral $node) $(ConvertTo-PowerShellLiteral $runner) $($runnerArgs -join ' ') *> $(ConvertTo-PowerShellLiteral $log); exit `$LASTEXITCODE"
+$arguments = New-HiddenPowerShellArguments $command $runner -Check:$Check
 $source = Join-Path $PSScriptRoot 'runner-skills.mjs'
 $linker = Join-Path (Split-Path -Parent $runner) 'link-skills.mjs'
 $discovery = Join-Path (Split-Path -Parent $runner) 'skill-sources.mjs'
@@ -59,7 +59,7 @@ $discovery = Join-Path (Split-Path -Parent $runner) 'skill-sources.mjs'
 function Test-RunnerSkillTask($Task) {
     $actions = @($Task.Actions)
     $hourly = @(@($Task.Triggers) | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' -and $_.Repetition.Interval -eq 'PT1H' -and ([datetime]$_.StartBoundary).Minute -eq [int]$spec.minute }).Count -eq 1
-    return ($actions.Count -eq 1 -and $actions[0].Execute -eq $conhost -and $actions[0].Arguments -eq $arguments -and $hourly -and $Task.Settings.Hidden)
+    return ($actions.Count -eq 1 -and $actions[0].Execute -eq $hostExe -and $actions[0].Arguments -eq $arguments -and $hourly -and $Task.Settings.Hidden)
 }
 
 if (-not $Check) {
@@ -74,7 +74,7 @@ if (-not $Check) {
         if ($start -le $now) { $start = $start.AddHours(1) }
         $trigger = New-ScheduledTaskTrigger -Once -At $start -RepetitionInterval (New-TimeSpan -Hours 1)
         $settings = New-ScheduledTaskSettingsSet -Hidden -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
-        $action = New-ScheduledTaskAction -Execute $conhost -Argument $arguments
+        $action = New-ScheduledTaskAction -Execute $hostExe -Argument $arguments
         Register-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Action $action -Principal $principal -Trigger $trigger -Settings $settings -Force | Out-Null
     }
 }

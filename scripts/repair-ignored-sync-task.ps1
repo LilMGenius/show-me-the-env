@@ -30,16 +30,16 @@ if (-not $sync) {
     return
 }
 $log = Expand-Token $spec.log $manifest
-$conhost = Join-Path $env:WINDIR 'System32\conhost.exe'
+$hostExe = Join-Path $env:WINDIR 'System32\wscript.exe'
 $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
-$command = "& $(ConvertTo-PowerShellLiteral $node) $(ConvertTo-PowerShellLiteral $runner) --data-root $(ConvertTo-PowerShellLiteral (Get-DataRoot)) *> $(ConvertTo-PowerShellLiteral $log)"
-$arguments = New-HiddenPowerShellArguments $command
+$command = "& $(ConvertTo-PowerShellLiteral $node) $(ConvertTo-PowerShellLiteral $runner) --data-root $(ConvertTo-PowerShellLiteral (Get-ScheduledDataRoot)) *> $(ConvertTo-PowerShellLiteral $log); exit `$LASTEXITCODE"
+$arguments = New-HiddenPowerShellArguments $command $runner -Check:$Check
 $source = Join-Path $PSScriptRoot 'ignored-sync.mjs'
 
 function Test-IgnoredSyncTask($Task) {
     $actions = @($Task.Actions)
     $hourly = @(@($Task.Triggers) | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' -and $_.Repetition.Interval -eq 'PT1H' -and ([datetime]$_.StartBoundary).Minute -eq [int]$spec.minute }).Count -eq 1
-    return ($actions.Count -eq 1 -and $actions[0].Execute -eq $conhost -and $actions[0].Arguments -eq $arguments -and $hourly -and $Task.Settings.Hidden)
+    return ($actions.Count -eq 1 -and $actions[0].Execute -eq $hostExe -and $actions[0].Arguments -eq $arguments -and $hourly -and $Task.Settings.Hidden)
 }
 
 if (-not $Check) {
@@ -52,7 +52,7 @@ if (-not $Check) {
         if ($start -le $now) { $start = $start.AddHours(1) }
         $trigger = New-ScheduledTaskTrigger -Once -At $start -RepetitionInterval (New-TimeSpan -Hours 1)
         $settings = New-ScheduledTaskSettingsSet -Hidden -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
-        $action = New-ScheduledTaskAction -Execute $conhost -Argument $arguments
+        $action = New-ScheduledTaskAction -Execute $hostExe -Argument $arguments
         Register-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Action $action -Principal $principal -Trigger $trigger -Settings $settings -Force | Out-Null
     }
 }
@@ -61,8 +61,8 @@ if (-not $task) { throw 'ignored file sync task is not registered; run scripts/r
 if (-not (Test-IgnoredSyncTask $task)) { throw 'ignored file sync task differs from its contract (hidden, hourly at minute ' + $spec.minute + ', the installed script, this profile)' }
 if (-not (Test-Path -LiteralPath $runner)) { throw 'ignored file sync script is not installed' }
 if ((Get-FileHash -LiteralPath $runner).Hash -ne (Get-FileHash -LiteralPath $source).Hash) { throw 'installed ignored file sync script differs from scripts/ignored-sync.mjs' }
-# conhost --headless returns 0 whatever the sync returns (measured 2026-12-17: a child's exit 3 and a node exit 1 both came back
-# 0), so the task's last result says nothing about a failed collect. Each run rewrites the log, so its FAIL lines are the result.
+# Keep the detailed collect failure visible to a read-only check, including runs made by an older launcher.
+# Each run replaces the log.
 if ($Check -and (Test-Path -LiteralPath $log)) {
     $failedLines = @(Get-Content -LiteralPath $log | Where-Object { $_ -match '^\S+ \S+ FAIL\b' })
     if ($failedLines.Count) { throw ('the last ignored file sync run failed: ' + ($failedLines -join ' | ')) }

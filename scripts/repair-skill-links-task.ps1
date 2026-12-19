@@ -33,7 +33,7 @@ $discover = if ($links) { $links.PSObject.Properties.Match('discover') | Select-
 $installs = [ordered]@{ $runner = (Join-Path $PSScriptRoot 'link-skills.mjs') }
 if ($discover) {
     $installs[(Join-Path (Split-Path -Parent $runner) 'skill-sources.mjs')] = Join-Path $PSScriptRoot 'skill-sources.mjs'
-    $passArgs = '--data-root ' + (ConvertTo-PowerShellLiteral (Get-DataRoot)) + ' --status ' + (ConvertTo-PowerShellLiteral (Expand-Token $spec.status $manifest)) + ' --apply'
+    $passArgs = '--data-root ' + (ConvertTo-PowerShellLiteral (Get-ScheduledDataRoot)) + ' --status ' + (ConvertTo-PowerShellLiteral (Expand-Token $spec.status $manifest)) + ' --apply'
     $what = 'the profile pass'
 } else {
     $sources = @(Get-SkillLinkSources $manifest | Where-Object { Test-Path -LiteralPath $_ })
@@ -49,11 +49,11 @@ if ($discover) {
     $what = 'manifest sources'
 }
 $log = Expand-Token $spec.log $manifest
-$conhost = Join-Path $env:WINDIR 'System32\conhost.exe'
+$hostExe = Join-Path $env:WINDIR 'System32\wscript.exe'
 $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
-# The same hidden conhost invocation as the omo shim task; cmd.exe under it exits 0 without running.
-$command = "& $(ConvertTo-PowerShellLiteral $node) $(ConvertTo-PowerShellLiteral $runner) $passArgs *> $(ConvertTo-PowerShellLiteral $log)"
-$arguments = New-HiddenPowerShellArguments $command
+# The encoded command keeps profile paths out of shell parsing.
+$command = "& $(ConvertTo-PowerShellLiteral $node) $(ConvertTo-PowerShellLiteral $runner) $passArgs *> $(ConvertTo-PowerShellLiteral $log); exit `$LASTEXITCODE"
+$arguments = New-HiddenPowerShellArguments $command $runner -Check:$Check
 # The pass gets 15 minutes: it walks every Desktop checkout, took 4 min on the 16:00 run of 2026-12-14 and passed the old
 # 5-minute limit at 17:00 and 18:00 while the other :00 tasks loaded the leader (Task Scheduler event 329), and a killed
 # conhost left node writing the status after the kill. Three times the limit it outgrew keeps a slow hour from ending it.
@@ -64,7 +64,7 @@ function Test-SkillLinkTask($Task) {
     $triggers = @($Task.Triggers)
     $logon = @($triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }).Count -eq 1
     $hourly = @($triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' -and $_.Repetition.Interval -eq 'PT1H' -and ([datetime]$_.StartBoundary).Minute -eq 0 }).Count -eq 1
-    return ($actions.Count -eq 1 -and $actions[0].Execute -eq $conhost -and $actions[0].Arguments -eq $arguments -and $logon -and $hourly -and $Task.Settings.Hidden -and $Task.Settings.ExecutionTimeLimit -eq [System.Xml.XmlConvert]::ToString($timeLimit))
+    return ($actions.Count -eq 1 -and $actions[0].Execute -eq $hostExe -and $actions[0].Arguments -eq $arguments -and $logon -and $hourly -and $Task.Settings.Hidden -and $Task.Settings.ExecutionTimeLimit -eq [System.Xml.XmlConvert]::ToString($timeLimit))
 }
 
 if (-not $Check) {
@@ -78,7 +78,7 @@ if (-not $Check) {
             (New-ScheduledTaskTrigger -Once -At $hour -RepetitionInterval (New-TimeSpan -Hours 1))
         )
         $settings = New-ScheduledTaskSettingsSet -Hidden -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit $timeLimit
-        $action = New-ScheduledTaskAction -Execute $conhost -Argument $arguments
+        $action = New-ScheduledTaskAction -Execute $hostExe -Argument $arguments
         Register-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Action $action -Principal $principal -Trigger $triggers -Settings $settings -Force | Out-Null
     }
 }

@@ -241,6 +241,31 @@ function localRunner(t) {
 }
 const WINDOWS_ONLY = process.platform !== 'win32' && 'a runner links plugin skills as Windows junctions';
 
+test('one checkout supplies installs and skills, and a stale publisher cannot replay its old main', { skip: WINDOWS_ONLY }, (t) => {
+  const { root, home, linkedTo } = localRunner(t);
+  const src = checkout(home, 'alpha', ['one']);
+  const repo = path.dirname(src);
+  const old = git(repo, 'rev-parse', 'HEAD').stdout.trim();
+  mkdirSync(path.join(repo, 'scripts'));
+  writeFileSync(path.join(repo, 'scripts/install.mjs'), "console.log('from ' + import.meta.dirname);\n");
+  git(repo, 'add', '.');
+  git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'installer');
+  git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const args = ['--host', 'local', '--root', root, '--source', src];
+  const env = { HOME: home, USERPROFILE: home };
+  const sync = run([...args, '--install', 'alpha=scripts/install.mjs'], env);
+  assert.equal(sync.status, 0, sync.stdout + sync.stderr);
+  const wt = path.join(root, 'skill-src', 'alpha');
+  assert.equal(linkedTo('one'), realpathSync(path.join(wt, 'skills', 'one')));
+  assert.ok(sync.stdout.includes('from ' + realpathSync(path.join(wt, 'scripts'))), sync.stdout);
+  assert.ok(!existsSync(path.join(root, 'install', 'alpha')));
+  git(repo, 'update-ref', 'refs/remotes/origin/main', old);
+  const replay = run(args, env);
+  assert.equal(replay.status, 1, replay.stdout + replay.stderr);
+  assert.match(replay.stdout, /FAIL push alpha/);
+  assert.equal(git(wt, 'rev-parse', 'HEAD').stdout, git(repo, 'rev-parse', 'HEAD').stdout);
+});
+
 test('a plugin skill link made for an older omo version is linked again to a newer version this machine\'s cache holds', { skip: WINDOWS_ONLY }, (t) => {
   const runner = localRunner(t);
   runner.cacheHolds('5.1.90', ['ultrawork', 'init-deep']);

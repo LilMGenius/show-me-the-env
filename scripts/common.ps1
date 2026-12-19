@@ -38,6 +38,15 @@ function Get-DataRoot {
     return $script:AgenvDataRoot
 }
 
+# A one-off restore can run from a staging profile. Its lifetime must not become the lifetime of a recurring task.
+function Get-ScheduledDataRoot {
+    $root = Get-DataRoot
+    if ($root -match '(?:^|[\\/])[^\\/]+\.local(?:[\\/]|$)' -or -not (Test-UserEnvWrite $root)) {
+        throw 'A recurring task needs a durable profile. Run the task repair with -DataRoot pointing to the installed profile.'
+    }
+    return $root
+}
+
 function Get-ProfileManifest {
     Get-Content (Join-Path (Get-DataRoot) 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 }
@@ -51,10 +60,19 @@ function Get-SkillLinkSources($Manifest) {
     }
 }
 
-# Build a hidden task action without passing profile values through Windows command-line quoting.
-function New-HiddenPowerShellArguments([string]$Command) {
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Command))
-    return '--headless "' + (Join-Path $PSHOME 'pwsh.exe') + '" -NoProfile -NonInteractive -EncodedCommand ' + $encoded
+# conhost --headless discards the child exit status. Use the existing hidden launcher with zero restarts.
+function New-HiddenPowerShellArguments([string]$Command, [string]$Runner, [switch]$Check) {
+    $source = Join-Path (Get-ApplicationRoot) (Get-ProductManifest).tasks.keepRunning.launcherSource
+    $launcher = Join-Path (Split-Path -Parent $Runner) 'keep-running.vbs'
+    if (-not $Check) {
+        New-Item -ItemType Directory -Path (Split-Path -Parent $Runner) -Force | Out-Null
+        $null = Copy-FileIfChanged -Source $source -Destination $launcher
+    }
+    if (-not (Test-Path -LiteralPath $launcher -PathType Leaf) -or (Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $launcher).Hash) {
+        throw 'hidden sync launcher is missing or differs from the installed package'
+    }
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(('$ErrorActionPreference = ''Stop''; ' + $Command)))
+    return '/b /nologo "' + $launcher + '" 0 0 "' + (Join-Path $PSHOME 'pwsh.exe') + '" -NoProfile -NonInteractive -EncodedCommand ' + $encoded
 }
 
 function ConvertTo-PowerShellLiteral([string]$Value) {
