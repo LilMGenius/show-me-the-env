@@ -37,6 +37,23 @@ async function moveIntoPlace({ beside, staging }, directory, skill) {
   await fs.rmdir(staging).catch(() => {});
   if (await fs.realpath(directory) !== skill) throw new Error(`Identity check failed: ${directory}`);
 }
+async function linkDestination(directory) {
+  return path.resolve(path.dirname(directory), (await fs.readlink(directory)).replace(/^\\\\\?\\/, ''));
+}
+// Windows can report UNKNOWN through a junction even when readlink names a working source.
+// Only replace the exact source we own. Keep the old entry until the installed read succeeds.
+async function checkJunction(directory, skill) {
+  try {
+    if (!await exists(directory)) return 'dangling';
+    if (await fs.realpath(directory) !== skill) return 'foreign';
+    await fs.readFile(path.join(directory, 'SKILL.md'));
+    return 'ready';
+  } catch (e) {
+    if (e.code !== 'UNKNOWN' || await linkDestination(directory) !== skill) throw e;
+    await fs.readFile(path.join(skill, 'SKILL.md'));
+    return 'unreadable';
+  }
+}
 async function lstat(p) { try { return await fs.lstat(p, { bigint: true }); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } }
 async function exists(p) { try { await fs.stat(p); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } }
 // The device of the nearest existing ancestor, which is where a new link would be created.
@@ -135,8 +152,13 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
         // stay where it is, so this mode is chosen rather than assumed.
         if (junctionMode) {
           if (dirInfo?.isSymbolicLink()) {
-            if (await exists(directory)) {
-              if (await fs.realpath(directory) === skill) continue;
+            const state = await checkJunction(directory, skill);
+            if (state === 'ready') continue;
+            if (state === 'unreadable') {
+              operations.push({ kind: 'junction', directory, skill, existing: true, repair: true });
+              continue;
+            }
+            if (state === 'foreign') {
               // A link into another checkout is that checkout's install, never displaced from here.
               conflicts.push(`Directory points elsewhere: ${directory} -> ${await fs.realpath(directory)}`);
               continue;
@@ -192,9 +214,11 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
       try { entries = await fs.readdir(target, { withFileTypes: true }); } catch (e) { if (e.code !== 'ENOENT') throw e; }
       for (const item of entries) {
         const directory = path.join(target, item.name);
-        if (names.has(item.name) || !(await lstat(directory))?.isSymbolicLink() || await exists(directory)) continue;
-        const pointed = path.resolve(target, (await fs.readlink(directory)).replace(/^\\\\\?\\/, ''));
-        if (within(pointed, [...real, ...targets, ...pruneRoots])) operations.push({ kind: 'prune', directory, pointed });
+        if (names.has(item.name) || !(await lstat(directory))?.isSymbolicLink()) continue;
+        const pointed = await linkDestination(directory);
+        if (within(pointed, [...real, ...targets, ...pruneRoots]) && !await exists(directory)) {
+          operations.push({ kind: 'prune', directory, pointed });
+        }
       }
     }
   }
@@ -248,17 +272,31 @@ async function applyOne(op) {
   }
   if (op.kind === 'junction') {
     await fs.mkdir(path.dirname(op.directory), { recursive: true });
+    if (op.repair && await checkJunction(op.directory, op.skill) !== 'unreadable') {
+      throw new Error('Link changed during reconciliation: ' + op.directory);
+    }
     const prepared = await linkBeside(op);
+    let backup;
     if (op.existing) {
       // The installed directory is preserved whole rather than compared away: a junction
       // displaces content it did not write, and differing bytes stay readable for review.
       const backupRoot = path.join(path.dirname(path.dirname(op.directory)), 'skill-link-backups.local');
       await fs.mkdir(backupRoot, { recursive: true });
-      const backup = path.join(backupRoot, path.basename(op.directory) + '-' + Date.now());
+      backup = path.join(backupRoot, path.basename(op.directory) + '-' + Date.now());
       await fs.rename(op.directory, backup);
       console.log(`Previous copy preserved: ${backup}`);
     }
-    await moveIntoPlace(prepared, op.directory, op.skill);
+    try {
+      await moveIntoPlace(prepared, op.directory, op.skill);
+      await fs.readFile(path.join(op.directory, 'SKILL.md'));
+    } catch (error) {
+      if (backup) {
+        const current = await lstat(op.directory);
+        if (current?.isSymbolicLink() && await linkDestination(op.directory) === op.skill) await removeLinkEntry(op.directory);
+        if (!await lstat(op.directory)) await fs.rename(backup, op.directory);
+      }
+      throw error;
+    }
     return;
   }
   if (op.kind === 'directory') {

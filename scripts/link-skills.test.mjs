@@ -188,6 +188,43 @@ test('a link is prepared beside its name before the entry it replaces moves, so 
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
+test('an unreadable junction needs a working owned target and a successful installed read', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'agenv-link-read-'));
+  try {
+    const repo = path.join(root, 'repo'), source = path.join(repo, 'skills/example');
+    const target = path.join(root, 'runtime'), installed = path.join(target, 'example');
+    const other = path.join(root, 'other'), foreign = path.join(target, 'other');
+    for (const dir of [source, target, other]) await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(source, 'SKILL.md'), 'trusted source');
+    execFileSync('git', ['init', repo], { stdio: 'ignore', windowsHide: true });
+    git(repo, 'add', 'skills');
+    await fs.symlink(await fs.realpath(source), installed, 'junction');
+    await fs.symlink(await fs.realpath(other), foreign, 'junction');
+    const script = fileURLToPath(new URL('./link-skills.mjs', import.meta.url));
+    const run = (code, failRead = false, ...args) => {
+      const preload = [
+        "import { promises as fs } from 'node:fs';",
+        'const stat = fs.stat, read = fs.readFile;',
+        'const bad = p => { throw Object.assign(Error(p), {code: ' + JSON.stringify(code) + '}) };',
+        'fs.stat = (p, ...args) => [process.env.BAD_LINK,process.env.FOREIGN_LINK].includes(p) ? bad(p) : stat(p, ...args);',
+        failRead ? 'fs.readFile = (p, ...args) => p.startsWith(process.env.BAD_LINK) ? bad(p) : read(p, ...args);' : '',
+      ].join('\n');
+      return execFileSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(preload),
+        script, '--source', source, '--target', target, '--link-mode', 'junction', '--prune', ...args],
+      { encoding: 'utf8', windowsHide: true, stdio: 'pipe', env: { ...process.env, BAD_LINK: installed, FOREIGN_LINK: foreign } });
+    };
+    const before = await fs.lstat(installed, { bigint: true });
+    assert.throws(() => run('EACCES', false, '--apply'));
+    assert.match(run('UNKNOWN'), /1 repairs/);
+    assert.throws(() => run('UNKNOWN', true, '--apply'));
+    assert.equal((await fs.lstat(installed, { bigint: true })).ino, before.ino, 'restore the previous entry on failed read');
+    assert.match(run('UNKNOWN', false, '--apply'), /PASS/);
+    assert.equal(await fs.readFile(path.join(installed, 'SKILL.md'), 'utf8'), 'trusted source');
+    assert.equal(await fs.realpath(foreign), await fs.realpath(other));
+    assert.match(linkSkills(source, target, '--link-mode', 'junction', '--prune'), /0 repairs/);
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('a name a skill lists under Former name keeps its scripts path through a folder that links only scripts', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'agenv-former-test-'));
   try {
