@@ -1,6 +1,27 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.129.0": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "scheduled sync reported success from a missing profile",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "feat",
+          "scope": "machine",
+          "subject": "registration lacked hardware and routing details",
+          "breaking": false,
+          "bullets": [
+            "Read adapters, selected routes, video memory and storage by disk",
+            "Deliver long inventory scripts intact over SSH"
+          ]
+        }
+      ]
+    },
     "0.128.17": {
       "commits": [
         {
