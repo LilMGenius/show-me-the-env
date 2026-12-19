@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.131.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "machine",
+          "subject": "transfer selected folders offline between computers",
+          "breaking": false,
+          "bullets": [
+            "Pack selected folders outside the profile and verify their inventory",
+            "Preview recovery and copy only missing items after approval",
+            "Keep credentials, links and cloud folders out of the transfer"
+          ]
+        }
+      ]
+    },
     "0.130.0": {
       "commits": [
         {
