@@ -33,6 +33,18 @@ export async function readSpecs(command, { timeoutMs = 90_000 } = {}) {
 
 const join = (items, one) => items.map(one).filter(Boolean).join('; ');
 
+// Register stable capabilities. Free space and negotiated rates belong to the live read.
+function capabilities(s) {
+  if (!s.routes) return undefined;
+  return {
+    board: s.board, chassis: s.chassis,
+    videoMemory: (s.videoMemory ?? []).map(({ name, mib }) => ({ name, mib })),
+    volumes: (s.volumes ?? []).map(({ drive, disk, model, bus, fs, totalGB }) => ({ drive, disk, model, bus, fs, totalGB })),
+    adapters: (s.adapters ?? []).map(({ name, media }) => ({ name, media })),
+    routes: { ipv4: s.routes.ipv4, ipv6: s.routes.ipv6 },
+  };
+}
+
 function memoryWords(modules) {
   if (!modules?.length) return undefined;
   const same = modules.every((m) => m.gb === modules[0].gb && m.mhz === modules[0].mhz);
@@ -53,7 +65,8 @@ export function registerRow(specs, { id, host, place, role, reach, state, now = 
     gpu: join(specs.gpus ?? [], (g) => g.name),
     storage: join(specs.disks ?? [], (d) => d.model + ' ' + d.gb + ' GB'),
     display: specs.display,
-    network: join(specs.adapters ?? [], (a) => a.name + (a.speed ? ' ' + a.speed : '')),
+    network: join(specs.adapters ?? [], (a) => a.name + (!specs.routes && a.speed ? ' ' + a.speed : '')),
+    hardware: capabilities(specs),
     host: host === 'local' ? hostname() : host, place, role, reach, state,
     source: 'agenv machine specs, read ' + now.toISOString().slice(0, 10),
   };
@@ -65,6 +78,7 @@ export function specsWords(specs) {
   const lines = [[specs.maker, specs.model].filter(Boolean).join(' ') + ' (' + [specs.os?.caption, specs.os?.version].filter(Boolean).join(' ') + '): ' + specs.ramGB + ' GB memory, ' + specs.cpu?.name + '.'];
   if (specs.gpus?.length) lines.push('Graphics: ' + join(specs.gpus, (g) => g.name) + '.');
   if (specs.disks?.length) lines.push('Storage: ' + join(specs.disks, (d) => d.model + ' ' + d.gb + ' GB') + '; free ' + join(specs.volumes ?? [], (v) => v.drive + ' ' + v.freeGB + ' of ' + v.totalGB + ' GB') + '.');
-  if (specs.adapters?.length) lines.push('Network: ' + join(specs.adapters, (a) => a.name + ' ' + a.speed) + '.');
+  if (specs.adapters?.length) lines.push('Network: ' + join(specs.adapters, (a) => [a.name, a.status, a.speed].filter(Boolean).join(' ')) + '.');
+  if (specs.routes) lines.push('Selected routes: IPv4 ' + specs.routes.ipv4 + ', IPv6 ' + specs.routes.ipv6 + '.');
   return lines;
 }

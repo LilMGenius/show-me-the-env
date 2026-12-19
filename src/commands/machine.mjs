@@ -73,7 +73,7 @@ async function reading(values, m) {
   if (host !== 'local') {
     try { ssh = await sshProgram(m.env); } catch (e) { throw new UsageError(e.message); }
   }
-  try { return await readSpecs(await powershellCommand({ host, ssh, script: specsScript(), env: m.env })); } catch (e) { throw new UsageError(e.message, EXIT.failure); }
+  try { return await readSpecs(await powershellCommand({ host, ssh, script: specsScript(), stream: true, env: m.env })); } catch (e) { throw new UsageError(e.message, EXIT.failure); }
 }
 
 async function detachCommand(m) {

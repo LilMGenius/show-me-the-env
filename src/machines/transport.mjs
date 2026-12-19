@@ -56,7 +56,12 @@ export async function transportFactory({ host, root, env = process.env }) {
 
 // A PowerShell run of a script, on another machine over ssh or on this one. The script travels as -EncodedCommand: a multi-line script
 // read from standard input is parsed line by line and was seen to end silently with no output when started from a run's lane.
-export async function powershellCommand({ host, ssh, script, env = process.env }) {
+export async function powershellCommand({ host, ssh, script, env = process.env, stream = false }) {
+  // Windows SSH can truncate a long command before PowerShell parses it. Keep the launcher constant.
+  if (host !== 'local' && stream) {
+    const read = '& ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd()))))';
+    return { executable: ssh, args: [...SSH_OPTIONS, host, 'powershell -NoProfile -NonInteractive -EncodedCommand ' + Buffer.from(read, 'utf16le').toString('base64')], input: Buffer.from(script, 'utf8').toString('base64') };
+  }
   const args = ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')];
   if (host !== 'local') return { executable: ssh, args: [...SSH_OPTIONS, host, 'powershell ' + args.join(' ')] };
   const system = env.SystemRoot ?? process.env.SystemRoot;

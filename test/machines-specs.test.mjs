@@ -24,12 +24,35 @@ const scratch = (t) => {
   return dir;
 };
 
+test('remote inventory sends the full read over stdin even when the command line would be truncated', async () => {
+  const opts = { host: 'lab', ssh: 'ssh', stream: true };
+  const script = specsScript();
+  const actual = await powershellCommand({ ...opts, script });
+  assert.deepEqual(actual.args, (await powershellCommand({ ...opts, script: 'short' })).args);
+  assert.equal(Buffer.from(actual.input, 'base64').toString('utf8'), script);
+});
+
 test('the specification line is read from output that carries other text around it, and a missing or broken line is an error', () => {
   const noisy = 'WARNING: something\n' + SPECS_MARKER + JSON.stringify(SPECS) + '\nmore\n';
   assert.deepEqual(parseSpecs(noisy), SPECS);
   assert.throws(() => parseSpecs('nothing here'), /did not answer/);
   assert.throws(() => parseSpecs(SPECS_MARKER + '{"ramGB":'), /did not answer/);
   assert.throws(() => parseSpecs(SPECS_MARKER + '{"model":"x"}'), /memory|ramGB/);
+});
+
+test('registration distinguishes an idle port, a selected link and a nonphysical route without retaining volatile readings', () => {
+  const sample = { ...SPECS, routes: { ipv4: 'Acme Wi-Fi', ipv6: 'other' }, board: 'Model-14', chassis: 2,
+    videoMemory: [{ name: 'GPU', mib: 16384 }], adapters: [
+      { name: 'Acme 2.5GbE', media: '802.3', status: 'Disconnected', speed: '0 bps' },
+      { name: 'Acme Wi-Fi', media: 'Native 802.11', status: 'Up', speed: '300 Mbps', ssid: 'private' }],
+    volumes: [{ drive: 'C:', disk: 0, model: 'SSD', bus: 'NVMe', fs: 'NTFS', totalGB: 480, freeGB: 220 }] };
+  const row = registerRow(sample, { id: 'test', host: 'runner' });
+  assert.deepEqual(row.hardware.routes, sample.routes);
+  assert.equal(row.hardware.volumes[0].disk, 0);
+  assert.equal(row.hardware.adapters.length, 2);
+  assert.equal(row.hardware.videoMemory[0].mib, 16384);
+  assert.doesNotMatch(JSON.stringify(row), /private|freeGB|300 Mbps/);
+  assert.equal(row.network, 'Acme 2.5GbE; Acme Wi-Fi');
 });
 
 test('a register row says in words what the machine has, and carries no serial number, user name or address', () => {
