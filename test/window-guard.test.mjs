@@ -85,3 +85,27 @@ test('window guard hook: PreToolUse denies through hookSpecificOutput and stays 
   assert.equal(broken.stdout, '');
 });
 
+test('interactive desktop tasks check the Windows action even when PowerShell resolves its path', () => {
+  const task = (setup, target) => [
+    setup,
+    "$action = New-ScheduledTaskAction -Execute " + target + " -Argument '-WindowStyle Hidden -File check.ps1'",
+    '$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited',
+  ].join('; ');
+  const probe = task("$exe = Join-Path $PSHOME 'powershell.exe'", '$Exe');
+  assert.match(windowedReason(probe), /headless/);
+  assert.match(windowedReason('ssh runner powershell -EncodedCommand ' + enc(probe)), /headless/);
+  assert.match(windowedReason(task('$bin = (Get-Command pwsh.exe).Source', '"$bin"')), /headless/);
+  assert.match(windowedReason(task('', 'node.exe')), /headless/);
+  assert.match(windowedReason(task('$bin = (Get-Command node.exe -CommandType Application).Source', '$bin')), /headless/);
+  assert.match(windowedReason(task('', '$unknown')), /headless/);
+  assert.equal(windowedReason(task("$exe = Join-Path $env:SystemRoot 'System32\\conhost.exe'", '$exe').replace('-WindowStyle', '--headless pwsh -WindowStyle')), null);
+  assert.equal(windowedReason(task("$exe = 'wscript.exe'", '$exe')), null);
+  assert.equal(windowedReason(task("$exe = 'powershell.exe'; $exe = 'wscript.exe'", '$exe')), null);
+  assert.equal(windowedReason(task('', 'notepad.exe')), null);
+  const viaHost = task("$exe='conhost.exe'; $flags='--headless pwsh.exe -File test.ps1'", '$exe').replace("'-WindowStyle Hidden -File check.ps1'", '$flags');
+  assert.equal(windowedReason(viaHost), null);
+  assert.match(windowedReason(viaHost.replace('--headless ', '')), /headless/);
+  assert.match(windowedReason(viaHost.replace('--headless ', '').replace('$flags;', '$flags # --headless;')), /headless/);
+  assert.equal(windowedReason(probe.replace('Interactive', 'ServiceAccount')), null);
+  assert.equal(windowedReason(probe.replace('; $principal', ' # windowed: user sign-in\n$principal')), null);
+});

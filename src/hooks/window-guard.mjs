@@ -18,7 +18,7 @@ const NODE_EVAL = /\bnode(?:\.exe)?["']?\s+(?:--\S+\s+)*(?:-e|--eval|-p|--print)
 const CHILD_CALL = /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork)\s*\(/;
 const TASK_INTERACTIVE = /\bNew-ScheduledTaskPrincipal\b[^\r\n;]*\s-LogonType\s+['"]?Interactive\b/i;
 const TASK_ACTION = /\bNew-ScheduledTaskAction\b[^\r\n;]*?\s-Execute\s+(?:"([^"]+)"|'([^']+)'|(\S+))/i;
-const CONSOLE_EXECUTABLE = /(?:^|[\\/])(?:powershell|pwsh|cmd)(?:\.exe)?$|\.(?:cmd|bat|ps1)$/i;
+const CONSOLE_EXECUTABLE = /(?:^|[\\/])(?:powershell|pwsh|cmd|node|python|bash)(?:\.exe)?$|\.(?:cmd|bat|ps1)$/i;
 // A command that only searches, prints or records text names a launch without running one.
 const READS_TEXT = /^\s*(?:&\s*)?['"]?(?:rg|grep|git|findstr|Select-String|sls|Get-Content|cat|type|echo|Write-Output|Write-Host)(?:\.exe)?['"]?(?:\s|$)/i;
 
@@ -47,16 +47,39 @@ function scripts(command) {
   return out;
 }
 
+// Task Scheduler allocates the terminal for the action, before the child's flags apply.
+// Resolve only simple local assignments, never execute PowerShell to inspect a command.
+function taskOpensConsole(token, bindings, line) {
+  let exe = token;
+  if (/^\$\w+$/.test(token)) {
+    const value = bindings.get(token.toLowerCase());
+    if (!value) return true;
+    const names = [...value.matchAll(/(?:^|[\s"'(\\/])([\w.-]+\.(?:exe|cmd|bat|ps1))(?=$|[\s"')])/gi)];
+    exe = names.at(-1)?.[1];
+    if (!exe) return true;
+  }
+  if (/(?:^|[\\/])conhost(?:\.exe)?$/i.test(exe)) {
+    const arg = /\s-Argument(?:s|List)?\s+(.+)/i.exec(line)?.[1] ?? '';
+    const variable = /^\$\w+/.exec(arg)?.[0];
+    const value = variable ? bindings.get(variable.toLowerCase()) : arg;
+    return !/^[\s('"@]*--headless\b/i.test(value ?? '');
+  }
+  return CONSOLE_EXECUTABLE.test(exe);
+}
+
 function reasonIn(text) {
   const lines = text.split(/\r?\n|;\s*(?=\S)/);
   const interactiveTask = TASK_INTERACTIVE.test(text);
+  const bindings = new Map();
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (/windowed:\s*\S/.test(line)) continue;
     if (interactiveTask) {
+      const binding = /^\s*(\$\w+)\s*=\s*(.+)/.exec(line);
+      if (binding) bindings.set(binding[1].toLowerCase(), binding[2]);
       const action = TASK_ACTION.exec(line);
       const executable = action && (action[1] ?? action[2] ?? action[3]);
-      if (executable && CONSOLE_EXECUTABLE.test(executable)) {
+      if (executable && taskOpensConsole(executable, bindings, line)) {
         return 'an interactive scheduled task opens its console before the child sees -WindowStyle Hidden: use wscript.exe or conhost.exe --headless as the task action';
       }
     }

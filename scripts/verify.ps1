@@ -633,7 +633,7 @@ if ($Mode -eq 'Live') {
     $consoleTasks = @(Get-ScheduledTask -TaskPath '\' -ErrorAction SilentlyContinue | Where-Object {
         $_.State -ne 'Disabled' -and $_.Principal.LogonType -eq 'Interactive'
     } | Where-Object {
-        @($_.Actions | Where-Object { $_.Execute -match '(?i)(^|[\\/])(powershell|pwsh|cmd)(\.exe)?"?$|\.(cmd|bat|ps1)"?$' }).Count -gt 0
+        @($_.Actions | Where-Object { $_.Execute -match '(?i)(^|[\\/])(powershell|pwsh|cmd|node|python|bash)(\.exe)?"?$|\.(cmd|bat|ps1)"?$' }).Count -gt 0
     } | ForEach-Object { $_.TaskName })
     Test-Check ($consoleTasks.Count -eq 0) 'no user scheduled task opens a console window'
     $consoleTasks | ForEach-Object { Write-Info ('starts a console directly; run it under conhost.exe --headless: ' + $_) }
