@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.129.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "repair unreadable junctions to verified skill sources",
+          "breaking": false,
+          "bullets": [
+            "Scope pruning to managed links before inspecting their destinations",
+            "Preserve the previous junction and restore it if the installed skill cannot be read",
+            "Exercise read failures, foreign links and permission errors in the CLI"
+          ]
+        }
+      ]
+    },
     "0.129.1": {
       "commits": [
         {

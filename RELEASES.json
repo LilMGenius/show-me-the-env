@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.129.2",
+      "tag": "v0.129.2",
+      "at": "2026-12-19T14:38:23+09:00",
+      "through": "507369e44cdcaa59469e9958db3c5635f6375db1",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "repair unreadable junctions to verified skill sources",
+          "breaking": false,
+          "sha": "507369e44cdcaa59469e9958db3c5635f6375db1"
+        }
+      ]
+    },
+    {
       "version": "0.129.1",
       "tag": "v0.129.1",
       "at": "2026-12-19T13:12:42+09:00",
