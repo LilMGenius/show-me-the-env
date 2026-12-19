@@ -1,0 +1,138 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const cli = fileURLToPath(new URL('../bin/agenv.mjs', import.meta.url));
+
+function fixture(t) {
+  const temp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'offline-transfer-'));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const home = path.join(temp, 'home');
+  const source = path.join(home, 'Photos');
+  const target = path.join(temp, 'target');
+  const folder = path.join(temp, 'snapshot');
+  fs.mkdirSync(source, { recursive: true });
+  fs.mkdirSync(target);
+  fs.writeFileSync(path.join(source, 'notes.txt'), 'keep me');
+  const env = { HOME: home, USERPROFILE: home, AGENV_STATE_ROOT: path.join(temp, 'state') };
+  if (process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
+  function run(code, ...args) {
+    const result = spawnSync(process.execPath, [cli, 'machine', 'transfer', ...args, '--json'], {
+      cwd: temp, env, encoding: 'utf8', windowsHide: true,
+    });
+    assert.equal(result.status, code, result.stderr + result.stdout);
+    return JSON.parse(result.stdout || result.stderr);
+  }
+  return { temp, home, source, target, folder, run };
+}
+
+test('offline CLI packs only the selected folders and restores missing files after review', (t) => {
+  const { temp, home, source, target, folder, run } = fixture(t);
+  fs.mkdirSync(path.join(home, 'Letters'));
+  fs.writeFileSync(path.join(home, 'Letters', 'second'), 'second');
+  fs.mkdirSync(path.join(source, 'Empty'));
+  fs.writeFileSync(path.join(home, 'other.txt'), 'unselected');
+  const packed = run(0, 'pack', folder, '--root', 'Photos', '--root', 'Letters');
+  assert.equal(packed.files, 2);
+  assert.equal(fs.existsSync(path.join(folder, '01-Files', 'other.txt')), false);
+  assert.equal(run(0, 'verify', folder).digest, packed.digest);
+  const preview = run(3, 'restore', folder, '--out', target);
+  assert.equal(preview.missing, 3);
+  assert.deepEqual(fs.readdirSync(target), []);
+  const other = path.join(temp, 'other');
+  fs.mkdirSync(other);
+  run(4, 'restore', folder, '--out', other, '--approve', preview.approval);
+  assert.deepEqual(fs.readdirSync(other), []);
+  run(4, 'restore', folder, '--out', target, '--approve', 'wrong');
+  assert.deepEqual(fs.readdirSync(target), []);
+  const done = run(0, 'restore', folder, '--out', target, '--approve', preview.approval);
+  assert.equal(done.copied, 3);
+  assert.equal(done.missing, 0);
+  assert.equal(fs.readFileSync(path.join(target, 'Photos', 'notes.txt'), 'utf8'), 'keep me');
+  assert(fs.statSync(path.join(target, 'Photos', 'Empty')).isDirectory());
+  assert.equal(run(0, 'restore', folder, '--out', target).same, 3);
+  assert(!fs.existsSync(path.join(temp, 'state')));
+});
+
+test('no implicit roots, profile options, remote paths or reused output folders', (t) => {
+  const { source, folder, run } = fixture(t);
+  run(2, 'pack', folder);
+  for (const rel of ['.', '../outside', 'Photos/..', 'Photos/.ssh', 'OneDrive/Photos', 'NUL']) {
+    run(2, 'pack', folder, '--root', rel);
+  }
+  run(2, 'pack', folder, '--root', 'Photos', '--include-secrets');
+  const refused = run(2, 'pack', folder, '--root', 'Photos', '--send', 'draft');
+  assert.match(refused.error, /machine transfer/);
+  run(2, 'pack', '//example.invalid/share', '--root', 'Photos');
+  run(2, 'pack', path.join(source, 'nested'), '--root', 'Photos');
+  assert(!fs.existsSync(folder));
+  assert(!fs.existsSync(path.join(source, 'nested')));
+  run(0, 'pack', folder, '--root', 'Photos');
+  run(2, 'pack', folder, '--root', 'Photos');
+  run(2, 'restore', folder);
+  run(0, 'verify', folder);
+});
+
+test('nested cloud folders, credential paths, secret-shaped content and links stay out', (t) => {
+  const { source, folder, target, run } = fixture(t);
+  for (const sub of ['OneDrive - Example', '.ssh', 'credentials', '.git', '.agenv', 'keys']) {
+    fs.mkdirSync(path.join(source, sub));
+    fs.writeFileSync(path.join(source, sub, 'private'), 'excluded');
+  }
+  for (const name of ['auth.json', 'account.key', '.env.test', 'tokens.json', 'access.pub', 'privateKey.json']) {
+    fs.writeFileSync(path.join(source, name), 'excluded');
+  }
+  fs.writeFileSync(path.join(source, 'ordinary.txt'), 'AGENV_CANARY_' + '12345678');
+  fs.symlinkSync(target, path.join(source, 'link'), 'junction');
+  fs.linkSync(path.join(source, 'auth.json'), path.join(source, 'other.txt'));
+  const pack = run(0, 'pack', folder, '--root', 'Photos');
+  assert.equal(pack.excluded, 15);
+  assert.doesNotMatch(fs.readFileSync(path.join(folder, '02-Reports', 'records.jsonl'), 'utf8'), /auth\.json|credentials|other\.txt/);
+  assert.deepEqual(fs.readdirSync(path.join(folder, '01-Files', 'Photos')), ['notes.txt']);
+  run(0, 'verify', folder);
+  run(2, 'pack', path.join(target, 'more'), '--root', 'Photos/link/sub');
+  fs.symlinkSync(source, path.join(target, 'Photos'), 'junction');
+  run(2, 'restore', folder, '--out', target);
+});
+
+test('a changed destination or corrupt payload cannot cause a partial restore', (t) => {
+  const { source, target, folder, run } = fixture(t);
+  fs.writeFileSync(path.join(source, 'a.txt'), 'first');
+  run(0, 'pack', folder, '--root', 'Photos');
+  const args = ['restore', folder, '--out', target];
+  const { approval } = run(3, ...args);
+  fs.mkdirSync(path.join(target, 'Photos'));
+  const current = path.join(target, 'Photos', 'notes.txt');
+  fs.writeFileSync(current, 'new work');
+  run(4, ...args, '--approve', approval);
+  assert.equal(fs.readFileSync(current, 'utf8'), 'new work');
+  assert(!fs.existsSync(path.join(target, 'Photos', 'a.txt')));
+  fs.writeFileSync(path.join(folder, '01-Files', 'Photos', 'notes.txt'), 'altered');
+  run(5, 'verify', folder);
+  run(5, ...args, '--approve', approval);
+  assert(!fs.existsSync(path.join(target, 'Photos', 'a.txt')));
+});
+
+test('a replacement receipt cannot authorize traversal or an excluded destination', (t) => {
+  const { folder, target, run } = fixture(t);
+  run(0, 'pack', folder, '--root', 'Photos');
+  const log = path.join(folder, '02-Reports', 'records.jsonl');
+  const end = path.join(folder, '02-Reports', 'receipt.json');
+  const row = JSON.parse(fs.readFileSync(log, 'utf8'));
+  const receipt = JSON.parse(fs.readFileSync(end, 'utf8'));
+  fs.appendFileSync(log, ' ');
+  run(5, 'verify', folder);
+  for (const rel of ['../outside', 'Photos/.ssh/item', 'Photos/OneDrive/item']) {
+    const text = JSON.stringify({ ...row, rel }) + '\n';
+    fs.writeFileSync(log, text);
+    receipt.digest = createHash('sha256').update(text).digest('hex');
+    fs.writeFileSync(end, JSON.stringify(receipt));
+    run(2, 'restore', folder, '--out', target, '--approve', receipt.digest);
+    assert.deepEqual(fs.readdirSync(target), []);
+  }
+});

@@ -22,6 +22,9 @@ const USAGE = [
   'usage: agenv machine bootstrap --key-file <public key file> [--also-allow <a.b.c.d/n>]... [--rule-name agenv-<name>]',
   '       agenv machine serve --key-file <public key file> [--minutes <n>] [--once] [--bind <address>] [--subnet <a.b.c.d/n>] [--port <n>] [--also-allow <a.b.c.d/n>]... [--open-firewall]',
   '       agenv machine detach',
+  '       agenv machine transfer pack <new folder> --root <home-relative folder> [--root <folder> ...]',
+  '       agenv machine transfer verify <folder>',
+  '       agenv machine transfer restore <folder> --out <destination> [--approve <digest>]',
   '       agenv machine lanes --host <ssh host | local> --runner-root <folder> --counts <1,3,6> [--lanes <n>] [--no-install] [--out <file>] <worktree> -- <command and arguments>',
   '       agenv machine specs --host <ssh host | local>',
   '       agenv machine browser-skill --host <ssh host | local> | --print',
@@ -217,6 +220,10 @@ export async function machineCommand(values, m) {
   const [sub, ...extra] = m.args ?? [];
   if (sub === 'lanes') return lanesCommand(values, m, extra);
   if (sub === 'skills') return skills(values, m, extra);
+  if (sub === 'transfer') {
+    const { transfer } = await import('../machines/transfer.mjs');
+    return transfer(values, m.home, extra);
+  }
   if (extra.length) throw new UsageError('unexpected argument: ' + extra[0] + '\n' + USAGE);
   if (sub === 'bootstrap') return bootstrap(values);
   if (sub === 'serve') return serve(values, m);

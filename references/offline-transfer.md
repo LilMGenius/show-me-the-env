@@ -1,0 +1,27 @@
+# Transfer selected folders offline
+
+Use a private local disk or removable drive. The transfer is separate from the profile. It does not contact another machine, run a sync job or change what save and load do. Files are stored as plaintext. Choose a disk you control and review the selected folders for sensitive material first.
+
+## Make a copy
+
+```sh
+agenv machine transfer pack ./trip --root Photos --root Documents/Letters
+agenv machine transfer verify ./trip
+```
+
+Each `--root` selects a folder below your home. Use forward slashes. Packing writes immediately to a new folder whose parent already exists. The transfer cannot be inside the selection. Keep the printed inventory SHA-256 separately. Carry the entire folder, including `01-Files` and `02-Reports`.
+
+The inventory counts exclusions. The command skips links, multiply linked files, special files, OneDrive folders, common build caches, profile and credential paths and files containing recognized secret patterns. This filter cannot identify every secret or a network mount presented as a local disk. Use only local, unsynced paths. Close applications that might edit the files while you copy them.
+
+## Verify and recover
+
+```sh
+agenv machine transfer verify ./trip
+agenv machine transfer restore ./trip --out ./recovered
+```
+
+Compare the inventory SHA-256 with the one you kept. Verification checks the receipt, listed files and empty directories. A matching checksum alone cannot tell you who created a transfer.
+
+Choose an existing destination outside the transfer folder. The preview reads the destination and writes nothing. Exit 3 means files or folders are missing. Review the destination and repeat the restore command with the printed `--approve` value. This approval binds the inventory, destination and missing paths. Matching files stay in place. A conflict or changed approval stops the restore with exit 4.
+
+The command never replaces or removes existing files. If a copy is interrupted, use a new folder for another pack. For a partial restore, run the preview again. If a file conflicts, keep it and choose another destination. Restore copies ordinary file contents and empty folders. It does not install applications or reproduce permissions.

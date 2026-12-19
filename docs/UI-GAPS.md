@@ -2,7 +2,7 @@
 
 Every agenv feature is meant to be operable from the browser screen (`agenv ui`, and the same screen in `agenv desktop`) as well as from the CLI. This list is the gap: each command and flag `agenv --help` prints (`bin/agenv.mjs`), with the subcommands each command's own usage names, against the screen in [`ui/src/`](../ui/src/) and the routes in [`src/ui/server.mjs`](../src/ui/server.mjs). Yes means the screen does what the CLI does; partly means it does part of it, or the value is fixed when `agenv ui` starts and cannot be changed on the screen; no means only the CLI does it, even where the screen shows the command line that does. The [roadmap](./ROADMAP.md#work) carries the work that closes it.
 
-The screen is one page. Its first view is the ledger of what differs between this machine and the profile, in the direction chosen (Load from profile, which it opens on, or Save to profile), with the plan's one approval after the ledger's last line and the plan sheet beside it holding the digest and the plan's details. Five sections open from it with one click: This machine, Profile tags and runs, Following profiles, Upkeep and Machines. Of 106 rows, 17 are yes, 9 partly and 80 no (34 commands and subcommands, 72 flags).
+The screen is one page. Its first view is the ledger of what differs between this machine and the profile, in the direction chosen (Load from profile, which it opens on, or Save to profile), with the plan's one approval after the ledger's last line and the plan sheet beside it holding the digest and the plan's details. Five sections open from it with one click: This machine, Profile tags and runs, Following profiles, Upkeep and Machines. Of 112 rows, 17 are yes, 9 partly and 86 no (37 commands and subcommands, 75 flags).
 
 When a command or flag is added to the help or a screen or route is added, its row changes in the same commit.
 
@@ -40,6 +40,9 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `machine register` | Keeps a computer's row in the register of machines | no | none; Machines shows its command line |
 | `machine skills pack` | Packs and signs a skill folder as a bundle | no | none; Machines shows its command line |
 | `machine skills install` | Installs a signed skill bundle after checking its signer | no | none; Machines shows its command line |
+| `machine transfer pack` | Copies selected personal folders to a new offline transfer | no | none |
+| `machine transfer verify` | Checks a transfer against its receipt | no | none |
+| `machine transfer restore` | Previews missing items and copies them after approval | no | none |
 | `hooks status` | Reports the Windows plugin hooks and changes nothing | no | none; Upkeep shows its command line |
 | `hooks patch` | Repairs the hooks that are not healthy and proves the result | no | none; Upkeep shows its command line |
 | `hooks heal` | Repairs silently, as the plugin's own hooks do | no | none |
@@ -98,7 +101,8 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `--bind` | machine serve: the address to listen on | no | none |
 | `--subnet` | machine serve: the network allowed to fetch | no | none |
 | `--port` | machine serve: the port to listen on | no | none |
-| `--root` | ignored: the folders holding repositories | no | none |
+| `--root` | Selects repository folders for ignored or home-relative folders for transfer pack | no | none |
+| `--out` | Selects the existing destination for transfer restore | no | none |
 | `--class` | ignored: the classes of files to keep | no | none |
 | `--classes` | ignored: a classes file of the person's own | no | none |
 | `--restore` | ignored: puts kept copies back | no | none |

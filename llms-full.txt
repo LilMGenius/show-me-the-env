@@ -1171,6 +1171,7 @@ Each job is weighed from the lightest rung up, and the verdict names what the ru
 | `agenv machine browser-skill` | Sets up the pinned BrowserSkill CLI, per-user `agenv-bsk-daemon-<hash>` task and store shortcut; checks the daemon and the extension in each configured agent Chrome profile. `--print` shows the steps and runs nothing | shipped |
 | `agenv machine fetch` | Brings a write session's branch home by the full commit id it reported, into `refs/agenv/handback/<12 hex>`; checks out, merges and signs nothing, and keeps nothing when the branch has moved past that id | shipped |
 | `agenv machine detach` | Stops the temporary server, removes the firewall rule it opened with --open-firewall and reads back that both are gone | shipped |
+| `agenv machine transfer` | [Copy, verify and restore selected folders offline](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md) without a profile or a runner | shipped |
 
 ## Owners
 
