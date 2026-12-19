@@ -15,6 +15,7 @@ import { EXIT } from '../schema.mjs';
 import { launchesOf, ownCopies, ownGlobals, readCopies } from '../own-copy.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
 import { tagSettings } from '../profile-tags.mjs';
+import { signingAgent } from '../profiles/files.mjs';
 import { checkScope, describeSkill, listProfile, listScopes, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
 import { heldKeys, signingAdapter } from '../signing.mjs';
 import { archiveFor, archiveValues, checkListArchives, checkToolArchives, describeArchive, listArchiveFor, parseToolArchives, placeListArchives, placeToolArchives, unusedLines } from '../tool-archive.mjs';
@@ -120,11 +121,20 @@ export async function load(values, m) {
   const scopeReport = (status, owned = copies.map(copyStatus((a) => (a.blocked ? 'blocked' : 'planned')))) => (scope ? { scope: { name: scope.name, file: scope.file, sha256: scope.sha256, ...(own ? { tools: owned } : {}), skills: receipts(status) } } : {});
   const planStatus = (s, a) => (s.satisfied ? 'satisfied' : a?.blocked ? 'blocked' : 'planned');
   const report = { plan: { digest: planned.digest, actions }, lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}), ...scopeReport(planStatus) };
+  const agent = scope ? null : signingAgent(profile);
+  if (agent && (!agent.declared || !existsSync(path.join(dataRoot, agent.entry.repo)))) {
+    report.warnings = [agent.collision && !agent.declared
+      ? 'The gpg-agent.conf mapping conflicts with the standard path. Check the profile before restoring signing settings.'
+      : 'No gpg-agent.conf in this signing profile. Agent settings are unchanged. Run agenv save on the configured source machine to capture them.'];
+  } else if (agent && planned.files.has('config:' + agent.entry.repo)) {
+    report.warnings = ['An active gpg-agent needs a reload to use new settings. Reloading clears its cached passphrases.'];
+  }
+  const agentLines = (report.warnings ?? []).map((message) => 'warning: ' + message);
   const derivedLines = planned.derived.map((d) => 'not copied: ' + d.repo + ', which ' + d.owner + ' makes again on this machine');
   const scopeLines = scope ? ['scope ' + scope.name + ' (' + scope.file + '): ' + scope.tools.length + ' tools, ' + scope.files.length + ' files, ' + [...scopedLists.values()].reduce((n, s) => n + s.size, 0) + ' list items, ' + skills.length + ' skills (' + skills.filter((s) => s.satisfied).length + ' already copied here)'] : [];
   const copyLines = copies.map((c) => c.id + ' ' + c.pin + ": agenv's own copy " + c.path + (c.version ? ' reports ' + c.version : ' is not here') + (c.others.length ? '; left as found: ' + c.others.map((o) => o.path + ' ' + (o.version ?? '(no version)')).join(', ') : ''));
-  const listLines = [...scopeLines, ...copyLines, ...derivedLines, ...unusedLines([...checked, ...checkedLists]), ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];
-  if (!actions.length) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, 'nothing to load; this machine already matches the ' + (scope ? 'scope ' + scope.name : 'profile')] };
+  const listLines = [...agentLines, ...scopeLines, ...copyLines, ...derivedLines, ...unusedLines([...checked, ...checkedLists]), ...lists.report.map((l) => 'list ' + l.key + ': ' + l.declared + ' declared, ' + l.present + ' present, ' + l.missing + ' to add' + (l.note ? ' (' + l.note + ')' : '') + (l.skipped?.length ? '; left to its tool: ' + l.skipped.join(', ') : ''))];
+  if (!actions.length) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, agentLines.length ? 'nothing else to load' : 'nothing to load; this machine already matches the ' + (scope ? 'scope ' + scope.name : 'profile')] };
   const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.archive ? describeArchive(a.archive) : '') + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : ''))];
   const next = approveCommand('load', { ...values, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'include-secrets', 'jobs', 'tool-archive'], planned.digest);
   if (!values.approve) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [...lines, 'to apply this plan run: ' + next.line] };
@@ -147,7 +157,7 @@ export async function load(values, m) {
     const launched = own ? new Map((await launchesOf(own, after.filter((c) => c.status === 'changed'), ctx)).map((c) => [c.id, c])) : new Map();
     const owned = after.map((c) => launched.get(c.id) ?? c);
     const warnings = owned.filter((c) => c.warning).map((c) => 'warning: ' + c.warning);
-    return { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, results, lines: [...results.map((r) => r.status + ' ' + r.summary), ...warnings] };
+    return { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, results, lines: [...agentLines, ...results.map((r) => r.status + ' ' + r.summary), ...warnings] };
   } catch (e) {
     if (e instanceof LoadError) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [e.message + '; to apply the current plan run: ' + next.line] };
     throw e;

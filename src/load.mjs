@@ -15,7 +15,7 @@ import { execute } from './executor.mjs';
 import { compilePlan } from './planner.mjs';
 import { fromPortable, TEXT_EXTENSIONS } from './portable.mjs';
 import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './profiles/codex.mjs';
-import { keepPaths, putPaths, readProfileFiles, sameAt, sameWithAppWrites } from './profiles/files.mjs';
+import { keepPaths, mergeAgentCache, putPaths, readProfileFiles, sameAt, sameWithAppWrites, signingAgent } from './profiles/files.mjs';
 import { fileDigest, ownedWrite } from './rollback.mjs';
 import { dayIn } from './profile-tags.mjs';
 import { retireKey } from './retired-plugins.mjs';
@@ -100,6 +100,7 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
   const softAfterTools = toolActs.map((t) => 'tool:' + t.id);
   const installing = new Set(toolActs.map((t) => t.id));
   const table = readProfileFiles();
+  const agent = signingAgent(profile, table);
   // A settings file is written after the list actions of the tool that owns it as well (measured
   // 2026-11-06: claude plugin install rewrote ~/.claude/settings.json after the load had written it).
   // And after every vendor installer the load runs through winget or Chocolatey, since one may write into
@@ -121,6 +122,9 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     // A profile writes only under the home, or the CLIProxyAPI home it names; a live path that
     // climbs out or is absolute elsewhere is refused before anything is planned.
     if (![home, cliProxyApiHome].filter(Boolean).some((root) => within(root, target))) throw new LoadError('outside-home', w.repo + ' would be written to ' + target + ', outside the home this load writes to');
+    if (agent?.declared && w.repo === agent.entry.repo && w.live === agent.entry.live && existsSync(target)) {
+      w.bytes = Buffer.from(mergeAgentCache(w.bytes.toString('utf8'), readFileSync(target, 'utf8')));
+    }
     if (w.repo === CODEX_CONFIG || w.repo === CODEX_HOOKS) {
       w.bytes = Buffer.from(codexSettings(w.repo, w.bytes.toString('utf8'), existsSync(target) ? readFileSync(target, 'utf8') : null));
     }

@@ -110,6 +110,38 @@ export function sameWithAppWrites(profileText, liveText, { generated, unordered 
   return digest(p) === digest(l);
 }
 
+// A signing profile may carry just the two ordinary cache intervals. Keep this host's
+// pinentry, SSH agent settings and comments when that is all the source supplied.
+export function mergeAgentCache(saved, local) {
+  const ttl = /^\s*(default-cache-ttl|max-cache-ttl)(?:\s+|=)(\d+)\s*$/;
+  const lines = saved.trim().split(/\r?\n/);
+  if (lines.length !== 2 || !lines.every((line) => ttl.test(line))) return saved;
+  const values = new Map(lines.map((line) => line.match(ttl).slice(1)));
+  if (values.size !== 2) return saved;
+  const eol = local.includes('\r\n') ? '\r\n' : '\n';
+  const seen = new Set();
+  let result = local.split(/\r?\n/).map((line) => {
+    const match = line.match(ttl);
+    if (!match) return line;
+    seen.add(match[1]);
+    return match[2] === values.get(match[1]) ? line : match[1] + ' ' + values.get(match[1]);
+  }).join(eol);
+  for (const [key, value] of values) if (!seen.has(key)) {
+    if (result && !result.endsWith('\n')) result += eol;
+    result += key + ' ' + value + eol;
+  }
+  return result;
+}
+
+// Older profiles can name signing keys even when Git ships gpg and there is no separate tool pin.
+export function signingAgent(profile, table) {
+  if (!profile.signingKeys?.keys?.length && !profile.tools?.some((t) => t.id === 'gpg')) return null;
+  const [entry] = profileEntries(['gpg'], table).files;
+  const declared = profile.files?.some((f) => f.repo === entry.repo && f.live === entry.live);
+  const collision = profile.files?.some((f) => f.repo === entry.repo || f.live === entry.live);
+  return { entry, declared, collision };
+}
+
 // The files and dirs a profile selecting these tools captures; the secret flag stays implied by
 // the secrets/ prefix, as the profile manifest carries it, and appWrites stays with the adapter,
 // which load reads by repo path.

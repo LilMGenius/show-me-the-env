@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { load } from '../src/commands/load.mjs';
+import { save } from '../src/commands/save.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { applyLoad, planLoad } from '../src/load.mjs';
 import { profileEntries } from '../src/profiles/files.mjs';
@@ -69,4 +71,91 @@ test('an agent config name does not grant access to another key store file or a 
   const saved = await prepareSave(w);
   assert.deepEqual(saved.preview.refused.map(({ repo }) => repo), [agent.repo, renamed.repo, disguised.repo]);
   assert.deepEqual(saved.preview.changes, []);
+});
+
+const signing = { signingKeys: { repo: 'secrets/gpg', keys: ['A'.repeat(40)] } };
+
+function commands(w, home = w.home) {
+  const flags = { 'data-root': w.dataRoot };
+  const machine = {
+    platform: process.platform, arch: process.arch, home, stateRoot: path.join(home, 'state'),
+    journal: () => openJournal({ stateRoot: path.join(home, 'state'), home }),
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+  };
+  return {
+    save: (values) => save({ ...flags, ...values }, machine),
+    load: (values) => load({ ...flags, ...values }, machine),
+  };
+}
+
+test('ordinary save upgrades a signing profile and one approved load restores the declared policy', async (t) => {
+  const w = world(t, signing);
+  const source = commands(w);
+  writeFileSync(path.join(w.home, '.gnupg', 'gpg-agent.conf'), config);
+  const preview = await source.save();
+  assert.deepEqual(preview.preview.changes.map((c) => c.path), [agent.repo, 'manifest.json']);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(w.dataRoot, 'manifest.json'))), signing);
+  assert.equal((await source.save({ approve: preview.preview.digest })).status, 'changed');
+  assert.deepEqual(JSON.parse(readFileSync(path.join(w.dataRoot, 'manifest.json'))), { ...signing, files: [agent] });
+  assert.equal((await source.save()).status, 'satisfied');
+  const home = path.join(w.root, 'fresh');
+  mkdirSync(home);
+  const target = commands(w, home);
+  assert.equal((await target.save()).status, 'satisfied', 'a fresh machine must not delete the saved file');
+  const plan = await target.load();
+  assert.equal(plan.plan.actions.length, 1);
+  assert.match(plan.warnings[0], /reload/);
+  assert.equal((await target.load({ approve: plan.plan.digest })).status, 'changed');
+  assert.equal(readFileSync(path.join(home, '.gnupg', 'gpg-agent.conf'), 'utf8'), config);
+  const again = await target.load();
+  assert.equal(again.status, 'satisfied');
+  assert.equal(again.warnings, undefined);
+});
+
+test('load reports missing signing settings in both the plan and the human result without inventing a TTL', async (t) => {
+  for (const profile of [signing, { ...signing, files: [agent] }]) {
+    const w = world(t, profile);
+    const result = await commands(w).load();
+    assert.equal(result.plan.actions.length, 0);
+    assert.match(result.warnings[0], /gpg-agent\.conf/);
+    assert.ok(result.lines.some((l) => l.includes('gpg-agent.conf')));
+    assert.ok(!result.lines.some((l) => l.includes('already matches')));
+  }
+  assert.equal((await commands(world(t, { files: [] })).load()).warnings, undefined);
+});
+
+test('automatic enrollment still refuses a hard link to the key store', async (t) => {
+  const w = world(t, signing);
+  const key = path.join(w.home, '.gnupg', 'private-keys-v1.d', 'dummy.key');
+  writeFileSync(key, 'synthetic key material');
+  linkSync(key, path.join(w.home, '.gnupg', 'gpg-agent.conf'));
+  const result = await commands(w).save();
+  assert.deepEqual(result.preview.refused.map((r) => r.repo), [agent.repo]);
+  assert.equal(result.status, 'failed');
+});
+
+test('restoring only the regular cache intervals leaves local SSH and pinentry settings alone', async (t) => {
+  const w = world(t, { ...signing, files: [agent] });
+  const local = path.join(w.home, '.gnupg', 'gpg-agent.conf');
+  const extra = '# local\r\ndefault-cache-ttl-ssh 120\r\npinentry-timeout 60\r\n';
+  writeFileSync(local, extra + 'default-cache-ttl 42\r\n');
+  mkdirSync(path.dirname(path.join(w.dataRoot, agent.repo)), { recursive: true });
+  writeFileSync(path.join(w.dataRoot, agent.repo), config);
+  const target = commands(w);
+  const plan = await target.load();
+  const applied = await target.load({ approve: plan.plan.digest });
+  assert.equal(applied.status, 'changed');
+  assert.equal(readFileSync(local, 'utf8'), extra + config.replaceAll('\n', '\r\n'));
+  assert.equal((await target.load()).status, 'satisfied');
+});
+
+test('a conflicting agent mapping is not silently replaced and an unrelated profile is untouched', async (t) => {
+  const w = world(t, { ...signing, files: [{ ...agent, repo: 'configs/custom/agent.conf' }] });
+  writeFileSync(path.join(w.home, '.gnupg', 'gpg-agent.conf'), config);
+  const result = await commands(w).save();
+  assert.equal(result.status, 'failed');
+  assert.equal(result.preview.changes.length, 0);
+  const plain = world(t, { files: [] });
+  writeFileSync(path.join(plain.home, '.gnupg', 'gpg-agent.conf'), config);
+  assert.equal((await commands(plain).save()).status, 'satisfied');
 });

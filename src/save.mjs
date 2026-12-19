@@ -15,7 +15,7 @@ import path from 'node:path';
 import { digest, sha256 } from './canonical.mjs';
 import { collectRecords } from './collect.mjs';
 import { TEXT_EXTENSIONS, toPortable } from './portable.mjs';
-import { pickPaths, stripPaths } from './profiles/files.mjs';
+import { pickPaths, signingAgent, stripPaths } from './profiles/files.mjs';
 import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './profiles/codex.mjs';
 import { CPA_CONFIG, cpaOutputCapViolations } from './profiles/cpa-output-cap.mjs';
 import { neverSaved } from './profiles/save-policy.mjs';
@@ -106,11 +106,17 @@ function capture({ dataRoot, profile, home, includeSecrets = false, lists = {}, 
     }
     entries.push({ repo, bytes, attempts: got.attempts, live, rewrite, omit, only, keyMaterial, seen: got.seen });
   };
+  const agent = signingAgent(profile);
   for (const f of profile.files ?? []) {
     if (f.windowsOnly && platform !== 'win32') { skipped.push({ repo: f.repo, reason: 'windows only' }); continue; }
     if (f.repo.startsWith('secrets/') && !includeSecrets) { authRequirements.push({ repo: f.repo, adapterId: f.repo.split('/')[1], kind: 'login' }); continue; }
     const live = expand(f.live);
     if (!existsSync(live)) {
+      // A save on a new signing host before its first load must not delete the source policy.
+      if (f.optional && agent?.declared && f.repo === agent.entry.repo) {
+        skipped.push({ repo: f.repo, reason: 'no local agent settings; kept the saved copy' });
+        continue;
+      }
       if (f.optional) { entries.push({ repo: f.repo, bytes: null }); continue; }
       failures.push({ repo: f.repo, reason: 'missing live source ' + f.live });
       continue;

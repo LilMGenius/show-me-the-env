@@ -7,7 +7,8 @@ import { whichAll } from '../adapters.mjs';
 import { sha256 } from '../canonical.mjs';
 import { builtinRegistry, inspect } from '../inventory.mjs';
 import { pinConflicts, readLists, toolOwnedPackages } from '../lists.mjs';
-import { run } from '../runtime.mjs';
+import { signingAgent } from '../profiles/files.mjs';
+import { expandTokens, run } from '../runtime.mjs';
 import { commitSave, prepareSave, preview, SaveError } from '../save.mjs';
 import { EXIT } from '../schema.mjs';
 import { exportSigning } from '../signing.mjs';
@@ -46,6 +47,13 @@ export async function save(values, m) {
     const inventory = await inspect({ registry, select: ids, ctx: { env: m.env, platform: m.platform, home: m.home } });
     profile = withTools(saved, ids, inventory, (id) => Boolean(registry.get(id)?.lifecycle));
     checkPins(profile);
+  } else {
+    const agent = signingAgent(saved);
+    if (agent && !agent.collision && existsSync(expandTokens(agent.entry.live, { home: m.home, windows: m.platform === 'win32' }))) {
+      profile = { ...saved, files: [...(saved.files ?? []), agent.entry] };
+    }
+  }
+  if (profile !== saved) {
     const now = readFileSync(manifest, 'utf8');
     const next = JSON.stringify(profile, null, 2) + '\n';
     if (next !== now) manifestBytes = Buffer.from(next);
