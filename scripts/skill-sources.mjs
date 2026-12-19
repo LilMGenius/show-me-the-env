@@ -81,9 +81,30 @@ function originOf(dir, env) {
   return r.status === 0 ? r.stdout.trim() : '';
 }
 
+// A live skill can have a published worktree beside an editable checkout, or the managed worktree of a receiver.
+// Only use an actual linked worktree of the expected repository. Neither stale desktop edits nor an unrelated
+// folder of the same name should become the runtime. Publication still reads the upstream checkout's origin/main.
+function runtimeCheckout(checkout, runnerRoot, publishing) {
+  const name = path.basename(checkout);
+  const linked = (dir, common) => {
+    const gitFile = path.join(dir, '.git');
+    if (!here(gitFile) || !lstatSync(gitFile).isFile()) return false;
+    const line = readFileSync(gitFile, 'utf8').trim();
+    if (!line.startsWith('gitdir: ')) return false;
+    const gitDir = path.resolve(dir, line.slice(8));
+    return path.relative(path.join(common, 'worktrees'), path.dirname(gitDir)) === '' && here(path.join(gitDir, 'HEAD'));
+  };
+  if (runnerRoot && !publishing) {
+    const deployed = path.join(runnerRoot, 'skill-src', name);
+    if (linked(deployed, path.join(runnerRoot, name + '.git'))) return deployed;
+  }
+  const published = path.join(path.dirname(checkout), '.published', name);
+  return linked(published, path.join(checkout, '.git')) ? published : checkout;
+}
+
 // The local half of discovery: the candidate checkout of each repository under the roots, what was skipped or excluded on the way,
 // and the alerts that need no GitHub read. It never calls GitHub, so a scope resolves from it on a machine image with no GitHub access.
-export function scan({ skillLinks = {}, home, env = process.env }) {
+export function scan({ skillLinks = {}, home, env = process.env, publishing = false }) {
   const d = skillLinks.discover ?? {};
   const roots = (d.roots ?? []).map((r) => expandHome(r, home));
   const owners = new Set((d.owners ?? []).map(lower));
@@ -100,12 +121,13 @@ export function scan({ skillLinks = {}, home, env = process.env }) {
     let entries;
     try { entries = readdirSync(root, { withFileTypes: true }); } catch { alerts.push({ kind: 'root', message: 'the discover root ' + root + ' is not here, so nothing under it is linked' }); continue; }
     for (const e of entries.filter((x) => x.isDirectory()).sort(byName)) {
-      const checkout = path.join(root, e.name);
+      let checkout = path.join(root, e.name);
       if (!here(path.join(checkout, '.git'))) continue;
       if (lower(e.name).endsWith('.local')) { skipped.push({ checkout, cause: CAUSES.local }); continue; }
       const repo = gitHubRepo(originOf(checkout, env));
       if (!repo || !owners.has(lower(repo.owner))) { skipped.push({ checkout, cause: CAUSES.owner, ...(repo ? { repository: repo.owner + '/' + repo.name } : {}) }); continue; }
       const repository = repo.owner + '/' + repo.name;
+      checkout = runtimeCheckout(checkout, skillLinks.runners?.root, publishing);
       const problems = [];
       const shipping = skillFolders(checkout, (message) => problems.push(message)).map((dir) => ({ dir, skills: findSkills(dir) })).filter((f) => f.skills.length);
       if (!shipping.length) { skipped.push({ checkout, cause: CAUSES.none, repository }); continue; }
@@ -233,9 +255,9 @@ export function discoverSync({ skillLinks = {}, home, env = process.env }) {
 }
 
 // The same, with the GitHub reads made at once.
-export async function discover({ skillLinks = {}, home, env = process.env }) {
+export async function discover({ skillLinks = {}, home, env = process.env, publishing = false }) {
   if (!skillLinks.discover) return listed({ skillLinks, home });
-  const scanned = scan({ skillLinks, home, env });
+  const scanned = scan({ skillLinks, home, env, publishing });
   const cmd = scanned.candidates.length ? ghCommand(env) : null;
   return finish(scanned, await Promise.all(scanned.candidates.map((c) => readAsync(cmd, c, env))));
 }

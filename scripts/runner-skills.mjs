@@ -37,6 +37,20 @@ try {
 } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
 const dataRoot = () => values['data-root'] ?? process.env.AGENV_DATA_ROOT ?? path.join(os.homedir(), '.agenv');
 
+// Keep the configured alias in reports. A publisher that is itself a runner uses the local transport only for
+// its own registered alias. No localhost SSH alias, second install or separate machine-specific profile is needed.
+function ownAlias() {
+  if (!values['data-root'] && !process.env.AGENV_DATA_ROOT) return;
+  const file = path.join(dataRoot(), 'secrets', 'machines.json');
+  if (!fs.existsSync(file)) return;
+  const { machines } = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  const matches = (machines ?? []).filter((m) => m.host?.toLowerCase() === os.hostname().toLowerCase());
+  if (matches.length > 1) throw new Error('multiple machine registrations for this host');
+  return matches[0]?.reach?.ssh;
+}
+const alias = ownAlias();
+const isLocal = (host) => host === 'local' || host === alias;
+
 // The last run in the task's log, read against the runners and installs the profile names. Every line a run writes opens with the
 // Seoul time it was written; a line without one is what the run printed on a refusal (a usage error, a source with no origin/main).
 function logCheck(file) {
@@ -60,7 +74,7 @@ function logCheck(file) {
   }
   // The machine that runs the task installs from its own checkouts in the same run and writes the host local, unless the profile
   // names local as a runner, which already reads its install lines.
-  const machines = installs.length && !hosts.includes('local') ? [...hosts, 'local'] : hosts;
+  const machines = installs.length && !hosts.some(isLocal) ? [...hosts, 'local'] : hosts;
   for (const host of machines) {
     const own = timed.filter((l) => l.text.startsWith(host + ' ')).map((l) => l.text);
     if (!own.length && (hosts.includes(host) || !timed.length)) { if (timed.length) problems.push(host + ': no result in the last run'); continue; }
@@ -82,7 +96,7 @@ async function profileSources() {
   const manifest = JSON.parse(fs.readFileSync(path.join(dataRoot(), 'manifest.json'), 'utf8'));
   if (!manifest.skillLinks?.discover) return { sources: (manifest.skillLinks?.sources ?? []).map((s) => s.replaceAll('{HOME}', home)) };
   const { discover } = await import(new URL('./skill-sources.mjs', import.meta.url).href);
-  const found = await discover({ skillLinks: manifest.skillLinks, home: os.homedir() });
+  const found = await discover({ skillLinks: manifest.skillLinks, home: os.homedir(), publishing: true });
   const kept = found.linked.filter((l) => !(values.exclude ?? []).some((x) => x === path.basename(l.checkout) || x.toLowerCase() === l.name.toLowerCase()));
   return { sources: kept.flatMap((l) => l.sources), discovered: true, collisions: found.collisions, alerts: found.alerts };
 }
@@ -154,7 +168,7 @@ if (values['dry-run']) { say('dry run: would sync', expected.length, 'skills to'
 const tool = (name) => { const g = path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git', 'usr', 'bin', name + '.exe'); return fs.existsSync(g) ? g : name; };
 const ssh = tool('ssh'), scp = tool('scp');
 const clean = (s) => String(s ?? '').replace(/#< CLIXML[\s\S]*$/, '').trim();
-const isLocal = (host) => host === 'local';
+
 const ps = (host, script, timeout = 900000) => {
   const shell = ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from("$ProgressPreference='SilentlyContinue'; " + script, 'utf16le').toString('base64')];
   const options = { encoding: 'utf8', windowsHide: true, timeout };
@@ -264,7 +278,7 @@ for (const host of hosts) {
 // This machine loads the profile and runs this task, and its sessions need each install as much as a runner's: on 2026-12-10 the
 // runners held a harness install and this machine did not, until a person ran the script by hand. The script runs in the source's
 // own checkout, which this machine's skill links point at; a profile naming local as a runner already ran it above.
-if (!hosts.includes('local')) for (const { name, script } of installs) {
+if (!hosts.some(isLocal)) for (const { name, script } of installs) {
   const { repo, sha } = plan.find((p) => p.name === name);
   if (git(['-C', repo, 'rev-parse', 'HEAD']).stdout.trim() !== sha) {
     say('local', 'FAIL install', name, 'source differs from the published commit', sha);

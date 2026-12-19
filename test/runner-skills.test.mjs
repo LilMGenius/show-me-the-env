@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { scan } from '../scripts/skill-sources.mjs';
 
 const SCRIPT = path.resolve(import.meta.dirname, '../scripts/runner-skills.mjs');
 const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
@@ -20,6 +21,24 @@ function checkout(root, name, skills) {
   git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
   return path.join(repo, 'skills');
 }
+
+test('a registered receiver links its deployed worktree while publication reads the upstream worktree', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-delivery-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = path.dirname(checkout(root, 'sample', ['one']));
+  assert.equal(git(repo, 'remote', 'add', 'origin', 'https://github.com/example/sample.git').status, 0);
+  const published = path.join(root, '.published', 'sample');
+  const deployed = path.join(root, 'runner', 'skill-src', 'sample');
+  assert.equal(git(repo, 'worktree', 'add', '-q', '--detach', published, 'HEAD').status, 0);
+  const skillLinks = { discover: { roots: [root], owners: ['example'] }, runners: { root: path.join(root, 'runner') } };
+  const source = (publishing) => scan({ skillLinks, home: root, publishing }).candidates[0].checkout;
+  assert.equal(source(false), published);
+  const bare = path.join(root, 'runner', 'sample.git');
+  assert.equal(git(repo, 'clone', '-q', '--bare', repo, bare).status, 0);
+  assert.equal(git(bare, 'worktree', 'add', '-q', '--detach', deployed, 'HEAD').status, 0);
+  assert.equal(source(false), deployed);
+  assert.equal(source(true), published);
+});
 
 test('a dry run plans every profile source at its origin/main, leaves an excluded checkout out and touches no runner', (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-runner-skills-'));
@@ -251,7 +270,10 @@ test('one checkout supplies installs and skills, and a stale publisher cannot re
   git(repo, 'add', '.');
   git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'installer');
   git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
-  const args = ['--host', 'local', '--root', root, '--source', src];
+  const data = path.join(home, 'profile');
+  mkdirSync(path.join(data, 'secrets'), { recursive: true });
+  writeFileSync(path.join(data, 'secrets', 'machines.json'), JSON.stringify({ machines: [{ host: os.hostname(), reach: { ssh: 'self-alias' } }] }));
+  const args = ['--host', 'self-alias', '--root', root, '--source', src, '--data-root', data];
   const env = { HOME: home, USERPROFILE: home };
   const sync = run([...args, '--install', 'alpha=scripts/install.mjs'], env);
   assert.equal(sync.status, 0, sync.stdout + sync.stderr);
