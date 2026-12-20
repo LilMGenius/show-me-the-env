@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.133.12",
+      "tag": "v0.133.12",
+      "at": "2026-12-20T22:23:23+09:00",
+      "through": "710fb9c95aaf4d69f5a5869c9375c76f21d3dfc6",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "launchers",
+          "subject": "npm updates left Desktop links on the old inode",
+          "breaking": false,
+          "sha": "710fb9c95aaf4d69f5a5869c9375c76f21d3dfc6"
+        }
+      ]
+    },
+    {
       "version": "0.133.11",
       "tag": "v0.133.11",
       "at": "2026-12-20T22:08:59+09:00",

@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.133.12": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "launchers",
+          "subject": "npm updates left Desktop links on the old inode",
+          "breaking": false,
+          "bullets": [
+            "Reconnect a standalone Windows launcher when its bytes match the installed release",
+            "Verify the real npm lifecycle and preserve edited or independently linked launchers"
+          ]
+        }
+      ]
+    },
     "0.133.11": {
       "commits": [
         {
