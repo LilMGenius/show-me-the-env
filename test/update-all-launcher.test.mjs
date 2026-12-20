@@ -312,16 +312,36 @@ test('Tools runs a manager route in place and fails naming each pinned tool no r
 });
 
 test('Packages runs each list manager over everything it holds and names a list nothing here updates', (t) => {
-  const profile = { packageLists: { uvTools: ['tool-a python=3.12'], dotnetTools: ['tool-b'], bunGlobals: ['c'], wingetPackages: ['Example.D'], condaEnvs: ['env-e'], madeUpList: ['f'], chocoPackages: [] } };
+  const profile = { packageLists: { uvTools: ['tool-a python=3.12'], dotnetTools: ['tool-b'], wingetPackages: ['Example.D'], condaEnvs: ['env-e'], madeUpList: ['f'], chocoPackages: [] } };
   const fakes = lines('function uv { Record ("uv " + ($args -join " ")); $global:LASTEXITCODE = 0 }', 'function dotnet { Record ("dotnet " + ($args -join " ")); $global:LASTEXITCODE = 3 }');
   const r = maintainRun(t, { profile, fakes, args: '-Scope Packages -Mode Apply' });
   assert.equal(r.status, 1, r.out);
   assert.deepEqual(r.calls, ['uv tool upgrade --all', 'dotnet tool update --global --all']);
-  assert.match(r.out, /packageLists\.bunGlobals \(1 listed\): profile-scoped bun global updates are not implemented; no bun packages were changed/);
   assert.match(r.out, /packageLists\.wingetPackages \(1 listed\): the Winget scope updates it/);
   assert.match(r.out, /packageLists\.condaEnvs \(1 listed\): a conda environment is recreated from its exported file/);
   assert.match(r.out, /packageLists\.madeUpList \(1 listed\): maintain\.ps1 knows no command that updates it/);
   assert.match(r.out, /packageLists\.dotnetTools \(1 listed\): dotnet tool update --global --all exited 3/);
+});
+
+test('Packages audits and updates only the selected globals already installed by Bun', (t) => {
+  const fakes = lines(
+    'function bun {',
+    '  Record ("bun " + ($args -join " "))',
+    '  $global:LASTEXITCODE = 0',
+    '  if (($args -join " ") -eq "pm ls -g") { "global node_modules (2 installed)"; "├── @demo/selected@1.0.0"; "└── machine-only@1.0.0" }',
+    '}',
+  );
+  const profile = { packageLists: { bunGlobals: ['@demo/selected', 'missing'] } };
+  const audit = maintainRun(t, { profile, fakes, args: '-Scope Packages -Mode Audit' });
+  assert.equal(audit.status, 0, audit.out);
+  assert.deepEqual(audit.calls, ['bun pm ls -g', 'bun update --global --latest --dry-run @demo/selected']);
+  assert.match(audit.out, /missing is not installed; agenv load installs it/);
+  const apply = maintainRun(t, { profile, fakes, args: '-Scope Packages -Mode Apply' });
+  assert.equal(apply.status, 0, apply.out);
+  assert.deepEqual(apply.calls, ['bun pm ls -g', 'bun update --global --latest @demo/selected']);
+  const absent = maintainRun(t, { profile: { packageLists: { bunGlobals: ['missing'] } }, fakes, args: '-Scope Packages -Mode Apply' });
+  assert.equal(absent.status, 0, absent.out);
+  assert.deepEqual(absent.calls, ['bun pm ls -g']);
 });
 
 test('every package list a profile can hold is one maintain.ps1 knows how to update', async (t) => {
