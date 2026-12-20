@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.133.9": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "packages",
+          "subject": "limit updates to installed profile selections",
+          "breaking": false,
+          "bullets": [
+            "Reuse the profile inventory readers and managed command runner for Audit and Apply",
+            "Preserve uv sources and pinned Rust toolchains, and report absent selections for load",
+            "Exercise the PowerShell entry point with disposable package managers"
+          ]
+        }
+      ]
+    },
     "0.133.8": {
       "commits": [
         {
