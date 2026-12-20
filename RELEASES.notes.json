@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.134.6": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "sync",
+          "subject": "keep UTF-8 in the scheduled runner log",
+          "breaking": false,
+          "bullets": [
+            "Set the scheduler PowerShell console encoding before decoding redirected Node output",
+            "Exercise Korean log output and the native exit status through the generated Windows task action"
+          ]
+        }
+      ]
+    },
     "0.134.5": {
       "commits": [
         {

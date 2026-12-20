@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.134.6",
+      "tag": "v0.134.6",
+      "at": "2026-12-21T06:09:41+09:00",
+      "through": "f57579910e34c0371575d3e8419522065bf25ef6",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "sync",
+          "subject": "keep UTF-8 in the scheduled runner log",
+          "breaking": false,
+          "sha": "f57579910e34c0371575d3e8419522065bf25ef6"
+        }
+      ]
+    },
+    {
       "version": "0.134.5",
       "tag": "v0.134.5",
       "at": "2026-12-21T05:57:59+09:00",
