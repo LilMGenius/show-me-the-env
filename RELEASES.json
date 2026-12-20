@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.133.13",
+      "tag": "v0.133.13",
+      "at": "2026-12-20T22:32:19+09:00",
+      "through": "8ec5ed6db6558dfe7b2bc0452f59ec87b4e440b0",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "launchers",
+          "subject": "npm still held the previous launcher at postinstall",
+          "breaking": false,
+          "sha": "8ec5ed6db6558dfe7b2bc0452f59ec87b4e440b0"
+        }
+      ]
+    },
+    {
       "version": "0.133.12",
       "tag": "v0.133.12",
       "at": "2026-12-20T22:23:23+09:00",

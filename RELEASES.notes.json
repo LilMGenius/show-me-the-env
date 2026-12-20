@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.133.13": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "launchers",
+          "subject": "npm still held the previous launcher at postinstall",
+          "breaking": false,
+          "bullets": [
+            "Relink a matching Desktop launcher while its only peer is npm's retired package",
+            "Exercise a real npm upgrade from the previously linked package"
+          ]
+        }
+      ]
+    },
     "0.133.12": {
       "commits": [
         {
