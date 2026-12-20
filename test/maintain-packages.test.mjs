@@ -64,6 +64,7 @@ test('Packages Audit reads installed selections and previews the named commands 
   assert.deepEqual(r.writes, ['bun update --global --latest --dry-run @demo/selected']);
   assert.ok(r.calls.includes('dotnet tool list -g'));
   assert.match(r.out, /dotnet tool update --global tool\.b/i);
+  assert.equal(r.out.split('rustup update --no-self-update ' + stable).length - 1, 1, r.out);
   assert.match(r.out, /missing is not installed; agenv load installs it/);
   assert.doesNotMatch(r.out, /example\.invalid|other/);
 });

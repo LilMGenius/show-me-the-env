@@ -67,9 +67,10 @@ for (const [key, requested] of Object.entries(profile.packageLists ?? {})) {
     }
     const argv = route.command(name);
     const command = argv.join(' ');
-    console.log(label + command);
-    if (ran.has(command) || (mode === 'Audit' && key !== 'bunGlobals')) continue;
+    if (ran.has(command)) continue;
     ran.add(command);
+    console.log(label + command);
+    if (mode === 'Audit' && key !== 'bunGlobals') continue;
     const r = await runManagedCommand(ctx, argv, { fresh: true, timeoutMs: list.timeoutMs, env: key === 'pnpmGlobals' ? pnpmEnv(ctx) : {} });
     if (r.text) process.stdout.write(r.text);
     if (r.err) process.stderr.write(r.err);
