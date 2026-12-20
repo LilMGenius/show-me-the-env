@@ -311,6 +311,23 @@ test('Tools runs a manager route in place and fails naming each pinned tool no r
   assert.match(apply.out, /app-tool 1\.0\.0 pin=1\.0\.0 route=self: the app updates itself/);
 });
 
+test('Tools reports absent tools for load and still fails a broken detection', (t) => {
+  const tools = [{ id: 'missing-tool', pin: '1.0.0', version: null, route: 'absent', reason: 'not installed here; agenv load installs it at its pin' }];
+  for (const mode of ['Audit', 'Apply']) {
+    const result = maintainRun(t, { routes: { tools, failures: [] }, args: `-Scope Tools -Mode ${mode}` });
+    assert.equal(result.status, 0, result.out);
+    assert.match(result.out, /missing-tool - pin=1\.0\.0 route=absent: not installed here; agenv load installs it at its pin/);
+    assert.deepEqual(result.calls, []);
+  }
+
+  const failures = [{ id: 'missing-tool', message: 'detection failed: fixture could not read the installed version' }];
+  const result = maintainRun(t, { routes: { tools, failures }, args: '-Scope Tools -Mode Audit' });
+  assert.equal(result.status, 1, result.out);
+  assert.match(result.out, /missing-tool: detection failed: fixture could not read the installed version/);
+  assert.doesNotMatch(result.out, /not installed here/);
+  assert.deepEqual(result.calls, []);
+});
+
 test('Plugins refreshes marketplaces and updates what the profile enables, leaving pinned and built-in ones', (t) => {
   const profile = {
     claudePlugins: { marketplaces: { 'market-one': 'github:example/market-one' }, enabled: ['alpha@market-one', 'beta@market-one', 'gamma@builtin'] },

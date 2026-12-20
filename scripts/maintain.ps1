@@ -289,8 +289,8 @@ Invoke-Scope 'Winget' {
 
 # Every tool the profile pins and the route that updates it (update-routes.mjs). A route whose manager
 # updates in place to what it offers (Homebrew, apt, snap) runs here; winget, npm and plugin routes run in
-# their scopes. A tool no route here reaches fails the scope by name with the reason, since agenv cannot
-# update it on this machine.
+# their scopes. Missing tools are reported for load. Detection failures and installed tools that need
+# an update without an available route fail the scope.
 Invoke-Scope 'Tools' {
     $routes = Get-UpdateRoutes
     $failed = [Collections.Generic.List[string]]::new()
@@ -303,6 +303,15 @@ Invoke-Scope 'Tools' {
             'plugin' { Write-Output ($line + ' (Plugins scope)') }
             'covered' { Write-Output ($line + ' (its own scope)') }
             'self' { Write-Output ($line + ': ' + $t.reason) }
+            'absent' {
+                $detectionFailures = @($routes.failures | Where-Object id -eq $t.id)
+                if ($detectionFailures.Count) {
+                    foreach ($failure in $detectionFailures) { Write-Output ($t.id + ': ' + $failure.message) }
+                    $failed.Add($t.id)
+                } else {
+                    Write-Output ($line + ': ' + $t.reason)
+                }
+            }
             'command' {
                 Write-Output ($line + ': ' + (@($t.steps | ForEach-Object { $_.run -join ' ' }) -join '; '))
                 if ($Mode -ne 'Apply') { break }
