@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run } from '../src/runtime.mjs';
 import { matchesAllowlist } from '../scripts/package-check.mjs';
+import { snapshotDefaults } from '../src/profiles/snapshot.mjs';
 
 const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'agenv.mjs');
 function tmp(t, label) {
@@ -85,6 +86,43 @@ test('a command that needs a profile without one exits 2 and names the fix', asy
   const r = await cli('load');
   assert.equal(r.exit, 2);
   assert.match(r.out + r.err, /--data-root|AGENV_DATA_ROOT/);
+});
+
+test('bare load previews the existing snapshot and pins approval across environment changes', async (t) => {
+  const { cli, home, dataRoot, env } = world(t);
+  const root = snapshotDefaults(home).localPath;
+  cpSync(dataRoot, root, { recursive: true });
+  const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  manifest.files.push({ repo: 'configs/tool/optional.json', live: '{HOME}/.tool/optional.json', optional: true });
+  put(root, 'manifest.json', JSON.stringify(manifest));
+  const before = digestTree(home);
+  const preview = await cli('load', '--json');
+  assert.equal(preview.exit, 3, preview.out + preview.err);
+  const explicit = await cli('load', '--data-root', root, '--json');
+  assert.equal(preview.json.plan.digest, explicit.json.plan.digest);
+  assert.deepEqual(preview.json.next, ['agenv', 'load', '--data-root', root, '--approve', preview.json.plan.digest]);
+  assert.equal(digestTree(home), before);
+  env.AGENV_DATA_ROOT = dataRoot;
+  put(dataRoot, 'configs/tool/settings.json', '{"cache":"old"}');
+  assert.equal((await cli('load')).exit, 0);
+  const applied = await cli(...preview.json.next.slice(1));
+  assert.equal(applied.exit, 0, applied.out + applied.err);
+  assert.equal((await cli('load', '--data-root', root)).exit, 0);
+});
+
+test('bare load rejects a missing or invalid snapshot manifest without creating state', async (t) => {
+  const { cli, home } = world(t);
+  const root = snapshotDefaults(home).localPath;
+  mkdirSync(root, { recursive: true });
+  const missing = await cli('load');
+  assert.equal(missing.exit, 2);
+  assert.match(missing.out + missing.err, /--data-root|AGENV_DATA_ROOT/);
+  assert.deepEqual(readdirSync(root), []);
+  put(root, 'manifest.json', '{"files":"invalid"}');
+  const invalid = await cli('load');
+  assert.equal(invalid.exit, 2);
+  assert.match(invalid.out + invalid.err, /not a valid profile manifest/);
+  assert.equal(existsSync(path.join(home, 'state')), false);
 });
 
 test('load plans, refuses a declined or wrong approval, applies the approved plan, then has nothing to do', async (t) => {

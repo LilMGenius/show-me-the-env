@@ -19,6 +19,7 @@ import { launchesOf, ownCopies, ownGlobals, readCopies } from '../own-copy.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
 import { tagSettings } from '../profile-tags.mjs';
 import { profileDocuments, signingAgent } from '../profiles/files.mjs';
+import { snapshotDefaults } from '../profiles/snapshot.mjs';
 import { checkScope, describeSkill, listProfile, listScopes, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
 import { heldKeys, signingAdapter } from '../signing.mjs';
 import { archiveFor, archiveValues, checkListArchives, checkToolArchives, describeArchive, listArchiveFor, parseToolArchives, placeListArchives, placeToolArchives, unusedLines } from '../tool-archive.mjs';
@@ -52,7 +53,9 @@ export async function loadScopes(values, m) {
 export async function load(values, m) {
   const parallel = jobs(values);
   const archives = parseToolArchives(values);
-  const { dataRoot, profile: whole } = profileRoot(values, m.env);
+  const fallback = !values['data-root'] && !m.env.AGENV_DATA_ROOT ? snapshotDefaults(m.home).localPath : null;
+  const useSnapshot = fallback && existsSync(path.join(fallback, 'manifest.json'));
+  const { dataRoot, profile: whole } = profileRoot(useSnapshot ? { ...values, 'data-root': fallback } : values, m.env);
   let role;
   try { role = localMachineRole(dataRoot, { platform: m.platform }) ?? ''; }
   catch (e) { throw new UsageError('could not read the machine register: ' + e.message); }
@@ -163,7 +166,7 @@ export async function load(values, m) {
   if (browsers.length) listLines.push(...browserPlan.lines);
   if (!actions.length && !recovery) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, agentLines.length ? 'nothing else to load' : 'nothing to load; this machine already matches the ' + (scope ? 'scope ' + scope.name : 'profile')] };
   const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.archive ? describeArchive(a.archive) : '') + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : ''))];
-  const next = approveCommand('load', { ...values, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'include-secrets', 'jobs', 'tool-archive', 'recover-login'], approvedPlan.digest);
+  const next = approveCommand('load', { ...values, 'data-root': dataRoot, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'include-secrets', 'jobs', 'tool-archive', 'recover-login'], approvedPlan.digest);
   if (!values.approve) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [...lines, 'to apply this plan run: ' + next.line] };
   // A refused approval is answered before the journal opens, since opening it creates the state
   // root, and a stale or forged request must leave the machine as it was.

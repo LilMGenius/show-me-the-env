@@ -244,7 +244,7 @@ Source: [Product contract](https://raw.githubusercontent.com/LilMGenius/show-me-
 
 # Contract
 
-show-me-the-env keeps two roots apart. The application root is this repository: its `manifest.json` is the product manifest, owning the command name, the data-root variable, the `agenv-` task identities and scheduler policy, the desktop launchers, snapshot defaults and `profileLayout`, the catalog of files, directories and keys a profile may carry. The data root is one person's `.agenv` checkout: its own `manifest.json` (values, paths, packages, files, directories, derived artifacts), `configs/` and `secrets/`. Every script that reads a profile takes `-DataRoot <checkout>` or the `AGENV_DATA_ROOT` variable and stops when neither names one; nothing reads a profile from the application root. Work beyond declared state (repairing a fault, auditing an outside account, holding repository conventions) is a skill under `~/.agents/skills` that the product calls and never copies. This document owns the restore, snapshot, and verification procedure.
+The application root's `manifest.json` defines the command, data-root variable, `agenv-` tasks and scheduler policy, launchers, snapshot defaults and `profileLayout` (allowed files, directories and keys). The separate data root holds a person's `manifest.json`, `configs/` and `secrets/`. Profile scripts require `-DataRoot <checkout>` or `AGENV_DATA_ROOT`. For work beyond declared state, the product calls skills under `~/.agents/skills` without copying them.
 
 ## Preconditions
 
@@ -253,6 +253,8 @@ show-me-the-env keeps two roots apart. The application root is this repository: 
 - Node.js, npm, and Git are required.
 
 ## Restore sequence
+
+`agenv load` uses `--data-root`, then `AGENV_DATA_ROOT`, then an existing profile at `snapshotDefaults.localPath`. It validates the same manifest in each case and never creates a checkout. The approval command pins the resolved root so an environment change cannot redirect the restore.
 
 `agenv load` reconciles an environment profile with a machine. [Offline file and session bundles](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md) have their own restore command. `scripts/bootstrap.ps1`, which `bootstrap.sh` reaches on macOS and Linux, finds the profile and Node and runs `bin/agenv.mjs load`: `-DryRun` shows the plan and exits 0 once it is made, `-Approve <digest>` applies that plan and `-IncludeSecrets` adds the profile's secrets and signing keys. One plan holds:
 
