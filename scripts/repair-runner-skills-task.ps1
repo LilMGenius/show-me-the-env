@@ -64,6 +64,7 @@ function Test-RunnerSkillTask($Task) {
 
 if (-not $Check) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $runner) -Force | Out-Null
+    $null = Copy-FileIfChanged -Source (Join-Path $PSScriptRoot 'runner-roots.mjs') -Destination (Join-Path (Split-Path -Parent $runner) 'runner-roots.mjs')
     $null = Copy-FileIfChanged -Source $source -Destination $runner
     $null = Copy-FileIfChanged -Source (Join-Path $PSScriptRoot 'link-skills.mjs') -Destination $linker
     if ($discover) { $null = Copy-FileIfChanged -Source (Join-Path $PSScriptRoot 'skill-sources.mjs') -Destination $discovery }
@@ -84,5 +85,7 @@ if (-not (Test-RunnerSkillTask $task)) { throw 'runner skill task differs from i
 if (-not (Test-Path -LiteralPath $runner)) { throw 'runner skill script is not installed' }
 if ((Get-FileHash -LiteralPath $runner).Hash -ne (Get-FileHash -LiteralPath $source).Hash) { throw 'installed runner skill script differs from scripts/runner-skills.mjs' }
 if ($discover -and (-not (Test-Path -LiteralPath $discovery) -or (Get-FileHash -LiteralPath $discovery).Hash -ne (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'skill-sources.mjs')).Hash)) { throw 'installed skill discovery module differs from scripts/skill-sources.mjs' }
+$runnerRoots = Join-Path (Split-Path -Parent $runner) 'runner-roots.mjs'
+if (-not (Test-Path -LiteralPath $runnerRoots -PathType Leaf) -or (Get-FileHash -LiteralPath $runnerRoots).Hash -ne (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'runner-roots.mjs')).Hash) { throw 'installed runner path resolver differs from scripts/runner-roots.mjs' }
 Write-Output 'PASS: runner skill task, its hourly minute, the profile runners and the installed script'
 

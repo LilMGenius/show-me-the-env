@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { runnerRoots } from './runner-roots.mjs';
 
 const USAGE = 'usage: node scripts/ignored-sync.mjs [--data-root <profile>] [--root <folder>]... [--class <names>] [--host <ssh alias | local>]... [--runner-root <folder>] [--agenv <bin/agenv.mjs>] [--no-collect] [--dry-run]';
 let values;
@@ -32,8 +33,9 @@ const token = (s) => String(s).replaceAll('{HOME}', home.replaceAll('\\', '/'));
 const roots = (values.root ?? spec.roots ?? []).map((r) => path.resolve(token(r)));
 const classes = values.class ?? spec.classes ?? 'ledger';
 const hosts = values.host ?? spec.runners?.hosts ?? [];
-const runnerRoot = token(values['runner-root'] ?? spec.runners?.root ?? '').replaceAll('\\', '/').replace(/\/$/, '');
-if ((!values['no-collect'] && !roots.length) || (hosts.length && !/^[A-Za-z]:\/[\w./ ~-]+$/.test(runnerRoot)) || hosts.some((h) => !/^\w[\w@.-]*$/.test(h)) || !/^[\w,-]+$/.test(classes)) { console.error(USAGE); process.exit(2); }
+if ((!values['no-collect'] && !roots.length) || !/^[\w,-]+$/.test(classes)) { console.error(USAGE); process.exit(2); }
+let rootsByHost;
+try { rootsByHost = runnerRoots(hosts, token(values['runner-root'] ?? spec.runners?.root ?? ''), { allowTilde: true }); } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
 
 const say = (...a) => console.log(new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }) + ' ' + a.join(' '));
 let failed = 0;
@@ -259,7 +261,7 @@ const sshExe = (() => { const g = path.join(process.env.ProgramFiles ?? 'C:/Prog
 // A PowerShell script on a runner over ssh, or on this machine for --host local. Windows PowerShell started from PowerShell 7 would
 // inherit its module path and fail to load its own modules (Get-FileHash), so the local run drops that variable and rebuilds its own.
 const localEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'psmodulepath'));
-function ps(host, script) {
+function ps(host, runnerRoot, script) {
   const args = ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; $ErrorActionPreference='Stop'; $r='" + runnerRoot + "/ignored'; " + script, 'utf16le').toString('base64')];
   return host === 'local' ? run('powershell', args, { env: localEnv }) : run(sshExe, ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', host, 'powershell', ...args]);
 }
@@ -269,21 +271,21 @@ const keepAside = (to) => "$k='" + to + "'; foreach ($line in @(git -C $r -c cor
 // manifest holds thousands of files once the work folders are kept.
 const VERIFY = "$m = Get-Content -Raw -Encoding UTF8 -LiteralPath \"$r/manifest.json\" | ConvertFrom-Json; $h = [Security.Cryptography.SHA256]::Create(); $ok = 0; foreach ($e in $m.files) { $f = Join-Path $r $e.path; if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { 'missing ' + $e.path; continue }; $s = [IO.File]::OpenRead($f); try { $hex = [BitConverter]::ToString($h.ComputeHash($s)).Replace('-', '').ToLower() } finally { $s.Dispose() }; if ($hex -ne $e.sha256) { 'differs ' + $e.path } else { $ok++ } }; 'head ' + (git -C $r rev-parse HEAD); 'ok ' + $ok";
 
-function sendTo(host, commit) {
-  const ready = ps(host, ENSURE);
+function sendTo(host, runnerRoot, commit) {
+  const ready = ps(host, runnerRoot, ENSURE);
   if (ready.status !== 0) return fail(host, 'could not prepare ' + runnerRoot + '/ignored:', why(ready));
   const target = host === 'local' ? runnerRoot + '/ignored' : host + ':' + runnerRoot + '/ignored';
   const push = () => git(['push', '-q', ...(host === 'local' ? [] : ['--receive-pack=git receive-pack']), target, '+' + commit + ':refs/heads/main'], { env: { ...process.env, GIT_SSH_COMMAND: '"' + sshExe.replaceAll('\\', '/') + '" -o BatchMode=yes -o ConnectTimeout=15' } });
   let pushed = push();
   if (pushed.status !== 0) {
     // push-to-checkout refuses while the runner's copy differs from its last commit: what the runner changed is kept, then replaced.
-    const kept = ps(host, keepAside(runnerRoot + '/ignored-kept/' + stamp()));
+    const kept = ps(host, runnerRoot, keepAside(runnerRoot + '/ignored-kept/' + stamp()));
     if (kept.status !== 0) return fail(host, 'push refused (' + why(pushed) + ') and the runner copy could not be kept aside:', why(kept));
     say(host, out(kept).split(/\r?\n/).filter(Boolean).join(', ') || 'nothing to keep aside', 'in ' + runnerRoot + '/ignored-kept');
     pushed = push();
     if (pushed.status !== 0) return fail(host, 'push failed:', why(pushed));
   }
-  const checked = ps(host, VERIFY);
+  const checked = ps(host, runnerRoot, VERIFY);
   const lines = out(checked).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const head = lines.find((l) => l.startsWith('head '))?.slice(5);
   const ok = lines.find((l) => l.startsWith('ok '))?.slice(3);
@@ -293,14 +295,14 @@ function sendTo(host, commit) {
 }
 
 if (!values['no-collect']) collect();
-if (values['dry-run']) { say('dry run: would commit the files ignored/manifest.json lists in ' + dataRoot + ' and send them to ' + (hosts.join(', ') || 'no runner')); process.exit(failed ? 1 : 0); }
+if (values['dry-run']) { say('dry run: would commit the files ignored/manifest.json lists in ' + dataRoot + ' and send them to ' + ([...rootsByHost].map(([host, root]) => host + ':' + root).join(', ') || 'no runner')); process.exit(failed ? 1 : 0); }
 const hasManifest = fs.existsSync(path.join(dataRoot, 'ignored', 'manifest.json'));
 const profile = hasManifest ? prepareProfile() : null;
 const kept = profile ? keptTree() : null;
 if (kept) commitProfile(kept, profile);
 if (hosts.length && !hasManifest) fail('mirror: the profile holds no ignored/manifest.json yet');
 const commit = hosts.length && kept ? mirrorCommit(kept) : null;
-if (commit) for (const host of hosts) sendTo(host, commit);
+if (commit) for (const [host, root] of rootsByHost) sendTo(host, root, commit);
 // The scheduled task runs this under conhost --headless, which reports 0 whatever this returns, so the task check
 // (scripts/repair-ignored-sync-task.ps1 -Check) reads the FAIL lines of the log this run wrote.
 process.exit(failed ? 1 : 0);

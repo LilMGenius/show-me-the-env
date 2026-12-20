@@ -127,7 +127,9 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
       const repo = gitHubRepo(originOf(checkout, env));
       if (!repo || !owners.has(lower(repo.owner))) { skipped.push({ checkout, cause: CAUSES.owner, ...(repo ? { repository: repo.owner + '/' + repo.name } : {}) }); continue; }
       const repository = repo.owner + '/' + repo.name;
-      checkout = runtimeCheckout(checkout, skillLinks.runners?.root, publishing);
+      const runners = skillLinks.runners;
+      const localRoot = runners?.localRoot ?? (runners?.root?.includes('{HOST}') ? undefined : runners?.root);
+      checkout = runtimeCheckout(checkout, localRoot, publishing);
       const problems = [];
       const shipping = skillFolders(checkout, (message) => problems.push(message)).map((dir) => ({ dir, skills: findSkills(dir) })).filter((f) => f.skills.length);
       if (!shipping.length) { skipped.push({ checkout, cause: CAUSES.none, repository }); continue; }

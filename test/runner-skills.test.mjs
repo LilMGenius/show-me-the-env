@@ -390,3 +390,13 @@ test('a real folder under a plugin skill\'s name is moved aside whole and the sk
   assert.match(readFileSync(path.join(runner.root, 'skill-src', '_replaced', aside[0], 'SKILL.md'), 'utf8'), /an earlier hand copy/);
 });
 
+
+test('destination templates are expanded for each selected SSH alias before a dry run', () => {
+  const args = ['--host', 'runner@lab-a', '--host', 'lab-b', '--root', 'C:/{HOST}', '--no-sources', '--dry-run'];
+  const r = run(args, process.env);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /runner@lab-a:C:\/lab-a, lab-b:C:\/lab-b/);
+  const wrong = run(['--host', 'local', '--root', 'C:/{HOST}', '--no-sources', '--dry-run'], process.env);
+  assert.equal(wrong.status, 2);
+  assert.match(wrong.stderr, /needs an SSH alias/);
+});

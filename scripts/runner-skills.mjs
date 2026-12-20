@@ -29,6 +29,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
+import { runnerRoots } from './runner-roots.mjs';
 
 const USAGE = 'usage: node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources] [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]... [--data-root <profile>] [--refresh] [--dry-run], or --log-check <log> [--data-root <profile>]';
 let values;
@@ -89,8 +90,10 @@ function logCheck(file) {
 }
 if (values['log-check']) process.exit(logCheck(values['log-check']));
 
-const hosts = values.host ?? [], root = values.root?.replaceAll('\\', '/');
-if (!hosts.length || !root || hosts.some((h) => !/^[\w][\w@.-]*$/.test(h)) || !/^[A-Za-z]:\/[\w./ -]+$/.test(root)) { console.error(USAGE); process.exit(2); }
+const hosts = values.host ?? [];
+if (!hosts.length) { console.error(USAGE); process.exit(2); }
+let rootsByHost;
+try { rootsByHost = runnerRoots(hosts, values.root); } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
 
 const home = os.homedir().replaceAll('\\', '/');
 async function profileSources() {
@@ -198,7 +201,7 @@ say('links into', '~/' + skillRoot);
 for (const a of fromProfile?.alerts ?? []) say('discovery alert', a.message);
 if (twice.length) say('left off every runner, shipped by two sources:', twice.join(', '));
 if (toPlugins.length) say('left to the plugin copy on every runner, which --plugin supplies:', toPlugins.join(', '));
-if (values['dry-run']) { say('dry run: would sync', expected.length, 'skills to', hosts.join(', ')); process.exit(plugins.some((p) => p.missing) ? 1 : 0); }
+if (values['dry-run']) { say('dry run: would sync', expected.length, 'skills to', [...rootsByHost].map(([host, root]) => host + ':' + root).join(', ')); process.exit(plugins.some((p) => p.missing) ? 1 : 0); }
 
 // The ssh and scp this machine's git uses, so the runner aliases in ~/.ssh/config resolve the same way for all three.
 const tool = (name) => { const g = path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git', 'usr', 'bin', name + '.exe'); return fs.existsSync(g) ? g : name; };
@@ -221,7 +224,7 @@ const send = (host, from, to) => {
 };
 // Only an exact profile-driven discovery run can retire mirrors. A partial --source/--no-sources run or a manually narrowed
 // --plugin selection has not declared the complete desired set, so it must leave existing runner links alone.
-const reconcilePluginLinks = (host, onlyNames) => {
+const reconcilePluginLinks = (host, root, onlyNames) => {
   if (!authoritativePluginSelection || (onlyNames && !onlyNames.length)) return true;
   const selected = selectedPluginSkills.map((n) => "'" + n + "'").join(',');
   const only = onlyNames ? onlyNames.map((n) => "'" + n + "'").join(',') : '';
@@ -253,7 +256,7 @@ const reconcilePluginLinks = (host, onlyNames) => {
 const linker = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'link-skills.mjs');
 const linkerHash = createHash('sha256').update(fs.readFileSync(linker)).digest('hex').toUpperCase();
 let failed = 0;
-for (const host of hosts) {
+for (const [host, root] of rootsByHost) {
   say(host, 'prepare', clean(ps(host, "New-Item -ItemType Directory -Force '" + root + "/bin','" + root + "/skill-src' | Out-Null; " + plan.map((p) => "if (-not (Test-Path '" + root + '/' + p.name + ".git')) { git init --bare -q '" + root + '/' + p.name + ".git'; 'created " + p.name + "' }").join('; ')).stdout).replace(/\r?\n/g, ' | ') || 'ready');
   const linkerState = clean(ps(host, "if ((Test-Path '" + root + "/bin/link-skills.mjs') -and (Get-FileHash -Algorithm SHA256 '" + root + "/bin/link-skills.mjs').Hash -eq '" + linkerHash + "') { 'current' } else { 'stale' }").stdout);
   if (linkerState !== 'current' && send(host, linker, root + '/bin/link-skills.mjs') !== 0) { say(host, 'FAIL linker copy'); failed++; continue; }
@@ -288,13 +291,13 @@ for (const host of hosts) {
     }
     say(host, 'checkout', checked.join(' | '));
     // Let a repository source take over a name previously linked to an obsolete plugin copy.
-    if (!reconcilePluginLinks(host, sourceSkills)) { failed++; continue; }
+    if (!reconcilePluginLinks(host, root, sourceSkills)) { failed++; continue; }
     const names = shipped.filter((n) => !skip.includes(n)).map((n) => "'" + n + "'").join(',');
     say(host, 'aside', clean(ps(host, "$names = @(" + names + "); $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'; foreach ($n in $names) { $p = Join-Path $HOME ('" + skillRoot + "/' + $n); $i = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; if ($i -and -not $i.LinkType) { New-Item -ItemType Directory -Force '" + root + "/skill-src/_replaced' | Out-Null; $to = '" + root + "/skill-src/_replaced/' + $n + '-' + $stamp; Move-Item -LiteralPath $p -Destination $to; 'moved ' + $p + ' to ' + $to } }").stdout).replace(/\r?\n/g, ' | ') || 'nothing in the way');
     const link = ps(host, "node '" + root + "/bin/link-skills.mjs' " + plan.flatMap((p) => p.subs.map((sub) => "--source '" + root + '/skill-src/' + p.name + '/' + sub + "'")).join(' ') + " --target (Join-Path $HOME '" + skillRoot + "')" + skip.map((n) => " --skip '" + n + "'").join('') + " --link-mode junction --prune --apply > '" + root + "/skill-src/link-skills.log' 2>&1; $code = $LASTEXITCODE; Get-Content '" + root + "/skill-src/link-skills.log' -Tail 3; exit $code");
     if (link.status !== 0) { say(host, 'FAIL link', clean(link.stdout || link.stderr).slice(-380)); failed++; continue; }
     say(host, 'link verified', clean(link.stdout).split(/\r?\n/).at(-1));
-    if (!reconcilePluginLinks(host)) { failed++; continue; }
+    if (!reconcilePluginLinks(host, root)) { failed++; continue; }
     for (const { name, script } of installs) {
       const wt = root + '/skill-src/' + name;
       const sha = plan.find((p) => p.name === name).sha;
@@ -305,7 +308,7 @@ for (const host of hosts) {
       if (!ok) failed++;
     }
   }
-  if (!plan.length && !reconcilePluginLinks(host)) { failed++; continue; }
+  if (!plan.length && !reconcilePluginLinks(host, root)) { failed++; continue; }
   // The plugin skills cost three shell calls and the copies a runner lacks, where each took three calls of its own: seventeen of them
   // took 13 to 21 s apiece on each runner from the leader on 2026-12-15, and the 03:05 run passed the task's 30 minutes. The first call
   // lists every skill folder the runner's _plugins holds, one makes the folders the copies go into, and the last links them all.

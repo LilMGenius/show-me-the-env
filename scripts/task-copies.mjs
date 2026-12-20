@@ -17,9 +17,13 @@ const manifest = JSON.parse(readFileSync(path.join(app, 'manifest.json'), 'utf8'
 const installed = path.dirname(manifest.tasks.runnerSkills.runner.replace('{HOME}', os.homedir()));
 const scripts = path.join(app, 'scripts');
 const entries = existsSync(installed) ? readdirSync(installed, { withFileTypes: true }) : [];
-for (const entry of entries) {
-  const source = path.join(scripts, entry.name), copy = path.join(installed, entry.name);
-  if (!entry.isFile() || !existsSync(source) || readFileSync(source).equals(readFileSync(copy))) continue;
+const names = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
+// The resolver is needed before either installed task is replaced, including on upgrade from a release
+// whose task copies had no import for it.
+const roots = names.has('runner-skills.mjs') || names.has('ignored-sync.mjs') ? ['runner-roots.mjs'] : [];
+for (const name of new Set([...roots, ...names])) {
+  const source = path.join(scripts, name), copy = path.join(installed, name);
+  if (!existsSync(source) || (existsSync(copy) && readFileSync(source).equals(readFileSync(copy)))) continue;
   const next = copy + '.next-' + process.pid;
   try {
     copyFileSync(source, next);

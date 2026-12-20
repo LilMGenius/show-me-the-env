@@ -86,6 +86,7 @@ test('an npm global install as maintain.ps1 runs it brings an older task copy to
   assert.ok(readFileSync(path.join(installed, 'runner-skills.mjs')).equals(script('runner-skills.mjs')), 'the task copy still runs the earlier release after the install');
   assert.equal(statSync(path.join(installed, 'link-skills.mjs')).mtimeMs, linkerTime, 'a copy that already matched is rewritten');
   assert.equal(existsSync(path.join(installed, 'skill-sources.mjs')), false, 'a module the task never installed appears');
+  assert.ok(readFileSync(path.join(installed, 'runner-roots.mjs')).equals(script('runner-roots.mjs')));
   assert.equal(readFileSync(path.join(installed, 'runner-skills.log'), 'utf8'), 'last run\n');
 });
 

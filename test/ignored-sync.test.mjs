@@ -250,3 +250,14 @@ test('a listed file missing from the profile stops the commit and the send, so t
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /FAIL kept: 1 file\(s\) ignored\/manifest\.json lists are missing, so nothing was committed or sent: alpha\/TODO\.local\.md/);
 });
+
+test('ignored sync shows independent host roots without connecting to the runners', (t) => {
+  const profile = mkdtempSync(path.join(os.tmpdir(), 'agenv-ignored-roots-'));
+  t.after(() => rmSync(profile, { recursive: true, force: true }));
+  writeFileSync(path.join(profile, 'manifest.json'), JSON.stringify({
+    ignoredSync: { runners: { root: 'D:/{HOST}', hosts: ['lab-a', 'lab-b'] } }
+  }));
+  const r = spawnSync(process.execPath, [SCRIPT, '--data-root', profile, '--no-collect', '--dry-run'], { encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /lab-a:D:\/lab-a, lab-b:D:\/lab-b/);
+});
