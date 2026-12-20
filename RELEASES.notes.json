@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.133.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "profiles",
+          "subject": "verify the selected profile with the load plan",
+          "breaking": false,
+          "bullets": [
+            "Use the read-only load plan for live profile verification and make extended host diagnostics explicit",
+            "Declare optional tool launchers in the product catalog and select them from the user profile"
+          ]
+        }
+      ]
+    },
     "0.133.1": {
       "commits": [
         {

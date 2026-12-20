@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.133.2",
+      "tag": "v0.133.2",
+      "at": "2026-12-20T16:18:52+09:00",
+      "through": "53598edea06659dc6e851f74873146ead891aa42",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "profiles",
+          "subject": "verify the selected profile with the load plan",
+          "breaking": false,
+          "sha": "53598edea06659dc6e851f74873146ead891aa42"
+        }
+      ]
+    },
+    {
       "version": "0.133.1",
       "tag": "v0.133.1",
       "at": "2026-12-20T16:11:01+09:00",
