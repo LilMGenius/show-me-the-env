@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.132.3",
+      "tag": "v0.132.3",
+      "at": "2026-12-20T15:32:39+09:00",
+      "through": "6e8d1ccdd40356d70d464515ee6843bd05027a48",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "profile",
+          "subject": "resolve redirected PowerShell profile paths",
+          "breaking": false,
+          "sha": "6e8d1ccdd40356d70d464515ee6843bd05027a48"
+        }
+      ]
+    },
+    {
       "version": "0.132.2",
       "tag": "v0.132.2",
       "at": "2026-12-20T15:17:34+09:00",
