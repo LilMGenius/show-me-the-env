@@ -74,6 +74,14 @@ test('a manager that updates in place gets the steps its route plans', async () 
   assert.deepEqual(out.tools[0].steps, [{ run: ['brew', 'upgrade', 'example-tool'], env: null }]);
 });
 
+test('update routes expose npm packages owned by explicitly selected npm tools', async () => {
+  const registry = createRegistry([
+    tool('managed-npm', { update: [npmRoute], install: [npmRoute], observation: copy('npm', 'C:\\Profiles\\example\\npm\\node_modules\\example-tool\\bin.js') }),
+  ]);
+  const out = await updateRoutes({ registry, profile: { tools: [{ id: 'managed-npm', version: '1.2.3' }] }, ctx: win });
+  assert.deepEqual(out.npmPackages, [{ package: 'example-tool', tool: 'managed-npm' }]);
+});
+
 test('an install folder is the first folder below a Windows install base, one MSIX package, and none under the Windows folder', () => {
   assert.equal(installRoot('C:\\Program Files\\Git\\usr\\bin\\gpg-agent.exe', win), 'C:\\Program Files\\Git');
   assert.equal(installRoot('C:\\Program Files\\WindowsApps\\Vendor.App_1.2_x64__abc\\app.exe', win), 'C:\\Program Files\\WindowsApps\\Vendor.App_1.2_x64__abc');
@@ -149,7 +157,8 @@ const untracked = { id: 'vendor-tool', pin: '1.0.0', version: '1.0.0', path: 'C:
 
 test('Winget leaves a held package and names every package winget still lists after the run', { skip: !windows }, (t) => {
   const fakes = WINGET_FAKES([{ id: 'Example.Held' }, { id: 'Example.Free' }, { id: 'Example.Sticky' }], { sticky: ['Example.Sticky'], processes: [{ pid: 501, path: HELD + '\\bin\\agent.exe' }] });
-  const r = maintainRun(t, { routes: routesWith({ tools: [untracked] }), fakes, args: '-Scope Winget -Mode Apply' });
+  const profile = { packageLists: { wingetPackages: ['Example.Held', 'Example.Free', 'Example.Sticky'] } };
+  const r = maintainRun(t, { profile, routes: routesWith({ tools: [untracked] }), fakes, args: '-Scope Winget -Mode Apply' });
   assert.equal(r.status, 1, r.out);
   assert.match(r.out, /FAILED Winget: .*Example\.Held: held by PID 501; close them, or rerun with -StopHolders/);
   assert.match(r.out, /Example\.Sticky: winget still lists 1\.0\.0 with 1\.1\.0 available \(winget upgrade exited -1978335189: A newer version was found, but the install technology is different/);
@@ -162,7 +171,8 @@ test('Winget leaves a held package and names every package winget still lists af
 test('Winget with -StopHolders ends a package\'s holders right before its installer and hands off the PowerShell running it', { skip: !windows }, (t) => {
   const fakes = WINGET_FAKES([{ id: 'Example.Held' }, { id: 'Example.Shell' }], { processes: [{ pid: 501, path: HELD + '\\bin\\agent.exe' }] });
   const handOff = 'hand-off.txt';
-  const r = maintainRun(t, { routes: routesWith(), fakes, args: '-Scope Winget -Mode Apply -StopHolders -HandOff (Join-Path $PSScriptRoot "' + handOff + '")' });
+  const profile = { packageLists: { wingetPackages: ['Example.Held', 'Example.Shell'] } };
+  const r = maintainRun(t, { profile, routes: routesWith(), fakes, args: '-Scope Winget -Mode Apply -StopHolders -HandOff (Join-Path $PSScriptRoot "' + handOff + '")' });
   assert.equal(r.status, 0, r.out);
   const stop = r.calls.indexOf('stop 501');
   const upgrade = r.calls.findIndex((c) => c.startsWith('winget upgrade --id Example.Held'));
@@ -173,7 +183,8 @@ test('Winget with -StopHolders ends a package\'s holders right before its instal
 
 test('Winget Audit lists pending packages and their holders and changes nothing', { skip: !windows }, (t) => {
   const fakes = WINGET_FAKES([{ id: 'Example.Held' }], { processes: [{ pid: 501, path: HELD + '\\bin\\agent.exe' }] });
-  const r = maintainRun(t, { routes: routesWith({ tools: [untracked] }), fakes, args: '-Scope Winget -Mode Audit' });
+  const profile = { packageLists: { wingetPackages: ['Example.Held'] } };
+  const r = maintainRun(t, { profile, routes: routesWith({ tools: [untracked] }), fakes, args: '-Scope Winget -Mode Audit' });
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /Example\.Held installed=1\.0\.0 available=1\.1\.0 source=winget\s+held by PID 501 C:\\Program Files\\Held\\bin\\agent\.exe/);
   assert.match(r.out, /Example\.Untracked .*vendor-tool runs a copy winget does not track/);
@@ -184,8 +195,9 @@ test('Winget leaves one installer in charge when two IDs use the same tool folde
   const root = 'C:\\Program Files\\Example';
   const tool = { ...untracked, id: 'example', package: 'Example.LTS', root };
   const routes = { tools: [tool], packages: [{ adapter: 'example', package: 'Example.Current', root }] };
+  const profile = { packageLists: { wingetPackages: ['Example.Current'] } };
   const r = maintainRun(t, {
-    routes, fakes: WINGET_FAKES([{ id: 'Example.Current' }]), args: '-Scope Winget -Mode Apply',
+    profile, routes, fakes: WINGET_FAKES([{ id: 'Example.Current' }]), args: '-Scope Winget -Mode Apply',
   });
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /Example\.LTS: Example\.Current already owns/);
@@ -212,7 +224,8 @@ const nodeRoutes = { packages: [{ package: 'Example.Node', source: 'winget', ada
 
 test('Winget starts an agenv task again once the package whose holder it ended is replaced', { skip: !windows }, (t) => {
   const fakes = WINGET_FAKES([{ id: 'Example.Node' }], { processes: WATCHER }) + TASK_FAKES([{ name: 'agenv-watch', engine: 599 }, { name: 'other-task', engine: 4 }]);
-  const r = maintainRun(t, { routes: nodeRoutes, fakes, args: '-Scope Winget -Mode Apply -StopHolders' });
+  const profile = { packageLists: { wingetPackages: ['Example.Node'] } };
+  const r = maintainRun(t, { profile, routes: nodeRoutes, fakes, args: '-Scope Winget -Mode Apply -StopHolders' });
   assert.equal(r.status, 0, r.out);
   const at = (c) => r.calls.findIndex((x) => x.startsWith(c));
   assert.ok(at('stop 601') >= 0 && at('winget upgrade --id Example.Node') > at('stop 601') && at('start-task \\agenv-watch') > at('winget upgrade --id Example.Node'), r.calls.join(' | '));
@@ -221,10 +234,64 @@ test('Winget starts an agenv task again once the package whose holder it ended i
 
 test('a task whose holder a scope ended starts again when the run ends, even after that scope failed', { skip: !windows }, (t) => {
   const fakes = WINGET_FAKES([{ id: 'Example.Node' }], { crash: ['Example.Node'], processes: WATCHER }) + TASK_FAKES([{ name: 'agenv-watch', engine: 599 }]);
-  const r = maintainRun(t, { routes: nodeRoutes, fakes, args: '-Scope Winget -Mode Apply -StopHolders' });
+  const profile = { packageLists: { wingetPackages: ['Example.Node'] } };
+  const r = maintainRun(t, { profile, routes: nodeRoutes, fakes, args: '-Scope Winget -Mode Apply -StopHolders' });
   assert.equal(r.status, 1, r.out);
   assert.match(r.out, /FAILED Winget: the installer crashed/);
   assert.deepEqual(r.calls.filter((c) => c.startsWith('stop ') || c.startsWith('start-task')), ['stop 601', 'start-task \\agenv-watch']);
+});
+
+test('Npm updates only profile-listed globals and a sparse profile is a no-op', (t) => {
+  const fakes = lines(
+    '$global:versions = @{ selected = "1.0.0"; "machine-only" = "1.0.0"; "tool-owned" = "1.0.0" }',
+    'function npm {',
+    '  $global:LASTEXITCODE = 0',
+    '  $joined = $args -join " "',
+    '  if ($joined -eq "ls -g --depth=0 --json") { @{ dependencies = @{ selected = @{ version = $global:versions.selected }; "machine-only" = @{ version = $global:versions["machine-only"] }; "tool-owned" = @{ version = $global:versions["tool-owned"] } } } | ConvertTo-Json -Compress; return }',
+    '  if ($args[0] -eq "ls" -and $args -contains "--depth=0") { $name = $args[2]; @{ dependencies = @{ $name = @{ version = $global:versions[$name] } } } | ConvertTo-Json -Compress; return }',
+    '  if ($joined -eq "prefix -g") { New-Item -ItemType Directory -Path (Join-Path $PSScriptRoot "node_modules") -Force | Out-Null; $PSScriptRoot; return }',
+    '  if ($args[0] -eq "view") { Record ("npm view " + ($args -join " ")); ConvertTo-Json -InputObject "2.0.0" -Compress; return }',
+    '  if ($args[0] -eq "install") { $spec = [string]$args[2]; $at = $spec.LastIndexOf("@"); $global:versions[$spec.Substring(0, $at)] = $spec.Substring($at + 1) }',
+    '  Record ("npm " + ($args -join " "))',
+    '}',
+  );
+  const routes = { tools: [{ id: 'managed-tool', route: 'npm' }], npmPackages: [{ package: 'tool-owned', tool: 'managed-tool' }] };
+  const profile = { npmGlobals: ['selected@1.0.0'], tools: [{ id: 'managed-tool', version: '1.0.0' }] };
+  const selected = maintainRun(t, { profile, routes, fakes, args: '-Scope Npm -Mode Apply' });
+  assert.equal(selected.status, 0, selected.out);
+  assert.ok(selected.calls.some((c) => c.includes('selected@2.0.0')), selected.calls.join('\n'));
+  assert.ok(selected.calls.some((c) => c.includes('tool-owned@2.0.0')), selected.calls.join('\n'));
+  assert.ok(!selected.calls.some((c) => c.includes('machine-only')), selected.calls.join('\n'));
+  const empty = maintainRun(t, { profile: {}, fakes, args: '-Scope Npm -Mode Apply' });
+  assert.equal(empty.status, 0, empty.out);
+  assert.match(empty.out, /npm: no global packages selected by this profile/);
+  assert.deepEqual(empty.calls, []);
+});
+
+test('Winget updates only profile-listed packages and an empty profile is a no-op', { skip: !windows }, (t) => {
+  const fakes = WINGET_FAKES([{ id: 'Profile.Selected' }, { id: 'Machine.Only' }]);
+  const selected = maintainRun(t, { profile: { packageLists: { wingetPackages: ['Profile.Selected'] } }, fakes, args: '-Scope Winget -Mode Apply' });
+  assert.equal(selected.status, 0, selected.out);
+  assert.ok(selected.calls.some((c) => c.startsWith('winget upgrade --id Profile.Selected')));
+  assert.ok(!selected.calls.some((c) => c.includes('Machine.Only')), selected.calls.join('\n'));
+  const empty = maintainRun(t, { profile: {}, fakes, args: '-Scope Winget -Mode Apply' });
+  assert.equal(empty.status, 0, empty.out);
+  assert.deepEqual(empty.calls, []);
+});
+
+test('Winget binds an explicit profile package to its named source', { skip: !windows }, (t) => {
+  const fakes = WINGET_FAKES([{ id: 'Store.Id' }]);
+  const r = maintainRun(t, { profile: { packageLists: { wingetPackages: ['msstore:Store.Id'] } }, fakes, args: '-Scope Winget -Mode Apply' });
+  assert.equal(r.status, 0, r.out);
+  assert.ok(r.calls.some((c) => c.startsWith('winget upgrade --id Store.Id --exact --source msstore')));
+  assert.ok(r.calls.some((c) => c.startsWith('winget upgrade --source msstore')));
+  assert.ok(!r.calls.some((c) => c.includes('source export')));
+});
+
+test('OpenCodex scope accepts a sparse profile without an optional opencodex section', (t) => {
+  const r = maintainRun(t, { profile: {}, args: '-Scope OpenCodex -Mode Audit' });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /opencodex: the profile does not select it/);
 });
 
 
@@ -250,7 +317,7 @@ test('Packages runs each list manager over everything it holds and names a list 
   const r = maintainRun(t, { profile, fakes, args: '-Scope Packages -Mode Apply' });
   assert.equal(r.status, 1, r.out);
   assert.deepEqual(r.calls, ['uv tool upgrade --all', 'dotnet tool update --global --all']);
-  assert.match(r.out, /packageLists\.bunGlobals \(1 listed\): the Npm scope updates it/);
+  assert.match(r.out, /packageLists\.bunGlobals \(1 listed\): profile-scoped bun global updates are not implemented; no bun packages were changed/);
   assert.match(r.out, /packageLists\.wingetPackages \(1 listed\): the Winget scope updates it/);
   assert.match(r.out, /packageLists\.condaEnvs \(1 listed\): a conda environment is recreated from its exported file/);
   assert.match(r.out, /packageLists\.madeUpList \(1 listed\): maintain\.ps1 knows no command that updates it/);

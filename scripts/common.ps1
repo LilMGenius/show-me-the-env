@@ -334,13 +334,13 @@ function Get-ShadowedNpmCommands {
     }
 }
 
-# Install folders an npm update run keeps current besides npm's own prefix: bun's global bin
-# (`bun update -g`) and, when the profile gives the OpenCodex runtime to the desktop app, its folder.
+# Install folders an npm update run keeps current besides npm's own prefix: when the profile gives
+# the OpenCodex runtime to the desktop app, its folder.
 function Get-UpdatedInstallDirs {
     param($Manifest)
-    if (Get-Command bun -CommandType Application -ErrorAction SilentlyContinue) { (& bun pm bin -g).Trim() }
     $desktopOcx = if ($IsWindows) { Join-Path $env:ProgramFiles 'OpenCodex\ocx.exe' }
-    if ($Manifest.opencodex.desktopOwnsRuntime -and $desktopOcx -and (Test-Path -LiteralPath $desktopOcx)) { Split-Path -Parent $desktopOcx }
+    $openCodex = $Manifest.PSObject.Properties['opencodex']
+    if ($openCodex -and $openCodex.Value.desktopOwnsRuntime -and $desktopOcx -and (Test-Path -LiteralPath $desktopOcx)) { Split-Path -Parent $desktopOcx }
 }
 
 function Write-Info { param([string]$m) Write-Host ('  ' + $m) }

@@ -46,6 +46,20 @@ function Get-UpdateRoutes {
 }
 $script:updateRoutes = $null
 
+# Sparse profiles are valid. Read optional profile lists through their properties so StrictMode
+# cannot turn an omitted section into a failed maintenance scope.
+function Get-ProfileValue([string]$Name) {
+    $property = $manifest.PSObject.Properties[$Name]
+    if ($property) { return $property.Value }
+    return $null
+}
+
+function Get-ProfileItems([string]$Name) {
+    $value = Get-ProfileValue $Name
+    if ($null -eq $value) { return @() }
+    return @($value)
+}
+
 # This script's process and every process that started it, which no holder stop may end.
 function Get-OwnProcessIds {
     $parents = @{}
@@ -145,7 +159,7 @@ function Test-WingetTracks([string]$Id, [string]$Source) {
     return $LASTEXITCODE -eq 0 -and $text -match ('(?m)(^|\s)' + [regex]::Escape($Id) + '(\s|$)')
 }
 
-# Every package winget tracks, upgraded one at a time like winget upgrade --all, so the processes holding
+# Every profile-selected package winget tracks, upgraded one at a time, so processes holding
 # a package's install folder are ended right before its own installer runs: an installer that finds its
 # files held aborts (measured 2026-12-10, Git.Git 2.56.1.2: "Please terminate those processes and
 # retry", after the holders ended at the start of the run had come back). The folder of a package comes
@@ -157,34 +171,64 @@ function Test-WingetTracks([string]$Id, [string]$Source) {
 # code said, so each such package fails the scope by name.
 Invoke-Scope 'Winget' {
     if (-not $IsWindows) { return }
-    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'winget is not on PATH; it comes with App Installer from the Microsoft Store' }
-    # A source winget uses only when it is named (winget source export marks it Explicit) is left, as winget upgrade --all leaves it.
-    $sources = @(& winget source export 2>$null | ForEach-Object { "$_".Trim() } | Where-Object { $_.StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { -not $_.Explicit } | ForEach-Object { $_.Name })
-    if (-not $sources.Count) { throw 'winget source export named no source' }
+    $packageLists = Get-ProfileValue 'packageLists'
+    $wingetList = if ($packageLists) { $packageLists.PSObject.Properties['wingetPackages'] } else { $null }
+    $toolPins = @(Get-ProfileItems 'tools')
+    if (-not $wingetList -and -not $toolPins.Count) { Write-Output 'winget: no packages selected by this profile'; return }
     $routes = Get-UpdateRoutes
     $folders = @{}
     $adapters = @{}
     foreach ($p in @($routes.packages)) {
-        $adapters[$p.package] = $p.adapter
-        if ($p.root) { $folders[$p.package] = $p.root }
+        $sourceProperty = $p.PSObject.Properties['source']
+        $packageSource = if ($sourceProperty -and $sourceProperty.Value) { [string]$sourceProperty.Value } else { 'winget' }
+        $key = $packageSource + ':' + [string]$p.package
+        $adapters[$key] = $p.adapter
+        if ($p.root) { $folders[$key] = $p.root }
     }
-    $pending = [Collections.Generic.List[object]]::new()
-    foreach ($source in $sources) {
-        $listing = Read-WingetUpgrades $source
-        $pending.AddRange([object[]]$listing.Rows)
-        foreach ($note in $listing.Notes) { Write-Output "winget ($source): $note" }
+    # Installed software is not an update target by itself. The profile's winget list and
+    # tool adapters' selected routes are the only owners that authorize an update here.
+    $selected = [Collections.Generic.List[object]]::new()
+    $selectedKeys = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($spec in $(if ($wingetList) { @($wingetList.Value) } else { @() })) {
+        $value = [string]$spec
+        $colon = $value.IndexOf(':')
+        $source = if ($colon -gt 0) { $value.Substring(0, $colon) } else { 'winget' }
+        $id = if ($colon -gt 0) { $value.Substring($colon + 1) } else { $value }
+        if ($id -and $selectedKeys.Add($source + ':' + $id)) { $selected.Add([pscustomobject]@{ Id = $id; Source = $source; Tool = $null }) }
     }
     foreach ($t in @($routes.tools | Where-Object { $_.route -eq 'winget' })) {
-        if (@($pending | Where-Object { $_.Id -eq $t.package }).Count -or (Test-WingetTracks $t.package $t.source)) { continue }
-        $alternate = @($pending | Where-Object { $adapters[$_.Id] -eq $t.id -and $t.root -and $folders[$_.Id] -eq $t.root })
+        if (-not $t.package) { continue }
+        $source = if ($t.source) { [string]$t.source } else { 'winget' }
+        if ($selectedKeys.Add($source + ':' + [string]$t.package)) { $selected.Add([pscustomobject]@{ Id = [string]$t.package; Source = $source; Tool = $t.id }) }
+    }
+    if (-not $selected.Count) { Write-Output 'winget: no packages selected by this profile'; return }
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'winget is not on PATH; it comes with App Installer from the Microsoft Store' }
+    $sources = @($selected | ForEach-Object Source | Select-Object -Unique)
+    $pending = [Collections.Generic.List[object]]::new()
+    $available = [Collections.Generic.List[object]]::new()
+    foreach ($source in $sources) {
+        $listing = Read-WingetUpgrades $source
+        foreach ($row in $listing.Rows) {
+            $available.Add($row)
+            if ($selectedKeys.Contains([string]$row.Source + ':' + [string]$row.Id)) { $pending.Add($row) }
+        }
+    }
+    foreach ($t in @($routes.tools | Where-Object { $_.route -eq 'winget' })) {
+        $source = if ($t.source) { [string]$t.source } else { 'winget' }
+        if (@($pending | Where-Object { $_.Id -eq $t.package -and $_.Source -eq $source }).Count -or (Test-WingetTracks $t.package $source)) { continue }
+        $alternate = @($available | Where-Object { $adapters[[string]$_.Source + ':' + [string]$_.Id] -eq $t.id -and $t.root -and $folders[[string]$_.Source + ':' + [string]$_.Id] -eq $t.root })
         if ($alternate.Count) {
             Write-Output "$($t.package): $($alternate.Id -join ', ') already owns the detected $($t.id) installation; updating that package"
+            foreach ($row in $alternate) {
+                $null = $selectedKeys.Add([string]$row.Source + ':' + [string]$row.Id)
+                if (-not @($pending | Where-Object { $_.Id -eq $row.Id -and $_.Source -eq $row.Source }).Count) { $pending.Add($row) }
+            }
             continue
         }
-        $pending.Add([pscustomobject]@{ Id = $t.package; Version = $t.version; Available = 'newest'; Source = $t.source; Tool = $t.id })
-        if ($t.root) { $folders[$t.package.ToLowerInvariant()] = $t.root }
+        $pending.Add([pscustomobject]@{ Id = $t.package; Version = $t.version; Available = 'newest'; Source = $source; Tool = $t.id })
+        if ($t.root) { $folders[$source + ':' + [string]$t.package] = $t.root }
     }
-    if (-not $pending.Count) { Write-Output 'winget: nothing to upgrade'; return }
+    if (-not $pending.Count) { Write-Output 'winget: no selected packages have an available update'; return }
     $own = Get-OwnProcessIds
     $failed = [Collections.Generic.List[string]]::new()
     $handedOff = [Collections.Generic.List[string]]::new()
@@ -193,7 +237,7 @@ Invoke-Scope 'Winget' {
     foreach ($item in $pending) {
         $verb = if ($item.Tool) { 'install' } else { 'upgrade' }
         Write-Output ("$($item.Id) installed=$($item.Version) available=$($item.Available) source=$($item.Source)" + $(if ($item.Tool) { " ($($item.Tool) runs a copy winget does not track; Apply installs the package over it)" } else { '' }))
-        $folder = $folders[$item.Id.ToLowerInvariant()]
+        $folder = $folders[[string]$item.Source + ':' + [string]$item.Id]
         $holders = if ($folder) { @(Get-FolderHolders $folder) } else { @() }
         $mine = @($holders | Where-Object { $own -contains [int]$_.ProcessId })
         $others = @($holders | Where-Object { $own -notcontains [int]$_.ProcessId })
@@ -229,13 +273,13 @@ Invoke-Scope 'Winget' {
         # A new terminal reads PATH from the registry; an installer above may have changed it, and the scopes after this one start what it installed.
         $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
         $script:updateRoutes = $null
-        $still = @(foreach ($source in $sources) { (Read-WingetUpgrades $source).Rows })
+        $still = @(foreach ($source in $sources) { (Read-WingetUpgrades $source).Rows | Where-Object { $selectedKeys.Contains([string]$_.Source + ':' + [string]$_.Id) } })
         foreach ($item in $pending) {
             if ($handedOff.Contains($item.Id) -or @($failed | Where-Object { $_.StartsWith($item.Id + ':') }).Count) { continue }
             $attempt = if ($attempts.ContainsKey($item.Id)) { ' (' + $attempts[$item.Id] + ')' } else { '' }
             if ($item.Tool) {
                 if (-not (Test-WingetTracks $item.Id $item.Source)) { $failed.Add("$($item.Id): installed over $($item.Tool), but winget still does not list it" + $attempt) }
-            } elseif (@($still | Where-Object { $_.Id -eq $item.Id }).Count) {
+            } elseif (@($still | Where-Object { $_.Id -eq $item.Id -and $_.Source -eq $item.Source }).Count) {
                 $failed.Add("$($item.Id): winget still lists $($item.Version) with $($item.Available) available" + $attempt)
             }
         }
@@ -289,6 +333,22 @@ Invoke-Scope 'Tools' {
 }
 
 Invoke-Scope 'Npm' {
+    $npmSpecs = @(Get-ProfileItems 'npmGlobals')
+    $routes = Get-UpdateRoutes
+    $toolNpmNames = [Collections.Generic.List[string]]::new()
+    $toolNpmMap = @{}
+    $npmRouteRows = $routes.PSObject.Properties['npmPackages']
+    if ($npmRouteRows) {
+        foreach ($t in @($routes.tools | Where-Object { $_.route -eq 'npm' })) {
+            foreach ($owned in @($npmRouteRows.Value | Where-Object { $_.tool -eq $t.id })) {
+                if ($owned.package -and -not $toolNpmMap.ContainsKey([string]$owned.package)) {
+                    $toolNpmMap[[string]$owned.package] = $t.id
+                    $toolNpmNames.Add([string]$owned.package)
+                }
+            }
+        }
+    }
+    if (-not $npmSpecs.Count -and -not $toolNpmNames.Count) { Write-Output 'npm: no global packages selected by this profile'; return }
     # npm owns discovery and installation: https://docs.npmjs.com/cli/commands/npm-view
     $installedJson = & npm ls -g --depth=0 --json 2>$null | Out-String
     if ($LASTEXITCODE -ne 0) { throw 'npm inventory failed' }
@@ -307,12 +367,14 @@ Invoke-Scope 'Npm' {
     # an `ocx update` on a desktop install only prints advice, so the copy drifted (2.100.6 against 2.100.8).
     $desktopVersion = $null
     $desktopOcx = if ($IsWindows) { Join-Path $env:ProgramFiles 'OpenCodex\ocx.exe' }
-    if ($manifest.opencodex.desktopOwnsRuntime -and $desktopOcx -and (Test-Path -LiteralPath $desktopOcx)) {
+    $openCodex = Get-ProfileValue 'opencodex'
+    if ($openCodex -and $openCodex.desktopOwnsRuntime -and $desktopOcx -and (Test-Path -LiteralPath $desktopOcx)) {
         $desktopVersion = (& $desktopOcx update --desktop --check --json | ConvertFrom-Json).installedVersion
     }
-    # Every global install is kept current; only the manifest's own entries are pinned.
-    $listed = @($manifest.npmGlobals | ForEach-Object { $_.Substring(0, $_.LastIndexOf('@')) })
-    $names = @($listed) + @($installed.PSObject.Properties.Name | Where-Object { $listed -notcontains $_ -and $_ -ne 'npm' })
+    # Only top-level packages named by this profile are maintained; transitive and unrelated
+    # global installs remain the package manager's concern.
+    $listed = @($npmSpecs | ForEach-Object { $spec = [string]$_; $at = $spec.LastIndexOf('@'); if ($at -gt 0) { $spec.Substring(0, $at) } else { $spec } } | Select-Object -Unique)
+    $names = @($listed) + @($toolNpmNames | Where-Object { $listed -notcontains $_ } | Select-Object -Unique)
     $failed = @()
     # A package whose command another install answers first is never updated here: the update would
     # report success on a copy nothing runs. The run fails naming both copies, since which one stays
@@ -325,7 +387,7 @@ Invoke-Scope 'Npm' {
     $failed += $shadowedNames
     foreach ($name in $names) {
         if ($shadowedNames -contains $name) { continue }
-        $spec = $manifest.npmGlobals | Where-Object { $_.StartsWith("$name@") -and $_.LastIndexOf('@') -eq $name.Length } | Select-Object -First 1
+        $spec = $npmSpecs | Where-Object { $candidate = [string]$_; $at = $candidate.LastIndexOf('@'); $at -gt 0 -and $candidate.Substring(0, $at) -eq $name } | Select-Object -First 1
         $entry = $installed.PSObject.Properties[$name]
         if (-not $entry) {
             Write-Output "$name missing from this npm tree; review the profile with agenv load"
@@ -336,12 +398,14 @@ Invoke-Scope 'Npm' {
         $latest = (& npm view $name dist-tags.latest --json --fetch-retries=0 --fetch-timeout=15000 | ConvertFrom-Json)
         if ($LASTEXITCODE -ne 0 -or $latest -notmatch '^\d+\.\d+\.\d+([+-].+)?$') { throw "Cannot resolve publisher version: $name" }
         # A profile can hold a package on one major when a consumer needs it there; the hold names its reason.
-        $hold = if ($manifest.PSObject.Properties['npmHolds']) { $manifest.npmHolds.PSObject.Properties[$name] } else { $null }
-        $target = if ($name -eq $manifest.opencodex.package -and $desktopVersion) { $desktopVersion }
+        $npmHolds = Get-ProfileValue 'npmHolds'
+        $hold = if ($npmHolds) { $npmHolds.PSObject.Properties[$name] } else { $null }
+        $target = if ($openCodex -and $name -eq $openCodex.package -and $desktopVersion) { $desktopVersion }
             elseif ($hold) { @(& npm view "$name@$($hold.Value.major)" version --json --fetch-retries=0 --fetch-timeout=15000 | ConvertFrom-Json)[-1] }
             else { $latest }
         $linked = $dependency.PSObject.Properties['resolved'] -and $dependency.resolved -like 'file:*'
-        Write-Output "$name installed=$($dependency.version) latest=$latest target=$target sourceLinked=$([bool]$linked) listed=$([bool]$spec)"
+        $profileSelected = [bool]$spec -or $toolNpmMap.ContainsKey($name)
+        Write-Output "$name installed=$($dependency.version) latest=$latest target=$target sourceLinked=$([bool]$linked) listed=$profileSelected"
         if (-not $linked -and $dependency.version -ne $target) { Get-Holders (Join-Path $modules $name) | ForEach-Object { Write-Output "  held by PID $($_.ProcessId) $($_.ExecutablePath)" } }
         if ($Mode -eq 'Apply' -and -not $linked) {
             if ($dependency.version -ne $target) {
@@ -369,7 +433,7 @@ Invoke-Scope 'Npm' {
         $retiredMeta = Join-Path $folder.FullName 'package.json'
         if (-not (Test-Path -LiteralPath $retiredMeta -PathType Leaf)) { continue }
         $metadata = Get-Content -LiteralPath $retiredMeta -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
-        if ($metadata['name'] -cne $package -or -not $installed.PSObject.Properties[$package]) { continue }
+        if ($names -notcontains $package -or $metadata['name'] -cne $package -or -not $installed.PSObject.Properties[$package]) { continue }
         Write-Output "retired npm folder: $($folder.FullName)"
         if ($Mode -ne 'Apply') { continue }
         $origin = Join-Path $folder.Parent.FullName $name
@@ -381,27 +445,6 @@ Invoke-Scope 'Npm' {
         }
         Remove-Item -LiteralPath $folder.FullName -Recurse -Force -ErrorAction SilentlyContinue
         if (Test-Path -LiteralPath $folder.FullName) { $failed += $folder.Name }
-    }
-    # bun keeps its own global tree and blocks a dependency's lifecycle script until the package is in that
-    # tree's trustedDependencies (https://bun.com/docs/cli/pm, `bun pm trust`). Approving scripts only on the
-    # npm side left `bun update -g` reporting "Blocked 1 postinstall" (2026-11-25, protobufjs under omo-ai),
-    # so every bun update here trusts what it installed, and a blocked script left afterwards fails the run.
-    # `bun pm trust --all` exits 1 when nothing is left to trust ("0 scripts ran", bun 1.4.5), so it runs only
-    # while `bun pm -g untrusted` lists a blocked script.
-    if (Get-Command bun -CommandType Application -ErrorAction SilentlyContinue) {
-        function Get-BunUntrusted { & bun pm -g untrusted 2>&1 | Where-Object { "$_" -match '\[(preinstall|install|postinstall|prepare)\]' } }
-        if ($Mode -eq 'Apply') {
-            & bun update -g
-            if ($LASTEXITCODE -ne 0) { $failed += 'bun update -g' }
-        }
-        $untrusted = @(Get-BunUntrusted)
-        if ($untrusted.Count -and $Mode -eq 'Apply') {
-            & bun pm -g trust --all
-            if ($LASTEXITCODE -ne 0) { $failed += 'bun pm -g trust --all' }
-            $untrusted = @(Get-BunUntrusted)
-        }
-        Write-Output "bun $(& bun --version) blockedScripts=$($untrusted.Count)"
-        if ($untrusted.Count -and $Mode -eq 'Apply') { $failed += 'bun blocked lifecycle scripts' }
     }
     if ($failed) { throw "npm update failed: $($failed -join ', ')" }
 }
@@ -421,7 +464,7 @@ Invoke-Scope 'Packages' {
         chocoPackages = @{ Command = 'choco'; Apply = @('upgrade', 'all', '-y'); Audit = @('outdated') }
         dotnetTools = @{ Command = 'dotnet'; Apply = @('tool', 'update', '--global', '--all'); Audit = @() }
         pnpmGlobals = @{ Command = 'pnpm'; Apply = @('update', '--global', '--latest'); Audit = @('outdated', '--global') }
-        bunGlobals = @{ Scope = 'Npm' }
+        bunGlobals = @{ None = 'profile-scoped bun global updates are not implemented; no bun packages were changed' }
         wingetPackages = @{ Scope = 'Winget' }
         condaEnvs = @{ None = 'a conda environment is recreated from its exported file, and agenv has no command that updates one in place' }
     }
@@ -568,9 +611,10 @@ Invoke-Scope 'OmoShims' {
 }
 
 Invoke-Scope 'OpenCodex' {
-    if (-not $manifest.opencodex) { Write-Output 'opencodex: the profile does not select it'; return }
+    $openCodex = Get-ProfileValue 'opencodex'
+    if (-not $openCodex) { Write-Output 'opencodex: the profile does not select it'; return }
     . (Join-Path $PSScriptRoot 'opencodex-startup.ps1')
-    Repair-OpenCodexStartup -Mode $Mode -Port $manifest.opencodex.port -DesktopExecutable $manifest.opencodex.desktopExecutable -DesktopOwnsRuntime:([bool]$manifest.opencodex.desktopOwnsRuntime)
+    Repair-OpenCodexStartup -Mode $Mode -Port $openCodex.port -DesktopExecutable $openCodex.desktopExecutable -DesktopOwnsRuntime:([bool]$openCodex.desktopOwnsRuntime)
 }
 
 Invoke-Scope 'CliProxyApi' {

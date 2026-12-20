@@ -19,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { declarationFor, osOf } from '../src/lifecycle.mjs';
+import { toolOwnedPackages } from '../src/profiles/lists.mjs';
 
 // The folder an installer owns for a copy: the first folder below a Windows install base (Program Files,
 // the per-user Programs folder, one MSIX package under WindowsApps), else the copy's own folder. A copy
@@ -131,7 +132,8 @@ export async function updateRoutes({ registry, profile, ctx, covered = [] }) {
     if (!observation?.installed) continue;
     for (const pkg of pkgs) packages.push({ ...pkg, adapter: id, version: observation.route?.version ?? null, root: installRoot(observation.route?.realPath, ctx) });
   }
-  return { platform: ctx.platform, tools, packages, failures };
+  const npmPackages = [...toolOwnedPackages(profile, registry, ctx)].map(([packageName, tool]) => ({ package: packageName, tool }));
+  return { platform: ctx.platform, tools, packages, npmPackages, failures };
 }
 
 async function main(argv) {
