@@ -38,16 +38,24 @@ if (-not (Test-Path -LiteralPath (Join-Path $dataRoot 'manifest.json'))) { Write
 $pwsh = Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $pwsh) { Write-Host 'PowerShell 7 (pwsh) is not on PATH, and agenv maintenance runs in it; install it first (references/install.md).'; exit 1 }
 $maintain = Join-Path $root 'scripts\maintain.ps1'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Console]::OutputEncoding
+$logRoot = Join-Path $env:LOCALAPPDATA 'show-me-the-env\maintenance'
+[IO.Directory]::CreateDirectory($logRoot) | Out-Null
+$log = Join-Path $logRoot ('update-' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmssfff') + '-' + $PID + '.log')
+Start-Transcript -LiteralPath $log -NoClobber -ErrorAction Stop | Out-Null
+Write-Host ('Maintenance log: ' + $log)
 
+try {
 Write-Host '=== What would change (maintain.ps1 -Mode Audit) ==='
-& $pwsh.Source -NoProfile -File $maintain -Mode Audit -DataRoot $dataRoot
+& $pwsh.Source -NoProfile -File $maintain -Mode Audit -DataRoot $dataRoot 2>&1 | Out-Host
 Write-Host ''
 $answer = Read-Host 'Apply these updates, ending the processes listed as holding what they replace? [y/N]'
 if ($answer -notmatch '^(y|yes)$') { Write-Host 'Stopped without changes.'; exit 0 }
 
 Write-Host '=== Updating (maintain.ps1 -Mode Apply) ==='
 $handOff = Join-Path ([IO.Path]::GetTempPath()) ('agenv-hand-off-' + [guid]::NewGuid().ToString('N') + '.txt')
-& $pwsh.Source -NoProfile -File $maintain -Mode Apply -StopHolders -HandOff $handOff -DataRoot $dataRoot
+& $pwsh.Source -NoProfile -File $maintain -Mode Apply -StopHolders -HandOff $handOff -DataRoot $dataRoot 2>&1 | Out-Host
 $status = $LASTEXITCODE
 # A package whose folder holds the PowerShell maintain.ps1 ran in is upgraded here, now that it has
 # exited, after the processes left in that folder end; the 10 s wait is the one maintain.ps1 gives them.
@@ -56,7 +64,8 @@ $status = $LASTEXITCODE
 # logon otherwise stays down. This copy runs where PowerShell 7, which maintain.ps1 needs, cannot.
 if (Test-Path -LiteralPath $handOff) {
     foreach ($line in @(Get-Content -LiteralPath $handOff -Encoding UTF8 | Where-Object { $_ })) {
-        $id, $source, $folder = $line -split [char]9
+        $id, $source, $folder, $verb = $line -split [char]9
+        if ($verb -notin 'install', 'upgrade') { Write-Host ('FAILED invalid winget handoff for ' + $id); $status = 1; continue }
         Write-Host ('=== ' + $id + ', which held the PowerShell maintain.ps1 ran in ===')
         $prefix = $folder.TrimEnd('\') + '\'
         $held = { @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) }) }
@@ -74,8 +83,13 @@ if (Test-Path -LiteralPath $handOff) {
             Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
         }
         for ($i = 0; $i -lt 40 -and (& $held).Count; $i++) { Start-Sleep -Milliseconds 250 }
-        & winget upgrade --id $id --exact --source $source --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
-        if ($LASTEXITCODE -ne 0) { Write-Host ('FAILED ' + $id + ': winget upgrade exited ' + $LASTEXITCODE); $status = 1 }
+        if ((& $held).Count) {
+            Write-Host ('FAILED ' + $id + ': processes still hold ' + $folder)
+            $status = 1
+        } else {
+            & winget $verb --id $id --exact --source $source --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1 | Out-Host
+            if ($LASTEXITCODE -ne 0) { Write-Host ('FAILED ' + $id + ': winget ' + $verb + ' exited ' + $LASTEXITCODE); $status = 1 }
+        }
         foreach ($task in @($tasks | Select-Object -Unique)) {
             $name = Split-Path -Leaf $task
             try { Start-ScheduledTask -TaskPath $task.Substring(0, $task.Length - $name.Length) -TaskName $name; Write-Host ('  started ' + $task + ' again') }
@@ -87,10 +101,16 @@ if (Test-Path -LiteralPath $handOff) {
 
 # A new terminal reads PATH from the registry, which the installers above may have changed.
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-Write-Host '=== What agenv save would record (a preview; nothing is approved) ==='
-& node (Join-Path $root 'bin\agenv.mjs') save --data-root $dataRoot
-# 3 is agenv's answer for a preview that waits for approval.
-if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3) { $status = 1 }
+if ($status) {
+    Write-Host 'Skipped the save preview because maintenance left unresolved failures. Resolve them before capturing the profile.'
+} else {
+    Write-Host '=== What agenv save would record (a preview; nothing is approved) ==='
+    & node (Join-Path $root 'bin\agenv.mjs') save --data-root $dataRoot 2>&1 | Out-Host
+    if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3) { $status = 1 }
+}
 Write-Host ''
 Write-Host $(if ($status) { 'Finished with failures; each is named above. Reopen the programs this run ended.' } else { 'Finished. Reopen the programs this run ended.' })
 exit $status
+} finally {
+    Stop-Transcript | Out-Null
+}

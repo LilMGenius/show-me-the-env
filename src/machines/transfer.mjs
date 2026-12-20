@@ -226,7 +226,7 @@ async function pack(home, folder, roots, sessions = false) {
   return result;
 }
 
-async function check(folder, out, approve) {
+async function check(folder, out, approve, retire) {
   const dir = localFolder(folder);
   const target = out && localFolder(out);
   if (target && (contains(dir, target) || contains(target, dir))) throw new UsageError('Restore outside the transfer folder.');
@@ -240,6 +240,7 @@ async function check(folder, out, approve) {
   }
   if (receipt.kind !== undefined && receipt.kind !== 'sessions') throw new Error('Unknown transfer kind.');
   const sessions = receipt.kind === 'sessions';
+  if (retire && sessions) throw new UsageError('Keep session bundles until the destination app and its history have been verified.');
   const result = { ...(sessions ? { kind: receipt.kind } : {}), files: 0, bytes: 0, same: 0, missing: 0, copied: 0, conflicts: 0, excluded: 0, digest: receipt.digest };
   const pending = [];
   const seen = new Set();
@@ -254,20 +255,45 @@ async function check(folder, out, approve) {
     seen.add(key);
     const src = under(data, rel);
     const st = nodeAt(src);
-    if (directory ? !st?.isDirectory() : !st?.isFile() || st.size !== size || !sha || checksum(src, !sessions) !== sha) {
+    const alreadyRetired = retire && !directory && !st;
+    if (directory ? !st?.isDirectory() : !sha || (!alreadyRetired && (!st?.isFile() || st.size !== size || checksum(src, !sessions) !== sha))) {
       throw new Error('Invalid transfer payload.');
     }
     if (!directory) { result.files++; result.bytes += size; }
     if (!target) continue;
     const dest = under(target, rel);
     const current = nodeAt(dest);
-    if (!current) pending.push(row);
-    else if (directory ? current.isDirectory() : current.isFile() && current.size === size && checksum(dest) === sha) result.same++;
+    const matches = directory ? current?.isDirectory() : current?.isFile() && current.size === size && checksum(dest) === sha;
+    if (retire) {
+      if (!matches) result.conflicts++;
+      else if (!directory && !alreadyRetired) pending.push(row);
+      else result.same++;
+    } else if (!current) pending.push(row);
+    else if (matches) result.same++;
     else result.conflicts++;
   }
   for (const k of ['files', 'bytes', 'excluded']) if (result[k] !== receipt[k]) throw new Error('Receipt mismatch.');
   if (checksum(log) !== receipt.digest) throw new Error('Transfer changed during verification.');
   if (!target) return result;
+  if (retire) {
+    if (result.conflicts) throw new UsageError('The destination has missing or different paths. No transfer files were removed.', EXIT.conflict);
+    result.remaining = pending.length;
+    result.removed = 0;
+    const review = createHash('sha256').update(JSON.stringify(['retire', receipt.digest, dir, target]));
+    for (const row of pending) review.update(JSON.stringify(row.rel) + '\n');
+    result.approval = review.digest('hex');
+    if (approve === undefined) return result;
+    if (approve !== result.approval) throw new UsageError('Retirement preview changed. Review the destination again.', EXIT.conflict);
+    for (const { rel, sha } of pending) {
+      const src = under(data, rel);
+      const dest = under(target, rel);
+      if (checksum(src) !== sha || checksum(dest) !== sha) throw new UsageError('File changed during retirement. Preview again to resume.', EXIT.conflict);
+      fs.unlinkSync(src);
+      result.removed++;
+      result.remaining--;
+    }
+    return result;
+  }
   result.missing = pending.length;
   const review = createHash('sha256').update(JSON.stringify([receipt.digest, target]));
   for (const row of pending) review.update(JSON.stringify(row.rel) + '\n');
@@ -288,27 +314,28 @@ async function check(folder, out, approve) {
 }
 
 export async function transfer(values, home, [verb, folder, ...extra]) {
-  const options = { pack: ['root'], 'pack-sessions': ['root'], verify: [], restore: ['out', 'approve'] };
+  const options = { pack: ['root'], 'pack-sessions': ['root'], verify: [], restore: ['out', 'approve'], retire: ['out', 'approve'] };
   if (!folder || extra.length || !Object.hasOwn(options, verb)
     || Object.keys(values).some(k => k !== 'json' && !options[verb].includes(k))
-    || (verb === 'restore' && !values.out)) {
-    throw new UsageError('Use machine transfer pack <folder> --root <relative folder>, pack-sessions <folder> --root <codex|claude>, verify <folder>, or restore <folder> --out <destination> [--approve <digest>].');
+    || (['restore', 'retire'].includes(verb) && !values.out)) {
+    throw new UsageError('Use machine transfer pack <folder> --root <relative folder>, pack-sessions <folder> --root <codex|claude>, verify <folder>, or restore/retire <folder> --out <destination> [--approve <digest>].');
   }
   let result;
   try {
     result = verb === 'pack' || verb === 'pack-sessions'
-      ? await pack(home, folder, values.root, verb === 'pack-sessions') : await check(folder, values.out, values.approve);
+      ? await pack(home, folder, values.root, verb === 'pack-sessions') : await check(folder, values.out, values.approve, verb === 'retire');
   } catch (e) {
     if (e instanceof UsageError) throw e;
     throw new UsageError('Offline transfer failed. Check the source and inventory (' + (e.code ?? 'integrity check') + ').', EXIT.failure);
   }
-  const review = verb === 'restore' && result.missing > 0;
+  const review = (verb === 'restore' && result.missing > 0) || (verb === 'retire' && result.remaining > 0);
   const lines = [
     verb + ': ' + result.files + ' files, ' + result.bytes + ' bytes, ' + result.excluded + ' excluded',
     'Inventory SHA-256 ' + result.digest,
   ];
   if (verb === 'restore') lines.push(result.same + ' unchanged, ' + result.missing + ' missing, ' + result.copied + ' restored');
+  if (verb === 'retire') lines.push(result.remaining + ' bundle files ready to remove, ' + result.removed + ' removed. The inventory and any unlisted files stay in place.');
   if (review) lines.push('Review the destination, then repeat with --approve ' + result.approval);
-  return { status: review ? 'needs-approval' : verb === 'pack' || verb === 'pack-sessions' || result.copied ? 'changed' : 'satisfied',
+  return { status: review ? 'needs-approval' : verb === 'pack' || verb === 'pack-sessions' || result.copied || result.removed ? 'changed' : 'satisfied',
     exitCode: review ? EXIT.userAction : EXIT.ok, ...result, lines };
 }

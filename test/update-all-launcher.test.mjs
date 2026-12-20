@@ -167,7 +167,7 @@ test('Winget with -StopHolders ends a package\'s holders right before its instal
   const upgrade = r.calls.findIndex((c) => c.startsWith('winget upgrade --id Example.Held'));
   assert.ok(stop >= 0 && upgrade > stop, 'the holder ends before the installer runs: ' + r.calls.join(' | '));
   assert.ok(!r.calls.some((c) => /Example\.Shell/.test(c)), 'the package holding this PowerShell is not upgraded from inside it');
-  assert.equal(readFileSync(path.join(r.root, handOff), 'utf8').trim(), 'Example.Shell\twinget\tC:\\Program Files\\PowerShell');
+  assert.equal(readFileSync(path.join(r.root, handOff), 'utf8').trim(), 'Example.Shell\twinget\tC:\\Program Files\\PowerShell\tupgrade');
 });
 
 test('Winget Audit lists pending packages and their holders and changes nothing', { skip: !windows }, (t) => {
@@ -177,6 +177,19 @@ test('Winget Audit lists pending packages and their holders and changes nothing'
   assert.match(r.out, /Example\.Held installed=1\.0\.0 available=1\.1\.0 source=winget\s+held by PID 501 C:\\Program Files\\Held\\bin\\agent\.exe/);
   assert.match(r.out, /Example\.Untracked .*vendor-tool runs a copy winget does not track/);
   assert.deepEqual(r.calls.filter((c) => !c.startsWith('winget upgrade --source')), []);
+});
+
+test('Winget leaves one installer in charge when two IDs use the same tool folder', { skip: !windows }, (t) => {
+  const root = 'C:\\Program Files\\Example';
+  const tool = { ...untracked, id: 'example', package: 'Example.LTS', root };
+  const routes = { tools: [tool], packages: [{ adapter: 'example', package: 'Example.Current', root }] };
+  const r = maintainRun(t, {
+    routes, fakes: WINGET_FAKES([{ id: 'Example.Current' }]), args: '-Scope Winget -Mode Apply',
+  });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /Example\.LTS: Example\.Current already owns/);
+  assert.ok(r.calls.some((c) => c.startsWith('winget upgrade --id Example.Current')));
+  assert.ok(!r.calls.some((c) => c.includes('winget install --id Example.LTS')));
 });
 
 // Task Scheduler as functions: the running tasks a Schedule.Service object answers, each with the process
@@ -216,7 +229,7 @@ test('a task whose holder a scope ended starts again when the run ends, even aft
 
 test('Tools runs a manager route in place and fails naming each pinned tool no route reaches', (t) => {
   const row = (id, route, extra = {}) => ({ id, pin: '1.0.0', version: '1.0.0', path: '/opt/' + id, owner: null, route, package: null, source: null, root: null, steps: null, reason: null, ...extra });
-  const routes = { tools: [row('winget-tool', 'winget', { package: 'Example.W', source: 'winget' }), row('npm-tool', 'npm'), row('brew-tool', 'command', { steps: [{ run: ['fakebrew', 'upgrade', 'brew-tool'], env: { AGENV_FAKE_STEP: 'set' } }] }), row('kept-tool', 'none', { reason: 'standalone owns this copy' }), row('app-tool', 'self', { reason: 'the app updates itself' })] };
+  const routes = { tools: [row('winget-tool', 'winget', { package: 'Example.W', source: 'winget' }), row('npm-tool', 'npm'), row('brew-tool', 'command', { steps: [{ run: ['fakebrew', 'upgrade', 'brew-tool'], env: { AGENV_FAKE_STEP: 'set' } }] }), row('kept-tool', 'none', { pin: '2.0.0', reason: 'standalone owns this copy' }), row('current-tool', 'none', { version: '2.0.0', reason: 'the existing installer owns updates' }), row('app-tool', 'self', { reason: 'the app updates itself' })] };
   const fakes = 'function fakebrew { Record ("fakebrew " + ($args -join " ") + " env=" + $env:AGENV_FAKE_STEP); $global:LASTEXITCODE = 0 }';
   const audit = maintainRun(t, { routes, fakes, args: '-Scope Tools -Mode Audit' });
   assert.equal(audit.status, 1, audit.out);
@@ -224,7 +237,8 @@ test('Tools runs a manager route in place and fails naming each pinned tool no r
   const apply = maintainRun(t, { routes, fakes, args: '-Scope Tools -Mode Apply' });
   assert.equal(apply.status, 1, apply.out);
   assert.deepEqual(apply.calls, ['fakebrew upgrade brew-tool env=set']);
-  assert.match(apply.out, /kept-tool 1\.0\.0 pin=1\.0\.0 route=none: standalone owns this copy/);
+  assert.match(apply.out, /kept-tool 1\.0\.0 pin=2\.0\.0 route=none: standalone owns this copy/);
+  assert.match(apply.out, /current-tool 2\.0\.0 pin=1\.0\.0 route=none:[^\r\n]+\s+the detected version already meets the profile pin/);
   assert.match(apply.out, /FAILED Tools: no route here updates kept-tool; each reason is above/);
   assert.match(apply.out, /app-tool 1\.0\.0 pin=1\.0\.0 route=self: the app updates itself/);
 });
@@ -277,22 +291,27 @@ test('each go tool is installed again at its package\'s latest version', (t) => 
 test('Plugins refreshes marketplaces and updates what the profile enables, leaving pinned and built-in ones', (t) => {
   const profile = {
     claudePlugins: { marketplaces: { 'market-one': 'github:example/market-one' }, enabled: ['alpha@market-one', 'beta@market-one', 'gamma@builtin'] },
-    codexPlugins: { marketplaces: { 'follow-me': 'https://example.net/follow-me.git', pinned: 'https://example.net/pinned.git', 'bundled-one': 'bundled' }, followBranch: { 'follow-me': 'fixture' }, enabled: ['delta@follow-me', 'epsilon@pinned', 'zeta@bundled-one'] },
+    codexPlugins: { marketplaces: { 'follow-me': 'https://example.net/follow-me.git', 'local-copy': 'https://example.net/local-copy.git', pinned: 'https://example.net/pinned.git', 'bundled-one': 'bundled' }, followBranch: { 'follow-me': 'fixture', 'local-copy': 'fixture' }, enabled: ['delta@follow-me', 'epsilon@pinned', 'zeta@bundled-one'] },
     skillPackages: [{ source: 'https://example.net/skills' }],
     skillInstall: { update: 'fakeskills update --global --yes' },
   };
   const fakes = lines(
-    'function claude { $global:LASTEXITCODE = 0; if (($args -join " ") -eq "plugin list --json") { "[{""id"":""alpha@market-one"",""version"":""1.0.0""}]"; return }; Record ("claude " + ($args -join " ")) }',
+    '$env:USERPROFILE = $env:HOME = $env:CODEX_HOME = $PSScriptRoot',
+    'Set-Content -LiteralPath (Join-Path $PSScriptRoot "config.toml") -Value @(\'[marketplaces.follow-me]\', \'source_type = "git"\', \'[marketplaces.local-copy]\', \'source_type = "local"\')',
+    'New-Item -Path (Join-Path $PSScriptRoot ".agents") -ItemType Directory | Out-Null',
+    'Set-Content -LiteralPath (Join-Path $PSScriptRoot ".agents/.skill-lock.json") -Value \'{"skills":{"fixture":{"sourceUrl":"https://example.net/skills"}}}\'',
+    'function claude { $global:LASTEXITCODE = 0; switch ($args -join " ") { "plugin marketplace list --json" { "[{""name"":""market-one""}]" }; "plugin list --json" { "[{""id"":""alpha@market-one"",""version"":""1.0.0""}]" }; default { Record ("claude " + ($args -join " ")) } } }',
     'function codex { Record ("codex " + ($args -join " ")); $global:LASTEXITCODE = 0 }',
     'function fakeskills { Record ("fakeskills " + ($args -join " ")); $global:LASTEXITCODE = 0 }',
   );
   const audit = maintainRun(t, { profile, fakes, args: '-Scope Plugins -Mode Audit' });
-  assert.equal(audit.status, 0, audit.out);
+  assert.equal(audit.status, 1, audit.out);
   assert.deepEqual(audit.calls, []);
   const r = maintainRun(t, { profile, fakes, args: '-Scope Plugins -Mode Apply' });
-  assert.equal(r.status, 0, r.out);
+  assert.equal(r.status, 1, r.out);
   assert.deepEqual(r.calls, ['claude plugin marketplace update market-one', 'claude plugin update alpha@market-one', 'codex plugin marketplace upgrade follow-me', 'codex plugin add delta@follow-me', 'fakeskills update --global --yes']);
-  assert.match(r.out, /claude plugin beta@market-one: not installed; agenv load installs it/);
+  assert.match(r.out, /claude plugin beta@market-one: not installed/);
+  assert.match(r.out, /codex marketplace local-copy: registered as local/);
   assert.match(r.out, /codex marketplace pinned: not in codexPlugins\.followBranch, so its pin decides its version/);
 });
 
@@ -355,12 +374,14 @@ function launcherRoot(t, file) {
   writeFileSync(path.join(root, 'scripts', 'maintain.ps1'), lines(
     'param([string]$Mode, [string]$DataRoot, [switch]$StopHolders, [string]$HandOff)',
     'Add-Content -LiteralPath $env:AGENV_TEST_LOG -Value ("maintain " + $Mode + " stop=" + $StopHolders + " handoff=" + [bool]$HandOff + " data=" + $DataRoot)',
-    'if ($HandOff) { Set-Content -LiteralPath $HandOff -Value ("Example.Handed" + [char]9 + "winget" + [char]9 + $env:AGENV_TEST_HELD) }',
+    "if ($IsWindows) { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); [Console]::WriteLine(([char]0xd55c).ToString() + [char]0xae00) }",
+    "if ($Mode -eq 'Apply' -and $env:AGENV_TEST_FAIL) { exit 1 }",
+    'if ($HandOff) { Set-Content -LiteralPath $HandOff -Value (@("Example.Handed", "winget", $env:AGENV_TEST_HELD, "install") -join [char]9) }',
     'exit 0',
   ));
   writeFileSync(path.join(root, 'bin', 'agenv.mjs'), "import { appendFileSync } from 'node:fs';\nappendFileSync(process.env.AGENV_TEST_LOG, 'agenv ' + process.argv.slice(2).join(' ') + '\\n');\nprocess.exitCode = 3;\n");
   const log = path.join(root, 'calls.log');
-  const env = { ...process.env, AGENV_DATA_ROOT: path.join(root, 'profile'), AGENV_TEST_LOG: log, AGENV_TEST_HELD: path.join(root, 'held') };
+  const env = { ...process.env, LOCALAPPDATA: root, AGENV_DATA_ROOT: path.join(root, 'profile'), AGENV_TEST_LOG: log, AGENV_TEST_HELD: path.join(root, 'held') };
   return { root, log, env, calls: () => (existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean) : []) };
 }
 
@@ -378,7 +399,7 @@ test('the Windows launcher finds its checkout through its hardlink, previews, as
   assert.ok(command, 'the batch half starts the PowerShell half with -Command');
   assert.match(batch, /^set "PS=%SystemRoot%\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe"\r?$/m, 'the PowerShell half runs in Windows PowerShell, which no upgrade replaces');
   const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const run = (input) => spawnSync(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], { input, encoding: 'utf8', windowsHide: true, timeout: 120_000, env: { ...s.env, AGENV_LAUNCHER: desktop, PATH: fakeBin + ';' + process.env.PATH } });
+  const run = (input, fail = '') => spawnSync(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], { input, encoding: 'utf8', windowsHide: true, timeout: 120_000, env: { ...s.env, AGENV_TEST_FAIL: fail, AGENV_LAUNCHER: desktop, PATH: fakeBin + ';' + process.env.PATH } });
 
   const refused = run('n\r\n');
   assert.equal(refused.status, 0, refused.stdout + refused.stderr);
@@ -392,10 +413,19 @@ test('the Windows launcher finds its checkout through its hardlink, previews, as
   const calls = s.calls();
   assert.equal(calls[0], 'maintain Audit stop=False handoff=False data=' + data);
   assert.equal(calls[1], 'maintain Apply stop=True handoff=True data=' + data);
-  assert.match(calls[2], /^winget upgrade --id Example\.Handed --exact --source winget --silent /);
+  assert.match(calls[2], /^winget install --id Example\.Handed --exact --source winget --silent /);
   assert.equal(calls[3], 'agenv save --data-root ' + data);
   assert.equal(calls.length, 4, calls.join('\n'));
   assert.match(applied.stdout, /Finished\./);
+  const logPath = applied.stdout.match(/^Maintenance log: (.+)\r?$/m)?.[1].trim();
+  assert.ok(logPath, applied.stdout);
+  assert.match(readFileSync(logPath, 'utf8'), /\ud55c\uae00/);
+
+  rmSync(s.log);
+  const failed = run('y\r\n', '1');
+  assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+  assert.match(failed.stdout, /Skipped the save preview/);
+  assert.ok(!s.calls().some((call) => call.startsWith('agenv save')), s.calls().join('\n'));
 });
 
 test('the Windows launcher starts an agenv task again after the hand-off ends its process', { skip: !windows }, (t) => {
@@ -425,7 +455,7 @@ test('the Windows launcher starts an agenv task again after the hand-off ends it
   const calls = s.calls().filter((c) => !c.startsWith('maintain ') && !c.startsWith('agenv '));
   assert.equal(calls.length, 3, calls.join('\n'));
   assert.equal(calls[0], 'stop 701');
-  assert.match(calls[1], /^winget upgrade --id Example\.Handed /);
+  assert.match(calls[1], /^winget install --id Example\.Handed /);
   assert.equal(calls[2], 'start-task \\agenv-shim');
 });
 

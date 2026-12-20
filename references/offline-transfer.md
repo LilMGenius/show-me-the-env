@@ -25,3 +25,7 @@ Compare the inventory SHA-256 with the one you kept. Verification checks the rec
 Choose an existing destination outside the transfer folder. The preview reads the destination and writes nothing. Exit 3 means files or folders are missing. Review the destination and repeat the restore command with the printed `--approve` value. This approval binds the inventory, destination and missing paths. Matching files stay in place. A conflict or changed approval stops the restore with exit 4.
 
 The command never replaces or removes existing files. If a copy is interrupted, use a new folder for another pack. For a partial restore, run the preview again. If a file conflicts, keep it and choose another destination. Restore copies ordinary file contents and empty folders. It does not install applications or reproduce permissions.
+
+## Remove verified duplicate payloads
+
+After restoring a regular file bundle, close applications that can write its files or the restored files. Run `agenv machine transfer retire <folder> --out <destination>` to review removal of the duplicate payload, then repeat with the retirement digest. Every recorded destination must still match. Before removing each listed file from the bundle, the command checks both copies again. It keeps the inventory, directories and unlisted files. If interrupted, preview again for the remaining duplicates. Once retirement starts, use the same retirement command to check the destination, since `verify` expects a complete payload. Session bundles stay available for destination app verification.

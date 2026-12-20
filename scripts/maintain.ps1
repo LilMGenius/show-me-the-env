@@ -9,12 +9,13 @@ param(
     # left as it is and reported.
     [switch]$StopHolders,
     # Where Apply writes each winget package it cannot replace because the package holds the PowerShell
-    # running this script, one "<id><tab><source><tab><folder>" line, for the caller to upgrade once
+    # running this script, one "<id><tab><source><tab><folder><tab><verb>" line, for the caller to update once
     # this script has exited. Without it such a package is reported with the command to run.
     [string]$HandOff
 )
 
 $ErrorActionPreference = 'Stop'
+if ($IsWindows) { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
 . (Join-Path $PSScriptRoot 'common.ps1')
 if ($DataRoot) { Set-DataRoot $DataRoot }
 # Shim repair reads no profile. Every other scope reads the profile's lists, holds and settings, and
@@ -162,7 +163,11 @@ Invoke-Scope 'Winget' {
     if (-not $sources.Count) { throw 'winget source export named no source' }
     $routes = Get-UpdateRoutes
     $folders = @{}
-    foreach ($p in @($routes.packages)) { if ($p.root) { $folders[$p.package.ToLowerInvariant()] = $p.root } }
+    $adapters = @{}
+    foreach ($p in @($routes.packages)) {
+        $adapters[$p.package] = $p.adapter
+        if ($p.root) { $folders[$p.package] = $p.root }
+    }
     $pending = [Collections.Generic.List[object]]::new()
     foreach ($source in $sources) {
         $listing = Read-WingetUpgrades $source
@@ -171,6 +176,11 @@ Invoke-Scope 'Winget' {
     }
     foreach ($t in @($routes.tools | Where-Object { $_.route -eq 'winget' })) {
         if (@($pending | Where-Object { $_.Id -eq $t.package }).Count -or (Test-WingetTracks $t.package $t.source)) { continue }
+        $alternate = @($pending | Where-Object { $adapters[$_.Id] -eq $t.id -and $t.root -and $folders[$_.Id] -eq $t.root })
+        if ($alternate.Count) {
+            Write-Output "$($t.package): $($alternate.Id -join ', ') already owns the detected $($t.id) installation; updating that package"
+            continue
+        }
         $pending.Add([pscustomobject]@{ Id = $t.package; Version = $t.version; Available = 'newest'; Source = $t.source; Tool = $t.id })
         if ($t.root) { $folders[$t.package.ToLowerInvariant()] = $t.root }
     }
@@ -192,8 +202,8 @@ Invoke-Scope 'Winget' {
         if ($Mode -ne 'Apply') { continue }
         if ($mine.Count) {
             if ($HandOff) {
-                Add-Content -LiteralPath $HandOff -Value ($item.Id + [char]9 + $item.Source + [char]9 + $folder) -Encoding utf8
-                Write-Output '  handed to the caller, which upgrades it once this PowerShell has exited'
+                Add-Content -LiteralPath $HandOff -Value (@($item.Id, $item.Source, $folder, $verb) -join [char]9) -Encoding utf8
+                Write-Output "  handed to the caller for winget $verb once this PowerShell has exited"
                 $handedOff.Add($item.Id)
             } else {
                 $failed.Add("$($item.Id): its folder holds the PowerShell running maintain.ps1; once no PowerShell 7 runs, run winget $verb --id $($item.Id) --exact --source $($item.Source) from Windows PowerShell or cmd")
@@ -240,7 +250,7 @@ Invoke-Scope 'Winget' {
 Invoke-Scope 'Tools' {
     $routes = Get-UpdateRoutes
     $failed = [Collections.Generic.List[string]]::new()
-    foreach ($f in @($routes.failures)) { if (-not @($routes.tools | Where-Object { $_.id -eq $f.id }).Count) { Write-Output ($f.id + ': ' + $f.message) } }
+    foreach ($f in @($routes.failures)) { if (-not @($routes.tools | Where-Object { $_.id -eq $f.id }).Count) { Write-Output ($f.id + ': ' + $f.message); $failed.Add($f.id) } }
     foreach ($t in @($routes.tools)) {
         $line = $t.id + ' ' + $(if ($t.version) { $t.version } else { '-' }) + ' pin=' + $t.pin + ' route=' + $t.route
         switch ($t.route) {
@@ -248,7 +258,7 @@ Invoke-Scope 'Tools' {
             'npm' { Write-Output ($line + ' (Npm scope)') }
             'plugin' { Write-Output ($line + ' (Plugins scope)') }
             'covered' { Write-Output ($line + ' (its own scope)') }
-            { $_ -in 'self', 'absent' } { Write-Output ($line + ': ' + $t.reason) }
+            'self' { Write-Output ($line + ': ' + $t.reason) }
             'command' {
                 Write-Output ($line + ': ' + (@($t.steps | ForEach-Object { $_.run -join ' ' }) -join '; '))
                 if ($Mode -ne 'Apply') { break }
@@ -264,7 +274,14 @@ Invoke-Scope 'Tools' {
             }
             default {
                 Write-Output ($line + ': ' + $t.reason)
-                $failed.Add($t.id)
+                $have = $null
+                $pin = $null
+                if ($t.route -ne 'none' -or
+                    -not [version]::TryParse($t.version, [ref]$have) -or
+                    -not [version]::TryParse($t.pin, [ref]$pin) -or
+                    $have -lt $pin -or
+                    @($routes.failures | Where-Object id -eq $t.id).Count) { $failed.Add($t.id) }
+                else { Write-Output '  the detected version already meets the profile pin' }
             }
         }
     }
@@ -310,7 +327,11 @@ Invoke-Scope 'Npm' {
         if ($shadowedNames -contains $name) { continue }
         $spec = $manifest.npmGlobals | Where-Object { $_.StartsWith("$name@") -and $_.LastIndexOf('@') -eq $name.Length } | Select-Object -First 1
         $entry = $installed.PSObject.Properties[$name]
-        if (-not $entry) { Write-Output "$name missing; use bootstrap to install"; continue }
+        if (-not $entry) {
+            Write-Output "$name missing from this npm tree; review the profile with agenv load"
+            $failed += $name
+            continue
+        }
         $dependency = $entry.Value
         $latest = (& npm view $name dist-tags.latest --json --fetch-retries=0 --fetch-timeout=15000 | ConvertFrom-Json)
         if ($LASTEXITCODE -ne 0 -or $latest -notmatch '^\d+\.\d+\.\d+([+-].+)?$') { throw "Cannot resolve publisher version: $name" }
@@ -341,13 +362,23 @@ Invoke-Scope 'Npm' {
     $retired = @(Get-ChildItem -LiteralPath $modules -Directory -Force -Filter '.*-*') + @(Get-ChildItem -LiteralPath $modules -Directory -Filter '@*' | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Directory -Force -Filter '.*-*' })
     if ($Mode -eq 'Apply' -and $IsWindows) { $processes = @(Get-CimInstance Win32_Process | Where-Object ExecutablePath) }
     foreach ($folder in $retired) {
+        if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if ($folder.Name -notmatch '^\.(.+)-[A-Za-z0-9]{8}$') { continue }
+        $name = $Matches[1]
+        $package = if ($folder.Parent.Name.StartsWith('@')) { "$($folder.Parent.Name)/$name" } else { $name }
+        $retiredMeta = Join-Path $folder.FullName 'package.json'
+        if (-not (Test-Path -LiteralPath $retiredMeta -PathType Leaf)) { continue }
+        $metadata = Get-Content -LiteralPath $retiredMeta -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+        if ($metadata['name'] -cne $package -or -not $installed.PSObject.Properties[$package]) { continue }
         Write-Output "retired npm folder: $($folder.FullName)"
         if ($Mode -ne 'Apply') { continue }
-        $origin = Join-Path $folder.Parent.FullName ($folder.Name -replace '^\.(.+)-[^-]+$', '$1')
+        $origin = Join-Path $folder.Parent.FullName $name
         $holders = @(Get-Holders $origin) + @(Get-Holders $folder.FullName)
-        if (-not $StopHolders -and ($holders | Where-Object { $_.Name -match '^(codex|opencode)' })) { Write-Output "  kept: held by session PID $($holders.ProcessId -join ', ')"; continue }
-        Register-HolderTasks $holders
-        $holders | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        if ($holders.Count) {
+            Write-Output "  cleanup pending while PID $($holders.ProcessId -join ', ') is still running; retry after it closes"
+            $failed += $folder.Name
+            continue
+        }
         Remove-Item -LiteralPath $folder.FullName -Recurse -Force -ErrorAction SilentlyContinue
         if (Test-Path -LiteralPath $folder.FullName) { $failed += $folder.Name }
     }
@@ -444,9 +475,14 @@ Invoke-Scope 'Plugins' {
         $enabled = @($listed | Where-Object { $markets -contains ($_ -split '@')[-1] })
         if ($markets.Count -and -not (Get-Command claude -ErrorAction SilentlyContinue)) { $failed.Add('claudePlugins: claude is not on PATH') }
         elseif ($markets.Count) {
-            $installed = @(& claude plugin list --json | Out-String | ConvertFrom-Json)
+            $marketJson = & claude plugin marketplace list --json | Out-String
+            if ($LASTEXITCODE -ne 0) { throw 'claude plugin marketplace list --json failed' }
+            $registered = @($marketJson | ConvertFrom-Json | ForEach-Object name)
+            $installedJson = & claude plugin list --json | Out-String
             if ($LASTEXITCODE -ne 0) { throw 'claude plugin list --json failed' }
+            $installed = @($installedJson | ConvertFrom-Json)
             foreach ($m in $markets) {
+                if ($registered -notcontains $m) { $failed.Add("claude marketplace ${m}: registration is missing; review agenv load"); continue }
                 Write-Output ('claude marketplace ' + $m + ': claude plugin marketplace update ' + $m)
                 if ($Mode -ne 'Apply') { continue }
                 & claude plugin marketplace update $m
@@ -454,7 +490,7 @@ Invoke-Scope 'Plugins' {
             }
             foreach ($id in $enabled) {
                 $have = @($installed | Where-Object { $_.id -eq $id })
-                if (-not $have.Count) { Write-Output ('claude plugin ' + $id + ': not installed; agenv load installs it'); continue }
+                if (-not $have.Count) { $failed.Add("claude plugin ${id}: not installed; review agenv load"); continue }
                 Write-Output ('claude plugin ' + $id + ' ' + $have[0].version + ': claude plugin update ' + $id)
                 if ($Mode -ne 'Apply') { continue }
                 & claude plugin update $id
@@ -470,8 +506,21 @@ Invoke-Scope 'Plugins' {
         $git = @($codex.Value.marketplaces.PSObject.Properties | Where-Object { [string]$_.Value -match '^(https?|ssh|git)://|^git@|\.git$' })
         if ($git.Count -and -not (Get-Command codex -ErrorAction SilentlyContinue)) { $failed.Add('codexPlugins: codex is not on PATH') }
         else {
+            $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path (Get-LocalHome) '.codex' }
+            $configPath = Join-Path $codexHome 'config.toml'
+            $config = if (Test-Path -LiteralPath $configPath -PathType Leaf) { Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 } else { '' }
+            $marketTypes = @{}
+            foreach ($block in [regex]::Matches($config, '(?ms)^\s*\[marketplaces\."?([^"\]]+)"?\][^\S\r\n]*\r?\n((?:(?!^\s*\[).)*)')) {
+                $type = [regex]::Match($block.Groups[2].Value, '(?m)^\s*source_type\s*=\s*["'']([^"'']+)["'']')
+                $marketTypes[$block.Groups[1].Value] = $type.Groups[1].Value
+            }
             foreach ($m in $git) {
                 if ($follow -notcontains $m.Name) { Write-Output ('codex marketplace ' + $m.Name + ': not in codexPlugins.followBranch, so its pin decides its version'); continue }
+                if ($marketTypes[$m.Name] -ne 'git') {
+                    $found = if ($marketTypes.ContainsKey($m.Name)) { "registered as $($marketTypes[$m.Name])" } else { 'registration is missing' }
+                    $failed.Add("codex marketplace $($m.Name): $found; review agenv load before updating")
+                    continue
+                }
                 $plugins = @($listed | Where-Object { $_.EndsWith('@' + $m.Name) })
                 Write-Output ('codex marketplace ' + $m.Name + ': codex plugin marketplace upgrade ' + $m.Name + $(if ($plugins.Count) { ', then codex plugin add ' + ($plugins -join ', ') } else { '' }))
                 if ($Mode -ne 'Apply') { continue }
@@ -492,7 +541,10 @@ Invoke-Scope 'Plugins' {
         if (-not $command) { $failed.Add($label + ': the profile names no skillInstall.update command') }
         else {
             Write-Output ($label + ': ' + $command)
-            if ($Mode -eq 'Apply') {
+            $lock = Join-Path (Get-LocalHome) '.agents/.skill-lock.json'
+            $tracked = if (Test-Path -LiteralPath $lock -PathType Leaf) { (Get-Content -LiteralPath $lock -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable)['skills'] }
+            if (-not $tracked -or -not $tracked.Count) { $failed.Add($label + ': no packages in the global skills lock; review agenv load') }
+            elseif ($Mode -eq 'Apply') {
                 $words = @($command -split '\s+' | Where-Object { $_ })
                 $rest = @($words | Select-Object -Skip 1)
                 & $words[0] @rest
@@ -515,6 +567,9 @@ Invoke-Scope 'OpenCodex' {
 }
 
 Invoke-Scope 'CliProxyApi' {
+    $proxy = $manifest.PSObject.Properties['cliProxyApi']
+    if (-not $proxy -or -not $proxy.Value) { Write-Output 'cli-proxy-api: the profile does not select it'; return }
+    $activeHome = Get-CliProxyHome $manifest
     # GitHub Releases API owns platform assets and SHA256 digest; never accept a missing digest.
     # https://docs.github.com/rest/releases/assets
     $repo = ([uri]$manifest.cliProxyApi.repo).AbsolutePath.Trim('/')
@@ -533,15 +588,23 @@ Invoke-Scope 'CliProxyApi' {
     $name = "CLIProxyAPI_${version}_${os}_${arch}.$extension"
     $asset = @($release.assets | Where-Object name -eq $name)
     if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[a-fA-F0-9]{64}$') { throw 'Require one platform asset with publisher SHA256 digest' }
-    $activeHome = if ($IsWindows) { [Environment]::GetEnvironmentVariable('CLI_PROXY_API_HOME', 'User') } else { $env:CLI_PROXY_API_HOME }
     $binaryName = if ($IsWindows) { 'cli-proxy-api.exe' } else { 'cli-proxy-api' }
     Write-Output "cli-proxy-api latest=$version activeHome=$activeHome pin=$(@($manifest.tools | Where-Object id -eq 'cli-proxy-api')[0].version)"
+    $destination = Join-Path (Get-LocalHome) "CLIProxyAPI_${version}_${os}_${arch}"
+    $config = Join-Path $destination 'config.yaml'
+    $activeConfig = Join-Path $activeHome 'config.yaml'
+    if (-not (Test-Path -LiteralPath $config -PathType Leaf) -and -not (Test-Path -LiteralPath $activeConfig -PathType Leaf)) {
+        throw 'CLIProxyAPI has no live config. Restore its config with agenv load or configure it before updating.'
+    }
     if ($Mode -eq 'Audit') {
         $service = (Get-ProductManifest).tasks.cliProxyApi
-        if ($IsWindows) { Get-ScheduledTask -TaskName $service.taskName -TaskPath $service.taskPath | ForEach-Object { $_.Actions | Select-Object Execute, Arguments } }
+        if ($IsWindows) {
+            $task = Get-ScheduledTask -TaskPath $service.taskPath | Where-Object TaskName -eq $service.taskName
+            if ($task) { $task.Actions | Select-Object Execute, Arguments }
+            else { Write-Output ('CLIProxyAPI task is missing: ' + $service.taskName + '; Apply runs the service repair after updating.') }
+        }
         return
     }
-    $destination = Join-Path (Get-LocalHome) "CLIProxyAPI_${version}_${os}_${arch}"
     $binary = Join-Path $destination $binaryName
     & {
         $stage = Join-Path ([IO.Path]::GetTempPath()) ('agenv-' + [guid]::NewGuid())
@@ -565,10 +628,8 @@ Invoke-Scope 'CliProxyApi' {
     }
     $banner = (& $binary -h 2>&1 | Out-String)
     if ($banner -notmatch ('Version:\s*' + [regex]::Escape($version) + '\b')) { throw 'Executable version differs from release' }
-    $config = Join-Path $destination 'config.yaml'
     if (-not (Test-Path -LiteralPath $config)) {
-        if (-not $activeHome -or -not (Test-Path -LiteralPath (Join-Path $activeHome 'config.yaml'))) { throw 'Provide a live config before activation; credentials are never copied from a template automatically' }
-        Copy-Item -LiteralPath (Join-Path $activeHome 'config.yaml') -Destination $config
+        Copy-Item -LiteralPath $activeConfig -Destination $config
     }
     # Keep the active process until the user can release requests; replacing a path is not a restart.
     # repair-service.ps1 starts the task from the profile's CLI_PROXY_API_HOME, which names the release

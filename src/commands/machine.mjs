@@ -26,6 +26,7 @@ const USAGE = [
   '       agenv machine transfer pack-sessions <new folder> --root <codex|claude> [--root <codex|claude>]',
   '       agenv machine transfer verify <folder>',
   '       agenv machine transfer restore <folder> --out <destination> [--approve <digest>]',
+  '       agenv machine transfer retire <folder> --out <destination> [--approve <digest>]',
   '       agenv machine lanes --host <ssh host | local> --runner-root <folder> --counts <1,3,6> [--lanes <n>] [--no-install] [--out <file>] <worktree> -- <command and arguments>',
   '       agenv machine specs --host <ssh host | local>',
   '       agenv machine browser-skill --host <ssh host | local> | --print',

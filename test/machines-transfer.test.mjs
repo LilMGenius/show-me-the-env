@@ -78,6 +78,32 @@ test('no implicit roots, profile options, remote paths or reused output folders'
   run(0, 'verify', folder);
 });
 
+test('retirement checks every original destination before removing listed duplicates and can resume', (t) => {
+  const { source, target, folder, run } = fixture(t);
+  fs.writeFileSync(path.join(source, 'second.txt'), 'second');
+  run(0, 'pack', folder, '--root', 'Photos');
+  const restore = ['restore', folder, '--out', target];
+  const retire = ['retire', folder, '--out', target];
+  run(4, ...retire);
+  run(0, ...restore, '--approve', run(3, ...restore).approval);
+  const payload = path.join(folder, '01-Files', 'Photos');
+  fs.writeFileSync(path.join(payload, 'unlisted.txt'), 'keep in bundle');
+  const first = run(3, ...retire);
+  assert.equal(first.remaining, 2);
+  fs.writeFileSync(path.join(target, 'Photos', 'second.txt'), 'changed');
+  run(4, ...retire, '--approve', first.approval);
+  assert.ok(fs.existsSync(path.join(payload, 'notes.txt')));
+  fs.writeFileSync(path.join(target, 'Photos', 'second.txt'), 'second');
+  fs.unlinkSync(path.join(payload, 'notes.txt')); // interruption after the first duplicate was removed
+  run(4, ...retire, '--approve', first.approval);
+  const resumed = run(3, ...retire);
+  assert.equal(resumed.remaining, 1);
+  assert.equal(run(0, ...retire, '--approve', resumed.approval).removed, 1);
+  assert.equal(run(0, ...retire).remaining, 0);
+  assert.deepEqual(fs.readdirSync(payload), ['unlisted.txt']);
+  assert.equal(fs.readFileSync(path.join(target, 'Photos', 'notes.txt'), 'utf8'), 'keep me');
+});
+
 test('nested cloud folders, credential paths, secret-shaped content and links stay out', (t) => {
   const { source, folder, target, run } = fixture(t);
   for (const sub of ['OneDrive - Example', '.ssh', 'credentials', '.git', '.agenv', 'keys']) {
