@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.133.10",
+      "tag": "v0.133.10",
+      "at": "2026-12-20T21:05:02+09:00",
+      "through": "b793732e485934799b4c75963e0e1fd221f94f9d",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "report each package update once",
+          "breaking": false,
+          "sha": "b793732e485934799b4c75963e0e1fd221f94f9d"
+        }
+      ]
+    },
+    {
       "version": "0.133.9",
       "tag": "v0.133.9",
       "at": "2026-12-20T20:58:26+09:00",
