@@ -5,6 +5,33 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digest } from '../canonical.mjs';
+import { isOwnHome } from '../platform/own-user.mjs';
+import { expandTokens, run } from '../runtime.mjs';
+
+const powershellProfile = '{HOME}/Documents/PowerShell/Microsoft.PowerShell_profile.ps1';
+const powershellRepo = 'configs/shell/powershell-profile.ps1';
+
+export async function profileDocuments(profile, { home, platform, env }, execute = run) {
+  if (platform !== 'win32' || !profile.files?.some((file) => file.repo === powershellRepo && file.live === powershellProfile) || !isOwnHome(home)) return;
+  const executable = path.win32.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const result = await execute({ executable, args: ['-NoProfile', '-NonInteractive', '-Command', "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Environment]::GetFolderPath('MyDocuments')"], env, timeoutMs: 15_000 });
+  const documents = result.stdout.text.trim();
+  if (result.status !== 'satisfied' || result.stdout.truncated || !path.win32.isAbsolute(documents) || /[\r\n]/.test(documents)) {
+    throw new Error('Cannot resolve the Windows Documents folder for the PowerShell profile.');
+  }
+  return documents;
+}
+
+export function profileLivePath(repo, live, { home, cliProxyApiHome, platform, documents }) {
+  if (platform === 'win32' && documents && repo === powershellRepo && live === powershellProfile) {
+    const relative = path.win32.relative(home, documents);
+    if (relative === '..' || relative.startsWith('..\\') || path.win32.isAbsolute(relative)) {
+      throw new Error('The Windows Documents folder is outside the home managed by this profile.');
+    }
+    return path.win32.join(documents, 'PowerShell', 'Microsoft.PowerShell_profile.ps1');
+  }
+  return expandTokens(live, { home, cliProxyApiHome, windows: platform === 'win32' });
+}
 
 const TABLE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'adapters', 'profile-files.json');
 

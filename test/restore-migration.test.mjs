@@ -8,6 +8,16 @@ import { fakeCommand } from './fixtures/fake-manager.mjs';
 import { applyLoad, planLoad } from '../src/profiles/load.mjs';
 import { fromPortable, toPortable } from '../src/portable.mjs';
 import { writeProfile } from '../src/profiles/manifest.mjs';
+import { profileLivePath } from '../src/profiles/files.mjs';
+
+test('a Windows known Documents folder redirects only the declared PowerShell profile', () => {
+  const repo = 'configs/shell/powershell-profile.ps1';
+  const live = '{HOME}/Documents/PowerShell/Microsoft.PowerShell_profile.ps1';
+  const ctx = { platform: 'win32', home: 'C:\\Profiles\\Example', documents: 'C:\\Profiles\\Example\\OneDrive\\\uBB38\uC11C' };
+  assert.equal(profileLivePath(repo, live, ctx), ctx.documents + '\\PowerShell\\Microsoft.PowerShell_profile.ps1');
+  assert.equal(profileLivePath(repo, '{HOME}/custom.ps1', ctx), ctx.home + '\\custom.ps1');
+  assert.throws(() => profileLivePath(repo, live, { ...ctx, documents: 'D:\\Shared' }), /outside the home/);
+});
 import { save } from '../src/commands/save.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { guardCommand } from '../src/hooks/window-guard-install.mjs';

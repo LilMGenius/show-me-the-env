@@ -15,7 +15,7 @@ import path from 'node:path';
 import { digest, sha256 } from '../canonical.mjs';
 import { collectRecords } from '../collect.mjs';
 import { TEXT_EXTENSIONS, toPortable } from '../portable.mjs';
-import { pickPaths, signingAgent, stripPaths } from './files.mjs';
+import { pickPaths, profileLivePath, signingAgent, stripPaths } from './files.mjs';
 import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './codex.mjs';
 import { CPA_CONFIG, cpaOutputCapViolations } from './cpa-output-cap.mjs';
 import { neverSaved } from './save-policy.mjs';
@@ -72,7 +72,7 @@ export async function prepareSave(options) {
   return withRecords(capture(options));
 }
 
-function capture({ dataRoot, profile, home, includeSecrets = false, lists = {}, platform = process.platform, cliProxyApiHome, retries = 2, policy, records, io = nodeIo }) {
+function capture({ dataRoot, profile, home, includeSecrets = false, lists = {}, platform = process.platform, cliProxyApiHome, documents, retries = 2, policy, records, io = nodeIo }) {
   const entries = [];
   const conflicts = [];
   const refused = [];
@@ -110,7 +110,7 @@ function capture({ dataRoot, profile, home, includeSecrets = false, lists = {}, 
   for (const f of profile.files ?? []) {
     if (f.windowsOnly && platform !== 'win32') { skipped.push({ repo: f.repo, reason: 'windows only' }); continue; }
     if (f.repo.startsWith('secrets/') && !includeSecrets) { authRequirements.push({ repo: f.repo, adapterId: f.repo.split('/')[1], kind: 'login' }); continue; }
-    const live = expand(f.live);
+    const live = profileLivePath(f.repo, f.live, { home, cliProxyApiHome, platform, documents });
     if (!existsSync(live)) {
       // A save on a new signing host before its first load must not delete the source policy.
       if (f.optional && agent?.declared && f.repo === agent.entry.repo) {

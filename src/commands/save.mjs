@@ -7,7 +7,7 @@ import { whichAll } from '../adapters.mjs';
 import { sha256 } from '../canonical.mjs';
 import { builtinRegistry, inspect } from '../inventory.mjs';
 import { pinConflicts, readLists, toolOwnedPackages } from '../profiles/lists.mjs';
-import { signingAgent } from '../profiles/files.mjs';
+import { profileDocuments, signingAgent } from '../profiles/files.mjs';
 import { expandTokens, run } from '../runtime.mjs';
 import { commitSave, prepareSave, preview, SaveError } from '../profiles/save.mjs';
 import { EXIT } from '../schema.mjs';
@@ -60,7 +60,8 @@ export async function save(values, m) {
     if (next !== now) manifestBytes = Buffer.from(next);
   }
   const where = { ...providerChecks(m.platform, profile), ...(snapshot ? { snapshot: { dataRoot, repository: snapshot.repository, visibility: snapshot.visibility, created: snapshot.created } } : {}) };
-  let prepared = await prepareSave({ dataRoot, profile, home: m.home, platform: m.platform, cliProxyApiHome: listCtx.cliProxyApiHome, includeSecrets: Boolean(values['include-secrets']), policy: await readPolicy(m.stateRoot) });
+  const documents = await profileDocuments(profile, m);
+  let prepared = await prepareSave({ dataRoot, profile, home: m.home, platform: m.platform, cliProxyApiHome: listCtx.cliProxyApiHome, documents, includeSecrets: Boolean(values['include-secrets']), policy: await readPolicy(m.stateRoot) });
   if (manifestBytes) { prepared.entries.push({ repo: 'manifest.json', bytes: manifestBytes }); prepared = preview({ ...prepared, preview: null }); }
   // The manifest lists follow this machine: each is read from the program that owns it, or from the
   // settings file this same save writes, and a change joins the preview (src/profiles/lists.mjs).

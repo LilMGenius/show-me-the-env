@@ -16,7 +16,7 @@ import { execute } from '../executor.mjs';
 import { compilePlan } from '../planner.mjs';
 import { fromPortable, TEXT_EXTENSIONS } from '../portable.mjs';
 import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './codex.mjs';
-import { keepPaths, mergeAgentCache, putPaths, readProfileFiles, sameAt, sameWithAppWrites, signingAgent } from './files.mjs';
+import { keepPaths, mergeAgentCache, profileLivePath, putPaths, readProfileFiles, sameAt, sameWithAppWrites, signingAgent } from './files.mjs';
 import { neverSaved } from './save-policy.mjs';
 import { fileDigest, ownedWrite } from '../rollback.mjs';
 import { dayIn } from '../profile-tags.mjs';
@@ -134,7 +134,7 @@ function wanted({ dataRoot, profile, home, platform, includeSecrets, runner, ski
 // product's desktop launchers, each judged against the Desktop entry and the product file as found.
 // skills and scope come only with a load scope: skills is what planSkills (src/scope.mjs) found of the
 // skills it names, and scope ({ name, sha256 }) goes into the plan, so its digest names the scope.
-export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, includeSecrets = false, runner = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [], launchers = [], skills = [], scope = null }) {
+export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, documents, includeSecrets = false, runner = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [], launchers = [], skills = [], scope = null }) {
   const os = { win32: 'windows', darwin: 'macos', linux: 'linux' }[platform];
   const expand = (live) => expandTokens(live, { home, cliProxyApiHome, windows: platform === 'win32' });
   const files = new Map();
@@ -166,7 +166,7 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
   const skip = (repo, live) => runner && !derivedRepos.has(repo) && runnerOwnsFile(repo, expand(live), home, platform);
   for (const w of wanted({ dataRoot, profile, home, platform, includeSecrets, runner, skip })) {
     if (derivedRepos.has(w.repo)) { derived.push({ repo: w.repo, ...derivedRepos.get(w.repo) }); continue; }
-    const target = expand(w.live);
+    const target = profileLivePath(w.repo, w.live, { home, cliProxyApiHome, platform, documents });
     // A profile writes only under the home, or the CLIProxyAPI home it names; a live path that
     // climbs out or is absolute elsewhere is refused before anything is planned.
     if (![home, cliProxyApiHome].filter(Boolean).some((root) => within(root, target))) throw new LoadError('outside-home', w.repo + ' would be written to ' + target + ', outside the home this load writes to');
