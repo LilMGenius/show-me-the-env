@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.132.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "machines",
+          "subject": "add separate file and session backup skills",
+          "breaking": false,
+          "bullets": [
+            "Register backup and restore as separate skill entry points for offline transfers",
+            "Preserve Codex and Claude Code history in a dedicated bundle that verifies through the existing transfer commands"
+          ]
+        }
+      ]
+    },
     "0.131.0": {
       "commits": [
         {
