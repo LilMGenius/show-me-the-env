@@ -498,6 +498,12 @@ Invoke-Scope 'Plugins' {
             }
         }
     }
+    $lazyCodexJson = & node (Join-Path $PSScriptRoot 'maintain-lazycodex.mjs') $Mode (Get-DataRoot) | Out-String
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read LazyCodex maintenance state' }
+    $lazyCodex = $lazyCodexJson | ConvertFrom-Json -AsHashtable
+    $lazyCodex['lines'] | Write-Output
+    if ($lazyCodex['failed']) { $failed.Add('LazyCodex: refresh failed (see the detail above)') }
+
     $codex = $manifest.PSObject.Properties['codexPlugins']
     if ($codex -and $codex.Value.PSObject.Properties['marketplaces']) {
         $follow = if ($codex.Value.PSObject.Properties['followBranch']) { @($codex.Value.followBranch.PSObject.Properties | ForEach-Object { $_.Name }) } else { @() }
@@ -515,6 +521,7 @@ Invoke-Scope 'Plugins' {
                 $marketTypes[$block.Groups[1].Value] = $type.Groups[1].Value
             }
             foreach ($m in $git) {
+                if ($m.Name -eq $lazyCodex['marketplace']) { continue }
                 if ($follow -notcontains $m.Name) { Write-Output ('codex marketplace ' + $m.Name + ': not in codexPlugins.followBranch, so its pin decides its version'); continue }
                 if ($marketTypes[$m.Name] -ne 'git') {
                     $found = if ($marketTypes.ContainsKey($m.Name)) { "registered as $($marketTypes[$m.Name])" } else { 'registration is missing' }

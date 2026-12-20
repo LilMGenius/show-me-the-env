@@ -11,8 +11,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { whichAll } from '../../src/adapters.mjs';
+import { compareVersions } from '../../src/hooks/stale.mjs';
 import { reconcileVersion } from '../../src/platform/startup.mjs';
 import { freshWhich, lifecycleAdapter, notApplicable, route, unsupported } from '../../src/lifecycle.mjs';
+import { runManagedCommand } from '../../src/managed-command.mjs';
 import { isOwnHome } from '../../src/platform/own-user.mjs';
 import { readIfPresent } from '../probes.mjs';
 
@@ -39,7 +41,7 @@ function readConfig(text) {
     if (h) { table = h[1]; continue; }
     const kv = line.match(/^([A-Za-z_]+)\s*=\s*(?:"([^"]*)"|(true|false))$/);
     if (!kv) continue;
-    if (table === 'marketplaces.' + MARKETPLACE) (out.marketplace ??= {})[kv[1]] = kv[2] ?? kv[3];
+    if (['marketplaces.' + MARKETPLACE, 'marketplaces."' + MARKETPLACE + '"'].includes(table)) (out.marketplace ??= {})[kv[1]] = kv[2] ?? kv[3];
     if (table === 'plugins."' + PLUGIN + '"' && kv[1] === 'enabled') out.enabled = kv[3] === 'true';
   }
   return out;
@@ -147,6 +149,53 @@ async function repairApply(ctx, inputs, { runSteps }) {
     repointed.push(path.basename(shim.file));
   }
   return { records: await runSteps(steps, ctx), detail: { repointed } };
+}
+
+export async function maintainMarketplace(profile, ctx, { apply = false, execute = runManagedCommand } = {}) {
+  if (!profile.tools?.some(({ id }) => id === 'lazycodex') && !profile.codexPlugins?.enabled?.includes(PLUGIN)) return { lines: [] };
+  const report = (line) => ({ marketplace: MARKETPLACE, lines: ['LazyCodex: ' + line] });
+  const config = readConfig(readIfPresent(() => readFileSync(path.join(codexHome(ctx), 'config.toml'), 'utf8')));
+  if (!config.enabled || !config.marketplace) return report('OMO is not enabled here. Use agenv load to install it.');
+  if (config.marketplace.ref) return report('marketplace pinned to ' + config.marketplace.ref);
+  const source = String(config.marketplace.source ?? '').replace(/\.git$/, '').replace(/\/$/, '');
+  if (config.marketplace.source_type !== 'git' || source.toLowerCase() !== ('https://github.com/' + REPO).toLowerCase()) {
+    return report('the official Git marketplace is required for automatic updates');
+  }
+  if (!apply) return report('refresh the official marketplace and update OMO if its version changed');
+  const runCodex = async (...args) => {
+    const reply = await execute(ctx, ['codex', 'plugin', ...args], { fresh: true });
+    if (reply.status !== 'satisfied') throw new Error(reply.reason ?? 'Codex plugin command failed');
+    return reply.text;
+  };
+  const installedVersion = async () => {
+    const list = JSON.parse(await runCodex('list', '--json'));
+    if (!Array.isArray(list.installed)) throw new Error('Codex plugin inventory is unreadable');
+    return list.installed.find((entry) => entry.pluginId === PLUGIN && entry.installed && entry.enabled)?.version;
+  };
+  try {
+    const installed = await installedVersion();
+    if (!installed) return report('OMO is absent from the installed inventory. Use agenv load to install it.');
+    await runCodex('marketplace', 'upgrade', MARKETPLACE);
+    const listing = await runCodex('marketplace', 'list');
+    const entry = listing.split(/\r?\n/).map((line) => line.trim()).find((line) => line.split(/\s+/, 1)[0] === MARKETPLACE);
+    const root = entry?.slice(MARKETPLACE.length).trim();
+    if (!root || !path.isAbsolute(root)) throw new Error('Codex did not report the marketplace root');
+    const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+    const market = readJson(path.join(root, '.agents', 'plugins', 'marketplace.json'));
+    const plugin = market.plugins?.find(({ name }) => name === PLUGIN.split('@')[0]);
+    if (typeof plugin?.source !== 'string' || !plugin.source.startsWith('./') || plugin.source.split(/[\\/]/).includes('..')) {
+      throw new Error('The marketplace does not declare a local OMO package');
+    }
+    const target = readJson(path.join(root, plugin.source, '.codex-plugin', 'plugin.json')).version;
+    if (typeof target !== 'string' || !/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(target)) throw new Error('The marketplace does not declare an OMO version');
+    if (target === installed) return report('OMO ' + installed + ' is current');
+    if (compareVersions(target, installed) < 0) return report('installed OMO ' + installed + ' is newer than the marketplace version ' + target);
+    await runCodex('add', PLUGIN);
+    if (await installedVersion() !== target) throw new Error('Codex did not activate OMO ' + target);
+    return report('updated OMO from ' + installed + ' to ' + target + '. Start a new Codex session and review hook trust.');
+  } catch (error) {
+    return { ...report(error.message), failed: true };
+  }
 }
 
 const ALL = ['windows', 'macos', 'linux'];

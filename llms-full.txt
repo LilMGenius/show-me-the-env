@@ -583,7 +583,7 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | direnv | 🗓️ Planned | not installed here |
 | Atuin | 🗓️ Planned | shell history sync; history is private |
 | chezmoi | 🗓️ Planned | dotfile manager; an alternative to this repository, not a dependency |
-| omo (LazyCodex) | 🟡 Partial | omo.jsonc and the pinned marketplace ref; agenv load registers the hourly shim repair task on Windows, with no clean-guest receipt yet |
+| omo (LazyCodex) | 🟡 Partial | Directly managed Codex plugin with pinned install, automatic updates for a following official marketplace, and Windows shim repair |
 
 ### Cloud CLI
 

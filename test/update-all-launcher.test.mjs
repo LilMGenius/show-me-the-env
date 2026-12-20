@@ -95,6 +95,7 @@ function maintainRun(t, { profile = {}, routes = {}, fakes = '', args }) {
   for (const file of ['manifest.json', 'scripts/maintain.ps1', 'scripts/common.ps1']) copyFileSync(path.join(app, file), path.join(root, file));
   writeFileSync(path.join(root, 'scripts', 'routes.json'), JSON.stringify({ platform: process.platform, tools: [], packages: [], failures: [], ...routes }));
   writeFileSync(path.join(root, 'scripts', 'update-routes.mjs'), "import { readFileSync } from 'node:fs';\nprocess.stdout.write(readFileSync(new URL('./routes.json', import.meta.url), 'utf8'));\n");
+  writeFileSync(path.join(root, 'scripts', 'maintain-lazycodex.mjs'), "process.stdout.write(JSON.stringify({ lines: [] }));\n");
   writeFileSync(path.join(root, 'profile', 'manifest.json'), JSON.stringify(profile));
   writeFileSync(path.join(root, 'run.ps1'), lines(
     "$ErrorActionPreference = 'Stop'",

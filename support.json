@@ -1114,7 +1114,7 @@
       "name": "omo (LazyCodex)",
       "category": "Tooling",
       "level": "partial",
-      "what": "omo.jsonc and the pinned marketplace ref; agenv load registers the hourly shim repair task on Windows, with no clean-guest receipt yet",
+      "what": "Directly managed Codex plugin with pinned install, automatic updates for a following official marketplace, and Windows shim repair",
       "captures": [
         "files:configs/omo/omo.jsonc",
         "key:tasks.omoShims"
