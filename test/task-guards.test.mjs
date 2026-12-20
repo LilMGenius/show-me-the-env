@@ -160,7 +160,7 @@ test('Windows load refreshes both skill task actions when the profile drops a so
   copyFileSync(path.resolve(import.meta.dirname, '../scripts/runner-roots.mjs'), path.join(scripts, 'runner-roots.mjs'));
   copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(scripts, 'product-common.ps1'));
   writeFileSync(path.join(scripts, 'link-skills.mjs'), "console.log('0 repairs');\n");
-  writeFileSync(path.join(scripts, 'runner-skills.mjs'), "process.exit(37);\n");
+  writeFileSync(path.join(scripts, 'runner-skills.mjs'), "console.log('설치 완료'); process.exitCode = 37;\n");
   writeFileSync(path.join(scripts, 'common.ps1'), FAKE_COMMON);
   const ctx = { home: os.userInfo().homedir, platform: 'win32', applicationRoot: root, dataRoot };
   const profile = { skillLinks: { sources: [retained, dropped], runners: { hosts: ['runner-a'], root: 'C:/runner', exclude: [], plugins: ['tool/helper'] } } };
@@ -195,6 +195,7 @@ test('Windows load refreshes both skill task actions when the profile drops a so
     const run = spawnSync(action.Execute, args, { windowsHide: true });
     assert.equal(run.status, index === 0 ? 0 : 37, run.error?.message);
   }
+  assert.equal(readFileSync(product.tasks.runnerSkills.log, 'utf8').trim(), '설치 완료');
 
   profile.skillLinks.sources = [retained];
   const refresh = await plan();

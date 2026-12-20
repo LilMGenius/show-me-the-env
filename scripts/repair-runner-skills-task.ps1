@@ -53,7 +53,7 @@ if (-not $discover) {
     $sources = @(Get-SkillLinkSources $manifest)
     $runnerArgs += if ($sources.Count) { $sources | ForEach-Object { '--source ' + (ConvertTo-PowerShellLiteral $_) } } else { '--no-sources' }
 }
-$command = "& $(ConvertTo-PowerShellLiteral $node) $(ConvertTo-PowerShellLiteral $runner) $($runnerArgs -join ' ') *> $(ConvertTo-PowerShellLiteral $log); exit `$LASTEXITCODE"
+$command = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & $(ConvertTo-PowerShellLiteral $node) $(ConvertTo-PowerShellLiteral $runner) $($runnerArgs -join ' ') *> $(ConvertTo-PowerShellLiteral $log); exit `$LASTEXITCODE"
 $arguments = New-HiddenPowerShellArguments $command $runner -Check:$Check
 $source = Join-Path $PSScriptRoot 'runner-skills.mjs'
 $linker = Join-Path (Split-Path -Parent $runner) 'link-skills.mjs'
