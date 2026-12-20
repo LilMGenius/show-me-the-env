@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.133.0",
+      "tag": "v0.133.0",
+      "at": "2026-12-20T15:57:04+09:00",
+      "through": "a76a2f927792b9baee4326459e210e206c089f68",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "maintenance",
+          "subject": "update LazyCodex through its official marketplace",
+          "breaking": false,
+          "sha": "a76a2f927792b9baee4326459e210e206c089f68"
+        }
+      ]
+    },
+    {
       "version": "0.132.5",
       "tag": "v0.132.5",
       "at": "2026-12-20T15:52:22+09:00",

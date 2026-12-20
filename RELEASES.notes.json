@@ -1,6 +1,17 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.133.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "maintenance",
+          "subject": "update LazyCodex through its official marketplace",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.132.5": {
       "commits": [
         {
