@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.132.5",
+      "tag": "v0.132.5",
+      "at": "2026-12-20T15:52:22+09:00",
+      "through": "2754aaa6792995a5d7f25ea5d211c738a65ec07e",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "retain optional CLIProxyAPI support",
+          "breaking": false,
+          "sha": "2754aaa6792995a5d7f25ea5d211c738a65ec07e"
+        }
+      ]
+    },
+    {
       "version": "0.132.4",
       "tag": "v0.132.4",
       "at": "2026-12-20T15:46:18+09:00",

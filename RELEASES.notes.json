@@ -1,6 +1,17 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.132.5": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "retain optional CLIProxyAPI support",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.132.4": {
       "commits": [
         {
