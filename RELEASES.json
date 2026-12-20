@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.133.8",
+      "tag": "v0.133.8",
+      "at": "2026-12-20T20:12:30+09:00",
+      "through": "f340314ebb87116411a08d842e915efa555a8b8b",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "launchers",
+          "subject": "use the current npm launcher after its hardlink detaches",
+          "breaking": false,
+          "sha": "f340314ebb87116411a08d842e915efa555a8b8b"
+        }
+      ]
+    },
+    {
       "version": "0.133.7",
       "tag": "v0.133.7",
       "at": "2026-12-20T19:34:44+09:00",

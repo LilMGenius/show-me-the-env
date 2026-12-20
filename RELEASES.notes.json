@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.133.8": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "launchers",
+          "subject": "use the current npm launcher after its hardlink detaches",
+          "breaking": false,
+          "bullets": [
+            "A detached Windows Desktop entry delegates its maintenance prompts and logs to the installed launcher"
+          ]
+        }
+      ]
+    },
     "0.133.7": {
       "commits": [
         {
