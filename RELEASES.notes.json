@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.133.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "reconcile links to excluded checkouts",
+          "breaking": false,
+          "bullets": [
+            "Report and remove old junctions that still resolve to a skill in an explicitly excluded repository",
+            "Keep plain folders and links to other sources intact"
+          ]
+        }
+      ]
+    },
     "0.133.3": {
       "commits": [
         {

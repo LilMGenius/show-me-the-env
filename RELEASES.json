@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.133.4",
+      "tag": "v0.133.4",
+      "at": "2026-12-20T16:40:06+09:00",
+      "through": "e39af7d4be1e2f4039a0202ce9452b1f3531ff8a",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "reconcile links to excluded checkouts",
+          "breaking": false,
+          "sha": "e39af7d4be1e2f4039a0202ce9452b1f3531ff8a"
+        }
+      ]
+    },
+    {
       "version": "0.133.3",
       "tag": "v0.133.3",
       "at": "2026-12-20T16:31:38+09:00",
