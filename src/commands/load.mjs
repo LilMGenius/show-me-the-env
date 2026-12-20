@@ -53,7 +53,6 @@ export async function load(values, m) {
   const parallel = jobs(values);
   const archives = parseToolArchives(values);
   const { dataRoot, profile: whole } = profileRoot(values, m.env);
-  const retiredProxy = whole.tools?.some((tool) => tool.id === 'cli-proxy-api');
   let role;
   try { role = localMachineRole(dataRoot, { platform: m.platform }) ?? ''; }
   catch (e) { throw new UsageError('could not read the machine register: ' + e.message); }
@@ -83,10 +82,7 @@ export async function load(values, m) {
   const itemCtx = { ...listCtx, runner, ...(ownNpm ? { ownNpm } : {}) };
   const tools = own?.registry ?? registry;
   const selected = scope ? scopedProfile(whole, scope) : whole;
-  const profile = {
-    ...selected,
-    tools: selected.tools?.filter((tool) => tool.id !== 'cli-proxy-api' && (!runner || !writesCodexConfig(tool.id))),
-  };
+  const profile = runner ? { ...selected, tools: selected.tools?.filter((t) => !writesCodexConfig(t.id)) } : selected;
   const coverage = values['recover-login'] && !scope ? profileCoverage({ dataRoot, profile, includeSecrets, runner, scope, platform: m.platform, home: m.home, cliProxyApiHome: cpaHome }) : undefined;
   if (coverage?.complete === false) {
     const { files, directories, signing } = coverage.missing;
@@ -158,7 +154,6 @@ export async function load(values, m) {
     report.warnings = ['An active gpg-agent needs a reload to use new settings. Reloading clears its cached passphrases.'];
   }
   const agentLines = (report.warnings ?? []).map((message) => 'warning: ' + message);
-  if (retiredProxy) agentLines.push('warning: CLIProxyAPI is deprecated. Load preserves its profile data and skips the tool installation.');
   const derivedLines = planned.derived.map((d) => 'not copied: ' + d.repo + ', which ' + d.owner + ' makes again on this machine');
   const scopeLines = scope ? ['scope ' + scope.name + ' (' + scope.file + '): ' + scope.tools.length + ' tools, ' + scope.files.length + ' files, ' + [...scopedLists.values()].reduce((n, s) => n + s.size, 0) + ' list items, ' + skills.length + ' skills (' + skills.filter((s) => s.satisfied).length + ' already copied here)'] : [];
   const copyLines = copies.map((c) => c.id + ' ' + c.pin + ": agenv's own copy " + c.path + (c.version ? ' reports ' + c.version : ' is not here') + (c.others.length ? '; left as found: ' + c.others.map((o) => o.path + ' ' + (o.version ?? '(no version)')).join(', ') : ''));
