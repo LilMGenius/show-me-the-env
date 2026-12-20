@@ -6,9 +6,9 @@
   -Mode Repo   : checks what this repository owns (layout, product manifest, package boundary,
                  regressions). With -DataRoot or AGENV_DATA_ROOT it also checks that profile's
                  snapshot integrity. Works anywhere.
-  -Mode Live   : additionally compares the named profile against the live machine; it needs a
-                 data root and stops without one.
-  -ProbeCodexApps (Live): also calls one read-only tool of each declared remote Codex app through
+  -Mode Live   : previews agenv load against the named profile. Exit 3 means work is pending.
+  -HostChecks (Live): also runs the checkout's extended machine diagnostics.
+  -ProbeCodexApps (Live with HostChecks): also calls one read-only tool of each declared remote Codex app through
                  codex exec (runs a model) to catch an expired app authorization.
   Exit code 0 = all required checks pass.
 #>
@@ -16,6 +16,7 @@
 param(
     [ValidateSet('Repo', 'Live')]
     [string]$Mode = 'Repo',
+    [switch]$HostChecks,
     [switch]$CheckTokenization,
     [switch]$ProbeCodexApps,
     [string]$DataRoot
@@ -35,6 +36,35 @@ function Test-Check {
     if ($Ok) { Write-Ok $Label }
     elseif ($Optional) { Write-Skip ($Label + ' (optional)') }
     else { Write-Fail $Label; $script:failures += $Label }
+}
+
+function Test-ProfileSnapshots($Profile, [string]$Root, [switch]$Live) {
+    foreach ($kind in @('files', 'dirs')) {
+        $entries = $Profile.PSObject.Properties[$kind]
+        if (-not $entries) { continue }
+        $type = if ($kind -eq 'files') { 'Leaf' } else { 'Container' }
+        foreach ($entry in $entries.Value) {
+            if ($Live -and ($entry.repo.StartsWith('secrets/') -or
+                (-not $IsWindows -and $entry.PSObject.Properties['windowsOnly'] -and $entry.windowsOnly))) { continue }
+            $optional = $entry.PSObject.Properties['optional'] -and $entry.optional
+            Test-Check (Test-Path -LiteralPath (Join-Path $Root $entry.repo) -PathType $type) ('snapshot: ' + $entry.repo) -Optional:$optional
+        }
+    }
+}
+
+if ($Mode -eq 'Live') {
+    if (-not (Test-DataRoot)) { Write-Fail ('Live mode compares a profile with this machine; pass -DataRoot or set ' + $product.dataRootVariable); exit 1 }
+    Write-Step 'Profile load preview'
+    # Use the restorer's selection, version checks and file comparisons. Without a digest it cannot apply.
+    & (Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })) -NoProfile -File (Join-Path $PSScriptRoot 'bootstrap.ps1') -DataRoot (Get-DataRoot)
+    $previewExit = $LASTEXITCODE
+    if ($previewExit -notin @(0, 3)) { exit $previewExit }
+    Test-ProfileSnapshots (Get-ProfileManifest) (Get-DataRoot) -Live
+    if (-not $HostChecks -and -not $ProbeCodexApps) {
+        if ($failures.Count) { exit 1 }
+        exit $previewExit
+    }
+    Test-Check ($previewExit -eq 0) 'the live machine matches the profile load plan'
 }
 
 Write-Step 'Repo layout'
@@ -148,23 +178,16 @@ Test-Check ($staleCpa.Count -eq 0) 'no retired cli-proxy-api path in tracked run
 if ($staleCpa.Count -gt 0) { $staleCpa | ForEach-Object { Write-Info $_ } }
 
 if (-not (Test-DataRoot)) {
-    if ($Mode -eq 'Live') { Write-Fail ('Live mode compares a profile with this machine; pass -DataRoot or set ' + $product.dataRootVariable); exit 1 }
     Write-Step 'Profile'
     Write-Skip ('no profile named (-DataRoot or ' + $product.dataRootVariable + '); product checks only')
 } else {
 $manifest = Get-ProfileManifest
 $root = Get-DataRoot
 Write-Step ('Profile snapshots in ' + $root)
-foreach ($f in $manifest.files) {
-    $repoPath = Join-Path $root $f.repo
-    $optional = ($f.PSObject.Properties.Name -contains 'optional') -and $f.optional
-    Test-Check (Test-Path $repoPath) ('snapshot: ' + $f.repo) -Optional:$optional
+if ($Mode -eq 'Repo') { Test-ProfileSnapshots $manifest $root }
 }
-foreach ($d in $manifest.dirs) {
-    $repoPath = Join-Path $root $d.repo
-    $optional = ($d.PSObject.Properties.Name -contains 'optional') -and $d.optional
-    Test-Check (Test-Path $repoPath) ('snapshot dir: ' + $d.repo) -Optional:$optional
-}
+
+if ($Mode -eq 'Live') {
 Write-Step 'Snapshot integrity'
 $codexToml = Join-Path $root 'configs/codex/config.toml'
 if (Test-Path $codexToml) {

@@ -79,7 +79,7 @@ No repository star target is set. A target number needs a source, so it stays bl
 | Script | Why it stays | Leaves when |
 | --- | --- | --- |
 | `scripts/bootstrap.ps1` | the entry a checkout's README and `bootstrap.sh` name; it only runs `agenv load` (`-DryRun`, `-Approve`, `-IncludeSecrets`) | a release drops the checkout route and `bootstrap.sh` calls `agenv load` itself |
-| `scripts/verify.ps1` | `-Mode Repo` is the CI entry point over the regression suites; `-Mode Live` holds machine checks `agenv doctor` lacks (task contracts, HTTP status, skill drift, Codex app authorization) | each Live check runs in `agenv doctor`, which already reads tool versions on the PATH a new terminal gets |
+| `scripts/verify.ps1` | `-Mode Repo` is the CI entry point over the regression suites; `-Mode Live -HostChecks` holds machine checks `agenv doctor` lacks (task contracts, HTTP status, skill drift, Codex app authorization) | each Live check runs in `agenv doctor`, which already reads tool versions on the PATH a new terminal gets |
 | `scripts/common.ps1` | the helpers every script here dot-sources (data root, tokens, user environment writes, `Get-CpaOutputCapViolations`) | the last script that dot-sources it leaves |
 | `scripts/maintain.ps1` | `agenv-update-all` updates winget, npm, packages, plugins, omo shims, CLIProxyAPI and OpenCodex through it; its CLIProxyAPI scope still rewrites the pin and a versioned `CLI_PROXY_API_HOME` | CLIProxyAPI runs from the adapter's version folder, pointer and fixed shim (a restart with no live proxy connection, on the leader machine) and each update moves into its adapter's update step |
 | `scripts/repair-service.ps1` | `maintain.ps1` re-registers the CLIProxyAPI task through it after a release changes the home folder | the CLIProxyAPI home stops carrying the version, so nothing is rewritten after an update |
@@ -89,10 +89,10 @@ No repository star target is set. A target number needs a source, so it stays bl
 | `scripts/repair-runner-skills-task.ps1` | registers `agenv-runner-skills`; `agenv load` runs it beside the skill link task | the same move as the skill link task |
 | `scripts/repair-ignored-sync-task.ps1` | registers `agenv-ignored-sync` for the profile's `ignoredSync` runners; run by hand | `agenv ignored` registers its own task |
 | `scripts/repair-ping-admin-watch-task.ps1` | registers the ping-admin watcher task on a runner; run by hand | the watcher joins the profile's `keepRunning` list |
-| `scripts/retire-quota-guard-task.ps1` | removes the old `agenv-quota-guard` task once machinekit's guard runs; `verify.ps1 -Mode Live` fails while it remains | no machine on record still has the old task |
+| `scripts/retire-quota-guard-task.ps1` | removes the old `agenv-quota-guard` task once machinekit's guard runs; `verify.ps1 -Mode Live -HostChecks` fails while it remains | no machine on record still has the old task |
 | `scripts/copy-desktop-launchers.ps1` | `agenv-update-all.cmd` and `verify.ps1` call it; `agenv load` places the launchers through `src/desktop-launchers.mjs` | the launcher and verify read `src/desktop-launchers.mjs` |
 | `scripts/browser-priority.ps1` | sets below-normal priority for headless browser images, which needs a machine-wide registry write; `verify.ps1` checks it | an adapter owns that machine setting |
-| `scripts/codex-app-auth-check.ps1` | `verify.ps1 -Mode Live` reads Codex app authorization with it | `agenv doctor --readiness` reads app authorization |
+| `scripts/codex-app-auth-check.ps1` | `verify.ps1 -Mode Live -HostChecks` reads Codex app authorization with it | `agenv doctor --readiness` reads app authorization |
 | `scripts/opencodex-startup.ps1` | `verify.ps1` and `maintain.ps1` check that Codex still reaches OpenCodex after a reboot | the opencodex adapter's verify does the check |
 | `scripts/engine-installations.ps1` | Windows engine and launcher locations are observed through the installed-program inventory | the engine adapters report equivalent installation identity and duplicate detection |
 | `scripts/provider-login.ps1` | approved Windows provider recovery starts in the interactive desktop and reports the account back to its caller | the application can run and verify the same interactive recovery through its Windows runtime |

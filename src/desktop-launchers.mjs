@@ -129,8 +129,8 @@ async function judge(e, { windows, folder, root, receipts, ctx }) {
 export async function planDesktopLaunchers({ applicationRoot, profile, home, platform, env, receipts }) {
   const windows = platform === 'win32';
   const pairs = JSON.parse(readFileSync(path.join(applicationRoot, 'manifest.json'), 'utf8')).desktopLaunchers ?? [];
-  const proxy = !Array.isArray(profile?.tools) || profile.tools.some((t) => t.id === 'cli-proxy-api');
-  const selected = proxy ? pairs : pairs.filter((pair) => !pair.windows.startsWith('launchers/cli-proxy-api-'));
+  const tools = new Set((profile?.tools ?? []).map((t) => t.id));
+  const selected = pairs.filter((pair) => !pair.tool || tools.has(pair.tool));
   const entries = (folder) => selected.map((pair) => {
     const launcher = windows ? pair.windows : pair.posix;
     const name = path.basename(launcher);

@@ -3,7 +3,7 @@
 // every entry agenv registers is the hidden agenv-<id> logon task its start command makes, every
 // entry with a health command answers, and no task the list registered outlives its entry.
 // One line per entry; exits 1 when any fails. An entry agenv registers only on Windows is a SKIP
-// line elsewhere, since agenv keeps no program running there. verify.ps1 -Mode Live runs it.
+// line elsewhere, since agenv keeps no program running there. verify.ps1 -Mode Live -HostChecks runs it.
 // Usage: node scripts/keep-running-check.mjs --data-root <checkout>
 import { readFileSync } from 'node:fs';
 import os from 'node:os';

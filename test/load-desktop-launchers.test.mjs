@@ -199,7 +199,7 @@ test('agenv load on a home with a Desktop places the product launchers once appr
     const r = await run({ executable: process.execPath, args: [bin, 'load', '--data-root', dataRoot, ...args, '--json'], env, timeoutMs: 120_000 });
     return { exit: r.exit, json: JSON.parse(r.stdout.text) };
   };
-  const shipped = JSON.parse(readFileSync(path.join(app, 'manifest.json'), 'utf8')).desktopLaunchers.map(own);
+  const shipped = JSON.parse(readFileSync(path.join(app, 'manifest.json'), 'utf8')).desktopLaunchers.filter((pair) => !pair.tool).map(own);
   const preview = await load();
   const placing = preview.json.plan.actions.filter((a) => a.adapterId === 'desktop-launchers');
   const at = (a, f) => a.target === path.join(desktop, path.basename(f)) || a.target.startsWith(path.join(desktop, path.basename(f)) + ' ');
@@ -218,15 +218,16 @@ test('agenv load on a home with a Desktop places the product launchers once appr
   assert.deepEqual([again.exit, again.json.status, again.json.plan.actions.length], [0, 'satisfied', 0]);
 });
 
-test('an explicit tool list without CLIProxyAPI does not recreate its launchers', async (t) => {
+test('tool launchers follow the profile selection even when tools is omitted', async (t) => {
   const w = world(t);
   const { planDesktopLaunchers } = await launchers();
-  const proxy = { windows: 'launchers/cli-proxy-api-start.cmd', posix: 'launchers/cli-proxy-api-start.command' };
+  const proxy = { windows: 'launchers/cli-proxy-api-start.cmd', posix: 'launchers/cli-proxy-api-start.command', tool: 'cli-proxy-api' };
   writeFileSync(path.join(w.product, 'manifest.json'), JSON.stringify({ desktopLaunchers: [...PAIRS, proxy] }));
   writeFileSync(path.join(w.product, own(proxy)), 'echo proxy');
   const planFor = (tools) => planDesktopLaunchers({ applicationRoot: w.product, home: w.home,
     profile: { tools }, platform: process.platform, env: process.env, receipts: () => [] });
   assert.equal((await planFor([{ id: 'node' }])).length, PAIRS.length);
   assert.equal((await planFor([])).length, PAIRS.length);
+  assert.equal((await planFor(undefined)).length, PAIRS.length);
   assert.equal((await planFor([{ id: 'cli-proxy-api' }])).length, PAIRS.length + 1);
 });

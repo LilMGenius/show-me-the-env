@@ -85,15 +85,18 @@
   "desktopLaunchers": [
     {
       "windows": "launchers/cli-proxy-api-start.cmd",
-      "posix": "launchers/cli-proxy-api-start.command"
+      "posix": "launchers/cli-proxy-api-start.command",
+      "tool": "cli-proxy-api"
     },
     {
       "windows": "launchers/cli-proxy-api-restart.cmd",
-      "posix": "launchers/cli-proxy-api-restart.command"
+      "posix": "launchers/cli-proxy-api-restart.command",
+      "tool": "cli-proxy-api"
     },
     {
       "windows": "launchers/cli-proxy-api-quota.cmd",
-      "posix": "launchers/cli-proxy-api-quota.command"
+      "posix": "launchers/cli-proxy-api-quota.command",
+      "tool": "cli-proxy-api"
     },
     {
       "windows": "launchers/agenv-update-all.cmd",
