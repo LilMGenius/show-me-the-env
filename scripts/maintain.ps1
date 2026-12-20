@@ -577,6 +577,18 @@ Invoke-Scope 'CliProxyApi' {
     $proxy = $manifest.PSObject.Properties['cliProxyApi']
     if (-not $proxy -or -not $proxy.Value) { Write-Output 'cli-proxy-api: the profile does not select it'; return }
     $activeHome = Get-CliProxyHome $manifest
+    $activeConfig = if ($activeHome) { Join-Path $activeHome 'config.yaml' }
+    $hasActiveConfig = $activeConfig -and (Test-Path -LiteralPath $activeConfig -PathType Leaf)
+    $os = if ($IsWindows) { 'windows' } elseif ($IsMacOS) { 'darwin' } else { 'linux' }
+    $arch = switch ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture) { 'X64' { 'amd64' } 'Arm64' { 'aarch64' } default { throw 'Unsupported architecture' } }
+    $localHome = Get-LocalHome
+    if (-not $hasActiveConfig) {
+        # A configuration can also be provisioned directly in the destination release.
+        $preconfigured = Get-ChildItem -LiteralPath $localHome -Directory -Filter "CLIProxyAPI_*_${os}_$arch" |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'config.yaml') -PathType Leaf } |
+            Select-Object -First 1
+        if (-not $preconfigured) { return }
+    }
     # GitHub Releases API owns platform assets and SHA256 digest; never accept a missing digest.
     # https://docs.github.com/rest/releases/assets
     $repo = ([uri]$manifest.cliProxyApi.repo).AbsolutePath.Trim('/')
@@ -589,20 +601,15 @@ Invoke-Scope 'CliProxyApi' {
     $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $headers -TimeoutSec 20
     $version = $release.tag_name -replace '^v', ''
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected stable release tag' }
-    $os = if ($IsWindows) { 'windows' } elseif ($IsMacOS) { 'darwin' } else { 'linux' }
-    $arch = switch ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture) { 'X64' { 'amd64' } 'Arm64' { 'aarch64' } default { throw 'Unsupported architecture' } }
+    $destination = Join-Path $localHome "CLIProxyAPI_${version}_${os}_${arch}"
+    $config = Join-Path $destination 'config.yaml'
+    if (-not $hasActiveConfig -and -not (Test-Path -LiteralPath $config -PathType Leaf)) { return }
     $extension = if ($IsWindows) { 'zip' } else { 'tar.gz' }
     $name = "CLIProxyAPI_${version}_${os}_${arch}.$extension"
     $asset = @($release.assets | Where-Object name -eq $name)
     if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[a-fA-F0-9]{64}$') { throw 'Require one platform asset with publisher SHA256 digest' }
     $binaryName = if ($IsWindows) { 'cli-proxy-api.exe' } else { 'cli-proxy-api' }
     Write-Output "cli-proxy-api latest=$version activeHome=$activeHome pin=$(@($manifest.tools | Where-Object id -eq 'cli-proxy-api')[0].version)"
-    $destination = Join-Path (Get-LocalHome) "CLIProxyAPI_${version}_${os}_${arch}"
-    $config = Join-Path $destination 'config.yaml'
-    $activeConfig = Join-Path $activeHome 'config.yaml'
-    if (-not (Test-Path -LiteralPath $config -PathType Leaf) -and -not (Test-Path -LiteralPath $activeConfig -PathType Leaf)) {
-        throw 'CLIProxyAPI has no live config. Restore its config with agenv load or configure it before updating.'
-    }
     if ($Mode -eq 'Audit') {
         $service = (Get-ProductManifest).tasks.cliProxyApi
         if ($IsWindows) {

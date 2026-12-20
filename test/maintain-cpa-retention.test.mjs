@@ -9,17 +9,47 @@ import { fileURLToPath } from 'node:url';
 const app = fileURLToPath(new URL('../', import.meta.url));
 const windows = process.platform === 'win32';
 
-for (const [scenario, destinationConfig] of [
-  ['keeps the destination config', 'port: 6124\n'],
-  // Windows reads the active home from the real user environment, so only POSIX exercises migration.
-  ...(!windows ? [['copies the active config when the destination has none', undefined]] : []),
+for (const mode of ['Audit', 'Apply']) {
+  for (const env of [undefined, { CLI_PROXY_API_HOME: '{HOME}/proxy' }]) {
+    test(`CPA ${mode} leaves an unconfigured machine alone ${env ? 'with a release path' : 'without a release path'}`, (t) => {
+      const root = mkdtempSync(path.join(os.tmpdir(), 'agenv CPA absent '));
+      t.after(() => rmSync(root, { recursive: true, force: true }));
+      const manifest = JSON.stringify({
+        cliProxyApi: { repo: 'https://example.net/example/proxy' },
+        tools: [{ id: 'cli-proxy-api', version: '8.1.8' }],
+        env,
+      }, null, 2);
+      writeFileSync(path.join(root, 'manifest.json'), manifest);
+      const launch = path.join(root, 'maintain.ps1');
+      writeFileSync(launch, `
+function Invoke-RestMethod { throw 'Unconfigured CPA must not query releases' }
+function Invoke-WebRequest { throw 'Unconfigured CPA must not download anything' }
+function Get-ScheduledTask { throw 'Unconfigured CPA must not query the scheduler' }
+& '${path.join(app, 'scripts/maintain.ps1').replaceAll("'", "''")}' -Scope CliProxyApi -Mode ${mode} -DataRoot $PSScriptRoot
+exit $LASTEXITCODE
+`);
+      const output = execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', launch], {
+        env: { ...process.env, USERPROFILE: windows ? root : '', HOME: root, GH_TOKEN: 'fixture-token' },
+        windowsHide: true, encoding: 'utf8',
+      });
+      assert.equal(output, '');
+      assert.equal(readFileSync(path.join(root, 'manifest.json'), 'utf8'), manifest);
+      assert.deepEqual(readdirSync(root).filter((name) => name.startsWith('CLIProxyAPI_')), []);
+    });
+  }
+}
+
+for (const [scenario, activeConfig, destinationConfig] of [
+  ['keeps the destination config', 'port: 6123\n', 'port: 6124\n'],
+  ['uses a configuration already provisioned in the destination release', undefined, 'port: 6124\n'],
+  ['copies the active config when the destination has none', 'port: 6123\n', undefined],
 ]) {
   test(`CPA maintenance ${scenario} and retains the old release`, (t) => {
-    checkUpgrade(t, destinationConfig);
+    checkUpgrade(t, activeConfig, destinationConfig);
   });
 }
 
-function checkUpgrade(t, destinationConfig) {
+function checkUpgrade(t, activeConfig, destinationConfig) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv CPA upgrade '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const platform = { win32: 'windows', darwin: 'darwin', linux: 'linux' }[process.platform];
@@ -33,7 +63,8 @@ function checkUpgrade(t, destinationConfig) {
   }
   // Keep the Windows task and persisted user environment outside the synthetic application.
   writeFileSync(path.join(root, 'scripts/repair-service.ps1'), 'New-Item (Join-Path $env:USERPROFILE repair-called) -ItemType File | Out-Null\n');
-  const oldFiles = { [bin]: 'previous executable\n', 'config.yaml': 'port: 6123\n', 'rollback.txt': 'previous release\n' };
+  const oldFiles = { [bin]: 'previous executable\n', 'rollback.txt': 'previous release\n' };
+  if (activeConfig !== undefined) oldFiles['config.yaml'] = activeConfig;
   for (const [file, contents] of Object.entries(oldFiles)) writeFileSync(path.join(root, old, file), contents);
   if (destinationConfig !== undefined) {
     mkdirSync(path.join(root, next));
@@ -69,6 +100,7 @@ function Invoke-RestMethod($Uri, $Headers, $TimeoutSec) {
 }
 function Invoke-WebRequest($Uri, $OutFile, $TimeoutSec) { Copy-Item -LiteralPath $assetPath -Destination $OutFile }
 & ./scripts/maintain.ps1 -Scope CliProxyApi -Mode Apply -DataRoot (Join-Path $PSScriptRoot 'profile')
+exit $LASTEXITCODE
 `);
 
   execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(root, 'upgrade.ps1')], {

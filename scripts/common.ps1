@@ -112,9 +112,13 @@ function Get-CliProxyHome {
 function Get-ManifestEnvValue {
     param([object]$Manifest, [string]$Name, [Nullable[bool]]$Posix = $null)
     if ($null -eq $Posix) { $Posix = -not $IsWindows }
+    $values = $Manifest.PSObject.Properties['env']
+    if (-not $values -or -not $values.Value) { return '' }
     $sibling = $Name + '_POSIX'
-    $key = if ($Posix -and $Manifest.env.PSObject.Properties[$sibling]) { $sibling } else { $Name }
-    return (Expand-Token $Manifest.env.$key $Manifest)
+    $key = if ($Posix -and $values.Value.PSObject.Properties[$sibling]) { $sibling } else { $Name }
+    $entry = $values.Value.PSObject.Properties[$key]
+    if (-not $entry -or -not $entry.Value) { return '' }
+    return (Expand-Token $entry.Value $Manifest)
 }
 
 # The _POSIX entries are alternates of a canonical name, not variables of their

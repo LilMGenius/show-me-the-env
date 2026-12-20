@@ -18,7 +18,7 @@ On Windows, `Winget` upgrades every package winget tracks, one at a time as `win
 
 When the profile selects LazyCodex or enables `omo@sisyphuslabs`, its adapter refreshes the official Git marketplace if it follows the branch. It installs a newer OMO release only when the installed version differs, checks the version Codex activates, and reports when a fresh session needs hook approval. A pinned marketplace ref continues to select its exact release.
 
-For CPA, maintenance checks the configuration at the profile's resolved release path and the target release before downloading. Apply leaves an existing target configuration alone and copies the resolved configuration when the target has none. The service repair registers its task on Windows. Previous release directories stay available for rollback.
+For CPA, maintenance runs when the profile's resolved release or the target release has a live `config.yaml`. Without a local configuration, Audit and Apply finish quietly without querying releases, downloading an archive, or registering a task. Apply leaves an existing target configuration alone and copies the resolved configuration when the target has none. The service repair registers its task on Windows. Previous release directories stay available for rollback.
 
 ## Lifecycle replay and skill links
 
