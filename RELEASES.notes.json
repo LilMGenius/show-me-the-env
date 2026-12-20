@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.134.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "transfer",
+          "subject": "keep files when Windows stream evidence is missing",
+          "breaking": false,
+          "bullets": [
+            "Preserve and verify zone data and exclude files with private or unsupported streams",
+            "Let older inventories recover files while reporting unverified metadata and blocking retirement"
+          ]
+        }
+      ]
+    },
     "0.134.1": {
       "commits": [
         {

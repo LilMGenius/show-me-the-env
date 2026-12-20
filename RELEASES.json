@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.134.2",
+      "tag": "v0.134.2",
+      "at": "2026-12-21T01:06:33+09:00",
+      "through": "5e0cdaab6c58eb8f93f7691f7d796b97f899f7ac",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "transfer",
+          "subject": "keep files when Windows stream evidence is missing",
+          "breaking": false,
+          "sha": "5e0cdaab6c58eb8f93f7691f7d796b97f899f7ac"
+        }
+      ]
+    },
+    {
       "version": "0.134.1",
       "tag": "v0.134.1",
       "at": "2026-12-20T23:46:48+09:00",
