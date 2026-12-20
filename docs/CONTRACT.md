@@ -21,6 +21,8 @@ The application root's `manifest.json` defines the command, data-root variable, 
 5. Every list: npm globals, Claude marketplaces and plugins, each `codexPlugins.remote` plugin the signed-in Codex account lacks (recorded per ChatGPT account rather than in `config.toml`, so this is what keeps them when Codex signs in with another account), each `codexPlugins.marketplace` plugin with its marketplace ([profile lists](LISTS.md#codex-plugins-from-a-marketplace)), skill packages, skill links and the Windows skill tasks, the Windows `agenv-omo-shims` task when the profile pins `lazycodex` (the `omoShims.task` list), package lists, VS Code and gh extensions.
 6. The programs the person keeps running, from the profile's `keepRunning` list (Programs kept running, below).
 
+For the declared `configs/shell/powershell-profile.ps1` entry at its default live path, `agenv save` reads the current user's Windows Documents folder, including a redirected folder. `agenv load` resolves Documents again on the destination. Open a fresh PowerShell after applying the profile so the shell reads the restored command definitions.
+
 <a id="provider-sign-in"></a>
 
 Without a scope, `--recover-login` checks profile coverage before preview and again before applying. Missing selected sources, even optional declarations absent from this checkout, stop full restore and sign-in with exit code 5. The `coverage` result counts missing files, directories and signing records separately from protected or role-excluded entries. Ordinary loads can still restore available entries.

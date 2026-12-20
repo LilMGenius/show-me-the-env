@@ -6,6 +6,7 @@ import path from 'node:path';
 import { planLists, readLists } from '../src/profiles/lists.mjs';
 import { fakeCommand } from './fixtures/fake-manager.mjs';
 import { applyLoad, planLoad } from '../src/profiles/load.mjs';
+import { commitSave, prepareSave } from '../src/profiles/save.mjs';
 import { fromPortable, toPortable } from '../src/portable.mjs';
 import { writeProfile } from '../src/profiles/manifest.mjs';
 import { profileLivePath } from '../src/profiles/files.mjs';
@@ -38,6 +39,38 @@ function put(file, value) {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
 }
+
+test('a PowerShell profile round-trips between different Windows Documents folders', { skip: process.platform !== 'win32' }, async (t) => {
+  const source = machine(t);
+  const target = machine(t);
+  const repo = 'configs/shell/powershell-profile.ps1';
+  const consoleProfile = 'PowerShell/Microsoft.PowerShell_profile.ps1';
+  const profile = { files: [{ repo, live: '{HOME}/Documents/' + consoleProfile, windowsOnly: true, rewritePaths: true, optional: true }] };
+  const dataRoot = path.join(source.home, 'snapshot');
+  const sourceDocuments = path.join(source.home, 'OneDrive', '문서');
+  const targetDocuments = path.join(target.home, 'Work', 'Documents');
+  const targetProfile = path.join(targetDocuments, consoleProfile);
+  const inactiveProfile = path.join(target.home, 'Documents', consoleProfile);
+  put(path.join(dataRoot, 'manifest.json'), profile);
+  put(path.join(sourceDocuments, consoleProfile), '# Active profile\n');
+  put(path.join(source.home, 'Documents', consoleProfile), '# Old source profile\n');
+  put(targetProfile, '# Old target profile\n');
+  put(inactiveProfile, '# Unmanaged profile\n');
+
+  const saved = await prepareSave({ ...source, dataRoot, profile, documents: sourceDocuments });
+  assert.deepEqual(saved.preview.changes.map((change) => change.path), [repo]);
+  commitSave(saved, { approval: saved.preview.digest });
+  assert.equal(readFileSync(path.join(dataRoot, repo), 'utf8'), '# Active profile\n');
+
+  const options = { ...target, dataRoot, profile, documents: targetDocuments };
+  const planned = planLoad(options);
+  const stateRoot = path.join(target.home, 'state');
+  const journal = openJournal({ home: target.home, stateRoot });
+  assert.equal((await applyLoad({ planned, approval: planned.digest, stateRoot, journal })).exitCode, 0);
+  assert.equal(readFileSync(targetProfile, 'utf8'), '# Active profile\n');
+  assert.equal(readFileSync(inactiveProfile, 'utf8'), '# Unmanaged profile\n');
+  assert.deepEqual(planLoad(options).plan.actions, []);
+});
 
 function chrome(t, profiles) {
   const ctx = { ...machine(t), platform: 'win32' };
