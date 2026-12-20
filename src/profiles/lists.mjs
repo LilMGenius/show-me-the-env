@@ -95,7 +95,7 @@ const fromCommand = (argv, parse, opts = {}) => async (ctx) => {
 
 // pnpm refuses every global command while its global bin folder is off PATH, so its calls put the
 // folder pnpm names there (Invoke-WithPnpmBin in the interim common.ps1).
-const pnpmEnv = (ctx) => {
+export const pnpmEnv = (ctx) => {
   const env = ctx.env ?? process.env;
   const home = env.PNPM_HOME ?? (ctx.platform === 'win32' ? path.join(env.LOCALAPPDATA ?? path.join(ctx.home, 'AppData', 'Local'), 'pnpm') : ctx.platform === 'darwin' ? path.join(ctx.home, 'Library', 'pnpm') : path.join(ctx.home, '.local', 'share', 'pnpm'));
   const k = pathKey(env);

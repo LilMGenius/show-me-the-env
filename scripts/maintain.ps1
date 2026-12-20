@@ -449,81 +449,10 @@ Invoke-Scope 'Npm' {
     if ($failed) { throw "npm update failed: $($failed -join ', ')" }
 }
 
-# Each package list the profile keeps, through its manager's own command. Bun updates installed globals
-# selected by the profile, and winget's list belongs to the Winget scope. A list whose manager is missing, or which no command here
-# updates, fails the scope by name. A command two lists share runs once: rustup update updates every
-# toolchain together with its components. go has no command that updates every tool it installed, so each
-# goTools item is installed again at its package's latest version, which the next save pins.
 Invoke-Scope 'Packages' {
-    $updates = @{
-        uvTools = @{ Command = 'uv'; Apply = @('tool', 'upgrade', '--all'); Audit = @('tool', 'list', '--outdated') }
-        rustupToolchains = @{ Command = 'rustup'; Apply = @('update'); Audit = @('check') }
-        rustupComponents = @{ Command = 'rustup'; Apply = @('update'); Audit = @('check') }
-        goTools = @{ Command = 'go'; Each = 'install <package>@latest' }
-        chocoPackages = @{ Command = 'choco'; Apply = @('upgrade', 'all', '-y'); Audit = @('outdated') }
-        dotnetTools = @{ Command = 'dotnet'; Apply = @('tool', 'update', '--global', '--all'); Audit = @() }
-        pnpmGlobals = @{ Command = 'pnpm'; Apply = @('update', '--global', '--latest'); Audit = @('outdated', '--global') }
-        bunGlobals = @{ Command = 'bun' }
-        wingetPackages = @{ Scope = 'Winget' }
-        condaEnvs = @{ None = 'a conda environment is recreated from its exported file, and agenv has no command that updates one in place' }
-    }
-    $lists = $manifest.PSObject.Properties['packageLists']
-    if (-not $lists) { return }
-    $failed = [Collections.Generic.List[string]]::new()
-    $ran = @{}
-    foreach ($list in $lists.Value.PSObject.Properties) {
-        $count = @($list.Value).Count
-        if (-not $count) { continue }
-        $label = 'packageLists.' + $list.Name + ' (' + $count + ' listed)'
-        $u = $updates[$list.Name]
-        if (-not $u) { $failed.Add($label + ': maintain.ps1 knows no command that updates it'); continue }
-        if ($u.ContainsKey('Scope')) { Write-Output ($label + ': the ' + $u.Scope + ' scope updates it'); continue }
-        if ($u.ContainsKey('None')) { $failed.Add($label + ': ' + $u.None); continue }
-        if (-not (Get-Command $u.Command -ErrorAction SilentlyContinue)) { $failed.Add($label + ': ' + $u.Command + ' is not on PATH'); continue }
-        if ($list.Name -eq 'bunGlobals') {
-            $requested = @($list.Value | Select-Object -Unique)
-            if (@($requested | Where-Object { $_ -notmatch '^(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$' }).Count) {
-                $failed.Add($label + ': expected Bun global package names')
-                continue
-            }
-            $inventory = @(& bun pm ls -g)
-            if ($LASTEXITCODE -ne 0) { $failed.Add($label + ': bun pm ls -g exited ' + $LASTEXITCODE); continue }
-            $installed = @($inventory | ForEach-Object {
-                if ($_ -match '^[^\w@]+\s(@?[^@\s]+)@\S+$') { $Matches[1] }
-            })
-            $selected = @($requested | Where-Object { $installed -contains $_ })
-            foreach ($package in $requested | Where-Object { $installed -notcontains $_ }) {
-                Write-Output ($label + ': ' + $package + ' is not installed; agenv load installs it')
-            }
-            if (-not $selected.Count) { continue }
-            $words = @('update', '--global', '--latest')
-            if ($Mode -eq 'Audit') { $words += '--dry-run' }
-            Write-Output ($label + ': bun ' + (($words + $selected) -join ' '))
-            & bun @words @selected
-            if ($LASTEXITCODE -ne 0) { $failed.Add($label + ': bun update exited ' + $LASTEXITCODE) }
-            continue
-        }
-        if ($u.ContainsKey('Each')) {
-            Write-Output ($label + ': ' + $u.Command + ' ' + $u.Each + ' for each')
-            if ($Mode -ne 'Apply') { continue }
-            foreach ($item in @($list.Value)) {
-                $at = ([string]$item).LastIndexOf('@')
-                $package = if ($at -gt 0) { ([string]$item).Substring(0, $at) } else { [string]$item }
-                & $u.Command install ($package + '@latest')
-                if ($LASTEXITCODE -ne 0) { $failed.Add($label + ': ' + $u.Command + ' install ' + $package + '@latest exited ' + $LASTEXITCODE) }
-            }
-            continue
-        }
-        Write-Output ($label + ': ' + $u.Command + ' ' + ($u.Apply -join ' '))
-        $once = $u.Command + ' ' + ($u.Apply -join ' ')
-        if ($ran.ContainsKey($once)) { continue }
-        $ran[$once] = $true
-        $words = @(if ($Mode -eq 'Apply') { $u.Apply } else { $u.Audit })
-        if (-not $words.Count) { continue }
-        & $u.Command @words
-        if ($LASTEXITCODE -ne 0 -and $Mode -eq 'Apply') { $failed.Add($label + ': ' + $u.Command + ' ' + ($u.Apply -join ' ') + ' exited ' + $LASTEXITCODE) }
-    }
-    if ($failed.Count) { throw ($failed -join '; ') }
+    if (-not (Get-ProfileValue 'packageLists')) { return }
+    & node (Join-Path $PSScriptRoot 'maintain-packages.mjs') $Mode (Get-DataRoot)
+    if ($LASTEXITCODE -ne 0) { throw 'package maintenance failed; see the list errors above' }
 }
 
 # The plugins and skill packages the profile names, through each host's own commands. Claude Code
