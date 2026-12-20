@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { scan } from '../scripts/skill-sources.mjs';
+import { fakeGh, github } from './fixtures/skill-discovery.mjs';
 
 const SCRIPT = path.resolve(import.meta.dirname, '../scripts/runner-skills.mjs');
 const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
@@ -259,6 +260,51 @@ function localRunner(t) {
   };
 }
 const WINDOWS_ONLY = process.platform !== 'win32' && 'a runner links plugin skills as Windows junctions';
+
+test('a refreshing publisher catches up to another publisher without changing its checkout', { skip: WINDOWS_ONLY }, (t) => {
+  const { root, home, linkedTo } = localRunner(t);
+  const upstream = path.dirname(checkout(home, 'upstream', ['one']));
+  const old = git(upstream, 'rev-parse', 'HEAD').stdout.trim();
+  assert.equal(git(upstream, 'symbolic-ref', 'HEAD', 'refs/heads/main').status, 0);
+  assert.equal(git(upstream, 'update-ref', 'refs/heads/main', old).status, 0);
+  const publisher = path.join(home, 'publisher');
+  assert.equal(git(home, 'clone', '-q', upstream, publisher).status, 0);
+  const origin = github('ExampleOrg', 'publisher');
+  assert.equal(git(publisher, 'remote', 'set-url', 'origin', origin).status, 0);
+  assert.equal(git(publisher, 'config', 'url.' + upstream + '.insteadOf', origin).status, 0);
+  const profile = path.join(home, 'profile');
+  mkdirSync(profile);
+  writeFileSync(path.join(profile, 'manifest.json'), JSON.stringify({ skillLinks: { discover: { roots: [home], owners: ['ExampleOrg'] } } }));
+  const bin = path.join(home, 'bin');
+  fakeGh(bin, { 'ExampleOrg/publisher': {} });
+  const args = ['--host', 'local', '--root', root, '--data-root', profile];
+  const env = { HOME: home, USERPROFILE: home, PATH: bin + path.delimiter + process.env.PATH };
+  const first = run(args, env);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+
+  writeFileSync(path.join(upstream, 'skills', 'one', 'SKILL.md'), 'new upstream skill bytes');
+  assert.equal(git(upstream, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'advance').status, 0);
+  const fresh = git(upstream, 'rev-parse', 'HEAD').stdout.trim();
+  // Model another publisher reaching the receiver before this checkout has fetched.
+  assert.equal(git(upstream, 'push', '-q', path.join(root, 'publisher.git'), fresh + ':refs/skills/main').status, 0);
+  const dryRun = run([...args, '--dry-run'], env);
+  assert.equal(dryRun.status, 0, dryRun.stdout + dryRun.stderr);
+  assert.equal(git(publisher, 'rev-parse', 'origin/main').stdout.trim(), old);
+  const synced = run(args, env);
+  assert.equal(synced.status, 0, synced.stdout + synced.stderr);
+  assert.equal(git(publisher, 'rev-parse', 'origin/main').stdout.trim(), old);
+  assert.equal(git(publisher, 'rev-parse', 'HEAD').stdout.trim(), old);
+  assert.equal(git(publisher, 'for-each-ref', 'refs/agenv/publish/').stdout.trim(), '');
+  assert.equal(readFileSync(path.join(linkedTo('one'), 'SKILL.md'), 'utf8'), 'new upstream skill bytes');
+
+  assert.equal(git(publisher, 'config', '--unset', 'url.' + upstream + '.insteadOf').status, 0);
+  assert.equal(git(publisher, 'config', 'url.' + path.join(home, 'absent') + '.insteadOf', origin).status, 0);
+  const unreachable = run(args, env);
+  assert.equal(unreachable.status, 1, unreachable.stdout + unreachable.stderr);
+  assert.match(unreachable.stdout, /FAIL fetch publisher/);
+  assert.match(unreachable.stdout, /end source refresh failed; no runner updated/);
+  assert.equal(git(path.join(root, 'publisher.git'), 'rev-parse', 'refs/skills/main').stdout.trim(), fresh);
+});
 
 test('one checkout supplies installs and skills, and a stale publisher cannot replay its old main', { skip: WINDOWS_ONLY }, (t) => {
   const { root, home, linkedTo } = localRunner(t);

@@ -10,10 +10,11 @@
 // there, so its hooks and the worker cannot diverge. The local publisher runs the script only at the same revision.
 //   node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources]
 //                                  [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]...
-//                                  [--data-root <profile>] [--dry-run]
+//                                  [--data-root <profile>] [--refresh] [--dry-run]
 // Without either source flag, read the profile: the sources its skillLinks.discover finds (scripts/skill-sources.mjs, installed
 // beside this script), a skill name two of them ship left off every runner, or the skillLinks.sources it still lists. --exclude
-// names a source's checkout folder or, for a discovered one, its repository. --dry-run prints the plan and touches no runner. A host
+// names a source's checkout folder or, for a discovered one, its repository. Discovery refreshes origin/main before publishing;
+// --refresh does the same for a listed or explicit source. --dry-run uses the refs already on disk. A host
 // named local runs every step on this machine instead of over ssh (ignored-sync reads the name the same way), so a sync can be tried
 // against a folder of its own.
 // Exit 0 when every host links every expected skill, 1 when one does not, 2 on a usage error. Each run ends with an end line.
@@ -22,17 +23,17 @@
 // hours and every runner it names has its PASS line and one for each install, as does local for each install, and 1 naming the
 // machine and the FAIL or missing line otherwise, so a machine whose install failed, or that no run reached, is reported where
 // verification reads it.
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { execFile, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 
-const USAGE = 'usage: node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources] [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]... [--data-root <profile>] [--dry-run], or --log-check <log> [--data-root <profile>]';
+const USAGE = 'usage: node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources] [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]... [--data-root <profile>] [--refresh] [--dry-run], or --log-check <log> [--data-root <profile>]';
 let values;
 try {
-  ({ values } = parseArgs({ options: { host: { type: 'string', multiple: true }, root: { type: 'string' }, source: { type: 'string', multiple: true }, 'no-sources': { type: 'boolean' }, exclude: { type: 'string', multiple: true }, plugin: { type: 'string', multiple: true }, install: { type: 'string', multiple: true }, 'data-root': { type: 'string' }, 'dry-run': { type: 'boolean' }, 'log-check': { type: 'string' } } }));
+  ({ values } = parseArgs({ options: { host: { type: 'string', multiple: true }, root: { type: 'string' }, source: { type: 'string', multiple: true }, 'no-sources': { type: 'boolean' }, exclude: { type: 'string', multiple: true }, plugin: { type: 'string', multiple: true }, install: { type: 'string', multiple: true }, 'data-root': { type: 'string' }, refresh: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'log-check': { type: 'string' } } }));
   if (values.source && values['no-sources']) throw new Error('--source and --no-sources are mutually exclusive');
 } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
 const dataRoot = () => values['data-root'] ?? process.env.AGENV_DATA_ROOT ?? path.join(os.homedir(), '.agenv');
@@ -117,9 +118,33 @@ const subsOf = new Map();
 for (const { repo, sub } of sources) subsOf.set(repo, [...new Set([...(subsOf.get(repo) ?? []), sub])]);
 const oddSub = [...subsOf.values()].flat().find((s) => !/^[\w./-]+$/.test(s) || s.split('/').includes('..'));
 if (oddSub !== undefined) { console.error('a skill folder path the runner checkout cannot take: ' + oddSub); process.exit(2); }
+const say = (...a) => console.log(new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }) + ' ' + a.join(' '));
+const fresh = new Map();
+if ((fromProfile?.discovered || values.refresh) && !values['dry-run']) {
+  const exec = promisify(execFile);
+  const opts = { encoding: 'utf8', windowsHide: true, timeout: 30000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } };
+  const repos = [...subsOf.keys()];
+  const ref = 'refs/agenv/publish/' + randomUUID();
+  const refreshed = await Promise.allSettled(repos.map(async (repo) => {
+    const at = (...args) => exec('git', ['-C', repo, ...args], opts);
+    try {
+      await at('fetch', '--no-tags', '--no-write-fetch-head', '--refmap=', 'origin', 'refs/heads/main:' + ref);
+      const revision = await at('rev-parse', '--verify', ref + '^{commit}');
+      fresh.set(repo, revision.stdout.trim());
+    } finally {
+      await at('update-ref', '-d', ref);
+    }
+  }));
+  const failures = refreshed.flatMap((result, i) => result.status === 'rejected' ? [[repos[i], result.reason]] : []);
+  for (const [repo, error] of failures) say('FAIL fetch', path.basename(repo), error.stderr?.trim().split(/\r?\n/)[0] || error.message);
+  if (failures.length) {
+    say('end source refresh failed; no runner updated');
+    process.exit(1);
+  }
+}
 const plan = [...subsOf].map(([repo, subs]) => {
   const name = path.basename(repo);
-  const sha = git(['-C', repo, 'rev-parse', '--verify', '--quiet', 'origin/main^{commit}']).stdout.trim();
+  const sha = fresh.get(repo) ?? git(['-C', repo, 'rev-parse', '--verify', '--quiet', 'origin/main^{commit}']).stdout.trim();
   const skills = sha ? git(['-C', repo, 'ls-tree', '-r', '--name-only', sha, '--', ...subs]).stdout.split('\n').filter((f) => f.endsWith('/SKILL.md')).map((f) => f.split('/').at(-2)) : [];
   return { repo, name, subs, sha, skills };
 });
@@ -154,7 +179,6 @@ const twice = fromProfile?.discovered ? [...new Set([...fromProfile.collisions, 
 const toPlugins = [...new Set(shipped.filter((n) => plugins.some((p) => !p.missing && p.skill === n)))].sort();
 const skip = [...new Set([...twice, ...toPlugins])].sort();
 const expected = [...new Set([...shipped.filter((n) => !skip.includes(n)), ...plugins.filter((p) => !p.missing).map((p) => p.skill)])].sort();
-const say = (...a) => console.log(new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }) + ' ' + a.join(' '));
 say('sources', plan.map((p) => p.name + '@' + p.sha.slice(0, 9) + ' ' + p.skills.length).join(', ') + ' | plugins', (plugins.map((p) => p.plugin + ':' + p.skill + (p.missing ? ' (not in the plugin cache here)' : '@' + p.version)).join(', ') || 'none') + (installs.length ? ' | installs ' + installs.map((i) => i.name + ':' + i.script).join(', ') : ''));
 // The one skill folder of a runner user's home every link below goes into.
 const skillRoot = '.agents/skills';
