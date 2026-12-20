@@ -1,6 +1,30 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.134.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "retain configured roots in new Windows junctions",
+          "breaking": false,
+          "bullets": [
+            "Use physical worktree identity to deduplicate hosts and keep the first configured path in discovery and link targets",
+            "Check installed and staged junctions against their resolved source while preserving existing links to other checkouts"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "discover local deployments under SSH alias roots",
+          "breaking": false,
+          "bullets": [
+            "Reuse runnerRoots to check host-specific directories for a linked worktree, resolve junctions once, and report competing deployments unless localRoot selects one",
+            "Install the resolver with local discovery during task repair and global upgrades, keeping publication on the upstream checkout"
+          ]
+        }
+      ]
+    },
     "0.134.0": {
       "commits": [
         {
