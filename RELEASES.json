@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.134.0",
+      "tag": "v0.134.0",
+      "at": "2026-12-20T22:47:11+09:00",
+      "through": "103fdc35334ba5160a17759209751d341d308a55",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "sync",
+          "subject": "runner destinations could not follow SSH aliases",
+          "breaking": false,
+          "sha": "103fdc35334ba5160a17759209751d341d308a55"
+        }
+      ]
+    },
+    {
       "version": "0.133.13",
       "tag": "v0.133.13",
       "at": "2026-12-20T22:32:19+09:00",

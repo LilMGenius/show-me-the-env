@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.134.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "sync",
+          "subject": "runner destinations could not follow SSH aliases",
+          "breaking": false,
+          "bullets": [
+            "Resolve the same host-specific root for skill distribution and ignored-file synchronization",
+            "Install the path resolver before updating either scheduled task copy"
+          ]
+        }
+      ]
+    },
     "0.133.13": {
       "commits": [
         {
