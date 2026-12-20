@@ -24,6 +24,10 @@ export async function transfer(values, home, [verb, folder, ...extra]) {
     verb + ': ' + result.files + ' files, ' + result.bytes + ' bytes, ' + result.excluded + ' excluded',
     'Inventory SHA-256 ' + result.digest,
   ];
+  if (result.streamVerification === 'unverified') {
+    lines.push('Legacy inventory. Main file contents checked. Original file streams remain unverified. Keep this transfer.');
+    if (verb === 'verify') return { status: 'unverified', exitCode: EXIT.userAction, ...result, lines };
+  }
   if (verb === 'restore') lines.push(result.same + ' unchanged, ' + result.missing + ' missing, ' + result.copied + ' restored');
   if (verb === 'retire') lines.push(result.remaining + ' bundle files ready to remove, ' + result.removed + ' removed. The inventory and any unlisted files stay in place.');
   if (review) lines.push('Review the destination, then repeat with --approve ' + result.approval);

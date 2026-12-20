@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { FORMAT_VERSION, PAYLOAD, RECORDS, RECEIPT, REPORTS, TransferError, checksum, contains, localFolder, nodeAt, place, sessionRoots, sessionSkip, skip, under } from './bundle.mjs';
+import { FORMAT_VERSION, SESSION_FORMAT, PAYLOAD, RECORDS, RECEIPT, REPORTS, TransferError, checksum, contains, fileStreams, localFolder, nodeAt, place, sessionRoots, sessionSkip, skip, under } from './bundle.mjs';
 
 async function sqliteSources(home, roots) {
   if (!roots.includes('.codex')) return new Map();
@@ -50,7 +50,8 @@ export async function pack(home, folder, roots, sessions = false) {
   fs.mkdirSync(reports);
   const log = path.join(reports, RECORDS);
   const fd = fs.openSync(log, 'wx');
-  const result = { format: FORMAT_VERSION, ...(sessions ? { kind: 'sessions' } : {}), files: 0, bytes: 0, copied: 0, same: 0, excluded: 0, errors: 0, conflicts: 0 };
+  const result = { format: sessions ? SESSION_FORMAT : FORMAT_VERSION, ...(sessions ? { kind: 'sessions' } : {}), files: 0, bytes: 0, copied: 0, same: 0, excluded: 0, errors: 0, conflicts: 0 };
+  const streams = fileStreams(sessions);
   const record = row => fs.writeSync(fd, JSON.stringify(row) + '\n');
   function exclude(reason) {
     result.excluded++;
@@ -79,13 +80,15 @@ export async function pack(home, folder, roots, sessions = false) {
     }
     const srcDigest = snapshot ? null : checksum(src, !sessions);
     if (!snapshot && !srcDigest) return exclude('private');
+    const zoneSha = await streams.read(src);
+    if (zoneSha === false) return exclude('private or unsupported stream');
     const dest = under(data, rel, true);
     if (snapshot) {
       // SQLite's online backup combines the database and WAL into a standalone database.
       fs.closeSync(fs.openSync(dest, 'wx'));
       await snapshot.backup(snapshot.db, dest);
     } else {
-      place(src, dest, srcDigest, source.mtimeMs);
+      await place(src, dest, { sha: srcDigest, zoneSha, mtime: source.mtimeMs }, streams);
       const after = nodeAt(src);
       if (after.size !== source.size || after.mtimeMs !== source.mtimeMs) throw new Error('Source changed during transfer.');
     }
@@ -93,7 +96,7 @@ export async function pack(home, folder, roots, sessions = false) {
     result.files++;
     result.copied++;
     result.bytes += size;
-    record({ rel, sha: srcDigest ?? checksum(dest), size, mtime: source.mtimeMs });
+    record({ rel, sha: srcDigest ?? checksum(dest), zoneSha, size, mtime: source.mtimeMs });
   }
   try {
     if (sessions) {
@@ -105,6 +108,7 @@ export async function pack(home, folder, roots, sessions = false) {
     }
     fs.fsyncSync(fd);
   } finally {
+    streams.close();
     fs.closeSync(fd);
     for (const { db } of readers.values()) db.close();
   }

@@ -104,6 +104,76 @@ test('retirement checks every original destination before removing listed duplic
   assert.equal(fs.readFileSync(path.join(target, 'Photos', 'notes.txt'), 'utf8'), 'keep me');
 });
 
+test('Windows transfer keeps the zone bytes and refuses changed or missing streams before retirement', { skip: process.platform !== 'win32' }, (t) => {
+  const { source, target, folder, run } = fixture(t);
+  const zone = Buffer.from('[ZoneTransfer]\r\nZoneId=3\r\n');
+  fs.writeFileSync(path.join(source, 'notes.txt:Zone.Identifier'), zone);
+  run(0, 'pack', folder, '--root', 'Photos');
+  const payload = path.join(folder, '01-Files', 'Photos', 'notes.txt:Zone.Identifier');
+  assert.deepEqual(fs.readFileSync(payload), zone);
+  const dest = path.join(target, 'Photos', 'notes.txt');
+  fs.mkdirSync(path.dirname(dest));
+  fs.writeFileSync(dest, 'keep me');
+  const retire = ['retire', folder, '--out', target];
+  const restore = ['restore', folder, '--out', target];
+  run(4, ...retire);
+  run(4, ...restore);
+  fs.unlinkSync(dest);
+  run(0, ...restore, '--approve', run(3, ...restore).approval);
+  assert.deepEqual(fs.readFileSync(dest + ':Zone.Identifier'), zone);
+  const { approval } = run(3, ...retire);
+  fs.writeFileSync(dest + ':Zone.Identifier', Buffer.from('[ZoneTransfer]\r\nZoneId=2\r\n'));
+  run(4, ...retire, '--approve', approval);
+  assert.deepEqual(fs.readFileSync(payload), zone);
+  fs.writeFileSync(payload, 'changed');
+  assert.match(run(5, 'verify', folder).error, /stream/i);
+});
+
+test('Windows packing excludes files with private or unreviewed streams', { skip: process.platform !== 'win32' }, (t) => {
+  const { source, folder, run } = fixture(t);
+  fs.writeFileSync(path.join(source, 'notes.txt:Zone.Identifier'), 'AGENV_CANARY_' + '12345678');
+  fs.writeFileSync(path.join(source, 'other'), 'ordinary');
+  fs.writeFileSync(path.join(source, 'other:hidden'), 'private');
+  assert.equal(run(0, 'pack', folder, '--root', 'Photos').excluded, 2);
+  assert.deepEqual(fs.readdirSync(path.join(folder, '01-Files')), []);
+});
+
+test('legacy files remain recoverable with unverified streams and cannot authorize retirement', (t) => {
+  const { folder, target, run } = fixture(t);
+  run(0, 'pack', folder, '--root', 'Photos');
+  const restore = ['restore', folder, '--out', target];
+  const log = path.join(folder, '02-Reports', 'records.jsonl');
+  const end = path.join(folder, '02-Reports', 'receipt.json');
+  const { rel, sha, size, mtime } = JSON.parse(fs.readFileSync(log, 'utf8'));
+  const text = JSON.stringify({ rel, sha, size, mtime }) + '\n';
+  fs.writeFileSync(log, text);
+  const receipt = JSON.parse(fs.readFileSync(end, 'utf8'));
+  receipt.format = 1;
+  receipt.digest = createHash('sha256').update(text).digest('hex');
+  fs.writeFileSync(end, JSON.stringify(receipt));
+  const payload = path.join(folder, '01-Files', rel);
+  const checked = run(3, 'verify', folder);
+  assert.equal(checked.status, 'unverified');
+  assert.equal(checked.streamVerification, 'unverified');
+  let preview = run(3, ...restore);
+  assert.equal(preview.streamVerification, 'unverified');
+  const zone = Buffer.from('[ZoneTransfer]\r\nZoneId=3\r\n');
+  if (process.platform === 'win32') {
+    fs.writeFileSync(payload + ':Zone.Identifier', zone);
+    run(4, ...restore, '--approve', preview.approval);
+    assert.deepEqual(fs.readdirSync(target), []);
+    preview = run(3, ...restore);
+  }
+  const done = run(0, ...restore, '--approve', preview.approval);
+  assert.equal(done.streamVerification, 'unverified');
+  assert.equal(fs.readFileSync(path.join(target, rel), 'utf8'), 'keep me');
+  if (process.platform === 'win32') assert.deepEqual(fs.readFileSync(path.join(target, rel) + ':Zone.Identifier'), zone);
+  assert.match(run(2, 'retire', folder, '--out', target).error, /stream/i);
+  assert.equal(fs.readFileSync(payload, 'utf8'), 'keep me');
+  fs.writeFileSync(payload, 'invalid');
+  run(5, 'verify', folder);
+});
+
 test('nested cloud folders, credential paths, secret-shaped content and links stay out', (t) => {
   const { source, folder, target, run } = fixture(t);
   for (const sub of ['OneDrive - Example', '.ssh', 'credentials', '.git', '.agenv', 'keys']) {

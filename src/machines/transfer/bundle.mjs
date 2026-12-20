@@ -2,10 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createInterface } from 'node:readline';
+import { spawn } from 'node:child_process';
 import { looksSecret, secretNamed, secretPlaced } from '../../redact.mjs';
 import { EXIT } from '../../exit-codes.mjs';
 
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
+export const SESSION_FORMAT = 1;
 export const PAYLOAD = '01-Files';
 export const REPORTS = '02-Reports';
 export const RECORDS = 'records.jsonl';
@@ -17,14 +19,16 @@ export function openBundle(dir) {
   const end = under(dir, REPORTS + '/' + RECEIPT);
   if (!nodeAt(data)?.isDirectory() || !nodeAt(log)?.isFile() || !nodeAt(end)?.isFile()) throw new Error('Incomplete transfer.');
   const receipt = JSON.parse(fs.readFileSync(end, 'utf8'));
-  if (receipt.format !== FORMAT_VERSION || receipt.errors !== 0 || receipt.conflicts !== 0 || checksum(log) !== receipt.digest) {
+  const legacy = receipt.kind === undefined && receipt.format === 1;
+  const expected = receipt.kind === 'sessions' ? SESSION_FORMAT : FORMAT_VERSION;
+  if ((!legacy && receipt.format !== expected) || receipt.errors !== 0 || receipt.conflicts !== 0 || checksum(log) !== receipt.digest) {
     throw new Error('Incomplete or changed inventory.');
   }
   if (receipt.kind !== undefined && receipt.kind !== 'sessions') throw new Error('Unknown transfer kind.');
-  return { data, log, receipt };
+  return { data, log, receipt, legacy };
 }
 
-export async function* verifiedRecords(bundle, { allowMissingPayload = false } = {}) {
+export async function* verifiedRecords(bundle, { allowMissingPayload = false, streams }) {
   const { data, log, receipt } = bundle;
   const sessions = receipt.kind === 'sessions';
   const count = { excluded: 0, files: 0, bytes: 0 };
@@ -43,6 +47,18 @@ export async function* verifiedRecords(bundle, { allowMissingPayload = false } =
     const alreadyRetired = allowMissingPayload && !directory && !st;
     if (directory ? !st?.isDirectory() : !sha || (!alreadyRetired && (!st?.isFile() || st.size !== size || checksum(src, !sessions) !== sha))) {
       throw new Error('Invalid transfer payload.');
+    }
+    if (!directory && !sessions) {
+      const observed = alreadyRetired ? undefined : await streams.read(src);
+      if (bundle.legacy) {
+        if (Object.hasOwn(row, 'zoneSha')) throw new TransferError('Unexpected stream record in a legacy transfer.', EXIT.failure);
+        // Pin what survives for this copy only. It cannot prove what the original held.
+        row.zoneSha = observed;
+      }
+      if (row.zoneSha !== null && (typeof row.zoneSha !== 'string' || !/^[a-f0-9]{64}$/.test(row.zoneSha))
+        || (!alreadyRetired && observed !== row.zoneSha)) {
+        throw new TransferError('Missing, changed or unsupported file streams. Keep the transfer and check it on Windows.', EXIT.failure);
+      }
     }
     if (!directory) { count.files++; count.bytes += size; }
     yield { row, payloadPresent: Boolean(st) };
@@ -160,8 +176,46 @@ export function contains(root, file) {
   return !path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + path.sep);
 }
 
-export function place(src, dest, sha, mtime) {
+// CopyFile on Windows includes named streams. Enumerate them before copying, even
+// when Zone.Identifier is absent, so an unreviewed stream cannot travel with a file.
+export function fileStreams(sessions) {
+  if (sessions || process.platform !== 'win32') return { read: () => sessions ? undefined : null, close() {} };
+  const command = String.raw`
+    $ErrorActionPreference = 'Stop'
+    while ($null -ne ($line = [Console]::ReadLine())) {
+      $file = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($line))
+      $names = @(Get-Item -LiteralPath $file -Force -Stream * | ForEach-Object { $_.Stream })
+      if ($names -cnotcontains ':$DATA') { throw 'Stream enumeration failed' }
+      if ($names.Count -eq 1) { [Console]::WriteLine('none') }
+      elseif ($names.Count -eq 2 -and $names -ccontains 'Zone.Identifier') { [Console]::WriteLine('zone') }
+      else { [Console]::WriteLine('other') }
+    }
+  `;
+  const exe = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const child = spawn(exe, ['-NoProfile', '-NonInteractive', '-Command', command], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const fail = error => child.stdout.destroy(error);
+  child.on('error', fail);
+  child.stdin.on('error', fail);
+  return {
+    async read(file) {
+      child.stdin.write(Buffer.from(file, 'utf16le').toString('base64') + '\n');
+      const { value } = await lines.next();
+      if (value === 'none') return null;
+      if (value === 'zone') return checksum(file + ':Zone.Identifier', true) ?? false;
+      if (value === 'other') return false;
+      throw new TransferError('Cannot enumerate file streams. Check Windows PowerShell and the file system.', EXIT.failure);
+    },
+    close() { child.stdin.end(); },
+  };
+}
+
+export async function place(src, dest, row, streams) {
+  const { sha, mtime, zoneSha } = row;
+  if (await streams.read(src) !== zoneSha) throw new TransferError('Source file streams changed. Keep the source and preview again.', EXIT.failure);
   fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);
-  if (checksum(dest) !== sha) throw new Error('Copy differs.');
+  if (checksum(dest) !== sha || await streams.read(dest) !== zoneSha) {
+    throw new TransferError('Copied contents or file streams differ. Keep the source and use a drive that supports named streams.', EXIT.failure);
+  }
   if (Number.isFinite(mtime)) fs.utimesSync(dest, new Date(), new Date(mtime));
 }
