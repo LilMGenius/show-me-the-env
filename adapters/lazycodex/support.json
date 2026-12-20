@@ -55,9 +55,9 @@
       "arch": "x64",
       "operation": "update",
       "status": "experimental",
-      "reason": "v5.1.58 to v5.1.59 on a Windows host (tier F)",
-      "evidence": "task-27/happy.json tier F",
-      "revision": "0b3f4ec5f6c6"
+      "reason": "Pinned updates passed on Windows. Following-marketplace maintenance updated OMO 5.1.155 to 5.1.166 on an installed Windows host and a second run kept that version.",
+      "evidence": "task-27/happy.json tier F and the Windows maintain-lazycodex.mjs Audit, Apply, Apply run",
+      "revision": "a76a2f927792"
     },
     {
       "adapter": "lazycodex",
