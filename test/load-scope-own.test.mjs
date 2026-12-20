@@ -16,7 +16,7 @@ import { load } from '../src/commands/load.mjs';
 import { builtinRegistry, loadSupport } from '../src/inventory.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { lifecycleAdapter, planTools, route, unsupported } from '../src/lifecycle.mjs';
-import { planLoad } from '../src/load.mjs';
+import { planLoad } from '../src/profiles/load.mjs';
 import { userToolRoot } from '../src/managers.mjs';
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');

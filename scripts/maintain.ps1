@@ -139,7 +139,7 @@ function Read-WingetUpgrades([string]$Source) {
 }
 
 # Whether winget lists the package as installed, as agenv load asks before it counts a winget entry
-# present (src/lists.mjs).
+# present (src/profiles/lists.mjs).
 function Test-WingetTracks([string]$Id, [string]$Source) {
     $text = & winget list --id $Id --exact --source $Source --accept-source-agreements --disable-interactivity 2>&1 | Out-String
     return $LASTEXITCODE -eq 0 -and $text -match ('(?m)(^|\s)' + [regex]::Escape($Id) + '(\s|$)')

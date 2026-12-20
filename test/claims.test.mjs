@@ -4,7 +4,7 @@
 // fails a ROADMAP Done row or a ✅ Full program in support.json whose evidence is missing, names a
 // path this repository does not hold, rests on scripts/*.ps1 alone, or cites a revision that is not
 // an ancestor of HEAD or predates CLI_BASE; it also fails a ✅ capture the CLI never declares (a
-// settings file outside adapters/profile-files.json, a manifest key src/lists.mjs does not cover),
+// settings file outside adapters/profile-files.json, a manifest key src/profiles/lists.mjs does not cover),
 // and a verified adapter cell whose revision predates CLI_BASE.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COVERAGE } from '../src/lists.mjs';
+import { COVERAGE } from '../src/profiles/lists.mjs';
 import { loadSupport } from '../src/inventory.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -57,7 +57,7 @@ export function claimProblems(claims, { exists, revisionOk, declared }) {
 }
 
 // A capture the CLI declares: a settings file or folder in adapters/profile-files.json, or a
-// manifest section src/lists.mjs covers for save or load.
+// manifest section src/profiles/lists.mjs covers for save or load.
 function cliDeclared(adapters = JSON.parse(read('adapters/profile-files.json')).adapters) {
   const files = new Set(Object.values(adapters).flatMap((a) => (a.files ?? []).map((f) => f.repo)));
   const dirs = new Set(Object.values(adapters).flatMap((a) => (a.dirs ?? []).map((d) => d.repo)));

@@ -12,7 +12,7 @@ import path from 'node:path';
 import { main } from '../bin/agenv.mjs';
 import { save } from '../src/commands/save.mjs';
 import { dayIn, tagName } from '../src/profile-tags.mjs';
-import { publishSnapshot } from '../src/snapshot.mjs';
+import { publishSnapshot } from '../src/profiles/snapshot.mjs';
 
 // 2026-12-11 01:02:03 UTC is 2026-12-10 15:02:03 in Honolulu, a zone ten hours behind UTC with no daylight time,
 // so a name taken in UTC or in the machine's own zone would differ from the one the profile's zone gives.

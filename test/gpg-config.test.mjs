@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { load } from '../src/commands/load.mjs';
 import { save } from '../src/commands/save.mjs';
 import { openJournal } from '../src/journal.mjs';
-import { applyLoad, planLoad } from '../src/load.mjs';
+import { applyLoad, planLoad } from '../src/profiles/load.mjs';
 import { profileEntries } from '../src/profiles/files.mjs';
 import { run } from '../src/runtime.mjs';
-import { commitSave, prepareSave } from '../src/save.mjs';
+import { commitSave, prepareSave } from '../src/profiles/save.mjs';
 
 const agent = { repo: 'configs/gnupg/gpg-agent.conf', live: '{HOME}/.gnupg/gpg-agent.conf', optional: true };
 const config = 'default-cache-ttl 600\nmax-cache-ttl 1800\n';

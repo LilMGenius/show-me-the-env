@@ -120,7 +120,7 @@ test('settings a profile gives hook repair become one configure action, and none
     const profile = { tools: [{ id: 'hook-repair', version: VERSION }], settings: { 'hook-repair': { hosts: ['codex'] } } };
     const first = await planTools({ registry, profile, inventory: null, ctx: m.ctx });
     assert.deepEqual(first.map((e) => [e.id, e.operation, e.after]), [['hook-repair', 'configure', []]]);
-    const { planLoad } = await import('../src/load.mjs');
+    const { planLoad } = await import('../src/profiles/load.mjs');
     const planned = planLoad({ dataRoot: m.home, profile: { ...profile, files: [], dirs: [] }, home: m.home, platform: 'win32', toolPlan: first, support: loadSupport() });
     const configure = planned.plan.actions.find((a) => a.action.operation === 'configure');
     assert.deepEqual([configure.dependsOn ?? [], configure.action.inputs], [[], { hosts: ['codex'], version: VERSION }]);

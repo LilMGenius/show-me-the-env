@@ -1,5 +1,5 @@
 // The save approval as a person makes it (F1 of the 2026-12-11 screen audit): the digest a save
-// approval names covers every file, tool pin and list entry its preview holds (src/save.mjs), so the
+// approval names covers every file, tool pin and list entry its preview holds (src/profiles/save.mjs), so the
 // ledger must draw each of them, the plan sheet count them, and the one approval follow the ledger's
 // last line; a preview holding a kind of change the screen does not draw must offer no approval, only
 // the plan as the CLI prints it. A fake engine answers the preview; a real headless browser loads the

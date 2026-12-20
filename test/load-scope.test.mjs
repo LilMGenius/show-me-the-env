@@ -14,7 +14,7 @@ import { createRegistry, whichAll } from '../src/adapters.mjs';
 import { load } from '../src/commands/load.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { applyOperation, lifecycleAdapter, planTools, route, unsupported } from '../src/lifecycle.mjs';
-import { planLoad } from '../src/load.mjs';
+import { planLoad } from '../src/profiles/load.mjs';
 import { run } from '../src/runtime.mjs';
 import { fakeAdapter, fakeCommand, world as fakeWorld } from './fixtures/fake-manager.mjs';
 

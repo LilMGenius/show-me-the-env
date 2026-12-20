@@ -10,11 +10,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COVERAGE, LISTS, listAdapter, pinConflicts, planLists, readLists, uncovered } from '../src/lists.mjs';
-import { applyLoad, planLoad } from '../src/load.mjs';
+import { COVERAGE, LISTS, listAdapter, pinConflicts, planLists, readLists, uncovered } from '../src/profiles/lists.mjs';
+import { applyLoad, planLoad } from '../src/profiles/load.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { loadSupport } from '../src/inventory.mjs';
-import { commitSave, preview } from '../src/save.mjs';
+import { commitSave, preview } from '../src/profiles/save.mjs';
 import { fakeCommand } from './fixtures/fake-manager.mjs';
 import { sandboxHome } from './helpers/sandbox.mjs';
 

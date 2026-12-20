@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyLoad, planLoad, LoadError, profileCoverage } from '../src/load.mjs';
+import { applyLoad, planLoad, LoadError, profileCoverage } from '../src/profiles/load.mjs';
 import { load } from '../src/commands/load.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { rollback } from '../src/rollback.mjs';

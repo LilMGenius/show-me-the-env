@@ -8,7 +8,7 @@ import { DEFAULT_CLASSES, validateClasses } from '../ignored/classes.mjs';
 import { MAX_PATH, scanRoots } from '../ignored/scan.mjs';
 import { applyCollect, applyRestore, planCollect, planRestore } from '../ignored/store.mjs';
 import { EXIT } from '../schema.mjs';
-import { remoteOf } from '../snapshot.mjs';
+import { remoteOf } from '../profiles/snapshot.mjs';
 import { dataRootOf, UsageError } from './context.mjs';
 
 const USAGE = 'usage: agenv ignored --root <folder holding repositories>... [--class <names>] [--classes <file>] [--settled-before <time>] [--data-root <profile>] [--approve <digest>]\n       agenv ignored --restore --root <folder>... [--data-root <profile>] [--approve <digest>]';

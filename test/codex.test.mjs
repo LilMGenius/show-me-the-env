@@ -7,7 +7,7 @@ import { collectRecords } from '../src/collect.mjs';
 import { createRegistry } from '../src/adapters.mjs';
 import { builtinRegistry, loadSupport, supportCell } from '../src/inventory.mjs';
 import { applyOperation, declarationFor, planTools, preflight } from '../src/lifecycle.mjs';
-import { planLoad } from '../src/load.mjs';
+import { planLoad } from '../src/profiles/load.mjs';
 import { authStatus, parseVersion, providerRoute, recordSource, routeOf, sandboxReadiness } from '../adapters/codex/adapter.mjs';
 import { CODEX, command, machine as fakeMachine } from './fixtures/fake-codex.mjs';
 

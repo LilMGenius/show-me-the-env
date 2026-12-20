@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSupport } from '../src/inventory.mjs';
 import { openJournal } from '../src/journal.mjs';
-import { applyLoad, planLoad } from '../src/load.mjs';
+import { applyLoad, planLoad } from '../src/profiles/load.mjs';
 import { rollback } from '../src/rollback.mjs';
 import { run } from '../src/runtime.mjs';
 

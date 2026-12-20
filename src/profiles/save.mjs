@@ -12,16 +12,16 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { digest, sha256 } from './canonical.mjs';
-import { collectRecords } from './collect.mjs';
-import { TEXT_EXTENSIONS, toPortable } from './portable.mjs';
-import { pickPaths, signingAgent, stripPaths } from './profiles/files.mjs';
-import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './profiles/codex.mjs';
-import { CPA_CONFIG, cpaOutputCapViolations } from './profiles/cpa-output-cap.mjs';
-import { neverSaved } from './profiles/save-policy.mjs';
-import { redactString } from './redact.mjs';
-import { writeAtomic } from './rollback.mjs';
-import { expandTokens } from './runtime.mjs';
+import { digest, sha256 } from '../canonical.mjs';
+import { collectRecords } from '../collect.mjs';
+import { TEXT_EXTENSIONS, toPortable } from '../portable.mjs';
+import { pickPaths, signingAgent, stripPaths } from './files.mjs';
+import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './codex.mjs';
+import { CPA_CONFIG, cpaOutputCapViolations } from './cpa-output-cap.mjs';
+import { neverSaved } from './save-policy.mjs';
+import { redactString } from '../redact.mjs';
+import { writeAtomic } from '../rollback.mjs';
+import { expandTokens } from '../runtime.mjs';
 
 export class SaveError extends Error {
   constructor(code, message) { super(message); this.code = code; }

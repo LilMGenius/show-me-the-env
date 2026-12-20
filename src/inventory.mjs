@@ -8,6 +8,27 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { OPERATIONS, SENSITIVE_CAPABILITIES, commandAdapter, createRegistry } from './adapters.mjs';
 import { EXIT } from './schema.mjs';
+import { freshPath } from './lifecycle.mjs';
+import { isOwnHome } from './platform/own-user.mjs';
+
+// The environment tools are looked up in: a shell opened before an update keeps its old PATH, so a
+// version read there shows the old release or none at all. On this user's own home the PATH a new
+// terminal gets (on Windows the machine and user values the registry holds) comes first, and the
+// inherited folders it lacks follow; elsewhere, or where no such PATH can be read, the inherited one.
+export async function toolEnv(m) {
+  if (!m.freshPath && !isOwnHome(m.home)) return m.env;
+  const fresh = await freshPath({ env: m.env, platform: m.platform, freshPath: m.freshPath }).catch(() => null);
+  if (!fresh) return m.env;
+  const keys = Object.keys(m.env).filter((k) => k.toUpperCase() === 'PATH');
+  const sep = m.platform === 'win32' ? ';' : path.delimiter;
+  const norm = (d) => (m.platform === 'win32' ? d.toLowerCase() : d);
+  const dirs = [...fresh.split(sep), ...keys.flatMap((k) => String(m.env[k]).split(sep))].filter(Boolean);
+  const seen = new Set();
+  const env = { ...m.env };
+  for (const k of keys) delete env[k];
+  env[keys[0] ?? 'PATH'] = dirs.filter((d) => !seen.has(norm(d)) && seen.add(norm(d))).join(sep);
+  return env;
+}
 
 const ADAPTER_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'adapters');
 export const SUPPORT_STATUSES = Object.freeze(['verified', 'experimental', 'unsupported', 'not-applicable', 'unverified']);

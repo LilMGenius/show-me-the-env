@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import path from 'node:path';
 import { digest, sha256 } from '../canonical.mjs';
 import { declarationFor, executorAdapter, planTools } from '../lifecycle.mjs';
-import { applyLoad, planLoad } from '../load.mjs';
+import { applyLoad, planLoad } from './load.mjs';
 import { parse } from '../schema.mjs';
 
 export const POLICIES = Object.freeze(['review', 'compatible-auto']);

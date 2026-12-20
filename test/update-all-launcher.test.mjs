@@ -257,9 +257,9 @@ test('Packages runs each list manager over everything it holds and names a list 
 });
 
 test('every package list a profile can hold is one maintain.ps1 knows how to update', async (t) => {
-  const { LISTS } = await import('../src/lists.mjs');
+  const { LISTS } = await import('../src/profiles/lists.mjs');
   const keys = LISTS.map((l) => l.key).filter((k) => k.startsWith('packageLists.')).map((k) => k.slice('packageLists.'.length));
-  assert.ok(keys.length >= 8, 'src/lists.mjs names its package lists: ' + keys.join(', '));
+  assert.ok(keys.length >= 8, 'src/profiles/lists.mjs names its package lists: ' + keys.join(', '));
   const fakes = ['uv', 'rustup', 'choco', 'dotnet', 'pnpm', 'conda', 'bun', 'winget', 'npm'].map((c) => 'function ' + c + ' { Record "' + c + '"; $global:LASTEXITCODE = 0 }').join('\n');
   const r = maintainRun(t, { profile: { packageLists: Object.fromEntries(keys.map((k) => [k, ['x']])) }, fakes, args: '-Scope Packages -Mode Audit' });
   for (const k of keys) {

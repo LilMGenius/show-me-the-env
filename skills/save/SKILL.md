@@ -1,6 +1,6 @@
 ---
 name: save
-description: "Save (capture, back up, snapshot, update) this machine's agent and coding environment into the person's agenv profile, or only preview what a save would change. Runs the agenv save preview, shows every add, update, removal, refusal and the secrets status, and writes only the exact digest the person approves. Not for restoring (load), starting a profile (init), health checks (doctor), catalog profiles, or plain git work."
+description: "Capture this machine's agent and coding settings into the person's agenv profile. Show every proposed change and refusal before applying the approved digest. Use the backup skill for offline file and session bundles."
 metadata:
   short-description: Preview and save this machine into an agenv profile
 ---

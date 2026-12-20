@@ -9,7 +9,7 @@ import { applyOperation, declarationFor, executorAdapter, lifecycleAdapter, plan
 import { upstreamOf } from '../src/managers.mjs';
 import { compilePlan } from '../src/planner.mjs';
 import { execute } from '../src/executor.mjs';
-import { planLoad } from '../src/load.mjs';
+import { planLoad } from '../src/profiles/load.mjs';
 import { fakeAdapter, fakeCommand, world as fakeWorld } from './fixtures/fake-manager.mjs';
 import { sandboxHome } from './helpers/sandbox.mjs';
 import { parseVersion as gitVersion } from '../adapters/git/adapter.mjs';

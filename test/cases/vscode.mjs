@@ -17,7 +17,7 @@ const DRIVER = [
   "const fs = await import('node:fs'); const path = await import('node:path')",
   "const { builtinRegistry, inspect, loadSupport } = await import(u('src/inventory.mjs'))",
   "const { executorAdapter, planTools } = await import(u('src/lifecycle.mjs'))",
-  "const { planLoad, applyLoad } = await import(u('src/load.mjs'))",
+  "const { planLoad, applyLoad } = await import(u('src/profiles/load.mjs'))",
   "const { openJournal } = await import(u('src/journal.mjs'))",
   "const { binDir } = await import(u('adapters/vscode/adapter.mjs'))",
   "const app = path.join(work, 'Microsoft VS Code')",

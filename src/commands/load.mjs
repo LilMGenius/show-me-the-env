@@ -5,14 +5,14 @@
 // items go into that node's prefix (src/own-copy.mjs).
 import { existsSync } from 'node:fs';
 import { restoreBrowsers } from '../browser-restore.mjs';
-import { checkAgentAccounts, providerChecks, recoverProviders } from './doctor.mjs';
+import { checkAgentAccounts, providerChecks, recoverProviders } from '../profiles/accounts.mjs';
 import { digest } from '../canonical.mjs';
 import path from 'node:path';
 import { describeLauncher, planDesktopLaunchers } from '../desktop-launchers.mjs';
-import { applyLoad, LoadError, planLoad, profileCoverage } from '../load.mjs';
+import { applyLoad, LoadError, planLoad, profileCoverage } from '../profiles/load.mjs';
 import { builtinRegistry, inspect, loadSupport } from '../inventory.mjs';
 import { executorAdapter, planTools } from '../lifecycle.mjs';
-import { listAdapter, planLists, toolOwnedPackages } from '../lists.mjs';
+import { listAdapter, planLists, toolOwnedPackages } from '../profiles/lists.mjs';
 import { localMachineRole } from '../machines/register.mjs';
 import { EXIT } from '../schema.mjs';
 import { launchesOf, ownCopies, ownGlobals, readCopies } from '../own-copy.mjs';

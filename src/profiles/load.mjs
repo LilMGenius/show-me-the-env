@@ -9,20 +9,20 @@
 // machine's own identity and local state are never touched (found by a downstream project).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { PUBLIC, TRUST } from './signing.mjs';
-import { sha256 } from './canonical.mjs';
-import { desktopLaunchersAdapter, launcherKey } from './desktop-launchers.mjs';
-import { execute } from './executor.mjs';
-import { compilePlan } from './planner.mjs';
-import { fromPortable, TEXT_EXTENSIONS } from './portable.mjs';
-import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './profiles/codex.mjs';
-import { keepPaths, mergeAgentCache, putPaths, readProfileFiles, sameAt, sameWithAppWrites, signingAgent } from './profiles/files.mjs';
-import { neverSaved } from './profiles/save-policy.mjs';
-import { fileDigest, ownedWrite } from './rollback.mjs';
-import { dayIn } from './profile-tags.mjs';
-import { retireKey } from './retired-plugins.mjs';
-import { expandTokens } from './runtime.mjs';
-import { skillCopiesAdapter, skillKey } from './scope.mjs';
+import { PUBLIC, TRUST } from '../signing.mjs';
+import { sha256 } from '../canonical.mjs';
+import { desktopLaunchersAdapter, launcherKey } from '../desktop-launchers.mjs';
+import { execute } from '../executor.mjs';
+import { compilePlan } from '../planner.mjs';
+import { fromPortable, TEXT_EXTENSIONS } from '../portable.mjs';
+import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './codex.mjs';
+import { keepPaths, mergeAgentCache, putPaths, readProfileFiles, sameAt, sameWithAppWrites, signingAgent } from './files.mjs';
+import { neverSaved } from './save-policy.mjs';
+import { fileDigest, ownedWrite } from '../rollback.mjs';
+import { dayIn } from '../profile-tags.mjs';
+import { retireKey } from '../retired-plugins.mjs';
+import { expandTokens } from '../runtime.mjs';
+import { skillCopiesAdapter, skillKey } from '../scope.mjs';
 
 export class LoadError extends Error {
   constructor(code, message) { super(message); this.code = code; this.exitCode = 2; }
@@ -127,7 +127,7 @@ function wanted({ dataRoot, profile, home, platform, includeSecrets, runner, ski
 
 // toolPlan is what planTools (src/lifecycle.mjs) found the profile's tools need; without it a
 // tool the inventory does not find becomes a plain install action for its adapter.
-// lists is what planLists (src/lists.mjs) found missing from the profile's manifest lists; each
+// lists is what planLists (src/profiles/lists.mjs) found missing from the profile's manifest lists; each
 // entry runs after every tool action of this load, since a tool it installs may bring the program
 // that owns the list (npm with node, claude with claude-code).
 // launchers is what planDesktopLaunchers (src/desktop-launchers.mjs) found the Desktop lacks of the

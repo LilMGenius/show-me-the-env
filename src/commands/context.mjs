@@ -3,13 +3,12 @@
 import os from 'node:os';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { defaultStateRoot } from '../collect.mjs';
 import { openJournal } from '../journal.mjs';
 import { selectDataRoot } from '../runtime.mjs';
 import { EXIT, validate } from '../schema.mjs';
 
-export const APPLICATION_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+export { APPLICATION_ROOT } from '../runtime.mjs';
 
 export class UsageError extends Error {
   constructor(message, exitCode = EXIT.invalidInput) { super(message); this.exitCode = exitCode; }

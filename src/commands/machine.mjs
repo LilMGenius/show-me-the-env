@@ -223,7 +223,7 @@ export async function machineCommand(values, m) {
   if (sub === 'lanes') return lanesCommand(values, m, extra);
   if (sub === 'skills') return skills(values, m, extra);
   if (sub === 'transfer') {
-    const { transfer } = await import('../machines/transfer.mjs');
+    const { transfer } = await import('./transfer.mjs');
     return transfer(values, m.home, extra);
   }
   if (extra.length) throw new UsageError('unexpected argument: ' + extra[0] + '\n' + USAGE);

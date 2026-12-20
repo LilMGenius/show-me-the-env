@@ -21,7 +21,7 @@ import { portable, sha256 as sha } from './canonical.mjs';
 import { hashFile } from './download.mjs';
 import { EXIT } from './exit-codes.mjs';
 import { downloadCache } from './lifecycle.mjs';
-import { LISTS, pep503, sourceKey, uvItem } from './lists.mjs';
+import { LISTS, pep503, sourceKey, uvItem } from './profiles/lists.mjs';
 import { skillFolders } from './skill-archive.mjs';
 import { readArchive } from './unpack.mjs';
 
@@ -146,7 +146,7 @@ export function wheelhouse(bytes, name) {
   return { wheels: all.map((f) => ({ name: f, data: wheels.get(f) })), own: own[0] };
 }
 
-// Each key form's file against the list actions planLists (src/lists.mjs) made for this load: the file
+// Each key form's file against the list actions planLists (src/profiles/lists.mjs) made for this load: the file
 // must be what its kind takes (a wheel of the item's distribution, which a .whl name says; otherwise a
 // wheelhouse holding one; or skill folders), and its item one this load covers (only: a scope's items, as
 // checkScope returns them) and plans, not blocked. Each comes back with its sha256, the action it goes with

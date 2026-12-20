@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "cells": [
+    {"adapter": "vercel", "os": "*", "arch": "*", "operation": "detect", "status": "unverified", "reason": "The CLI version probe requires an installed Vercel CLI."},
+    {"adapter": "vercel", "os": "*", "arch": "*", "operation": "install", "status": "unverified", "reason": "The adapter installs the profile pin through npm."},
+    {"adapter": "vercel", "os": "*", "arch": "*", "operation": "update", "status": "unverified", "reason": "The adapter updates an npm-owned copy to the profile pin."},
+    {"adapter": "vercel", "os": "*", "arch": "*", "operation": "configure", "status": "unsupported", "reason": "Project links are owned by the Vercel CLI."},
+    {"adapter": "vercel", "os": "*", "arch": "*", "operation": "repair", "status": "unsupported", "reason": "Reinstall the pinned CLI and check sign-in separately."},
+    {"adapter": "vercel", "os": "*", "arch": "*", "operation": "auth", "status": "unverified", "reason": "Sign-in requires approval through the Vercel CLI."},
+    {"adapter": "vercel", "os": "*", "arch": "*", "operation": "service", "status": "not-applicable", "reason": "The CLI registers no local service."},
+    {"adapter": "vercel", "os": "*", "arch": "*", "operation": "uninstall", "status": "unverified", "reason": "The adapter removes an npm-owned copy through npm."}
+  ]
+}

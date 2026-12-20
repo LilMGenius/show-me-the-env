@@ -11,7 +11,7 @@ import path from 'node:path';
 import { digest } from '../canonical.mjs';
 import { allNames, applyTags, gitAt, isOldTag, isoIn, isShallow, listTags, nameFor, namingZone, readTags, renamed, retention, syncPlan, tagsOn, tagSettings } from '../profile-tags.mjs';
 import { EXIT } from '../schema.mjs';
-import { snapshotDefaults } from '../snapshot.mjs';
+import { snapshotDefaults } from '../profiles/snapshot.mjs';
 import { approveCommand, profileRoot, UsageError } from './context.mjs';
 
 const WORDS = ['list', 'sync', 'create', 'prune'];

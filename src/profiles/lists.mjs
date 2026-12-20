@@ -17,14 +17,13 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } 
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { launchCommand, whichAll } from './adapters.mjs';
-import { digest } from './canonical.mjs';
-import { freshPath, freshWhich, runArgv, runSteps } from './lifecycle.mjs';
-import { createKeepRunningList } from './list-keep-running.mjs';
-import { isOwnHome } from './platform/own-user.mjs';
-import { expandTokens, run } from './runtime.mjs';
-import { codeLauncher } from '../adapters/vscode/adapter.mjs';
-import { discoverSync } from '../scripts/skill-sources.mjs';
+import { digest } from '../canonical.mjs';
+import { runArgv, runSteps } from '../lifecycle.mjs';
+import { createKeepRunningList } from '../list-keep-running.mjs';
+import { isOwnHome } from '../platform/own-user.mjs';
+import { expandTokens, run } from '../runtime.mjs';
+import { locateManagedCommand, pathKey, runManagedCommand } from '../managed-command.mjs';
+import { discoverSync } from '../../scripts/skill-sources.mjs';
 
 const handled = (how) => ({ how });
 const excluded = (reason) => ({ excluded: reason });
@@ -33,11 +32,11 @@ const excluded = (reason) => ({ excluded: reason });
 // carries that is missing here, or whose save or load is missing, is reported by uncovered().
 export const COVERAGE = Object.freeze({
   $comment: { save: excluded('a JSON comment, not machine state'), load: excluded('a JSON comment, not machine state') },
-  files: { save: handled('src/save.mjs capture'), load: handled('src/load.mjs file actions') },
-  dirs: { save: handled('src/save.mjs capture'), load: handled('src/load.mjs file actions') },
-  tools: { save: handled('agenv save --select pins (withTools in src/commands/init.mjs)'), load: handled('planTools in src/lifecycle.mjs') },
+  files: { save: handled('src/profiles/save.mjs capture'), load: handled('src/profiles/load.mjs file actions') },
+  dirs: { save: handled('src/profiles/save.mjs capture'), load: handled('src/profiles/load.mjs file actions') },
+  tools: { save: handled('agenv save --select pins (withTools in src/profiles/manifest.mjs)'), load: handled('planTools in src/lifecycle.mjs') },
   held: { save: handled('withHeldAndKeys in src/commands/save.mjs'), load: excluded('a held record lives only in the data root; no program on the machine reads it from a live path') },
-  signingKeys: { save: handled('exportSigning in src/signing.mjs'), load: handled('the signing-keys action in src/load.mjs') },
+  signingKeys: { save: handled('exportSigning in src/signing.mjs'), load: handled('the signing-keys action in src/profiles/load.mjs') },
   env: { save: excluded('the manifest owns these values and their home tokens; snapshot.ps1 never read them back from a machine'), load: handled('lists: user environment variables') },
   npmGlobals: { save: handled('lists: npm ls -g'), load: handled('lists: npm install -g at the pinned version') },
   pathEntries: { save: excluded('a PATH holds entries from every installer, so an entry joins the profile on purpose; snapshot.ps1 never read PATH back'), load: handled('lists: user PATH') },
@@ -80,36 +79,6 @@ export function uncovered(profile) {
 // --- starting the programs that own each list -----------------------------------------------
 
 const ownHome = isOwnHome;
-const pathKey = (env) => Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
-
-// fresh: a command not on this process's PATH is looked up the way a new terminal would, which
-// finds a manager an earlier action of the same load installed; only for a run on this user's home.
-async function locate(ctx, command, fresh) {
-  const [file] = await whichAll(command, { env: ctx.env ?? process.env, platform: ctx.platform });
-  if (file) return { file, fresh: false };
-  if (!fresh || (!ctx.freshWhich && !ownHome(ctx.home))) return null;
-  const f = await freshWhich(command, ctx).catch(() => null);
-  return f ? { file: f, fresh: true } : null;
-}
-
-export async function exec(ctx, argv, { fresh = false, timeoutMs = 180_000, env = {} } = {}) {
-  const at = await locate(ctx, argv[0], fresh);
-  if (!at) return { missing: true, status: 'failed', reason: argv[0] + ' is not on PATH' };
-  // VS Code's code.cmd starts Code.exe as Node on its CLI script, which the npm shim rules do not read.
-  const l = (argv[0] === 'code' ? await codeLauncher(at.file, argv.slice(1)) : null) ?? (await launchCommand(at.file, argv.slice(1), ctx));
-  if (l.ambiguity) return { status: 'failed', reason: argv[0] + ' resolves to a batch file agenv starts only through a known shim: ' + l.ambiguity.detail };
-  const base = { ...(ctx.env ?? process.env), ...(l.env ?? {}), ...env };
-  const k = pathKey(base);
-  if (at.fresh) base[k] = path.dirname(at.file) + path.delimiter + (base[k] ?? '');
-  // A manager starts programs of its own (npx runs git, claude clones with git), so its PATH also
-  // holds every folder a new terminal would, for a program an earlier action of this load installed.
-  if (fresh && (ctx.freshPath || ownHome(ctx.home))) {
-    const more = await freshPath(ctx).catch(() => null);
-    if (more) { const have = new Set(String(base[k] ?? '').split(path.delimiter).map(norm)); base[k] = [base[k], ...more.split(path.delimiter).filter((d) => d && !have.has(norm(d)))].filter(Boolean).join(path.delimiter); }
-  }
-  const r = await run({ executable: l.executable, args: l.args, env: base, timeoutMs });
-  return { status: r.status, exit: r.exit, text: r.stdout.text, err: r.stderr.text, reason: r.status === 'satisfied' ? null : path.basename(argv[0]) + ' ' + argv.slice(1, 3).join(' ') + ' exited ' + (r.exit ?? r.error) + ': ' + (r.stderr.text || r.stdout.text).trim().slice(-300) };
-}
 
 const lines = (text) => String(text ?? '').split(/\r?\n/).map((l) => l.trimEnd()).filter(Boolean);
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
@@ -118,7 +87,7 @@ const readJson = (file) => JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEF
 // way an install does, so the read after an install finds a program the same load put on PATH
 // after agenv started.
 const fromCommand = (argv, parse, opts = {}) => async (ctx) => {
-  const r = await exec(ctx, argv, { fresh: true, timeoutMs: opts.timeoutMs, env: opts.env?.(ctx) });
+  const r = await runManagedCommand(ctx, argv, { fresh: true, timeoutMs: opts.timeoutMs, env: opts.env?.(ctx) });
   if (r.missing) return { ok: false, missing: true, reason: argv[0] + ' is not on PATH' };
   if (r.status !== 'satisfied') return { ok: false, reason: r.reason };
   try { return { ok: true, have: parse(r.text) }; } catch (e) { return { ok: false, reason: argv.join(' ') + ' printed something agenv cannot read: ' + e.message }; }
@@ -139,7 +108,7 @@ async function readWinget(ctx) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-winget-'));
   try {
     const out = path.join(dir, 'export.json');
-    const r = await exec(ctx, ['winget', 'export', '--output', out, '--accept-source-agreements', '--disable-interactivity'], { fresh: true, timeoutMs: 300_000 });
+    const r = await runManagedCommand(ctx, ['winget', 'export', '--output', out, '--accept-source-agreements', '--disable-interactivity'], { fresh: true, timeoutMs: 300_000 });
     if (r.missing) return { ok: false, missing: true, reason: 'winget is not on PATH' };
     if (!existsSync(out)) return { ok: false, reason: r.reason ?? 'winget export wrote no file' };
     return { ok: true, have: (readJson(out).Sources ?? []).flatMap((s) => (s.Packages ?? []).map((p) => (s.SourceDetails?.Name === 'winget' ? p.PackageIdentifier : s.SourceDetails?.Name + ':' + p.PackageIdentifier))) };
@@ -241,10 +210,10 @@ async function userEnvSet(ctx, name, value) {
 // startup block on POSIX (src/platform). ctx.userPath stands in for the Windows registry in tests.
 async function onUserPath(ctx, dir) {
   if (ctx.platform === 'win32') {
-    const value = ctx.userPath ? ctx.userPath() : (await import('./platform/windows-path.mjs')).readPath().user.value;
+    const value = ctx.userPath ? ctx.userPath() : (await import('../platform/windows-path.mjs')).readPath().user.value;
     return String(value ?? '').split(';').some((e) => e.trim() && winKey(e) === winKey(dir));
   }
-  const { planPosixPath } = await import('./platform/posix-path.mjs');
+  const { planPosixPath } = await import('../platform/posix-path.mjs');
   return planPosixPath({ platform: ctx.platform, home: ctx.home, dir, shell: (ctx.env ?? process.env).SHELL }).status === 'satisfied';
 }
 
@@ -295,14 +264,14 @@ async function ownNpm(ctx, args) {
 // macOS, otherwise the one npm root -g names; null when npm cannot name one.
 export async function npmGlobalRoot(ctx) {
   if (ctx.ownNpm) return path.join(ctx.ownNpm.root, 'lib', 'node_modules');
-  const r = await exec(ctx, ['npm', 'root', '-g'], { fresh: true, timeoutMs: 60_000 });
+  const r = await runManagedCommand(ctx, ['npm', 'root', '-g'], { fresh: true, timeoutMs: 60_000 });
   const dir = r.status === 'satisfied' ? lines(r.text).at(-1) : null;
   return dir && path.isAbsolute(dir) ? dir : null;
 }
 // okExits: exit codes the program uses to say the entry is already there. gapExits: exit codes that
 // name a defect outside this machine, reported as that gap with its cause.
 const manager = (key, argvOf, { owner = null, operation = 'configure', resource = (id) => 'package:' + key + '/' + id, env = null, timeoutMs = 900_000, okExits = [], gapExits = {} } = {}) => ({ owner, operation, resource, timeoutMs, async apply(ctx, entry) {
-  const r = await exec(ctx, argvOf(entry), { fresh: true, timeoutMs, env: env?.(ctx) });
+  const r = await runManagedCommand(ctx, argvOf(entry), { fresh: true, timeoutMs, env: env?.(ctx) });
   if (okExits.includes(r.exit)) return { ...r, status: 'satisfied' };
   return gapExits[r.exit] ? { ...r, gap: gapExits[r.exit](entry) } : r;
 } });
@@ -316,8 +285,8 @@ async function wingetHas(ctx, p) {
   // A list manager's package counts as there when its program already runs here, however it was
   // installed (see managerEntries), so the source machine never gets a second copy from winget.
   const exe = Object.values(PACKAGE_LISTS).map((m) => m.exe).find((x) => x !== 'winget' && ownsId(x, id));
-  if (exe && (await locate(ctx, exe, true))) return true;
-  const r = await exec(ctx, ['winget', 'list', '--id', id, '--exact', '--source', source, '--accept-source-agreements', '--disable-interactivity'], { fresh: true, timeoutMs: 120_000 });
+  if (exe && (await locateManagedCommand(ctx, exe, true))) return true;
+  const r = await runManagedCommand(ctx, ['winget', 'list', '--id', id, '--exact', '--source', source, '--accept-source-agreements', '--disable-interactivity'], { fresh: true, timeoutMs: 120_000 });
   return r.status === 'satisfied' && norm(r.text).includes(norm(id));
 }
 export const sourceKey = (s) => norm(String(s).replace(/\.git$/i, '').replace(/\/+$/, ''));
@@ -466,7 +435,7 @@ function uvSource(text, name) {
 async function uvToolsWithSources(ctx) {
   const listed = await uvToolList(ctx);
   if (!listed.ok) return listed;
-  const r = await exec(ctx, ['uv', 'tool', 'dir'], { fresh: true, timeoutMs: 60_000 });
+  const r = await runManagedCommand(ctx, ['uv', 'tool', 'dir'], { fresh: true, timeoutMs: 60_000 });
   const dir = r.status === 'satisfied' ? lines(r.text)[0] : null;
   if (!dir || !path.isAbsolute(dir)) return { ...listed, notes: [(r.reason ?? 'uv tool dir named no folder') + '; each uv tool is saved by name and Python, without the source it was installed from'] };
   const notes = [];
@@ -515,7 +484,7 @@ async function readRustupComponents(ctx) {
   if (!toolchains.ok) return toolchains;
   const have = [];
   for (const t of toolchains.have) {
-    const r = await exec(ctx, ['rustup', 'component', 'list', '--installed', '--toolchain', t], { fresh: true, timeoutMs: 120_000 });
+    const r = await runManagedCommand(ctx, ['rustup', 'component', 'list', '--installed', '--toolchain', t], { fresh: true, timeoutMs: 120_000 });
     if (r.missing) return { ok: false, missing: true, reason: 'rustup is not on PATH' };
     if (r.status !== 'satisfied') {
       if (/does not support components/.test(r.err + r.text)) continue;
@@ -533,7 +502,7 @@ const rustupComponentAdd = (p) => { const [toolchain, component] = p.split(' ');
 // The folder go install writes into: GOBIN, else the bin folder of GOPATH's first entry. go env prints one value per
 // line and an empty line for one that is unset.
 async function goBin(ctx) {
-  const r = await exec(ctx, ['go', 'env', 'GOBIN', 'GOPATH'], { fresh: true, timeoutMs: 60_000 });
+  const r = await runManagedCommand(ctx, ['go', 'env', 'GOBIN', 'GOPATH'], { fresh: true, timeoutMs: 60_000 });
   if (r.missing) return { ok: false, missing: true, reason: 'go is not on PATH' };
   if (r.status !== 'satisfied') return { ok: false, reason: r.reason };
   const [gobin = '', gopath = ''] = String(r.text).split(/\r?\n/).map((l) => l.trim());
@@ -553,7 +522,7 @@ async function readGoTools(ctx) {
   const bin = await goBin(ctx);
   if (!bin.ok) return bin;
   if (!existsSync(bin.dir)) return { ok: true, have: [] };
-  const r = await exec(ctx, ['go', 'version', '-m', bin.dir], { fresh: true, timeoutMs: 120_000 });
+  const r = await runManagedCommand(ctx, ['go', 'version', '-m', bin.dir], { fresh: true, timeoutMs: 120_000 });
   if (r.status !== 'satisfied') return { ok: false, reason: r.reason };
   const have = [];
   const notes = [];
@@ -602,7 +571,7 @@ const PACKAGE_LISTS = {
   condaEnvs: { exe: 'conda', read: fromCommand(['conda', 'env', 'list', '--json'], (t) => Object.entries(JSON.parse(t).envs_details ?? {}).filter(([, v]) => !v.base).map(([p, v]) => v.name || path.basename(p))), install: null },
 };
 
-const { spec: keepRunning, checkKeepRunning } = createKeepRunningList({ exec, locate, item });
+const { spec: keepRunning, checkKeepRunning } = createKeepRunningList({ exec: runManagedCommand, locate: locateManagedCommand, item });
 export { checkKeepRunning };
 
 // --- Codex plugins from a marketplace the profile names -------------------------------------------
@@ -611,7 +580,7 @@ export { checkKeepRunning };
 // Never treat an unreadable catalog as an authoritative empty inventory, even on save.
 const codexSignedIn = (ctx) => existsSync(path.join((ctx.env ?? process.env).CODEX_HOME ?? path.join(ctx.home, '.codex'), 'auth.json'));
 const codexInstalled = (remote) => async (ctx) => {
-  const r = await exec(ctx, ['codex', 'plugin', 'list', '--json'], { fresh: true });
+  const r = await runManagedCommand(ctx, ['codex', 'plugin', 'list', '--json'], { fresh: true });
   if (r.missing) return { ok: false, missing: true, reason: r.reason };
   const unread = (reason) => ({ ok: false, reason: reason + ', check codex plugin list --json and retry' });
   if (/invalid (?:local )?catalog snapshot/i.test(r.err ?? '')) return unread('Codex reported an invalid catalog snapshot');
@@ -643,7 +612,7 @@ const marketplaceAddress = (value) => (typeof value === 'string' && /[\\/]/.test
 const skillsCli = manager('skills', (e) => skillArgv(e.profile, e.item), { owner: 'node', resource: (id) => 'config:skills/' + sourceKey(id) });
 async function addSkillPackage(ctx, entry) {
   if (!entry.archive) return skillsCli.apply(ctx, entry);
-  const { installSkillArchive } = await import('./skill-archive.mjs');
+  const { installSkillArchive } = await import('../skill-archive.mjs');
   return installSkillArchive(ctx, entry);
 }
 
@@ -690,7 +659,7 @@ export const LISTS = [
       return out;
     },
     read: async (ctx, p) => {
-      const r = await exec(ctx, ['git', 'config', '--global', '--list'], { fresh: true });
+      const r = await runManagedCommand(ctx, ['git', 'config', '--global', '--list'], { fresh: true });
       if (r.missing) return { ok: false, missing: true, reason: 'git is not on PATH' };
       // git config --list exits 1 when the global file does not exist yet, which is an empty list.
       const values = {};
@@ -703,7 +672,7 @@ export const LISTS = [
     operation: 'configure', resource: (id) => (id.startsWith('PATH ') ? 'path:user/' + id.slice(5) : 'config:git/' + id.split('=')[0]), permissions: ['write-home'],
     async apply(ctx, e) {
       if (e.dir) { await runSteps([{ pathAdd: e.dir }], ctx); return { status: 'satisfied' }; }
-      return exec(ctx, ['git', 'config', '--global', e.name, e.value], { fresh: true });
+      return runManagedCommand(ctx, ['git', 'config', '--global', e.name, e.value], { fresh: true });
     },
   },
   {
@@ -722,7 +691,7 @@ export const LISTS = [
     // only through a forced install. The second is forced only when the shim npm names belongs to
     // another package this profile declares; any other existing file still stops the install.
     async apply(ctx, e) {
-      const npm = (args) => (ctx.ownNpm ? ownNpm(ctx, args) : exec(ctx, ['npm', ...args], { fresh: true, timeoutMs: 900_000 }));
+      const npm = (args) => (ctx.ownNpm ? ownNpm(ctx, args) : runManagedCommand(ctx, ['npm', ...args], { fresh: true, timeoutMs: 900_000 }));
       const r = await npm(['install', '-g', e.item]);
       const file = r.status === 'satisfied' ? null : (r.err + r.text).match(/File exists: (.+?)\r?\n/)?.[1]?.trim();
       if (!file || !existsSync(file)) return r;
@@ -820,10 +789,10 @@ export const LISTS = [
     timeoutMs: 2 * 900_000,
     async apply(ctx, e) {
       if (!codexMarketplaces(ctx).includes(e.marketplace)) {
-        const added = await exec(ctx, ['codex', 'plugin', 'marketplace', 'add', e.address], { fresh: true, timeoutMs: 900_000 });
+        const added = await runManagedCommand(ctx, ['codex', 'plugin', 'marketplace', 'add', e.address], { fresh: true, timeoutMs: 900_000 });
         if (added.status !== 'satisfied') return added;
       }
-      return exec(ctx, ['codex', 'plugin', 'add', e.item], { fresh: true, timeoutMs: 900_000 });
+      return runManagedCommand(ctx, ['codex', 'plugin', 'add', e.item], { fresh: true, timeoutMs: 900_000 });
     },
   },
   {
@@ -982,7 +951,7 @@ const unlinked = (p, ctx) => (p.skillLinks?.discover ? discovered(p, ctx).collis
 function linkSkills(ctx, source, apply, skip = []) {
   const script = path.join(ctx.applicationRoot, 'scripts', 'link-skills.mjs');
   const targets = [path.join(ctx.home, '.agents', 'skills'), path.join(ctx.home, '.claude', 'skills')];
-  return exec(ctx, ['node', script, '--source', source, ...targets.flatMap((t) => ['--target', t]), ...skip.flatMap((n) => ['--skip', n]), '--link-mode', 'junction', '--prune', ...(apply ? ['--apply'] : [])], { fresh: true, timeoutMs: 300_000 });
+  return runManagedCommand(ctx, ['node', script, '--source', source, ...targets.flatMap((t) => ['--target', t]), ...skip.flatMap((n) => ['--skip', n]), '--link-mode', 'junction', '--prune', ...(apply ? ['--apply'] : [])], { fresh: true, timeoutMs: 300_000 });
 }
 
 // Each repair script owns its task's action, triggers and installed files. Run them serially
@@ -991,7 +960,7 @@ async function repairSkillTasks(ctx, check) {
   const failures = [];
   for (const name of ['skill-links', 'runner-skills']) {
     const script = path.join(ctx.applicationRoot, 'scripts', 'repair-' + name + '-task.ps1');
-    const r = await exec(ctx, ['pwsh', '-NoProfile', '-NonInteractive', '-File', script, '-DataRoot', ctx.dataRoot, ...(check ? ['-Check'] : [])], { fresh: true });
+    const r = await runManagedCommand(ctx, ['pwsh', '-NoProfile', '-NonInteractive', '-File', script, '-DataRoot', ctx.dataRoot, ...(check ? ['-Check'] : [])], { fresh: true });
     if (r.missing) return r;
     if (r.status !== 'satisfied') failures.push(name + ': ' + r.reason);
   }
@@ -1000,7 +969,7 @@ async function repairSkillTasks(ctx, check) {
 
 function repairOmoShimTask(ctx, check) {
   const script = path.join(ctx.applicationRoot, 'scripts', 'repair-omo-shim-task.ps1');
-  return exec(ctx, ['pwsh', '-NoProfile', '-NonInteractive', '-File', script, ...(check ? ['-Check'] : [])], { fresh: true });
+  return runManagedCommand(ctx, ['pwsh', '-NoProfile', '-NonInteractive', '-File', script, ...(check ? ['-Check'] : [])], { fresh: true });
 }
 
 // --- load ------------------------------------------------------------------------------------
@@ -1166,10 +1135,10 @@ async function managerEntries(ctx, profile, winget) {
   for (const [sub, m] of Object.entries(PACKAGE_LISTS)) {
     if (m.exe === 'winget' || !m.install || !(profile.packageLists?.[sub] ?? []).length) continue;
     // Two lists of one manager (rustup's toolchains and components) add its package once.
-    if ([...winget, ...out].some((x) => ownsId(m.exe, x.replace(/^winget:/, ''))) || !(await locate(ctx, m.exe, true))) continue;
+    if ([...winget, ...out].some((x) => ownsId(m.exe, x.replace(/^winget:/, ''))) || !(await locateManagedCommand(ctx, m.exe, true))) continue;
     let id = WINGET_OWNERS[m.exe]?.[0];
     if (id?.endsWith('*')) {
-      const r = await exec(ctx, [m.exe, '--version'], { fresh: true, timeoutMs: 60_000 });
+      const r = await runManagedCommand(ctx, [m.exe, '--version'], { fresh: true, timeoutMs: 60_000 });
       const major = r.status === 'satisfied' ? String(r.text).match(/^(\d+)\./m)?.[1] : null;
       id = major ? id.slice(0, -1) + major : null;
     }

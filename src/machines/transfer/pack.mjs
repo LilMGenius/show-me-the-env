@@ -1,0 +1,114 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { FORMAT_VERSION, PAYLOAD, RECORDS, RECEIPT, REPORTS, TransferError, checksum, contains, localFolder, nodeAt, place, sessionRoots, sessionSkip, skip, under } from './bundle.mjs';
+
+async function sqliteSources(home, roots) {
+  if (!roots.includes('.codex')) return new Map();
+  const root = under(home, '.codex');
+  const paths = fs.readdirSync(root).filter(name => /^(?:state|thread_history)_\d+\.sqlite$/.test(name)).sort();
+  if (!paths.length) return new Map();
+  const { DatabaseSync, backup } = await import('node:sqlite');
+  if (typeof backup !== 'function') throw new TransferError('Codex session snapshots with SQLite require Node 22.16 or later.');
+  const readers = new Map();
+  try {
+    for (const name of paths) {
+      const rel = '.codex/' + name;
+      const source = under(home, rel);
+      if (!nodeAt(source)?.isFile()) throw new Error('Invalid session database.');
+      const db = new DatabaseSync(source, { readOnly: true });
+      const reader = { db, backup, version: null };
+      readers.set(rel, reader);
+      reader.version = db.prepare('PRAGMA data_version').get().data_version;
+    }
+    return readers;
+  } catch (error) {
+    for (const { db } of readers.values()) db.close();
+    throw error;
+  }
+}
+
+export async function pack(home, folder, roots, sessions = false) {
+  home = localFolder(home);
+  const dir = localFolder(folder, true);
+  if (!roots?.length) throw new TransferError('Select at least one folder with --root.');
+  if (sessions) roots = roots.map(kind => {
+    if (!Object.hasOwn(sessionRoots, kind)) throw new TransferError('Select codex or claude with --root.');
+    return sessionRoots[kind];
+  });
+  const selected = roots.map(rel => {
+    if (!sessions && skip(rel)) throw new TransferError('This folder is excluded from offline transfers.');
+    const src = under(home, rel);
+    if (!nodeAt(src)?.isDirectory() || contains(src, dir)) throw new TransferError('Select an existing folder separate from the transfer.');
+    return src;
+  });
+  if (selected.some((src, i) => selected.some((other, j) => i !== j && contains(src, other)))) throw new TransferError('Overlapping selections.');
+
+  fs.mkdirSync(dir, { mode: 0o700 });
+  const data = path.join(dir, PAYLOAD);
+  const reports = path.join(dir, REPORTS);
+  fs.mkdirSync(data);
+  fs.mkdirSync(reports);
+  const log = path.join(reports, RECORDS);
+  const fd = fs.openSync(log, 'wx');
+  const result = { format: FORMAT_VERSION, ...(sessions ? { kind: 'sessions' } : {}), files: 0, bytes: 0, copied: 0, same: 0, excluded: 0, errors: 0, conflicts: 0 };
+  const record = row => fs.writeSync(fd, JSON.stringify(row) + '\n');
+  function exclude(reason) {
+    result.excluded++;
+    record({ skip: reason });
+  }
+  const readers = new Map();
+  async function visit(rel) {
+    const src = path.join(home, rel);
+    const st = sessions ? fs.lstatSync(src) : null;
+    const reason = sessions ? sessionSkip(rel, st.isDirectory()) : skip(rel);
+    if (reason) return exclude(reason);
+    const source = st ?? fs.lstatSync(src);
+    if (source.isDirectory()) {
+      const children = fs.readdirSync(src).sort();
+      if (!children.length) {
+        fs.mkdirSync(under(data, rel, true));
+        record({ rel, directory: true });
+      }
+      for (const child of children) await visit(rel + '/' + child);
+      return;
+    }
+    if (!source.isFile() || source.nlink !== 1) return exclude('link or special file');
+    const snapshot = readers.get(rel);
+    if (sessions && /^\.codex\/(?:state|thread_history)_\d+\.sqlite$/.test(rel) && !snapshot) {
+      throw new Error('Session database appeared during transfer.');
+    }
+    const srcDigest = snapshot ? null : checksum(src, !sessions);
+    if (!snapshot && !srcDigest) return exclude('private');
+    const dest = under(data, rel, true);
+    if (snapshot) {
+      // SQLite's online backup combines the database and WAL into a standalone database.
+      fs.closeSync(fs.openSync(dest, 'wx'));
+      await snapshot.backup(snapshot.db, dest);
+    } else {
+      place(src, dest, srcDigest, source.mtimeMs);
+      const after = nodeAt(src);
+      if (after.size !== source.size || after.mtimeMs !== source.mtimeMs) throw new Error('Source changed during transfer.');
+    }
+    const size = fs.statSync(dest).size;
+    result.files++;
+    result.copied++;
+    result.bytes += size;
+    record({ rel, sha: srcDigest ?? checksum(dest), size, mtime: source.mtimeMs });
+  }
+  try {
+    if (sessions) {
+      for (const [rel, reader] of await sqliteSources(home, roots)) readers.set(rel, reader);
+    }
+    for (const rel of roots) await visit(rel);
+    for (const { db, version } of readers.values()) {
+      if (db.prepare('PRAGMA data_version').get().data_version !== version) throw new Error('Session database changed during transfer.');
+    }
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+    for (const { db } of readers.values()) db.close();
+  }
+  result.digest = checksum(log);
+  fs.writeFileSync(path.join(reports, RECEIPT), JSON.stringify(result, null, 2) + '\n', { flag: 'wx' });
+  return result;
+}

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { builtinRegistry, loadSupport, supportCell } from '../src/inventory.mjs';
 import { declarationFor, planTools, preflight } from '../src/lifecycle.mjs';
-import { planLoad } from '../src/load.mjs';
+import { planLoad } from '../src/profiles/load.mjs';
 import { execute } from '../src/executor.mjs';
 import { explainChoices, recommend } from '../src/recommend.mjs';
 import { NO_LINUX, NO_WINDOWS } from '../adapters/ghostty/adapter.mjs';

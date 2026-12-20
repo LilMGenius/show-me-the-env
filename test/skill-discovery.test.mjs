@@ -47,7 +47,7 @@ test("the 03:58 miss through agenv load: the skillLinks list's items are the dis
   checkout(w.desktop, 'atlas', { origin: github('ExampleOrg', 'atlas'), skills: ['atlas-make'] });
   const auto = checkout(w.desktop, 'atlas-auto', { origin: github('ExampleOrg', 'atlas-auto'), skills: ['atlas-auto', 'group/play-check'] });
   w.gh({ 'ExampleOrg/atlas': {}, 'ExampleOrg/atlas-auto': {} });
-  const { listAdapter, planLists } = await import('../src/lists.mjs');
+  const { listAdapter, planLists } = await import('../src/profiles/lists.mjs');
   const profile = { skillLinks: { discover: { roots, owners: ['ExampleOrg'] } } };
   const ctx = { home: w.home, platform: process.platform, applicationRoot: ROOT, env: w.env };
   const { desired } = await planLists({ profile, ctx });
@@ -302,6 +302,9 @@ function taskWorld(w) {
   const product = JSON.parse(readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
   for (const key of ['skillLinks', 'runnerSkills']) for (const field of ['runner', 'log', 'status']) if (product.tasks[key][field]) product.tasks[key][field] = path.join(installed, path.basename(product.tasks[key][field]));
   writeFileSync(path.join(app, 'manifest.json'), JSON.stringify(product));
+  const launcher = product.tasks.keepRunning.launcherSource;
+  mkdirSync(path.dirname(path.join(app, launcher)), { recursive: true });
+  copyFileSync(path.join(ROOT, launcher), path.join(app, launcher));
   for (const name of ['repair-skill-links-task.ps1', 'repair-runner-skills-task.ps1', 'link-skills.mjs', 'skill-sources.mjs', 'runner-skills.mjs']) if (existsSync(path.join(ROOT, 'scripts', name))) copyFileSync(path.join(ROOT, 'scripts', name), path.join(scripts, name));
   copyFileSync(path.join(ROOT, 'scripts', 'common.ps1'), path.join(scripts, 'product-common.ps1'));
   writeFileSync(path.join(scripts, 'common.ps1'), String.raw`

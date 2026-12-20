@@ -6,7 +6,7 @@
 // command exits 0 while the program answers. A task this list registered carries MARK and the id
 // in its description, so a load unregisters one whose entry left the profile and a save captures
 // one the profile lacks, and no other scheduled task is ever read as an entry.
-// This module is pure: it renders and compares; src/lists.mjs reads the machine through a host
+// This module is pure: it renders and compares; src/profiles/lists.mjs reads the machine through a host
 // (realHost below) and plans the load, the save and the check.
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -187,7 +187,7 @@ export function capture({ declared, tasks, home }) {
 }
 
 // The machine as the list reads it, through Task Scheduler, schtasks and the entry's own programs.
-// exec(argv, opts) runs a command the way src/lists.mjs does, locate(command) finds a program's
+// exec(argv, opts) runs a command the way src/profiles/lists.mjs does, locate(command) finds a program's
 // absolute path, run(executable, args) starts one directly.
 const SCHTASKS = 'C:\\Windows\\System32\\schtasks.exe';
 const POWERSHELL = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';

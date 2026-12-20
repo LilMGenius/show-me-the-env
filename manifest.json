@@ -16,6 +16,7 @@
   "tasks": {
     "hookWatch": {
       "taskName": "agenv-hook-watch",
+      "taskPath": "\\",
       "trigger": "logon",
       "hidden": true
     },

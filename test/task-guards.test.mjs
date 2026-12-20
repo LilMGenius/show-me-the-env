@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { listAdapter, planLists } from '../src/lists.mjs';
+import { listAdapter, planLists } from '../src/profiles/lists.mjs';
 
 const skillTasks = ['skill-links', 'runner-skills'];
 

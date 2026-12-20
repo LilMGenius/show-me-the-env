@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import os from "node:os"
 import path from "node:path"
 import { test } from "node:test"
-import { commitSave, prepareSave } from "../src/save.mjs"
+import { commitSave, prepareSave } from "../src/profiles/save.mjs"
 
 const scratch = (t) => { const d = mkdtempSync(path.join(os.tmpdir(), "agenv-catches-")); t.after(() => rmSync(d, { recursive: true, force: true })); return d }
 

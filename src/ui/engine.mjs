@@ -16,7 +16,7 @@ import { APPLICATION_ROOT } from "../commands/context.mjs"
 import { builtinRegistry, loadSupport } from "../inventory.mjs"
 import { CATALOG_ROOT, CatalogError, loadCatalog } from "../profiles/catalog.mjs"
 import { followStatus, readAdoption } from "../profiles/follow.mjs"
-import { snapshotDefaults } from "../snapshot.mjs"
+import { snapshotDefaults } from "../profiles/snapshot.mjs"
 import { contribute } from "../commands/contribute.mjs"
 import { listDrafts, readDraft } from "../contribute.mjs"
 

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import { providerLogin } from '../scripts/provider-login.mjs';
-import { providerChecks } from '../src/commands/doctor.mjs';
+import { providerChecks } from '../src/profiles/accounts.mjs';
 import { save } from '../src/commands/save.mjs';
 import { load } from '../src/commands/load.mjs';
 import { openJournal } from '../src/journal.mjs';

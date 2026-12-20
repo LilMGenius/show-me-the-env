@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import os from 'node:os';
 import path from 'node:path';
 import { layoutFor } from '../adapters/cli-proxy-api/adapter.mjs';
-import { withTools, writeProfile } from '../src/commands/init.mjs';
+import { withTools, writeProfile } from '../src/profiles/manifest.mjs';
 import { save } from '../src/commands/save.mjs';
 import { EXIT } from '../src/schema.mjs';
 import { fakeCommand } from './fixtures/fake-manager.mjs';

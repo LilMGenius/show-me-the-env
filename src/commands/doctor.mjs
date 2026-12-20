@@ -1,92 +1,15 @@
 // agenv doctor: a read-only report on this machine. It inventories the tools the profile names
 // (or every known tool with --gaps), names an installer left running after its launcher died,
 // checks that required commit signing can sign now, and lists saves still waiting for approval.
-import path from 'node:path';
-import { existsSync } from 'node:fs';
-import { builtinRegistry, inspect } from '../inventory.mjs';
+import { builtinRegistry, inspect, toolEnv } from '../inventory.mjs';
+import { includesVercel, requiredCLIs } from '../profiles/accounts.mjs';
 import { agenvOnPath, orphanedInstallers, processTable, signingCapability } from '../diagnostics.mjs';
-import { freshPath } from '../lifecycle.mjs';
 import { listPending } from '../pending.mjs';
-import { isOwnHome } from '../platform/own-user.mjs';
 import { EXIT } from '../schema.mjs';
-import { run } from '../runtime.mjs';
-import { APPLICATION_ROOT, profileRoot } from './context.mjs';
+import { profileRoot } from './context.mjs';
 
-const requiredCLIs = [['gh', 'GitHub'], ['vercel', 'Vercel']];
-const includesVercel = (packages) => [...(packages ?? [])].some((pkg) => /^vercel(?:@|$)/.test(pkg));
 
-// Both save and load expose read-only checks. Only load can approve a separate recovery step.
-export function providerChecks(platform, profile, scopedLists) {
-  const script = path.join(APPLICATION_ROOT, 'scripts', 'provider-login.ps1');
-  if (platform !== 'win32' || !existsSync(script)) return {};
-  const selected = new Set(profile.tools?.map((t) => t.id));
-  const winget = scopedLists ? scopedLists.get('packageLists.wingetPackages') : profile.packageLists?.wingetPackages;
-  if ([...(winget ?? [])].some((id) => /^github\.cli$/i.test(id))) selected.add('gh');
-  if (includesVercel(scopedLists ? scopedLists.get('npmGlobals') : profile.npmGlobals)) selected.add('vercel');
-  const checks = requiredCLIs.filter(([id]) => selected.has(id)).map(([id]) =>
-    ['powershell.exe', '-NoProfile', '-File', script, '-Provider', id]);
-  return checks.length ? { providerChecks: checks } : {};
-}
 
-export async function recoverProviders(checks, ctx, signal) {
-  const results = [];
-  const executable = path.join(ctx.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  for (const [, ...args] of checks) {
-    if (signal?.aborted) break;
-    const provider = args.at(-1);
-    // The interactive task has 21 minutes to finish, plus the caller's two 30-second probes and process startup.
-    const result = await (ctx.run ?? run)({ executable, args: [...args, '-OpenLogin'], env: ctx.env, timeoutMs: 23 * 60_000 });
-    const states = {};
-    for (const line of result.stdout.text.split(/\r?\n/)) {
-      const match = /^(gh|vercel) (caller|ssh|desktop) (signed-in|invalid-session|missing-cli|needs-auth|check-failed|login-failed|unverified|task-failed)$/.exec(line);
-      if (match?.[1] === provider) states[match[2]] = match[3];
-    }
-    const verified = result.status === 'satisfied' && result.exit === 0 && !result.stdout.truncated &&
-      (states.ssh ?? states.caller) === 'signed-in' && (!states.desktop || states.desktop === 'signed-in');
-    results.push({ provider, ...states, verified });
-  }
-  return results;
-}
-
-// The environment tools are looked up in: a shell opened before an update keeps its old PATH, so a
-// version read there shows the old release or none at all. On this user's own home the PATH a new
-// terminal gets (on Windows the machine and user values the registry holds) comes first, and the
-// inherited folders it lacks follow; elsewhere, or where no such PATH can be read, the inherited one.
-export async function toolEnv(m) {
-  if (!m.freshPath && !isOwnHome(m.home)) return m.env;
-  const fresh = await freshPath({ env: m.env, platform: m.platform, freshPath: m.freshPath }).catch(() => null);
-  if (!fresh) return m.env;
-  const keys = Object.keys(m.env).filter((k) => k.toUpperCase() === 'PATH');
-  const sep = m.platform === 'win32' ? ';' : path.delimiter;
-  const norm = (d) => (m.platform === 'win32' ? d.toLowerCase() : d);
-  const dirs = [...fresh.split(sep), ...keys.flatMap((k) => String(m.env[k]).split(sep))].filter(Boolean);
-  const seen = new Set();
-  const env = { ...m.env };
-  for (const k of keys) delete env[k];
-  env[keys[0] ?? 'PATH'] = dirs.filter((d) => !seen.has(norm(d)) && seen.add(norm(d))).join(sep);
-  return env;
-}
-
-export async function checkAgentAccounts(ids, m) {
-  const select = [...new Set(ids)].filter((id) => id === 'codex' || id === 'claude-code');
-  if (!select.length) return [];
-  const registry = m.registry ?? (await builtinRegistry());
-  const ctx = { env: await toolEnv(m), platform: m.platform, home: m.home };
-  const inventory = await inspect({ registry, select, ctx });
-  const results = [];
-  for (const provider of select) {
-    const tool = inventory.tools.find((t) => t.id === provider);
-    let status = tool?.installed === false ? 'missing-cli' : 'unverified';
-    if (tool?.installed && tool.executable && tool.route?.realPath) {
-      const mod = await import('../../adapters/' + provider + '/adapter.mjs');
-      const auth = await mod.authStatus(ctx, tool.route.realPath).catch(() => null);
-      if (auth?.status === 'satisfied' && auth.authenticated === true) status = 'signed-in';
-      else if (auth?.status === 'needs-auth') status = 'needs-auth';
-    }
-    results.push({ provider, verified: status === 'signed-in', status });
-  }
-  return results;
-}
 
 export async function doctor(values, m) {
   let select = [];

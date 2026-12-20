@@ -10,11 +10,11 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSyn
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listAdapter, planLists, readLists } from '../src/lists.mjs';
-import { applyLoad, planLoad } from '../src/load.mjs';
+import { listAdapter, planLists, readLists } from '../src/profiles/lists.mjs';
+import { applyLoad, planLoad } from '../src/profiles/load.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { loadSupport } from '../src/inventory.mjs';
-import { preview } from '../src/save.mjs';
+import { preview } from '../src/profiles/save.mjs';
 import { fakeCommand } from './fixtures/fake-manager.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');

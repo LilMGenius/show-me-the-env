@@ -1,11 +1,11 @@
 // agenv lists: add an item to, or take one out of, a list a person keeps in the profile manifest (npmGlobals,
 // pathEntries, skillPackages, codexPlugins.marketplace), or start or stop keeping a list agenv save fills whole
-// (src/profile-lists.mjs).
+// (src/profiles/list-edits.mjs).
 // Like save and load it prints the change and its digest and writes only when --approve names that digest; the
 // write changes manifest.json by that one span and keeps every other byte, and it commits nothing.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { ListChangeError, planListChange, TAKES } from '../profile-lists.mjs';
+import { ListChangeError, planListChange, TAKES } from '../profiles/list-edits.mjs';
 import { writeAtomic } from '../rollback.mjs';
 import { EXIT, validate } from '../schema.mjs';
 import { approveCommand, profileRoot, UsageError } from './context.mjs';
@@ -41,10 +41,10 @@ export async function lists(values, m) {
   return { status: 'changed', exitCode: EXIT.ok, ...base, written: ['manifest.json'], lines: ['wrote ' + file + ': ' + done] };
 }
 
-// A package a pinned tool installs keeps its version in that pin alone (pinConflicts in src/lists.mjs), which
+// A package a pinned tool installs keeps its version in that pin alone (pinConflicts in src/profiles/lists.mjs), which
 // save refuses to run past, so an npmGlobals item that would add such a conflict is refused here.
 async function mustNotBePinned(before, after, m) {
-  const [{ builtinRegistry }, { pinConflicts, toolOwnedPackages }] = await Promise.all([import('../inventory.mjs'), import('../lists.mjs')]);
+  const [{ builtinRegistry }, { pinConflicts, toolOwnedPackages }] = await Promise.all([import('../inventory.mjs'), import('../profiles/lists.mjs')]);
   const registry = await builtinRegistry();
   const ctx = { env: m.env, platform: m.platform, arch: m.arch, home: m.home };
   const had = new Set(pinConflicts(before, toolOwnedPackages(before, registry, ctx)));

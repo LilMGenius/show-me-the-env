@@ -19,7 +19,7 @@ const DRIVER = [
   "const fs = await import('node:fs'); const path = await import('node:path')",
   "const { builtinRegistry, loadSupport } = await import(u('src/inventory.mjs'))",
   "const { executorAdapter, planTools, preflight } = await import(u('src/lifecycle.mjs'))",
-  "const { planLoad, applyLoad } = await import(u('src/load.mjs'))",
+  "const { planLoad, applyLoad } = await import(u('src/profiles/load.mjs'))",
   "const { openJournal } = await import(u('src/journal.mjs'))",
   "const { authStatus } = await import(u('adapters/claude-code/adapter.mjs'))",
   "const { EXE, machine, releases } = await import(u('test/fixtures/fake-claude.mjs'))",

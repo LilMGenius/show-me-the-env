@@ -20,7 +20,7 @@ const DRIVER = [
   "const { createRegistry } = await import(u('src/adapters.mjs'))",
   "const { builtinRegistry, loadSupport } = await import(u('src/inventory.mjs'))",
   "const { applyOperation, planTools, preflight } = await import(u('src/lifecycle.mjs'))",
-  "const { planLoad } = await import(u('src/load.mjs'))",
+  "const { planLoad } = await import(u('src/profiles/load.mjs'))",
   "const { authStatus, providerRoute, sandboxReadiness } = await import(u('adapters/codex/adapter.mjs'))",
   "const { CODEX, command, machine } = await import(u('test/fixtures/fake-codex.mjs'))",
   "const registry = await builtinRegistry(); const cx = registry.get('codex')",

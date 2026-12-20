@@ -1,6 +1,6 @@
 # Profile lists
 
-A profile manifest's lists name what a load installs or sets one item at a time: npm and uv packages, PATH folders, skill sources, plugins, extensions. [`src/lists.mjs`](../src/lists.mjs) holds one reader and one installer per list, and its `COVERAGE` says for every top-level section what save and load do with it. This page owns who writes each list, the `agenv lists` command, how each package list spells its items, and how load adds a Codex plugin from a marketplace; the [contract](CONTRACT.md#snapshot-boundary) points here.
+A profile manifest's lists name what a load installs or sets one item at a time: npm and uv packages, PATH folders, skill sources, plugins, extensions. [`src/profiles/lists.mjs`](../src/profiles/lists.mjs) holds one reader and one installer per list, and its `COVERAGE` says for every top-level section what save and load do with it. This page owns who writes each list, the `agenv lists` command, how each package list spells its items, and how load adds a Codex plugin from a marketplace; the [contract](CONTRACT.md#snapshot-boundary) points here.
 
 ## Who writes a list
 
@@ -11,7 +11,7 @@ A profile manifest's lists name what a load installs or sets one item at a time:
 
 ## agenv lists
 
-`agenv lists add <key> <item>` and `agenv lists remove <key> <item>` change one item of a list the person writes. For a list save fills they take no item and start or stop keeping the whole list, since save reads a list only once the manifest names it. [`src/profile-lists.mjs`](../src/profile-lists.mjs) owns the rules and [`test/lists-command.test.mjs`](../test/lists-command.test.mjs) checks them.
+`agenv lists add <key> <item>` and `agenv lists remove <key> <item>` change one item of a list the person writes. For a list save fills they take no item and start or stop keeping the whole list, since save reads a list only once the manifest names it. [`src/profiles/list-edits.mjs`](../src/profiles/list-edits.mjs) owns the rules and [`test/lists-command.test.mjs`](../test/lists-command.test.mjs) checks them.
 
 When machines share a profile but install different packages, `agenv save --preserve-list packageLists.wingetPackages` adds the saving machine's packages to the existing list. The flag can be repeated for other captured lists. The approved command carries the same flags and leaves every unselected list under its usual save rules.
 

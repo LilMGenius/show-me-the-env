@@ -182,7 +182,7 @@ test("the first screen in each of its states", { skip }, async (t) => {
     })
 
     await t.test("receipt: the written files, the commit and the push the engine returned, then the new plan", async () => {
-      // publishSnapshot returns the commit alone: a save tags nothing (src/snapshot.mjs).
+      // publishSnapshot returns the commit alone: a save tags nothing (src/profiles/snapshot.mjs).
       answers.saveApply = () => { answers.savePreview = matching; return { status: "changed", written: ["configs/sample.json"], pushed: { commit: "e".repeat(40) } } }
       await open("Save to profile")
       await settled(b)

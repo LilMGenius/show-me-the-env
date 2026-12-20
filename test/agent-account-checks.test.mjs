@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkAgentAccounts } from '../src/commands/doctor.mjs';
+import { checkAgentAccounts } from '../src/profiles/accounts.mjs';
 
 test('agent checks use fresh routes and return only native sign-in verdicts', async (t) => {
   const home = mkdtempSync(path.join(os.tmpdir(), 'agenv-agent-check-'));

@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { whichAll } from './adapters.mjs';
 import { sha256 } from './canonical.mjs';
-import { LISTS, npmGlobalRoot, npmName, npmPin, pep503, uvExtras, uvFirst, uvItem } from './lists.mjs';
+import { LISTS, npmGlobalRoot, npmName, npmPin, pep503, uvExtras, uvFirst, uvItem } from './profiles/lists.mjs';
 import { expandTokens, run } from './runtime.mjs';
 import { EXIT, validate } from './schema.mjs';
 import { findSkills, scan } from '../scripts/skill-sources.mjs';
@@ -121,7 +121,7 @@ function skillSources(profile, ctx) {
 }
 
 // The scope checked against the profile: each tool pinned under its tools, each file a files or dirs
-// entry, each list one src/lists.mjs knows with items that list declares, and each skill set one of its
+// entry, each list one src/profiles/lists.mjs knows with items that list declares, and each skill set one of its
 // skill-link sources, or an npm package the same scope's npmGlobals installs at a version the profile
 // pins. A packageLists.uvTools item may name fewer of a profile item's extras (narrowed), and one profile
 // item only once. Returns, per list, the items as that list spells them, a narrowed uv item as the load
@@ -278,7 +278,7 @@ export async function planSkills({ scope, profile, ctx, lists = new Map() }) {
 }
 
 // Each skill of an npm:<package> set: the folder <package>/skills/<name> in the folder npm installs
-// global packages into (npmGlobalRoot in src/lists.mjs), at the version the scope's npmGlobals item pins.
+// global packages into (npmGlobalRoot in src/profiles/lists.mjs), at the version the scope's npmGlobals item pins.
 // The package may arrive with this same load, so the copy waits for that item's action (after) and finds
 // the folder again when it runs; a skill the installed package lacks fails that step with its path. A
 // package already here at its pin is judged now: a matching copy is satisfied, a missing skill blocked.

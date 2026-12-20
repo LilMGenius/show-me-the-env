@@ -4,7 +4,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { commitSave, prepareSave, preview } from '../src/save.mjs';
+import { commitSave, prepareSave, preview } from '../src/profiles/save.mjs';
 import { fromPortable, toPortable } from '../src/portable.mjs';
 import { run } from '../src/runtime.mjs';
 import { whichAll } from '../src/adapters.mjs';

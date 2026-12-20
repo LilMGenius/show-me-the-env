@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { machine } from '../src/commands/context.mjs';
-import { publishSnapshot } from '../src/snapshot.mjs';
+import { publishSnapshot } from '../src/profiles/snapshot.mjs';
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
 

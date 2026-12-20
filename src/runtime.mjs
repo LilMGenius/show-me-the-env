@@ -11,6 +11,9 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+export const APPLICATION_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 export class RuntimeError extends Error {
   constructor(code, message) {

@@ -153,7 +153,7 @@ test('each refusal exits 2 and leaves the manifest as it was', async (t) => {
   assert.equal(w.bytes(), before);
 });
 
-// A Codex plugin a machine adds from a marketplace the profile gives an address (src/lists.mjs), kept in the
+// A Codex plugin a machine adds from a marketplace the profile gives an address (src/profiles/lists.mjs), kept in the
 // codexPlugins section beside that address; a profile without the section gets one.
 test('a codexPlugins.marketplace item is <plugin>@<marketplace>, kept in the codexPlugins section', async (t) => {
   const marketplaces = { 'example-market': 'https://example.invalid/example-market.git' };

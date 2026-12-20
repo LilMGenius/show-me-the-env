@@ -1,5 +1,5 @@
 // Which checkouts are skill sources, decided here for every caller: the hourly skill link pass (scripts/link-skills.mjs --data-root),
-// the runner task (scripts/runner-skills.mjs), agenv load's skillLinks list (src/lists.mjs), a scope's skill sets (src/scope.mjs) and
+// the runner task (scripts/runner-skills.mjs), agenv load's skillLinks list (src/profiles/lists.mjs), a scope's skill sets (src/scope.mjs) and
 // verify.ps1. A hand-written skillLinks.sources list missed every checkout nobody added a line for: on 2026-12-11 the modules split out
 // of one checkout and a checkout renamed in place each reached no agent until a person edited the list, and the check meant to catch
 // it ran only when someone ran verify. skillLinks.discover = { roots, owners, prefer } finds them instead.

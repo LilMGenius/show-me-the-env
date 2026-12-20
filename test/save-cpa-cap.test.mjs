@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { prepareSave } from '../src/save.mjs';
+import { prepareSave } from '../src/profiles/save.mjs';
 
 // agenv save is the one capture of a profile, so the rule the PowerShell snapshot script kept for
 // CLIProxyAPI moved here: a payload override at or below the default it matches lowers every client's output

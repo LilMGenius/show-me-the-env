@@ -102,7 +102,7 @@ Test-Check ($LASTEXITCODE -eq 0) 'the package payload equals packaging/allowlist
 
 Write-Step 'Product manifest'
 # Everything the product registers is named with its prefix, so one query lists all of it.
-$tasks = @($product.tasks.PSObject.Properties.Value)
+$tasks = @($product.tasks.PSObject.Properties.Value | Where-Object { $_.PSObject.Properties['taskName'] })
 $badNames = @($tasks | Where-Object { $_.taskName -notlike ($product.taskPrefix + '*') -or $_.taskPath -ne '\' } | ForEach-Object { $_.taskName })
 Test-Check ($product.taskPrefix -eq 'agenv-' -and $tasks.Count -gt 0 -and $badNames.Count -eq 0) ('every product task is \' + $product.taskPrefix + '*: ' + (($tasks | ForEach-Object taskName) -join ', '))
 $cpaService = $product.tasks.cliProxyApi

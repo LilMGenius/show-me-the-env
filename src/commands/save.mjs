@@ -6,16 +6,16 @@ import path from 'node:path';
 import { whichAll } from '../adapters.mjs';
 import { sha256 } from '../canonical.mjs';
 import { builtinRegistry, inspect } from '../inventory.mjs';
-import { pinConflicts, readLists, toolOwnedPackages } from '../lists.mjs';
+import { pinConflicts, readLists, toolOwnedPackages } from '../profiles/lists.mjs';
 import { signingAgent } from '../profiles/files.mjs';
 import { expandTokens, run } from '../runtime.mjs';
-import { commitSave, prepareSave, preview, SaveError } from '../save.mjs';
+import { commitSave, prepareSave, preview, SaveError } from '../profiles/save.mjs';
 import { EXIT } from '../schema.mjs';
 import { exportSigning } from '../signing.mjs';
-import { ensureSnapshot, publishSnapshot, remoteOf, SnapshotError } from '../snapshot.mjs';
+import { ensureSnapshot, publishSnapshot, remoteOf, SnapshotError } from '../profiles/snapshot.mjs';
 import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, knownTools, profileRoot, UsageError } from './context.mjs';
-import { withTools } from './init.mjs';
-import { providerChecks } from './doctor.mjs';
+import { withTools } from '../profiles/manifest.mjs';
+import { providerChecks } from '../profiles/accounts.mjs';
 
 // With no --data-root and no AGENV_DATA_ROOT, save goes to the snapshot repository S that
 // snapshotDefaults names; --create makes S first. An approved save into S is committed and pushed.
@@ -63,7 +63,7 @@ export async function save(values, m) {
   let prepared = await prepareSave({ dataRoot, profile, home: m.home, platform: m.platform, cliProxyApiHome: listCtx.cliProxyApiHome, includeSecrets: Boolean(values['include-secrets']), policy: await readPolicy(m.stateRoot) });
   if (manifestBytes) { prepared.entries.push({ repo: 'manifest.json', bytes: manifestBytes }); prepared = preview({ ...prepared, preview: null }); }
   // The manifest lists follow this machine: each is read from the program that owns it, or from the
-  // settings file this same save writes, and a change joins the preview (src/lists.mjs).
+  // settings file this same save writes, and a change joins the preview (src/profiles/lists.mjs).
   const fileText = (repo) => {
     const e = prepared.entries.find((x) => x.repo === repo);
     if (e) return e.bytes === null ? null : e.bytes.toString('utf8');

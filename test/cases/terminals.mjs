@@ -17,7 +17,7 @@ const DRIVER = [
   "const u = (p) => new URL(p, root).href",
   "const { builtinRegistry, loadSupport } = await import(u('src/inventory.mjs'))",
   "const { planTools } = await import(u('src/lifecycle.mjs'))",
-  "const { planLoad } = await import(u('src/load.mjs'))",
+  "const { planLoad } = await import(u('src/profiles/load.mjs'))",
   "const { recommend } = await import(u('src/recommend.mjs'))",
   "const registry = await builtinRegistry()",
   // A machine with nothing installed and no managers on PATH; preflight blockers other than the

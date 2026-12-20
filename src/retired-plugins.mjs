@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { RETIRED_PLUGINS } from './hooks/retired.mjs';
-import { exec } from './lists.mjs';
+import { runManagedCommand } from './managed-command.mjs';
 
 const HOSTS = {
   claude: {
@@ -65,7 +65,7 @@ export function retiredPluginsAdapter(ctx) {
       for (const key of action.resourceKeys) {
         const { host, id, marketplace } = entry(key);
         for (const argv of [HOSTS[host].uninstall(id), HOSTS[host].removeMarketplace(marketplace)]) {
-          const r = await exec(ctx, argv, { fresh: false, timeoutMs: 120_000 });
+          const r = await runManagedCommand(ctx, argv, { fresh: false, timeoutMs: 120_000 });
           steps.push(argv.join(' ') + (r.missing ? ': ' + argv[0] + ' is not on PATH' : r.status === 'failed' ? ': ' + r.reason : ''));
         }
         rmSync(cacheOf(ctx, host, marketplace), { recursive: true, force: true });

@@ -5,12 +5,11 @@
 // records nothing the person has not approved: the profile is written, then save previews it.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { launchCommand, whichAll } from './adapters.mjs';
-import { builtinRegistry, inspect } from './inventory.mjs';
-import { readProfileFiles } from './profiles/files.mjs';
-import { run } from './runtime.mjs';
-import { APPLICATION_ROOT } from './commands/context.mjs';
-import { writeProfile } from './commands/init.mjs';
+import { launchCommand, whichAll } from '../adapters.mjs';
+import { builtinRegistry, inspect } from '../inventory.mjs';
+import { readProfileFiles } from './files.mjs';
+import { APPLICATION_ROOT, run } from '../runtime.mjs';
+import { writeProfile } from './manifest.mjs';
 
 export class SnapshotError extends Error {
   constructor(code, message) { super(message); this.code = code; this.exitCode = 5; }

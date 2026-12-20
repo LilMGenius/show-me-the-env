@@ -46,6 +46,7 @@ Verified cells: Windows 28, Linux 35, macOS 0. Experimental cells: Windows 25, L
 | `pwsh` | experimental: detect, install; unsupported: repair, uninstall | experimental: detect; unsupported: install, update, repair, uninstall | experimental: detect; unsupported: repair, uninstall |
 | `rhwp` | unsupported: configure, repair, auth, service, uninstall | unsupported: configure, repair, auth, service, uninstall | unsupported: install, configure, update, repair, auth, service, uninstall |
 | `tmux` | experimental: detect; unsupported: install, update, repair, uninstall | verified: install (x64); experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall |
+| `vercel` | unverified | unverified | unverified |
 | `vscode` | verified: install (x64); experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall |
 | `vscode-cli` | verified: install (x64); experimental: detect; unsupported: update, uninstall | experimental: detect; unsupported: update, uninstall | experimental: detect; unsupported: update, uninstall |
 | `windows-terminal` | verified: detect (x64); unsupported: repair, service | unsupported: install, update, repair, service, uninstall | unsupported: install, update, repair, service, uninstall |

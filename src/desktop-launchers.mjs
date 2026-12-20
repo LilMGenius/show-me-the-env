@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { digest, sha256 } from './canonical.mjs';
-import { exec } from './lists.mjs';
+import { runManagedCommand } from './managed-command.mjs';
 import { isOwnHome } from './platform/own-user.mjs';
 import { fileDigest, recordIntent, writeAtomic } from './rollback.mjs';
 import { run } from './runtime.mjs';
@@ -82,7 +82,7 @@ async function shipped({ e, have, root, receipts, ctx }) {
   if (!existsSync(path.join(root, '.git'))) return { known: false };
   // git -C names the checkout only while no inherited GIT_DIR or GIT_WORK_TREE points elsewhere.
   const env = Object.fromEntries(Object.entries(ctx.env).filter(([k]) => !/^GIT_/i.test(k)));
-  const git = (args) => exec({ ...ctx, env }, ['git', '-C', root, ...args], { timeoutMs: 60_000 });
+  const git = (args) => runManagedCommand({ ...ctx, env }, ['git', '-C', root, ...args], { timeoutMs: 60_000 });
   const blob = await git(['hash-object', '--path', e.launcher, '--', e.destination]);
   if (blob.status !== 'satisfied') return { known: false, unread: blob.reason };
   const log = await git(['log', '--format=', '--raw', '--no-abbrev', '--', e.launcher]);
