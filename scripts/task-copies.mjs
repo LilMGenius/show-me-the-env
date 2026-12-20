@@ -18,9 +18,9 @@ const installed = path.dirname(manifest.tasks.runnerSkills.runner.replace('{HOME
 const scripts = path.join(app, 'scripts');
 const entries = existsSync(installed) ? readdirSync(installed, { withFileTypes: true }) : [];
 const names = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
-// The resolver is needed before either installed task is replaced, including on upgrade from a release
+// The resolver is needed before any importing module is replaced, including on upgrade from a release
 // whose task copies had no import for it.
-const roots = names.has('runner-skills.mjs') || names.has('ignored-sync.mjs') ? ['runner-roots.mjs'] : [];
+const roots = names.has('runner-skills.mjs') || names.has('ignored-sync.mjs') || names.has('skill-sources.mjs') ? ['runner-roots.mjs'] : [];
 for (const name of new Set([...roots, ...names])) {
   const source = path.join(scripts, name), copy = path.join(installed, name);
   if (!existsSync(source) || (existsSync(copy) && readFileSync(source).equals(readFileSync(copy)))) continue;

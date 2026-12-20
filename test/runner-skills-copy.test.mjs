@@ -90,6 +90,17 @@ test('an npm global install as maintain.ps1 runs it brings an older task copy to
   assert.equal(readFileSync(path.join(installed, 'runner-skills.log'), 'utf8'), 'last run\n');
 });
 
+test('a global update supplies the root resolver to a discovery task without a runner task', (t) => {
+  const home = mkdtempSync(path.join(os.tmpdir(), 'agenv-discovery-copy-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const installed = path.join(home, '.local', 'share', 'show-me-the-env');
+  mkdirSync(installed, { recursive: true });
+  writeFileSync(path.join(installed, 'skill-sources.mjs'), '// earlier release\n');
+  const env = { ...homeEnv(home), npm_config_global: 'true' };
+  execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'task-copies.mjs')], { env, windowsHide: true });
+  assert.deepEqual(readFileSync(path.join(installed, 'runner-roots.mjs')), script('runner-roots.mjs'));
+});
+
 test('a project that installs the package locally leaves the task copies as they were', { timeout: 300_000 }, (t) => {
   const { root, env, installed, tarball } = packed(t);
   const project = path.join(root, 'project');

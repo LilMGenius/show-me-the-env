@@ -15,8 +15,9 @@
 //
 // Node builtins only: the skill link and runner tasks run installed copies of their scripts with this file beside them.
 import { execFile, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import { localRunnerRoots } from './runner-roots.mjs';
 
 export const CAUSES = Object.freeze({
   local: 'local worktree',
@@ -84,7 +85,7 @@ function originOf(dir, env) {
 // A live skill can have a published worktree beside an editable checkout, or the managed worktree of a receiver.
 // Only use an actual linked worktree of the expected repository. Neither stale desktop edits nor an unrelated
 // folder of the same name should become the runtime. Publication still reads the upstream checkout's origin/main.
-function runtimeCheckout(checkout, runnerRoot, publishing) {
+function runtimeCheckout(checkout, roots, alerts) {
   const name = path.basename(checkout);
   const linked = (dir, common) => {
     const gitFile = path.join(dir, '.git');
@@ -92,12 +93,20 @@ function runtimeCheckout(checkout, runnerRoot, publishing) {
     const line = readFileSync(gitFile, 'utf8').trim();
     if (!line.startsWith('gitdir: ')) return false;
     const gitDir = path.resolve(dir, line.slice(8));
-    return path.relative(path.join(common, 'worktrees'), path.dirname(gitDir)) === '' && here(path.join(gitDir, 'HEAD'));
+    const expected = path.join(common, 'worktrees');
+    return existsSync(expected) && existsSync(path.join(gitDir, 'HEAD')) &&
+      path.relative(realpathSync.native(expected), realpathSync.native(path.dirname(gitDir))) === '';
   };
-  if (runnerRoot && !publishing) {
-    const deployed = path.join(runnerRoot, 'skill-src', name);
-    if (linked(deployed, path.join(runnerRoot, name + '.git'))) return deployed;
+  const deployments = new Set();
+  for (const root of roots) {
+    const dir = path.join(root, 'skill-src', name);
+    if (linked(dir, path.join(root, name + '.git'))) deployments.add(realpathSync.native(dir));
   }
+  if (deployments.size > 1) {
+    alerts.push({ kind: 'ambiguous', checkouts: [...deployments], message: name + ' has multiple local deployments. Set skillLinks.runners.localRoot to select one.' });
+    return null;
+  }
+  if (deployments.size) return deployments.values().next().value;
   const published = path.join(path.dirname(checkout), '.published', name);
   return linked(published, path.join(checkout, '.git')) ? published : checkout;
 }
@@ -106,6 +115,7 @@ function runtimeCheckout(checkout, runnerRoot, publishing) {
 // and the alerts that need no GitHub read. It never calls GitHub, so a scope resolves from it on a machine image with no GitHub access.
 export function scan({ skillLinks = {}, home, env = process.env, publishing = false }) {
   const d = skillLinks.discover ?? {};
+  const localRoots = publishing ? [] : localRunnerRoots(skillLinks.runners);
   const roots = (d.roots ?? []).map((r) => expandHome(r, home));
   const owners = new Set((d.owners ?? []).map(lower));
   const prefer = new Map(Object.entries(d.prefer ?? {}).map(([k, v]) => [lower(k), lower(v)]));
@@ -127,9 +137,8 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
       const repo = gitHubRepo(originOf(checkout, env));
       if (!repo || !owners.has(lower(repo.owner))) { skipped.push({ checkout, cause: CAUSES.owner, ...(repo ? { repository: repo.owner + '/' + repo.name } : {}) }); continue; }
       const repository = repo.owner + '/' + repo.name;
-      const runners = skillLinks.runners;
-      const localRoot = runners?.localRoot ?? (runners?.root?.includes('{HOST}') ? undefined : runners?.root);
-      checkout = runtimeCheckout(checkout, localRoot, publishing);
+      checkout = runtimeCheckout(checkout, localRoots, alerts);
+      if (!checkout) continue;
       const problems = [];
       const shipping = skillFolders(checkout, (message) => problems.push(message)).map((dir) => ({ dir, skills: findSkills(dir) })).filter((f) => f.skills.length);
       if (!shipping.length) { skipped.push({ checkout, cause: CAUSES.none, repository }); continue; }

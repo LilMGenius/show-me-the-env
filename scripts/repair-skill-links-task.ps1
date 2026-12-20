@@ -32,6 +32,7 @@ $discover = if ($links) { $links.PSObject.Properties.Match('discover') | Select-
 # Each file the installed runner needs, by where it is installed, with the checkout file it must equal.
 $installs = [ordered]@{ $runner = (Join-Path $PSScriptRoot 'link-skills.mjs') }
 if ($discover) {
+    $installs[(Join-Path (Split-Path -Parent $runner) 'runner-roots.mjs')] = Join-Path $PSScriptRoot 'runner-roots.mjs'
     $installs[(Join-Path (Split-Path -Parent $runner) 'skill-sources.mjs')] = Join-Path $PSScriptRoot 'skill-sources.mjs'
     $passArgs = '--data-root ' + (ConvertTo-PowerShellLiteral (Get-ScheduledDataRoot)) + ' --status ' + (ConvertTo-PowerShellLiteral (Expand-Token $spec.status $manifest)) + ' --apply'
     $what = 'the profile pass'
