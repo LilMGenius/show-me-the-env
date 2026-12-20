@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.134.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "sync",
+          "subject": "shared runner roots assumed one drive",
+          "breaking": false,
+          "bullets": [
+            "Resolve configured paths by SSH alias for skill deployment and local discovery",
+            "Let ignored-file sync inherit the skill deployment roots and keep its explicit overrides",
+            "Check shared mappings and scheduled task arguments alongside literal paths and templates"
+          ]
+        }
+      ]
+    },
     "0.134.3": {
       "commits": [
         {

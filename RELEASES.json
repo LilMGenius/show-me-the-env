@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.134.4",
+      "tag": "v0.134.4",
+      "at": "2026-12-21T05:32:53+09:00",
+      "through": "6209df29cba6f0756c2d6e51de868247cfecb529",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "sync",
+          "subject": "shared runner roots assumed one drive",
+          "breaking": false,
+          "sha": "6209df29cba6f0756c2d6e51de868247cfecb529"
+        }
+      ]
+    },
+    {
       "version": "0.134.3",
       "tag": "v0.134.3",
       "at": "2026-12-21T04:16:32+09:00",
