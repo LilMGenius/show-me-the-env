@@ -1,6 +1,27 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.133.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "keep unconfigured CLIProxyAPI optional",
+          "breaking": false,
+          "bullets": [
+            "Finish Audit and Apply without release or scheduler calls when no local proxy configuration is provisioned",
+            "Preserve verified upgrades with an active or pre-provisioned target configuration"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "support",
+          "subject": "record Windows LazyCodex update evidence",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.133.0": {
       "commits": [
         {
