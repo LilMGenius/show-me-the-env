@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.132.1",
+      "tag": "v0.132.1",
+      "at": "2026-12-20T14:42:32+09:00",
+      "through": "d34914e4594dafbdb5a328b948294521e5128ac5",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "preserve update evidence and verify transfer cleanup",
+          "breaking": false,
+          "sha": "d34914e4594dafbdb5a328b948294521e5128ac5"
+        }
+      ]
+    },
+    {
       "version": "0.132.0",
       "tag": "v0.132.0",
       "at": "2026-12-20T09:09:34+09:00",

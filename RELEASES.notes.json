@@ -1,6 +1,17 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.132.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "preserve update evidence and verify transfer cleanup",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.132.0": {
       "commits": [
         {
