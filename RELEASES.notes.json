@@ -1,6 +1,28 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.133.5": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "retire obsolete runner plugin junctions",
+          "breaking": false,
+          "bullets": [
+            "Reconcile only a complete profile selection and preserve payloads, foreign links and partial syncs"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "limit Winget and npm updates to profile selections",
+          "breaking": false,
+          "bullets": [
+            "Match selected sources and tool routes, accept sparse profiles and leave unrelated global installs alone"
+          ]
+        }
+      ]
+    },
     "0.133.4": {
       "commits": [
         {

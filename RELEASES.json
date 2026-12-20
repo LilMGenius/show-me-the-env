@@ -2,6 +2,28 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.133.5",
+      "tag": "v0.133.5",
+      "at": "2026-12-20T18:18:04+09:00",
+      "through": "07e4e1fb237eaceb854374ad7d5cffb95d668384",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "retire obsolete runner plugin junctions",
+          "breaking": false,
+          "sha": "07e4e1fb237eaceb854374ad7d5cffb95d668384"
+        },
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "limit Winget and npm updates to profile selections",
+          "breaking": false,
+          "sha": "63253c03098141fbbb74b4cc08ca2b60078182fc"
+        }
+      ]
+    },
+    {
       "version": "0.133.4",
       "tag": "v0.133.4",
       "at": "2026-12-20T16:40:06+09:00",
