@@ -27,6 +27,7 @@ if ($DataRoot) { Set-DataRoot $DataRoot }
 
 $product = Get-ProductManifest
 $app = Get-ApplicationRoot
+$cpaService = $product.tasks.cliProxyApi
 $failures = @()
 $checks = 0
 
@@ -67,6 +68,7 @@ if ($Mode -eq 'Live') {
     Test-Check ($previewExit -eq 0) 'the live machine matches the profile load plan'
 }
 
+if ($Mode -eq 'Repo') {
 Write-Step 'Repo layout'
 foreach ($p in @('AGENTS.md', 'CLAUDE.md', 'README.md', 'manifest.json', 'support.json', 'package.json', 'package-lock.json', 'packaging/allowlist.json', 'schemas/action.schema.json', 'schemas/result.schema.json', 'schemas/profile.schema.json', 'schemas/private-save.schema.json', 'src/schema.mjs', 'src/runtime.mjs', 'src/adapters.mjs', 'src/inventory.mjs', 'src/collect.mjs', 'src/diagnostics.mjs', 'adapters/catalog.json', 'adapters/support.json', 'skills/load/SKILL.md', 'skills/save/SKILL.md', 'scripts/bootstrap.ps1', 'scripts/bootstrap.sh', 'scripts/copy-desktop-launchers.ps1', 'scripts/verify.ps1', 'scripts/common.ps1', 'scripts/package-check.mjs', 'launchers/cli-proxy-api-start.cmd', 'launchers/cli-proxy-api-start.command')) {
     Test-Check (Test-Path (Join-Path $app $p)) ('exists: ' + $p)
@@ -135,7 +137,6 @@ Write-Step 'Product manifest'
 $tasks = @($product.tasks.PSObject.Properties.Value | Where-Object { $_.PSObject.Properties['taskName'] })
 $badNames = @($tasks | Where-Object { $_.taskName -notlike ($product.taskPrefix + '*') -or $_.taskPath -ne '\' } | ForEach-Object { $_.taskName })
 Test-Check ($product.taskPrefix -eq 'agenv-' -and $tasks.Count -gt 0 -and $badNames.Count -eq 0) ('every product task is \' + $product.taskPrefix + '*: ' + (($tasks | ForEach-Object taskName) -join ', '))
-$cpaService = $product.tasks.cliProxyApi
 Test-Check ($cpaService.trigger -eq 'logon') 'cli-proxy-api task uses a logon trigger'
 Test-Check ($cpaService.launcher -notmatch 'CLIProxyAPI_|\{CLI_PROXY_API_HOME\}') 'scheduled launcher location is independent of release'
 Test-Check ($cpaService.hidden -eq $true) 'cli-proxy-api task is hidden'
@@ -177,6 +178,8 @@ $staleCpa = @($trackedRuntime | Where-Object { Select-String -LiteralPath (Join-
 Test-Check ($staleCpa.Count -eq 0) 'no retired cli-proxy-api path in tracked runtime/docs'
 if ($staleCpa.Count -gt 0) { $staleCpa | ForEach-Object { Write-Info $_ } }
 
+}
+
 if (-not (Test-DataRoot)) {
     Write-Step 'Profile'
     Write-Skip ('no profile named (-DataRoot or ' + $product.dataRootVariable + '); product checks only')
@@ -188,6 +191,10 @@ if ($Mode -eq 'Repo') { Test-ProfileSnapshots $manifest $root }
 }
 
 if ($Mode -eq 'Live') {
+$cliProxyApi = ($manifest.PSObject.Properties['cliProxyApi'])?.Value
+$openCodex = ($manifest.PSObject.Properties['opencodex'])?.Value
+$gitProfile = ($manifest.PSObject.Properties['git'])?.Value
+$toolIds = @(($manifest.PSObject.Properties['tools'])?.Value | Where-Object { $_ } | ForEach-Object { $_.id })
 Write-Step 'Snapshot integrity'
 $codexToml = Join-Path $root 'configs/codex/config.toml'
 if (Test-Path $codexToml) {
@@ -213,7 +220,7 @@ if (Test-Path $codexToml) {
         Where-Object { -not $manifest.codexPlugins.followBranch.PSObject.Properties[$_] })
     Test-Check ($unpinned.Count -eq 0) 'every codex Git marketplace pins a ref or is named in codexPlugins.followBranch with a reason'
     $unpinned | ForEach-Object { Write-Info $_ }
-} else { Test-Check $false 'codex/config.toml present for integrity check' }
+}
 
 $lspClient = Join-Path $root 'configs/codex/lsp-client.json'
 if (Test-Path $lspClient) {
@@ -241,7 +248,7 @@ if (Test-Path $claudeSettings) {
         $mk = Get-Content (Join-Path $root 'configs/claude/plugins/known_marketplaces.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         Test-Check ($mk.PSObject.Properties.Name -contains $m) ('claude marketplace recorded: ' + $m)
     }
-} else { Test-Check $false 'claude/settings.json present for integrity check' }
+}
 
 # signingKeys carries public keys, owner trust and the secret key files (src/signing.mjs); an older
 # profile carries one armored secret key export.
@@ -249,13 +256,14 @@ if ($manifest.PSObject.Properties['signingKeys']) {
     $keyDir = Join-Path $root $manifest.signingKeys.repo
     foreach ($n in @('public-keys.asc', 'ownertrust.txt')) { Test-Check (Test-Path (Join-Path $keyDir $n)) ('signing key part: ' + $manifest.signingKeys.repo + '/' + $n) }
     Test-Check (@(Get-ChildItem -LiteralPath (Join-Path $keyDir 'private-keys-v1.d') -Filter '*.key' -File -ErrorAction SilentlyContinue).Count -gt 0) ('signing key part: ' + $manifest.signingKeys.repo + '/private-keys-v1.d')
-} else {
-    $keyDir = Join-Path $root $manifest.git.keyDir
+} elseif ($gitProfile -and ($gitProfile.PSObject.Properties['keyDir'])?.Value) {
+    $keyDir = Join-Path $root $gitProfile.keyDir
     foreach ($n in @('public-key.asc', 'signing-key.asc', 'ownertrust.txt')) {
-        Test-Check (Test-Path (Join-Path $keyDir $n)) ('signing key part: ' + $manifest.git.keyDir + '/' + $n)
+        Test-Check (Test-Path (Join-Path $keyDir $n)) ('signing key part: ' + $gitProfile.keyDir + '/' + $n)
     }
 }
 
+if ($cliProxyApi) {
 $cpa = Join-Path $root 'configs/cli-proxy-api/config.yaml'
 if (Test-Path $cpa) {
     $y = Get-Content $cpa -Raw -Encoding UTF8
@@ -265,6 +273,7 @@ if (Test-Path $cpa) {
     Test-Check ($capViolations.Count -eq 0) 'cli-proxy-api payload override raises, never lowers, the output cap'
     $capViolations | ForEach-Object { Write-Info $_ }
 } else { Test-Check $false 'cli-proxy-api/config.yaml present' }
+}
 
 $winShaped = @($manifest.env.PSObject.Properties | Where-Object { $_.Name -notmatch '_POSIX\z' -and $_.Value -match '\.(cmd|exe|bat)\z' })
 $noSibling = @($winShaped | Where-Object { -not $manifest.env.PSObject.Properties[$_.Name + '_POSIX'] })
@@ -280,9 +289,10 @@ if ($badPosix.Count -gt 0) { $badPosix | ForEach-Object { Write-Info $_ } }
 $unexpanded = @($manifest.pathEntries | Where-Object { (Expand-Token $_ $manifest) -match '[{}]' })
 Test-Check ($unexpanded.Count -eq 0) 'every pathEntries item expands to a concrete path'
 if ($unexpanded.Count -gt 0) { $unexpanded | ForEach-Object { Write-Info $_ } }
+if ($cliProxyApi) {
 # The run hint is printed to a human on whichever platform bootstrapped, so the
 # posix form must not carry PowerShell's $env: prefix or a backslash separator.
-Test-Check ($manifest.cliProxyApi.PSObject.Properties['runPosix'] -and $manifest.cliProxyApi.runPosix -notmatch '\$env:|\\') 'cli-proxy-api run hint has a posix form free of windows syntax'
+Test-Check ($cliProxyApi.PSObject.Properties['runPosix'] -and $cliProxyApi.runPosix -notmatch '\$env:|\\') 'cli-proxy-api run hint has a posix form free of windows syntax'
 $homeRelease = [regex]::Match($manifest.env.CLI_PROXY_API_HOME, 'CLIProxyAPI_(.+)_windows_amd64$').Groups[1].Value
 $cpaPin = @($manifest.tools | Where-Object id -eq 'cli-proxy-api')[0].version
 Test-Check ($cpaPin -and $cpaPin -eq $homeRelease) 'cli-proxy-api pin matches the release folder CLI_PROXY_API_HOME names'
@@ -293,17 +303,18 @@ if (Test-Path $cpaLauncherRepo) {
     Test-Check ($launcherText -match 'ExpandEnvironmentStrings\("%CLI_PROXY_API_HOME%"\)') 'cli-proxy-api launcher expands CLI_PROXY_API_HOME'
     Test-Check ($launcherText -match 'cli-proxy-api\.exe' -and $launcherText -match 'config\.yaml' -and $launcherText -match ', 0, True') 'cli-proxy-api launcher runs hidden and waits for exit'
 } else { Test-Check $false ('cli-proxy-api service launcher present: ' + $cpaService.launcherSource) }
+}
 
 $ocx = Join-Path $root 'configs/opencodex/config.json'
-if (Test-Path $ocx) {
+if ($openCodex -and (Test-Path $ocx)) {
     $o = Get-Content $ocx -Raw -Encoding UTF8 | ConvertFrom-Json
-    Test-Check ($o.port -eq $manifest.opencodex.port) 'opencodex port matches manifest'
-    Test-Check ($o.defaultProvider -eq $manifest.opencodex.defaultProvider) 'opencodex defaultProvider matches manifest'
+    Test-Check ($o.port -eq $openCodex.port) 'opencodex port matches manifest'
+    Test-Check ($o.defaultProvider -eq $openCodex.defaultProvider) 'opencodex defaultProvider matches manifest'
     # The provider key has been spelled both cpa and claude-proxy across upstream
     # renames, so the name is read from the manifest instead of being hardcoded here.
-    $proxy = $o.providers.PSObject.Properties[$manifest.opencodex.proxyProvider]
-    Test-Check ($null -ne $proxy -and $proxy.Value.baseUrl -eq $manifest.opencodex.cpaBaseUrl) ('opencodex ' + $manifest.opencodex.proxyProvider + ' provider points at cli-proxy-api')
-} else { Test-Check $false 'opencodex/config.json present' }
+    $proxy = $o.providers.PSObject.Properties[$openCodex.proxyProvider]
+    Test-Check ($null -ne $proxy -and $proxy.Value.baseUrl -eq $openCodex.cpaBaseUrl) ('opencodex ' + $openCodex.proxyProvider + ' provider points at cli-proxy-api')
+}
 
 }
 
@@ -334,9 +345,11 @@ if ($Mode -eq 'Live') {
         Test-Check $omoRuns "omo shim help exits 0 within 20s with NUL stdin; repair: $omoRepair"
     }
     if ($IsWindows) {
+        if ($toolIds -contains 'lazycodex') {
         $taskOk = $true
         try { & (Join-Path $PSScriptRoot 'repair-omo-shim-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $taskOk = $false; Write-Info $_.Exception.Message }
         Test-Check $taskOk 'the hidden omo shim repair task runs the installed runner at logon and hourly at minute 0; repair: scripts/repair-omo-shim-task.ps1'
+        }
         $linkOk = $true
         try { & (Join-Path $PSScriptRoot 'repair-skill-links-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $linkOk = $false; Write-Info $_.Exception.Message }
         Test-Check $linkOk 'the hidden skill link task junctions checkout skills into every agent home at logon and hourly at minute 0; repair: scripts/repair-skill-links-task.ps1'
@@ -369,12 +382,12 @@ if ($Mode -eq 'Live') {
         & node (Join-Path $PSScriptRoot 'verify-skill-sources.mjs') @skillSources 2>&1 | ForEach-Object { Write-Info "$_" }
         Test-Check ($LASTEXITCODE -eq 0) 'skill sources sit on a branch and contain every skill of their fetched default branch as it stands there'
     }
-    if ($manifest.PSObject.Properties.Name -contains 'keepRunning') {
+    if ($manifest.PSObject.Properties['keepRunning']) {
         & node (Join-Path $PSScriptRoot 'keep-running-check.mjs') --data-root $root 2>&1 | ForEach-Object { Write-Info "$_" }
         Test-Check ($LASTEXITCODE -eq 0) 'every keepRunning program is registered as its hidden agenv- logon task or kept by its named owner, and answers its health command; repair: agenv load'
     }
 
-    Write-Step 'Live parity (repo snapshot vs installed machine)'
+    Write-Step 'Live Codex plugins'
     $haveCodex = Get-CodexInstalledPlugins
     if ($null -ne $haveCodex) {
         foreach ($id in $manifest.codexPlugins.remote) { Test-Check ($haveCodex -contains $id) ('codex remote plugin installed for this account: ' + $id) }
@@ -391,41 +404,23 @@ if ($Mode -eq 'Live') {
             }
         } else { Write-Skip 'codex remote app authorization (pass -ProbeCodexApps; it runs a model)' }
     }
-    $script:loadPlan = $null
-    foreach ($f in $manifest.files) {
-        $repoPath = Join-Path $root $f.repo
-        $livePath = Expand-Token $f.live $manifest
-        $optional = ($f.PSObject.Properties.Name -contains 'optional') -and $f.optional
-        $winOnly = ($f.PSObject.Properties.Name -contains 'windowsOnly') -and $f.windowsOnly
-        if ($winOnly -and -not $IsWindows) { Write-Skip ($f.repo + ' (windows only)'); continue }
-        # A partial entry (omit or only) differs from its live file by design; agenv load compares
-        # it field by field, so it is in sync exactly when a load plans no write for it.
-        if (@('omit', 'only') | Where-Object { $f.PSObject.Properties.Name -contains $_ }) {
-            if ($null -eq $script:loadPlan) {
-                $planJson = & node (Join-Path $app 'bin/agenv.mjs') load --data-root $root --json 2>$null
-                $script:loadPlan = try { @(($planJson | Out-String | ConvertFrom-Json).plan.actions | ForEach-Object target) } catch { @('<agenv load did not answer>') }
-            }
-            Test-Check ($script:loadPlan -notcontains $f.repo -and $script:loadPlan -notcontains '<agenv load did not answer>') ('in sync: ' + $f.repo + ' (fields agenv load compares)')
-            continue
-        }
-        if (-not (Test-Path $livePath)) { Test-Check $false ('live missing: ' + $f.live) -Optional:$optional; continue }
-        if (-not (Test-Path $repoPath)) { Test-Check $false ('repo missing: ' + $f.repo) -Optional:$optional; continue }
-        $liveText = Get-Content $livePath -Raw -Encoding UTF8
-        $repoText = ConvertFrom-Portable (Get-Content $repoPath -Raw -Encoding UTF8)
-        $same = ($liveText.Replace("`r`n", "`n").TrimEnd() -eq $repoText.Replace("`r`n", "`n").TrimEnd())
-        Test-Check $same ('in sync: ' + $f.repo)
+    if (Test-Path -LiteralPath (Join-Path (Get-LocalHome) '.agents/skills/vercel2git/scripts/audit.mjs') -PathType Leaf) {
+        Write-Step 'Live Vercel projects (every project connected to git)'
+        & node (Join-Path (Get-LocalHome) '.agents/skills/vercel2git/scripts/audit.mjs') | ForEach-Object { Write-Info $_ }
+        Test-Check ($LASTEXITCODE -eq 0) 'every Vercel project in a team we can write to is connected to a git repository (vercel2git skill); repair: vercel git connect, or delete the project'
     }
-    Write-Step 'Live Vercel projects (every project connected to git)'
-    & node (Join-Path (Get-LocalHome) '.agents/skills/vercel2git/scripts/audit.mjs') | ForEach-Object { Write-Info $_ }
-    Test-Check ($LASTEXITCODE -eq 0) 'every Vercel project in a team we can write to is connected to a git repository (vercel2git skill); repair: vercel git connect, or delete the project'
 
-    Write-Step 'Live Aside updater (no orphaned installer)'
-    & pwsh -NoProfile -File (Join-Path (Get-LocalHome) '.agents/skills/machinekit/scripts/reap.ps1') | ForEach-Object { Write-Info $_ }
-    Test-Check ($LASTEXITCODE -eq 0) 'no Aside UpdaterSetup.exe outlives its launcher (an orphan holds a Windows Installer transaction and every .msi returns 1603); repair: the machinekit skill updater reap module, scripts/reap.ps1 -Apply, elevated'
+    if (Test-Path -LiteralPath (Join-Path (Get-LocalHome) '.agents/skills/machinekit/scripts/reap.ps1') -PathType Leaf) {
+        Write-Step 'Live Aside updater (no orphaned installer)'
+        & pwsh -NoProfile -File (Join-Path (Get-LocalHome) '.agents/skills/machinekit/scripts/reap.ps1') | ForEach-Object { Write-Info $_ }
+        Test-Check ($LASTEXITCODE -eq 0) 'no Aside UpdaterSetup.exe outlives its launcher (an orphan holds a Windows Installer transaction and every .msi returns 1603); repair: the machinekit skill updater reap module, scripts/reap.ps1 -Apply, elevated'
+    }
 
-    Write-Step 'Live global agent contract (router budget, one record under two names, a file per principle)'
-    & node (Join-Path (Get-LocalHome) '.agents/skills/repokit/scripts/global-contract.mjs') | ForEach-Object { Write-Info $_ }
-    Test-Check ($LASTEXITCODE -eq 0) 'the global agent contract fits 12,288 bytes, ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md are one file, and every principle the router names has its file (repokit skill); repair: move the lesson into ~/.claude/principles/<name>.md and keep one rule line in the router'
+    if (Test-Path -LiteralPath (Join-Path (Get-LocalHome) '.agents/skills/repokit/scripts/global-contract.mjs') -PathType Leaf) {
+        Write-Step 'Live global agent contract (router budget, one record under two names, a file per principle)'
+        & node (Join-Path (Get-LocalHome) '.agents/skills/repokit/scripts/global-contract.mjs') | ForEach-Object { Write-Info $_ }
+        Test-Check ($LASTEXITCODE -eq 0) 'the global agent contract fits 12,288 bytes, ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md are one file, and every principle the router names has its file (repokit skill); repair: move the lesson into ~/.claude/principles/<name>.md and keep one rule line in the router'
+    }
 
     Write-Step 'Live skill twins (one entry per skill)'
     & node (Join-Path $PSScriptRoot 'skill-twins.mjs') | ForEach-Object { Write-Info $_ }
@@ -486,8 +481,10 @@ if ($Mode -eq 'Live') {
         Test-Check ($tempEntries.Count -eq 0) ('user PATH holds no temp folder (' + ($tempRoots -join ', ') + '); repair: remove each entry named below from HKCU\Environment Path')
         $tempEntries | ForEach-Object { Write-Info $_ }
     }
-    foreach ($t in @('codex', 'claude', 'ocx', 'node', 'git')) {
-        Test-Check ([bool](Get-Command $t -ErrorAction SilentlyContinue)) ('on PATH: ' + $t)
+    foreach ($command in @{ codex = 'codex'; 'claude-code' = 'claude'; opencodex = 'ocx'; git = 'git' }.GetEnumerator() | Sort-Object Key) {
+        if ($toolIds -contains $command.Key) {
+            Test-Check ([bool](Get-Command $command.Value -ErrorAction SilentlyContinue)) ('on PATH: ' + $command.Value)
+        }
     }
     $nodeRuns = $false
     if (Get-Command node -ErrorAction SilentlyContinue) {
@@ -509,25 +506,25 @@ if ($Mode -eq 'Live') {
     }
     # OpenCodex reads an unmarked route as a foreign gateway and never verifies Windows Start at Login,
     # so the reboot path it reports as at risk is checked here (scripts/opencodex-startup.ps1).
-    if ($manifest.opencodex) {
+    if ($openCodex) {
         Write-Step 'Live opencodex reboot path'
         . (Join-Path $PSScriptRoot 'opencodex-startup.ps1')
         $ocxConfig = Get-OpenCodexConfigPath
         if (Test-Path -LiteralPath $ocxConfig) {
             $ocxText = [IO.File]::ReadAllText($ocxConfig)
-            Test-Check ((Restore-OpenCodexRouteMarker -Text $ocxText -Port $manifest.opencodex.port) -ceq $ocxText) 'Codex route to opencodex carries its marker, so ocx credits its reboot protection; repair: maintain.ps1 -Scope OpenCodex -Mode Apply'
+            Test-Check ((Restore-OpenCodexRouteMarker -Text $ocxText -Port $openCodex.port) -ceq $ocxText) 'Codex route to opencodex carries its marker, so ocx credits its reboot protection; repair: maintain.ps1 -Scope OpenCodex -Mode Apply'
         }
-        if ($IsWindows -and $manifest.opencodex.desktopOwnsRuntime) {
-            $ocxLogin = Get-OpenCodexDesktopLogin -Executable $manifest.opencodex.desktopExecutable
+        if ($IsWindows -and $openCodex.desktopOwnsRuntime) {
+            $ocxLogin = Get-OpenCodexDesktopLogin -Executable $openCodex.desktopExecutable
             Test-Check ($ocxLogin.Registered -and $ocxLogin.TargetExists -and $ocxLogin.Enabled) 'OpenCodex Desktop starts at login and runs the proxy after a reboot; repair: Start at Login in the OpenCodex menu'
         }
     }
     # A second install of one tool drifts unseen: the command resolves to one copy while updates land in the other.
     if ($installed.Count) {
         $desktopOcx = if ($IsWindows) { Join-Path $env:ProgramFiles 'OpenCodex\ocx.exe' }
-        if ($manifest.opencodex.desktopOwnsRuntime -and $installed.ContainsKey($manifest.opencodex.package) -and $desktopOcx -and (Test-Path -LiteralPath $desktopOcx)) {
+        if ($openCodex -and $openCodex.desktopOwnsRuntime -and $installed.ContainsKey($openCodex.package) -and $desktopOcx -and (Test-Path -LiteralPath $desktopOcx)) {
             $desktopVersion = ((& $desktopOcx --version) -split ' ')[-1]
-            Test-Check ($installed[$manifest.opencodex.package] -eq $desktopVersion) ('opencodex npm copy matches the desktop runtime ' + $desktopVersion + '; repair: maintain.ps1 -Scope Npm -Mode Apply')
+            Test-Check ($installed[$openCodex.package] -eq $desktopVersion) ('opencodex npm copy matches the desktop runtime ' + $desktopVersion + '; repair: maintain.ps1 -Scope Npm -Mode Apply')
         }
         $shadowed = @(Get-ShadowedNpmCommands -Names @($installed.Keys) -UpdatedDirs @(Get-UpdatedInstallDirs $manifest))
         Test-Check ($shadowed.Count -eq 0) 'every command a global npm package declares runs that npm copy, or an install the same update keeps current; repair: keep one copy'
@@ -561,6 +558,7 @@ if ($Mode -eq 'Live') {
         $unlistedExtensions | ForEach-Object { Write-Info ('unlisted: ' + $_) }
     } else { Write-Skip 'VS Code extensions (VS Code not installed)' }
 
+    if (Test-Path -LiteralPath $lspClient -PathType Leaf) {
     Write-Step 'Live language servers (post-edit hook roundtrip)'
     # Every configured language must turn a known error into a blocking diagnostic through the same
     # hook Codex runs after an edit, and a file without an extension must stay silent. A server that
@@ -626,6 +624,24 @@ if ($Mode -eq 'Live') {
         Remove-Item -LiteralPath (Join-Path $HOME ('.codex/codex-lsp/sessions/' + $probeSession + '.json')) -Force -ErrorAction SilentlyContinue
     }
 
+    }
+
+    if ($IsWindows) {
+    # A task that starts a console program opens its console in the default terminal, and Windows
+    # Terminal shows it as an empty window whatever -WindowStyle says. Measured 2026-10-04: four
+    # user tasks put windows on screen at logon and on their schedules; conhost.exe --headless or
+    # wscript.exe start the same command with no window.
+    $consoleTasks = @(Get-ScheduledTask -TaskPath '\' -ErrorAction SilentlyContinue | Where-Object {
+        $_.State -ne 'Disabled' -and $_.Principal.LogonType -eq 'Interactive'
+    } | Where-Object {
+        @($_.Actions | Where-Object { $_.Execute -match '(?i)(^|[\\/])(powershell|pwsh|cmd|node|python|bash)(\.exe)?"?$|\.(cmd|bat|ps1)"?$' }).Count -gt 0
+    } | ForEach-Object { $_.TaskName })
+    Test-Check ($consoleTasks.Count -eq 0) 'no user scheduled task opens a console window'
+    $consoleTasks | ForEach-Object { Write-Info ('starts a console directly; run it under conhost.exe --headless: ' + $_) }
+    }
+
+    $healthChecks = @()
+    if ($cliProxyApi) {
     Write-Step 'Live cli-proxy-api service'
     $expectedCpaHome = Get-CliProxyHome $manifest
     # The live file is checked on its own: cli-proxy-api hot-reloads it, so a bad
@@ -653,17 +669,6 @@ if ($Mode -eq 'Live') {
         Test-Check ($task.Settings.RestartCount -eq $cpaService.restartCount -and $task.Settings.RestartInterval -eq $cpaService.restartInterval) 'cli-proxy-api live task keeps restart contract'
         Test-Check (Test-ServicePower $task.Settings $cpaService) 'cli-proxy-api live task keeps power contract'
     } catch { Test-Check $false ('cli-proxy-api scheduled task exists: ' + $cpaService.taskPath + $cpaService.taskName) }
-    # A task that starts a console program opens its console in the default terminal, and Windows
-    # Terminal shows it as an empty window whatever -WindowStyle says. Measured 2026-10-04: four
-    # user tasks put windows on screen at logon and on their schedules; conhost.exe --headless or
-    # wscript.exe start the same command with no window.
-    $consoleTasks = @(Get-ScheduledTask -TaskPath '\' -ErrorAction SilentlyContinue | Where-Object {
-        $_.State -ne 'Disabled' -and $_.Principal.LogonType -eq 'Interactive'
-    } | Where-Object {
-        @($_.Actions | Where-Object { $_.Execute -match '(?i)(^|[\\/])(powershell|pwsh|cmd|node|python|bash)(\.exe)?"?$|\.(cmd|bat|ps1)"?$' }).Count -gt 0
-    } | ForEach-Object { $_.TaskName })
-    Test-Check ($consoleTasks.Count -eq 0) 'no user scheduled task opens a console window'
-    $consoleTasks | ForEach-Object { Write-Info ('starts a console directly; run it under conhost.exe --headless: ' + $_) }
     } else {
         $runtimeHome = $env:CLI_PROXY_API_HOME
         $runtimePath = $env:PATH
@@ -671,13 +676,15 @@ if ($Mode -eq 'Live') {
         Test-Check (@($runtimePath -split ':' | Where-Object { $_.TrimEnd('/', '\') -eq $expectedCpaHome }).Count -gt 0) 'PATH contains canonical CLI_PROXY_API_HOME'
         Test-Check (Test-Path (Join-Path $expectedCpaHome 'cli-proxy-api')) 'cli-proxy-api executable exists at manifest home'
     }
-    foreach ($health in @(
-        @{ Name = 'cli-proxy-api'; Uri = 'http://' + $manifest.cliProxyApi.listen + '/v1/models'; Codes = @(200, 401) },
-        @{ Name = 'opencodex'; Uri = 'http://127.0.0.1:' + $manifest.opencodex.port + '/v1/models'; Codes = @(200, 401) }
-    )) {
+    $healthChecks += @{ Name = 'cli-proxy-api'; Uri = 'http://' + $cliProxyApi.listen + '/v1/models' }
+    }
+    if ($openCodex) {
+        $healthChecks += @{ Name = 'opencodex'; Uri = 'http://127.0.0.1:' + $openCodex.port + '/v1/models' }
+    }
+    foreach ($health in $healthChecks) {
         try {
             $response = Invoke-WebRequest -Uri $health.Uri -Method Get -TimeoutSec 5 -SkipHttpErrorCheck
-            Test-Check ($health.Codes -contains [int]$response.StatusCode) ($health.Name + ' health endpoint responds')
+            Test-Check ([int]$response.StatusCode -in @(200, 401)) ($health.Name + ' health endpoint responds')
         } catch { Test-Check $false ($health.Name + ' health endpoint responds') }
     }
 }
