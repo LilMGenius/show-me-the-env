@@ -313,7 +313,7 @@ test('one checkout supplies installs and skills, and a stale publisher cannot re
   const repo = path.dirname(src);
   const old = git(repo, 'rev-parse', 'HEAD').stdout.trim();
   mkdirSync(path.join(repo, 'scripts'));
-  writeFileSync(path.join(repo, 'scripts/install.mjs'), "console.log('from ' + import.meta.dirname);\n");
+  writeFileSync(path.join(repo, 'scripts/install.mjs'), "console.log('설치 완료: ' + import.meta.dirname);\n");
   git(repo, 'add', '.');
   git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'installer');
   git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
@@ -326,7 +326,7 @@ test('one checkout supplies installs and skills, and a stale publisher cannot re
   assert.equal(sync.status, 0, sync.stdout + sync.stderr);
   const wt = path.join(root, 'skill-src', 'alpha');
   assert.equal(linkedTo('one'), realpathSync(path.join(wt, 'skills', 'one')));
-  assert.ok(sync.stdout.includes('from ' + realpathSync(path.join(wt, 'scripts'))), sync.stdout);
+  assert.ok(sync.stdout.includes('설치 완료: ' + realpathSync(path.join(wt, 'scripts'))), sync.stdout);
   assert.ok(!existsSync(path.join(root, 'install', 'alpha')));
   git(repo, 'update-ref', 'refs/remotes/origin/main', old);
   const replay = run(args, env);

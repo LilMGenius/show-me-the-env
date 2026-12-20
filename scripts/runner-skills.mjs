@@ -210,7 +210,7 @@ const ssh = tool('ssh'), scp = tool('scp');
 const clean = (s) => String(s ?? '').replace(/#< CLIXML[\s\S]*$/, '').trim();
 
 const ps = (host, script, timeout = 900000) => {
-  const shell = ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from("$ProgressPreference='SilentlyContinue'; " + script, 'utf16le').toString('base64')];
+  const shell = ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; " + script, 'utf16le').toString('base64')];
   const options = { encoding: 'utf8', windowsHide: true, timeout };
   return isLocal(host) ? spawnSync('powershell', shell, options) : spawnSync(ssh, ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', host, 'powershell', ...shell], options);
 };
