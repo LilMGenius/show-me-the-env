@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.133.6",
+      "tag": "v0.133.6",
+      "at": "2026-12-20T18:32:00+09:00",
+      "through": "736091d6071350ebdcdaa4ac425cd4341817dd7b",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "find an existing snapshot when no data root is set",
+          "breaking": false,
+          "sha": "736091d6071350ebdcdaa4ac425cd4341817dd7b"
+        }
+      ]
+    },
+    {
       "version": "0.133.5",
       "tag": "v0.133.5",
       "at": "2026-12-20T18:18:04+09:00",

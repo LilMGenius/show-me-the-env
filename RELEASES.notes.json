@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.133.6": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "find an existing snapshot when no data root is set",
+          "breaking": false,
+          "bullets": [
+            "Validate the default profile like an explicit one and pin the resolved root in the approval command"
+          ]
+        }
+      ]
+    },
     "0.133.5": {
       "commits": [
         {
