@@ -8,7 +8,7 @@
 // source skill's name is moved aside whole, never deleted, since link-skills refuses to displace what it did not create. A source
 // named with --install <source>=<script> needs its full checkout. Expand that same skill source and run the installer
 // there, so its hooks and the worker cannot diverge. The local publisher runs the script only at the same revision.
-//   node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources]
+//   node scripts/runner-skills.mjs --host <ssh alias>... [--root <runner folder>] [--source <checkout>/skills ... | --no-sources]
 //                                  [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]...
 //                                  [--data-root <profile>] [--refresh] [--dry-run]
 // Without either source flag, read the profile: the sources its skillLinks.discover finds (scripts/skill-sources.mjs, installed
@@ -31,13 +31,14 @@ import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import { runnerRoots } from './runner-roots.mjs';
 
-const USAGE = 'usage: node scripts/runner-skills.mjs --host <ssh alias>... --root <runner folder> [--source <checkout>/skills ... | --no-sources] [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]... [--data-root <profile>] [--refresh] [--dry-run], or --log-check <log> [--data-root <profile>]';
+const USAGE = 'usage: node scripts/runner-skills.mjs --host <ssh alias>... [--root <runner folder>] [--source <checkout>/skills ... | --no-sources] [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]... [--data-root <profile>] [--refresh] [--dry-run], or --log-check <log> [--data-root <profile>]';
 let values;
 try {
   ({ values } = parseArgs({ options: { host: { type: 'string', multiple: true }, root: { type: 'string' }, source: { type: 'string', multiple: true }, 'no-sources': { type: 'boolean' }, exclude: { type: 'string', multiple: true }, plugin: { type: 'string', multiple: true }, install: { type: 'string', multiple: true }, 'data-root': { type: 'string' }, refresh: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'log-check': { type: 'string' } } }));
   if (values.source && values['no-sources']) throw new Error('--source and --no-sources are mutually exclusive');
 } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
 const dataRoot = () => values['data-root'] ?? process.env.AGENV_DATA_ROOT ?? path.join(os.homedir(), '.agenv');
+const readProfile = () => JSON.parse(fs.readFileSync(path.join(dataRoot(), 'manifest.json'), 'utf8').replace(/^\uFEFF/, ''));
 
 // Keep the configured alias in reports. A publisher that is itself a runner uses the local transport only for
 // its own registered alias. No localhost SSH alias, second install or separate machine-specific profile is needed.
@@ -57,7 +58,7 @@ const isLocal = (host) => host === 'local' || host === alias;
 // Seoul time it was written; a line without one is what the run printed on a refusal (a usage error, a source with no origin/main).
 function logCheck(file) {
   let runners;
-  try { runners = JSON.parse(fs.readFileSync(path.join(dataRoot(), 'manifest.json'), 'utf8').replace(/^\uFEFF/, '')).skillLinks?.runners; } catch (e) { console.log('runner skill check: no profile manifest in ' + dataRoot() + ' (' + e.message + ')'); return 2; }
+  try { runners = readProfile().skillLinks?.runners; } catch (e) { console.log('runner skill check: no profile manifest in ' + dataRoot() + ' (' + e.message + ')'); return 2; }
   const hosts = (runners?.hosts ?? []).filter(Boolean), installs = (runners?.install ?? []).filter(Boolean).map((s) => String(s).split('=')[0]);
   if (!hosts.length) { console.log('the profile names no runner under skillLinks.runners, so no runner skill run is expected'); return 0; }
   let text;
@@ -93,11 +94,11 @@ if (values['log-check']) process.exit(logCheck(values['log-check']));
 const hosts = values.host ?? [];
 if (!hosts.length) { console.error(USAGE); process.exit(2); }
 let rootsByHost;
-try { rootsByHost = runnerRoots(hosts, values.root); } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
+try { rootsByHost = runnerRoots(hosts, values.root ?? readProfile().skillLinks?.runners?.root); } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
 
 const home = os.homedir().replaceAll('\\', '/');
 async function profileSources() {
-  const manifest = JSON.parse(fs.readFileSync(path.join(dataRoot(), 'manifest.json'), 'utf8'));
+  const manifest = readProfile();
   if (!manifest.skillLinks?.discover) return { sources: (manifest.skillLinks?.sources ?? []).map((s) => s.replaceAll('{HOME}', home)) };
   const { discover } = await import(new URL('./skill-sources.mjs', import.meta.url).href);
   const found = await discover({ skillLinks: manifest.skillLinks, home: os.homedir(), publishing: true });

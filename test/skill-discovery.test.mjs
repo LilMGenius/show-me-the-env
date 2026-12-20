@@ -407,3 +407,16 @@ test('with discover, the skill link task runs the profile-mode pass from its dat
   assert.equal(readFileSync(path.join(tw.installed, 'skill-sources.mjs'), 'utf8'), readFileSync(path.join(ROOT, 'scripts', 'skill-sources.mjs'), 'utf8'), 'the runner task installs the discovery module too');
   assert.equal(tw.repair('runner-skills', '-Check').status, 0);
 });
+
+test('the runner task reads mixed-drive roots from the profile with listed sources', { skip: process.platform !== 'win32' }, (t) => {
+  const w = discoveryWorld(t);
+  w.profile({ sources: [], runners: { hosts: ['lab-a', 'lab-b'], root: { 'lab-a': 'D:/lab-a', 'lab-b': 'C:/lab-b' } } });
+  const tw = taskWorld(w);
+  const result = tw.repair('runner-skills');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const command = tw.command('runnerSkills');
+  assert.ok(command.includes("--data-root '" + w.dataRoot + "'"), command);
+  assert.match(command, /--no-sources/);
+  assert.doesNotMatch(command, /--root(?:\s|$)/);
+  assert.equal(tw.repair('runner-skills', '-Check').status, 0);
+});

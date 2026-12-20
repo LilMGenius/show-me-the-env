@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { scan } from '../scripts/skill-sources.mjs';
+import { localRunnerRoots } from '../scripts/runner-roots.mjs';
 import { fakeGh, github } from './fixtures/skill-discovery.mjs';
 
 const SCRIPT = path.resolve(import.meta.dirname, '../scripts/runner-skills.mjs');
@@ -399,4 +400,21 @@ test('destination templates are expanded for each selected SSH alias before a dr
   const wrong = run(['--host', 'local', '--root', 'C:/{HOST}', '--no-sources', '--dry-run'], process.env);
   assert.equal(wrong.status, 2);
   assert.match(wrong.stderr, /needs an SSH alias/);
+});
+
+test('the profile can route SSH aliases to different Windows drives', (t) => {
+  const profile = mkdtempSync(path.join(os.tmpdir(), 'agenv-skill-roots-'));
+  t.after(() => rmSync(profile, { recursive: true, force: true }));
+  const root = { 'lab-a': 'D:/lab-a', 'lab-b': 'C:/lab-b' };
+  writeFileSync(path.join(profile, 'manifest.json'), JSON.stringify({
+    skillLinks: { runners: { root } }
+  }));
+  const args = ['--data-root', profile, '--host', 'runner@lab-a', '--host', 'lab-b', '--no-sources', '--dry-run'];
+  const r = run(args);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /runner@lab-a:D:\/lab-a, lab-b:C:\/lab-b/);
+  const missing = run([...args, '--host', 'lab-c']);
+  assert.equal(missing.status, 2, missing.stdout + missing.stderr);
+  assert.match(missing.stderr, /missing Windows runner root for lab-c/);
+  assert.deepEqual(localRunnerRoots({ hosts: ['runner@lab-a', 'lab-b'], root }), process.platform === 'win32' ? ['D:/lab-a', 'C:/lab-b'] : []);
 });

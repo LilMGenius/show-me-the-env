@@ -27,15 +27,16 @@ try {
 } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
 const home = os.homedir();
 const dataRoot = path.resolve(values['data-root'] ?? process.env.AGENV_DATA_ROOT ?? path.join(home, '.agenv'));
-let spec;
-try { spec = JSON.parse(fs.readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8')).ignoredSync ?? {}; } catch (e) { console.error('no profile manifest in ' + dataRoot + ' (' + e.message + ')\n' + USAGE); process.exit(2); }
+let profileManifest;
+try { profileManifest = JSON.parse(fs.readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8').replace(/^\uFEFF/, '')); } catch (e) { console.error('no profile manifest in ' + dataRoot + ' (' + e.message + ')\n' + USAGE); process.exit(2); }
+const spec = profileManifest.ignoredSync ?? {};
 const token = (s) => String(s).replaceAll('{HOME}', home.replaceAll('\\', '/'));
 const roots = (values.root ?? spec.roots ?? []).map((r) => path.resolve(token(r)));
 const classes = values.class ?? spec.classes ?? 'ledger';
 const hosts = values.host ?? spec.runners?.hosts ?? [];
 if ((!values['no-collect'] && !roots.length) || !/^[\w,-]+$/.test(classes)) { console.error(USAGE); process.exit(2); }
 let rootsByHost;
-try { rootsByHost = runnerRoots(hosts, token(values['runner-root'] ?? spec.runners?.root ?? ''), { allowTilde: true }); } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
+try { rootsByHost = runnerRoots(hosts, values['runner-root'] ?? spec.runners?.root ?? profileManifest.skillLinks?.runners?.root, { allowTilde: true, expand: token }); } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
 
 const say = (...a) => console.log(new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }) + ' ' + a.join(' '));
 let failed = 0;

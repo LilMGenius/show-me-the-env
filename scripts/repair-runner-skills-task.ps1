@@ -38,15 +38,18 @@ if (-not $hosts.Count) {
 $log = Expand-Token $spec.log $manifest
 $hostExe = Join-Path $env:WINDIR 'System32\wscript.exe'
 $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
-$runnerArgs = @($hosts | ForEach-Object { '--host ' + (ConvertTo-PowerShellLiteral $_) }) + ('--root ' + (ConvertTo-PowerShellLiteral $runners.root))
+$rootSetting = $runners.PSObject.Properties.Match('root') | Select-Object -ExpandProperty Value
+$runnerArgs = @($hosts | ForEach-Object { '--host ' + (ConvertTo-PowerShellLiteral $_) })
+if ($rootSetting -is [string]) { $runnerArgs += '--root ' + (ConvertTo-PowerShellLiteral $rootSetting) }
 foreach ($name in 'exclude', 'plugins', 'install') {
     $flag = switch ($name) { 'plugins' { '--plugin ' } 'install' { '--install ' } default { '--exclude ' } }
     $runnerArgs += @($runners.PSObject.Properties.Match($name) | Select-Object -ExpandProperty Value | Where-Object { $_ } | ForEach-Object { $flag + (ConvertTo-PowerShellLiteral $_) })
 }
 $discover = $links.PSObject.Properties.Match('discover') | Select-Object -ExpandProperty Value
-if ($discover) {
+if ($discover -or $rootSetting -isnot [string]) {
     $runnerArgs += '--data-root ' + (ConvertTo-PowerShellLiteral (Get-ScheduledDataRoot))
-} else {
+}
+if (-not $discover) {
     $sources = @(Get-SkillLinkSources $manifest)
     $runnerArgs += if ($sources.Count) { $sources | ForEach-Object { '--source ' + (ConvertTo-PowerShellLiteral $_) } } else { '--no-sources' }
 }

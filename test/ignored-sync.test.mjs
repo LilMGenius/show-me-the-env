@@ -261,3 +261,21 @@ test('ignored sync shows independent host roots without connecting to the runner
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /lab-a:D:\/lab-a, lab-b:D:\/lab-b/);
 });
+
+test('ignored sync reads the same per-host roots as skill sync when there is no override', (t) => {
+  const profile = mkdtempSync(path.join(os.tmpdir(), 'agenv-ignored-shared-roots-'));
+  t.after(() => rmSync(profile, { recursive: true, force: true }));
+  const manifest = {
+    skillLinks: { runners: { root: { 'lab-a': 'D:/lab-a', 'lab-b': 'C:/lab-b' } } },
+    ignoredSync: { runners: { hosts: ['lab-a', 'lab-b'] } }
+  };
+  function plan() {
+    writeFileSync(path.join(profile, 'manifest.json'), JSON.stringify(manifest));
+    const r = spawnSync(process.execPath, [SCRIPT, '--data-root', profile, '--no-collect', '--dry-run'], { encoding: 'utf8', windowsHide: true });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return r.stdout;
+  }
+  assert.match(plan(), /lab-a:D:\/lab-a, lab-b:C:\/lab-b/);
+  manifest.ignoredSync.runners.root = 'E:/{HOST}';
+  assert.match(plan(), /lab-a:E:\/lab-a, lab-b:E:\/lab-b/);
+});

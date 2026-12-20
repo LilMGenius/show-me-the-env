@@ -22,6 +22,8 @@ For CPA, maintenance runs when the profile's resolved release or the target rele
 
 ## Lifecycle replay and skill links
 
+For runners on different drives, set `skillLinks.runners.root` to a map keyed by SSH alias, for example `{ "lab-a": "D:/lab-a", "lab-b": "C:/lab-b" }`. List every selected alias in the map. A login such as `operator@lab-a` uses the `lab-a` entry. The scheduled runner skill task reads the map from the profile. The ignored-file sync can use that same map when its own root is omitted. A literal path or a template such as `C:/{HOST}` remains valid, and `--root` still overrides the profile on the runner skill command.
+
 When a package update or rebuild fails after a successful install, treat package metadata and its executable payload as separate facts. Resolve the exact installed package and platform optional dependency, verify the executable exists and hash it before and after each lifecycle command, then replay the same installed artifact twice in a disposable prefix. A version banner or package.json entry does not prove payload integrity.
 
 If a recovery restores a version-matched executable, perform that restore immediately before the intended update or rebuild and verify the consumer afterward; a recovery run can consume the asset again. Redirect every npm home, config, cache, prefix and temporary path, hash the real user config before and after, and remove only the owned fixture. Record explicit exit codes and cleanup receipts. Keep provider, package-manager argument, and lifecycle payload failures as separate cases until the same call path proves a shared cause.
