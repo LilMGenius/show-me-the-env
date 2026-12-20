@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.132.4",
+      "tag": "v0.132.4",
+      "at": "2026-12-20T15:46:18+09:00",
+      "through": "d0b8dc6647a2ed338f332c7b346c586c76a78dc8",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "retire CLIProxyAPI and detect legacy proxy tasks",
+          "breaking": false,
+          "sha": "d0b8dc6647a2ed338f332c7b346c586c76a78dc8"
+        }
+      ]
+    },
+    {
       "version": "0.132.3",
       "tag": "v0.132.3",
       "at": "2026-12-20T15:32:39+09:00",
