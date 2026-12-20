@@ -1,6 +1,30 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.133.11": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "verify",
+          "subject": "live checks treated repo files as host requirements",
+          "breaking": false,
+          "bullets": [
+            "Keep repository checks in Repo mode and let the load plan compare profile files",
+            "Run proxy and LSP checks for selected services and tools"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "profile",
+          "subject": "Windows shell profile lacked a round-trip check",
+          "breaking": false,
+          "bullets": [
+            "Verify save and load follow each Windows user's Documents folder",
+            "Document reloading command definitions in a fresh PowerShell"
+          ]
+        }
+      ]
+    },
     "0.133.10": {
       "commits": [
         {

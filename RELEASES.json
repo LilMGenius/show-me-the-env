@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.133.11",
+      "tag": "v0.133.11",
+      "at": "2026-12-20T22:08:59+09:00",
+      "through": "7ff3de70f1f1b4a544355786b1b90f23a9c2ad3b",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "verify",
+          "subject": "live checks treated repo files as host requirements",
+          "breaking": false,
+          "sha": "7ff3de70f1f1b4a544355786b1b90f23a9c2ad3b"
+        }
+      ]
+    },
+    {
       "version": "0.133.10",
       "tag": "v0.133.10",
       "at": "2026-12-20T21:05:02+09:00",
