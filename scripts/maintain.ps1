@@ -35,8 +35,7 @@ function Invoke-Scope([string]$ScopeName, [scriptblock]$ScopeBody) {
 }
 
 # Which update route reaches each tool the profile pins, and the folder each adapter's winget package
-# installs into, read from the tool adapters by update-routes.mjs and kept for the run. The release the
-# CliProxyApi scope updates is passed as covered.
+# installs into, read from the tool adapters by update-routes.mjs and kept for the run.
 function Get-UpdateRoutes {
     if ($script:updateRoutes) { return $script:updateRoutes }
     $json = & node (Join-Path $PSScriptRoot 'update-routes.mjs') --data-root (Get-DataRoot) --covered 'cli-proxy-api' | Out-String
@@ -567,92 +566,9 @@ Invoke-Scope 'OpenCodex' {
 }
 
 Invoke-Scope 'CliProxyApi' {
-    $proxy = $manifest.PSObject.Properties['cliProxyApi']
-    if (-not $proxy -or -not $proxy.Value) { Write-Output 'cli-proxy-api: the profile does not select it'; return }
-    $activeHome = Get-CliProxyHome $manifest
-    # GitHub Releases API owns platform assets and SHA256 digest; never accept a missing digest.
-    # https://docs.github.com/rest/releases/assets
-    $repo = ([uri]$manifest.cliProxyApi.repo).AbsolutePath.Trim('/')
-    # An anonymous read shares GitHub's 60-an-hour address limit with every other tool on the machine, so a
-    # signed-in gh (or a token in the environment) reads it under the account's limit instead (measured
-    # 2026-12-13: 403 rate limit exceeded with 0 of 60 left while gh had 4,839 of 5,000).
-    $token = @($env:GH_TOKEN, $env:GITHUB_TOKEN) | Where-Object { $_ } | Select-Object -First 1
-    if (-not $token -and (Get-Command gh -ErrorAction SilentlyContinue)) { $token = @(& gh auth token 2>$null) | Where-Object { $_ -match '^\S+$' } | Select-Object -First 1 }
-    $headers = if ($token) { @{ Authorization = "Bearer $token" } } else { @{} }
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $headers -TimeoutSec 20
-    $version = $release.tag_name -replace '^v', ''
-    if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected stable release tag' }
-    $os = if ($IsWindows) { 'windows' } elseif ($IsMacOS) { 'darwin' } else { 'linux' }
-    $arch = switch ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture) { 'X64' { 'amd64' } 'Arm64' { 'aarch64' } default { throw 'Unsupported architecture' } }
-    $extension = if ($IsWindows) { 'zip' } else { 'tar.gz' }
-    $name = "CLIProxyAPI_${version}_${os}_${arch}.$extension"
-    $asset = @($release.assets | Where-Object name -eq $name)
-    if ($asset.Count -ne 1 -or $asset[0].digest -notmatch '^sha256:[a-fA-F0-9]{64}$') { throw 'Require one platform asset with publisher SHA256 digest' }
-    $binaryName = if ($IsWindows) { 'cli-proxy-api.exe' } else { 'cli-proxy-api' }
-    Write-Output "cli-proxy-api latest=$version activeHome=$activeHome pin=$(@($manifest.tools | Where-Object id -eq 'cli-proxy-api')[0].version)"
-    $destination = Join-Path (Get-LocalHome) "CLIProxyAPI_${version}_${os}_${arch}"
-    $config = Join-Path $destination 'config.yaml'
-    $activeConfig = Join-Path $activeHome 'config.yaml'
-    if (-not (Test-Path -LiteralPath $config -PathType Leaf) -and -not (Test-Path -LiteralPath $activeConfig -PathType Leaf)) {
-        throw 'CLIProxyAPI has no live config. Restore its config with agenv load or configure it before updating.'
+    if ($Scope -eq 'CliProxyApi' -or $manifest.PSObject.Properties['cliProxyApi']) {
+        Write-Output 'CLIProxyAPI is deprecated. Maintenance no longer downloads or starts it.'
     }
-    if ($Mode -eq 'Audit') {
-        $service = (Get-ProductManifest).tasks.cliProxyApi
-        if ($IsWindows) {
-            $task = Get-ScheduledTask -TaskPath $service.taskPath | Where-Object TaskName -eq $service.taskName
-            if ($task) { $task.Actions | Select-Object Execute, Arguments }
-            else { Write-Output ('CLIProxyAPI task is missing: ' + $service.taskName + '; Apply runs the service repair after updating.') }
-        }
-        return
-    }
-    $binary = Join-Path $destination $binaryName
-    & {
-        $stage = Join-Path ([IO.Path]::GetTempPath()) ('agenv-' + [guid]::NewGuid())
-        New-Item -ItemType Directory -Path $stage | Out-Null
-        $archive = Join-Path $stage $name
-        Invoke-WebRequest -Uri $asset[0].browser_download_url -OutFile $archive -TimeoutSec 60
-        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $asset[0].digest.Substring(7)) { throw 'Release SHA256 mismatch' }
-        $unpacked = Join-Path $stage 'unpacked'
-        New-Item -ItemType Directory -Path $unpacked | Out-Null
-        if ($IsWindows) { Expand-Archive -LiteralPath $archive -DestinationPath $unpacked }
-        else { & tar -xzf $archive -C $unpacked; if ($LASTEXITCODE -ne 0) { throw 'Archive extraction failed' } }
-        $publishedBinary = Join-Path $unpacked $binaryName
-        if (Test-Path -LiteralPath $binary) {
-            if ((Get-FileHash -LiteralPath $binary).Hash -ne (Get-FileHash -LiteralPath $publishedBinary).Hash) { throw 'Existing executable differs from verified publisher archive' }
-        } else {
-            New-Item -ItemType Directory -Path $destination -Force | Out-Null
-            Copy-Item -LiteralPath $publishedBinary -Destination $binary
-            if (-not $IsWindows) { & chmod +x $binary; if ($LASTEXITCODE -ne 0) { throw 'Executable permission failed' } }
-        }
-        Write-Output 'PASS: archive publisher SHA256 and installed executable bytes'
-    }
-    $banner = (& $binary -h 2>&1 | Out-String)
-    if ($banner -notmatch ('Version:\s*' + [regex]::Escape($version) + '\b')) { throw 'Executable version differs from release' }
-    if (-not (Test-Path -LiteralPath $config)) {
-        Copy-Item -LiteralPath $activeConfig -Destination $config
-    }
-    # Keep the active process until the user can release requests; replacing a path is not a restart.
-    # repair-service.ps1 starts the task from the profile's CLI_PROXY_API_HOME, which names the release
-    # folder, so this scope still moves that home and the pin together; both writes leave once the
-    # release folder gives way to the adapter's version pointer.
-    $manifestPath = Join-Path (Get-DataRoot) 'manifest.json'
-    $text = [IO.File]::ReadAllText($manifestPath)
-    $was = [regex]::Match($text, '("id":\s*"cli-proxy-api",\s*"version":\s*)"([^"]+)"')
-    $homeKey = if ($IsWindows) { 'CLI_PROXY_API_HOME' } else { 'CLI_PROXY_API_HOME_POSIX' }
-    $homeWas = [regex]::Match($text, '("' + $homeKey + '":\s*)"([^"]+)"')
-    if (-not $was.Success -or -not $homeWas.Success) { throw 'The profile has no cli-proxy-api pin or home to move' }
-    $text = $text.Remove($was.Index, $was.Length).Insert($was.Index, $was.Groups[1].Value + (ConvertTo-Json $version))
-    $homeWas = [regex]::Match($text, '("' + $homeKey + '":\s*)"([^"]+)"')
-    $text = $text.Remove($homeWas.Index, $homeWas.Length).Insert($homeWas.Index, $homeWas.Groups[1].Value + (ConvertTo-Json ('{HOME}/' + (Split-Path -Leaf $destination))))
-    if (-not $IsWindows) { $text = [regex]::Replace($text, '("CLI_PROXY_API_HOME":\s*"[^"]*CLIProxyAPI_)[0-9.]+(_)', '${1}' + $version + '${2}') }
-    # In-place write keeps a hardlinked manifest linked.
-    if ($text -ne [IO.File]::ReadAllText($manifestPath)) { [IO.File]::WriteAllText($manifestPath, $text) }
-    if ($IsWindows) { & (Join-Path $PSScriptRoot 'repair-service.ps1') }
-    else {
-        $env:CLI_PROXY_API_HOME = $destination
-        Write-Output "Activation pending: persist CLI_PROXY_API_HOME=$destination in the login environment and reconcile the platform service manager before restarting."
-    }
-    Write-Output 'Installation reconciled. Existing processes retain their binary until a controlled restart; old releases are retained for rollback.'
 }
 
 # Whatever scope ended a task's process and stopped before it could start the task again, the task starts here.

@@ -72,6 +72,14 @@ function fixture(t, role, tools) {
   return { dataRoot, home, env, local, preview };
 }
 
+test('load ignores the deprecated CLIProxyAPI tool pin in full and scoped plans', async (t) => {
+  const { preview } = fixture(t, 'Leader (workstation)', [{ id: 'cli-proxy-api', version: '8.1.23' }]);
+  for (const targets of [await preview(), await preview('--scope', 'settings')]) {
+    assert.ok(targets.includes(agent));
+    assert.ok(targets.every((target) => !target.includes('cli-proxy-api')));
+  }
+});
+
 test('runner load previews preserve WSL, Codex, Git signing, and CPA accounts while planning GnuPG agent settings', async (t) => {
   const { home, local, preview } = fixture(t, 'Runner (build)');
   const expected = [agent, 'git core.editor=example-editor'].sort();

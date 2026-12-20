@@ -27,6 +27,18 @@ function repair(t, config, mode) {
 
 const unmarked = 'model = "m"\r\nopenai_base_url = "http://127.0.0.1:10100/v1"\r\n\r\n[mcp_servers.x]\r\nurl = "u"\r\n';
 
+test('Desktop ownership reports the old CLI service task even with a healthy login entry', { skip: process.platform !== 'win32' }, () => {
+  const command = [
+    ". '" + script.replaceAll("'", "''") + "'",
+    "function Get-OpenCodexDesktopLogin { @{ Registered = $true; TargetExists = $true; Enabled = $true; Command = 'Desktop' } }",
+    "function Get-ScheduledTask { @{ TaskName = 'opencodex-proxy'; Actions = @(@{ Execute = 'wscript.exe'; Arguments = 'opencodex-service-launcher.vbs' }) } }",
+    "Repair-OpenCodexStartup -Mode Audit -Port 10100 -DesktopExecutable x.exe -DesktopOwnsRuntime",
+  ].join('\n');
+  assert.throws(() => execFileSync('pwsh', ['-NoProfile', '-Command', command], {
+    encoding: 'utf8', windowsHide: true, stdio: 'pipe',
+  }), /still registered alongside Desktop startup/);
+});
+
 test('audit fails a route to the opencodex port that lost its marker and leaves the file', (t) => {
   const { after, failed } = repair(t, unmarked, 'Audit');
   assert.match(failed ?? '', /lacks the OpenCodex marker/);

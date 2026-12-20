@@ -16,7 +16,7 @@ On Windows, `Winget` upgrades every package winget tracks, one at a time as `win
 
 `Packages` runs each profile package list's manager over every package it holds: `uv tool upgrade --all`, `rustup update`, `choco upgrade all -y`, `dotnet tool update --global --all` and `pnpm update --global --latest`. bun's global tree belongs to `Npm` and winget's list to `Winget`, and a list whose manager is missing, or which no command here updates (conda environments, recreated from their exported files), fails the scope by name. `Plugins` checks the profile's marketplace choices against each host's actual registrations before updating. It refreshes installed Claude plugins and Codex Git marketplaces named in `codexPlugins.followBranch`, as [Codex drift recovery](./MAINTENANCE.md#codex-drift-recovery) describes. It runs `skillInstall.update` when the global skills lock has entries. Missing registrations, plugins and skill inventory are reported for profile restore.
 
-For CPA, maintenance checks the configuration at the profile's resolved release path and the target release before downloading. Apply leaves an existing target configuration alone and copies the resolved configuration when the target has none. The service repair registers its task on Windows. Previous release directories stay available for rollback.
+CLIProxyAPI is deprecated. Profile load keeps its saved settings readable and skips the legacy tool pin. Maintenance leaves existing installations alone and reports deprecation without downloading or activating a release. Remove the legacy pin and service selection from profiles that have retired it.
 
 ## Lifecycle replay and skill links
 

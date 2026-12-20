@@ -65,6 +65,15 @@ function Get-OpenCodexDesktopLogin {
     }
 }
 
+function Get-OpenCodexLegacyTask {
+    Get-ScheduledTask -TaskPath '\' | Where-Object {
+        $_.TaskName -eq 'opencodex-proxy' -and @($_.Actions | Where-Object {
+            [IO.Path]::GetFileName([string]$_.Execute) -ieq 'wscript.exe' -and
+                ([string]$_.Arguments).IndexOf('opencodex-service-launcher.vbs', [StringComparison]::OrdinalIgnoreCase) -ge 0
+        }).Count
+    }
+}
+
 # Audit reports both; Apply restores the marker. The login entry is the desktop app's own setting, so a
 # missing or disabled one is reported with where to turn it on, never written here.
 function Repair-OpenCodexStartup {
@@ -85,6 +94,9 @@ function Repair-OpenCodexStartup {
         $login = Get-OpenCodexDesktopLogin -Executable $DesktopExecutable
         if ($login.Registered -and $login.TargetExists -and $login.Enabled) { Write-Output ('opencodex desktop starts at login: ' + $login.Command) }
         else { $problems.Add('OpenCodex Desktop does not start at login (registered=' + $login.Registered + ', target=' + $login.TargetExists + ', enabled=' + $login.Enabled + '); turn on Start at Login in the OpenCodex menu') }
+        if (Get-OpenCodexLegacyTask) {
+            $problems.Add('The OpenCodex CLI task \opencodex-proxy is still registered alongside Desktop startup. Remove the legacy task before starting Desktop.')
+        }
     }
     if ($problems.Count) { throw ($problems -join '; ') }
 }
