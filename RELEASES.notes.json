@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.134.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "missing tools failed update checks",
+          "breaking": false,
+          "bullets": [
+            "Report absent selected tools for profile restore in Audit and Apply",
+            "Keep discovery failures distinct and cover both outcomes in the launcher suite"
+          ]
+        }
+      ]
+    },
     "0.134.2": {
       "commits": [
         {

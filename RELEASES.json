@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.134.3",
+      "tag": "v0.134.3",
+      "at": "2026-12-21T04:16:32+09:00",
+      "through": "9dca880d185791e1041896e9df164c0d134619a7",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "missing tools failed update checks",
+          "breaking": false,
+          "sha": "9dca880d185791e1041896e9df164c0d134619a7"
+        }
+      ]
+    },
+    {
       "version": "0.134.2",
       "tag": "v0.134.2",
       "at": "2026-12-21T01:06:33+09:00",
