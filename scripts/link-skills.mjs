@@ -28,7 +28,7 @@ async function linkBeside(op) {
   const staging = path.join(path.dirname(path.dirname(op.directory)), 'skill-link-staging.local');
   await fs.mkdir(staging, { recursive: true });
   const beside = path.join(staging, path.basename(op.directory) + '-' + process.pid);
-  await fs.symlink(op.skill, beside, 'junction');
+  await fs.symlink(op.linkTarget, beside, 'junction');
   if (await fs.realpath(beside) !== op.skill) { await fs.rmdir(beside); throw new Error(`Identity check failed: ${beside}`); }
   return { beside, staging };
 }
@@ -50,7 +50,7 @@ async function checkJunction(directory, skill) {
     await fs.readFile(path.join(directory, 'SKILL.md'));
     return 'ready';
   } catch (e) {
-    if (e.code !== 'UNKNOWN' || await linkDestination(directory) !== skill) throw e;
+    if (e.code !== 'UNKNOWN' || await fs.realpath(await linkDestination(directory)) !== skill) throw e;
     await fs.readFile(path.join(skill, 'SKILL.md'));
     return 'unreadable';
   }
@@ -106,17 +106,25 @@ async function removeLinkEntry(link) {
 async function planLinks({ sources, targets, junctionMode, prune, skip = [], pruneRoots = [], excludedSkills = new Set(), isolate = false }) {
   const operations = [];
   const conflicts = [];
-  const real = isolate ? [] : await Promise.all(sources.map(s => fs.realpath(path.resolve(s))));
-  if (isolate) for (const s of sources) { try { real.push(await fs.realpath(path.resolve(s))); } catch (e) { conflicts.push(`${s}: ${e.message}`); } }
+  // Junctions retain the configured path across a root migration. All identity checks use the resolved directory.
+  const roots = [];
+  for (const s of sources) {
+    const requested = path.resolve(s);
+    try { roots.push({ requested, source: await fs.realpath(requested) }); }
+    catch (e) { if (!isolate) throw e; conflicts.push(`${s}: ${e.message}`); }
+  }
   let skills = [];
-  for (const source of real) {
+  for (const { source, requested } of roots) {
     try {
       const git = args => execFileSync('git', args, { cwd: source, encoding: 'utf8', windowsHide: true }).trim();
       const repo = await fs.realpath(git(['rev-parse', '--show-toplevel']));
       const tracked = new Set(git(['ls-files', '-z', '--full-name']).split('\0'));
       const found = await findSkills(source);
       if (!found.length) throw new Error(`No skill found: ${source}`);
-      for (const skill of found) if (!skip.includes(path.basename(skill))) skills.push({ skill, source, repo, tracked });
+      for (const skill of found) if (!skip.includes(path.basename(skill))) {
+        const linkTarget = junctionMode && process.platform === 'win32' ? path.join(requested, path.relative(source, skill)) : skill;
+        skills.push({ skill, linkTarget, source, repo, tracked });
+      }
     } catch (e) { if (!isolate) throw e; conflicts.push(e.message); }
   }
   const names = new Map();
@@ -131,7 +139,7 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
     names.set(name, skill);
   }
   skills = skills.filter(({ skill }) => names.get(path.basename(skill)) === skill);
-  for (const { skill, source, repo, tracked } of skills) {
+  for (const { skill, linkTarget, source, repo, tracked } of skills) {
     try {
       const members = await files(skill, repo, tracked);
       // A directory link serves the folder whatever its git state, so a skill being written is
@@ -139,7 +147,7 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
       if (!junctionMode && !members.includes(path.join(skill, 'SKILL.md'))) throw new Error(`SKILL.md must be tracked: ${skill}`);
       for (const target of targets) {
         const directory = path.join(target, path.basename(skill));
-        if (directory === skill || source.startsWith(directory + path.sep)) throw new Error('Destination overlaps source');
+        if (directory === skill || source.startsWith(directory + path.sep) || directory === linkTarget || linkTarget.startsWith(directory + path.sep)) throw new Error('Destination overlaps source');
         const dirInfo = await lstat(directory);
         // A hard link cannot cross filesystems; say so before anything is written, instead of
         // failing halfway or falling back to a copy that would not follow the source.
@@ -156,7 +164,7 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
             const state = await checkJunction(directory, skill);
             if (state === 'ready') continue;
             if (state === 'unreadable') {
-              operations.push({ kind: 'junction', directory, skill, existing: true, repair: true });
+              operations.push({ kind: 'junction', directory, skill, linkTarget, existing: true, repair: true });
               continue;
             }
             if (state === 'foreign') {
@@ -164,7 +172,7 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
               conflicts.push(`Directory points elsewhere: ${directory} -> ${await fs.realpath(directory)}`);
               continue;
             }
-            operations.push({ kind: 'relink', directory, skill });
+            operations.push({ kind: 'relink', directory, skill, linkTarget });
             continue;
           }
           // A real directory of the same name is replaced only when it is an exact copy of this
@@ -178,7 +186,7 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
             for (const rel of installedFiles) if (same && (!expected.has(rel) || !(await fs.readFile(path.join(skill, rel))).equals(await fs.readFile(path.join(directory, rel))))) same = false;
             if (!same) { conflicts.push(`Kept a directory this source did not create: ${directory}`); continue; }
           }
-          operations.push({ kind: 'junction', directory, skill, existing: Boolean(dirInfo) });
+          operations.push({ kind: 'junction', directory, skill, linkTarget, existing: Boolean(dirInfo) });
           continue;
         }
         if (dirInfo?.isSymbolicLink()) {
@@ -209,6 +217,7 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
   // such a link when it named a source, another target root or a root sources are discovered under.
   // An explicit repository exclusion also retires links that still point to its skill folders.
   if (prune) {
+    const managed = [...roots.flatMap(({ source, requested }) => [source, requested]), ...targets, ...pruneRoots];
     const within = (p, roots) => roots.some(root => p === root || p.toLowerCase().startsWith(root.toLowerCase() + path.sep));
     for (const target of targets) {
       let entries = [];
@@ -219,7 +228,7 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
         const pointed = await linkDestination(directory);
         if (excludedSkills.has(linkKey(pointed)) && linkKey(path.basename(pointed)) === linkKey(item.name)) {
           operations.push({ kind: 'exclude', directory, pointed });
-        } else if (within(pointed, [...real, ...targets, ...pruneRoots]) && !await exists(directory)) {
+        } else if (within(pointed, managed) && !await exists(directory)) {
           operations.push({ kind: 'prune', directory, pointed });
         }
       }
@@ -232,21 +241,22 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
   // leaves it, since it is no link. A name nothing holds stays free, and a folder of that name
   // holding anything else is someone's and stays as it is.
   if (junctionMode) {
-    for (const { skill } of skills) {
+    for (const { skill, linkTarget } of skills) {
       for (const { name: former, folder } of formerNames(await fs.readFile(path.join(skill, 'SKILL.md'), 'utf8'))) {
         const scripts = path.resolve(skill, folder);
+        const destination = path.resolve(linkTarget, folder);
         if (names.has(former) || !(await exists(scripts))) continue;
         for (const target of targets) {
           const directory = path.join(target, former);
           const info = await lstat(directory);
           if (!info) continue;
-          if (operations.some((op) => op.kind === 'prune' && op.directory === directory)) { operations.push({ kind: 'redirect', directory, scripts }); continue; }
+          if (operations.some((op) => op.kind === 'prune' && op.directory === directory)) { operations.push({ kind: 'redirect', directory, scripts, destination }); continue; }
           if (info.isSymbolicLink()) continue;
           const link = path.join(directory, 'scripts');
           const entries = await fs.readdir(directory);
           if (entries.length !== 1 || entries[0] !== 'scripts' || !(await lstat(link))?.isSymbolicLink()) continue;
           if (await exists(link) && await fs.realpath(link) === scripts) continue;
-          operations.push({ kind: 'redirect', directory, scripts, existing: true });
+          operations.push({ kind: 'redirect', directory, scripts, destination, existing: true });
         }
       }
     }
@@ -276,7 +286,7 @@ async function applyOne(op) {
     const link = path.join(op.directory, 'scripts');
     await fs.mkdir(op.directory, { recursive: true });
     if (op.existing) await removeLinkEntry(link);
-    await fs.symlink(op.scripts, link, 'junction');
+    await fs.symlink(op.destination, link, 'junction');
     if (await fs.realpath(link) !== op.scripts) throw new Error(`Identity check failed: ${link}`);
     console.log(`Redirected former name: ${link} -> ${op.scripts}`);
     return;
@@ -303,7 +313,7 @@ async function applyOne(op) {
     } catch (error) {
       if (backup) {
         const current = await lstat(op.directory);
-        if (current?.isSymbolicLink() && await linkDestination(op.directory) === op.skill) await removeLinkEntry(op.directory);
+        if (current?.isSymbolicLink() && await linkDestination(op.directory) === op.linkTarget) await removeLinkEntry(op.directory);
         if (!await lstat(op.directory)) await fs.rename(backup, op.directory);
       }
       throw error;

@@ -88,22 +88,28 @@ function originOf(dir, env) {
 function runtimeCheckout(checkout, roots, alerts) {
   const name = path.basename(checkout);
   const linked = (dir, common) => {
-    const gitFile = path.join(dir, '.git');
-    if (!here(gitFile) || !lstatSync(gitFile).isFile()) return false;
-    const line = readFileSync(gitFile, 'utf8').trim();
-    if (!line.startsWith('gitdir: ')) return false;
-    const gitDir = path.resolve(dir, line.slice(8));
-    const expected = path.join(common, 'worktrees');
-    return existsSync(expected) && existsSync(path.join(gitDir, 'HEAD')) &&
-      path.relative(realpathSync.native(expected), realpathSync.native(path.dirname(gitDir))) === '';
+    try {
+      const gitFile = path.join(dir, '.git');
+      if (!lstatSync(gitFile, { throwIfNoEntry: false })?.isFile()) return null;
+      const line = readFileSync(gitFile, 'utf8').trim();
+      if (!line.startsWith('gitdir: ')) return null;
+      const gitDir = path.resolve(dir, line.slice(8));
+      const expected = realpathSync.native(path.join(common, 'worktrees'));
+      if (path.relative(expected, realpathSync.native(path.dirname(gitDir))) !== '' || !existsSync(path.join(gitDir, 'HEAD'))) return null;
+      return realpathSync.native(dir);
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+      throw error;
+    }
   };
-  const deployments = new Set();
+  const deployments = new Map();
   for (const root of roots) {
     const dir = path.join(root, 'skill-src', name);
-    if (linked(dir, path.join(root, name + '.git'))) deployments.add(realpathSync.native(dir));
+    const identity = linked(dir, path.join(root, name + '.git'));
+    if (identity && !deployments.has(identity)) deployments.set(identity, dir);
   }
   if (deployments.size > 1) {
-    alerts.push({ kind: 'ambiguous', checkouts: [...deployments], message: name + ' has multiple local deployments. Set skillLinks.runners.localRoot to select one.' });
+    alerts.push({ kind: 'ambiguous', checkouts: [...deployments.values()], message: name + ' has multiple local deployments. Set skillLinks.runners.localRoot to select one.' });
     return null;
   }
   if (deployments.size) return deployments.values().next().value;
