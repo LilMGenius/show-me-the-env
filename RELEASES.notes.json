@@ -1,6 +1,24 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.132.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "support",
+          "subject": "cite the Vercel adapter revision",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "refactor",
+          "scope": "core",
+          "subject": "give profiles and transfers explicit owners",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.132.1": {
       "commits": [
         {

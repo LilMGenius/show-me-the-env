@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.132.2",
+      "tag": "v0.132.2",
+      "at": "2026-12-20T15:17:34+09:00",
+      "through": "4e4a9763333189dd69c35f0be869d1c055d65c1d",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "support",
+          "subject": "cite the Vercel adapter revision",
+          "breaking": false,
+          "sha": "4e4a9763333189dd69c35f0be869d1c055d65c1d"
+        }
+      ]
+    },
+    {
       "version": "0.132.1",
       "tag": "v0.132.1",
       "at": "2026-12-20T14:42:32+09:00",
