@@ -1,0 +1,5 @@
+interface:
+  display_name: "Backup Files and Sessions"
+  short_description: "Verify an offline file and session backup"
+
+  default_prompt: "Use $backup to pack and verify selected files or session history."

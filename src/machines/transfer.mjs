@@ -46,6 +46,56 @@ function skip(rel) {
   return null;
 }
 
+// Session bundles admit only known history files. Credentials and per-client settings stay outside the bundle.
+const sessionRoots = { codex: '.codex', claude: '.claude' };
+
+function sessionEntry(rel, directory) {
+  const [root, store, ...tail] = parts(rel);
+  const basename = tail.at(-1) ?? store;
+  if (skip(tail.join('/') || 'entry')) return false;
+  if (directory && !store) return Object.values(sessionRoots).includes(root);
+  if (root === '.codex') {
+    if (store === 'sessions' || store === 'archived_sessions') {
+      return directory || /^rollout-.*\.jsonl(?:\.zst)?$/i.test(basename);
+    }
+    return !directory && !tail.length && /^(?:state_\d+\.sqlite|thread_history_\d+\.sqlite|session_index\.jsonl|history\.jsonl)$/.test(store);
+  }
+  if (root === '.claude') {
+    if (store === 'projects' || store === 'transcripts') return directory || /\.jsonl(?:\.zst)?$/i.test(basename);
+    return !directory && !tail.length && store === 'history.jsonl';
+  }
+  return false;
+}
+
+function sessionSkip(rel, directory) {
+  return sessionEntry(rel, directory) ? null : 'outside selected session records';
+}
+
+async function sqliteSources(home, roots) {
+  if (!roots.includes('.codex')) return new Map();
+  const root = under(home, '.codex');
+  const paths = fs.readdirSync(root).filter(name => /^(?:state|thread_history)_\d+\.sqlite$/.test(name)).sort();
+  if (!paths.length) return new Map();
+  const { DatabaseSync, backup } = await import('node:sqlite');
+  if (typeof backup !== 'function') throw new UsageError('Codex session snapshots with SQLite require Node 22.16 or later.');
+  const readers = new Map();
+  try {
+    for (const name of paths) {
+      const rel = '.codex/' + name;
+      const source = under(home, rel);
+      if (!nodeAt(source)?.isFile()) throw new Error('Invalid session database.');
+      const db = new DatabaseSync(source, { readOnly: true });
+      const reader = { db, backup, version: null };
+      readers.set(rel, reader);
+      reader.version = db.prepare('PRAGMA data_version').get().data_version;
+    }
+    return readers;
+  } catch (error) {
+    for (const { db } of readers.values()) db.close();
+    throw error;
+  }
+}
+
 function nodeAt(file) {
   const st = fs.lstatSync(file, { throwIfNoEntry: false });
   if (st?.isSymbolicLink() || (st?.isFile() && st.nlink !== 1)) throw new UsageError('Links are not allowed in transfer paths.');
@@ -90,12 +140,16 @@ function place(src, dest, sha, mtime) {
   if (Number.isFinite(mtime)) fs.utimesSync(dest, new Date(), new Date(mtime));
 }
 
-function pack(home, folder, roots) {
+async function pack(home, folder, roots, sessions = false) {
   home = localFolder(home);
   const dir = localFolder(folder, true);
   if (!roots?.length) throw new UsageError('Select at least one folder with --root.');
+  if (sessions) roots = roots.map(kind => {
+    if (!Object.hasOwn(sessionRoots, kind)) throw new UsageError('Select codex or claude with --root.');
+    return sessionRoots[kind];
+  });
   const selected = roots.map(rel => {
-    if (skip(rel)) throw new UsageError('This folder is excluded from offline transfers.');
+    if (!sessions && skip(rel)) throw new UsageError('This folder is excluded from offline transfers.');
     const src = under(home, rel);
     if (!nodeAt(src)?.isDirectory() || contains(src, dir)) throw new UsageError('Select an existing folder separate from the transfer.');
     return src;
@@ -109,41 +163,64 @@ function pack(home, folder, roots) {
   fs.mkdirSync(reports);
   const log = path.join(reports, 'records.jsonl');
   const fd = fs.openSync(log, 'wx');
-  const result = { format: 1, files: 0, bytes: 0, copied: 0, same: 0, excluded: 0, errors: 0, conflicts: 0 };
+  const result = { format: 1, ...(sessions ? { kind: 'sessions' } : {}), files: 0, bytes: 0, copied: 0, same: 0, excluded: 0, errors: 0, conflicts: 0 };
   const record = row => fs.writeSync(fd, JSON.stringify(row) + '\n');
   function exclude(reason) {
     result.excluded++;
     record({ skip: reason });
   }
-  function visit(rel) {
-    const reason = skip(rel);
-    if (reason) return exclude(reason);
+  const readers = new Map();
+  async function visit(rel) {
     const src = path.join(home, rel);
-    const st = fs.lstatSync(src);
-    if (st.isDirectory()) {
+    const st = sessions ? fs.lstatSync(src) : null;
+    const reason = sessions ? sessionSkip(rel, st.isDirectory()) : skip(rel);
+    if (reason) return exclude(reason);
+    const source = st ?? fs.lstatSync(src);
+    if (source.isDirectory()) {
       const children = fs.readdirSync(src).sort();
       if (!children.length) {
         fs.mkdirSync(under(data, rel, true));
         record({ rel, directory: true });
       }
-      for (const child of children) visit(rel + '/' + child);
+      for (const child of children) await visit(rel + '/' + child);
       return;
     }
-    if (!st.isFile() || st.nlink !== 1) return exclude('link or special file');
-    const sha = checksum(src, true);
-    if (!sha) return exclude('private');
-    place(src, under(data, rel, true), sha, st.mtimeMs);
-    const after = nodeAt(src);
-    if (after.size !== st.size || after.mtimeMs !== st.mtimeMs) throw new Error('Source changed during transfer.');
+    if (!source.isFile() || source.nlink !== 1) return exclude('link or special file');
+    const snapshot = readers.get(rel);
+    if (sessions && /^\.codex\/(?:state|thread_history)_\d+\.sqlite$/.test(rel) && !snapshot) {
+      throw new Error('Session database appeared during transfer.');
+    }
+    const srcDigest = snapshot ? null : checksum(src, !sessions);
+    if (!snapshot && !srcDigest) return exclude('private');
+    const dest = under(data, rel, true);
+    if (snapshot) {
+      // SQLite's online backup combines the database and WAL into a standalone database.
+      fs.closeSync(fs.openSync(dest, 'wx'));
+      await snapshot.backup(snapshot.db, dest);
+    } else {
+      place(src, dest, srcDigest, source.mtimeMs);
+      const after = nodeAt(src);
+      if (after.size !== source.size || after.mtimeMs !== source.mtimeMs) throw new Error('Source changed during transfer.');
+    }
+    const size = fs.statSync(dest).size;
     result.files++;
     result.copied++;
-    result.bytes += st.size;
-    record({ rel, sha, size: st.size, mtime: st.mtimeMs });
+    result.bytes += size;
+    record({ rel, sha: srcDigest ?? checksum(dest), size, mtime: source.mtimeMs });
   }
   try {
-    for (const rel of roots) visit(rel);
+    if (sessions) {
+      for (const [rel, reader] of await sqliteSources(home, roots)) readers.set(rel, reader);
+    }
+    for (const rel of roots) await visit(rel);
+    for (const { db, version } of readers.values()) {
+      if (db.prepare('PRAGMA data_version').get().data_version !== version) throw new Error('Session database changed during transfer.');
+    }
     fs.fsyncSync(fd);
-  } finally { fs.closeSync(fd); }
+  } finally {
+    fs.closeSync(fd);
+    for (const { db } of readers.values()) db.close();
+  }
   result.digest = checksum(log);
   fs.writeFileSync(path.join(reports, 'receipt.json'), JSON.stringify(result, null, 2) + '\n', { flag: 'wx' });
   return result;
@@ -161,7 +238,9 @@ async function check(folder, out, approve) {
   if (receipt.format !== 1 || receipt.errors !== 0 || receipt.conflicts !== 0 || checksum(log) !== receipt.digest) {
     throw new Error('Incomplete or changed inventory.');
   }
-  const result = { files: 0, bytes: 0, same: 0, missing: 0, copied: 0, conflicts: 0, excluded: 0, digest: receipt.digest };
+  if (receipt.kind !== undefined && receipt.kind !== 'sessions') throw new Error('Unknown transfer kind.');
+  const sessions = receipt.kind === 'sessions';
+  const result = { ...(sessions ? { kind: receipt.kind } : {}), files: 0, bytes: 0, same: 0, missing: 0, copied: 0, conflicts: 0, excluded: 0, digest: receipt.digest };
   const pending = [];
   const seen = new Set();
   const rows = createInterface({ input: fs.createReadStream(log), crlfDelay: Infinity });
@@ -169,13 +248,13 @@ async function check(folder, out, approve) {
     const row = JSON.parse(line);
     if (row.skip) { result.excluded++; continue; }
     const { rel, sha, size, directory } = row;
-    if (skip(rel)) throw new UsageError('Excluded path in transfer inventory.');
+    if (sessions ? sessionSkip(rel, directory === true) : skip(rel)) throw new UsageError('Excluded path in transfer inventory.');
     const key = process.platform === 'win32' ? rel.toLowerCase() : rel;
     if (seen.has(key) || row.error || (directory !== undefined && directory !== true)) throw new Error('Invalid transfer record.');
     seen.add(key);
     const src = under(data, rel);
     const st = nodeAt(src);
-    if (directory ? !st?.isDirectory() : !st?.isFile() || st.size !== size || !sha || checksum(src, true) !== sha) {
+    if (directory ? !st?.isDirectory() : !st?.isFile() || st.size !== size || !sha || checksum(src, !sessions) !== sha) {
       throw new Error('Invalid transfer payload.');
     }
     if (!directory) { result.files++; result.bytes += size; }
@@ -209,15 +288,16 @@ async function check(folder, out, approve) {
 }
 
 export async function transfer(values, home, [verb, folder, ...extra]) {
-  const options = { pack: ['root'], verify: [], restore: ['out', 'approve'] };
+  const options = { pack: ['root'], 'pack-sessions': ['root'], verify: [], restore: ['out', 'approve'] };
   if (!folder || extra.length || !Object.hasOwn(options, verb)
     || Object.keys(values).some(k => k !== 'json' && !options[verb].includes(k))
     || (verb === 'restore' && !values.out)) {
-    throw new UsageError('Use machine transfer pack <folder> --root <relative folder>, verify <folder>, or restore <folder> --out <destination> [--approve <digest>].');
+    throw new UsageError('Use machine transfer pack <folder> --root <relative folder>, pack-sessions <folder> --root <codex|claude>, verify <folder>, or restore <folder> --out <destination> [--approve <digest>].');
   }
   let result;
   try {
-    result = verb === 'pack' ? pack(home, folder, values.root) : await check(folder, values.out, values.approve);
+    result = verb === 'pack' || verb === 'pack-sessions'
+      ? await pack(home, folder, values.root, verb === 'pack-sessions') : await check(folder, values.out, values.approve);
   } catch (e) {
     if (e instanceof UsageError) throw e;
     throw new UsageError('Offline transfer failed. Check the source and inventory (' + (e.code ?? 'integrity check') + ').', EXIT.failure);
@@ -229,6 +309,6 @@ export async function transfer(values, home, [verb, folder, ...extra]) {
   ];
   if (verb === 'restore') lines.push(result.same + ' unchanged, ' + result.missing + ' missing, ' + result.copied + ' restored');
   if (review) lines.push('Review the destination, then repeat with --approve ' + result.approval);
-  return { status: review ? 'needs-approval' : verb === 'pack' || result.copied ? 'changed' : 'satisfied',
+  return { status: review ? 'needs-approval' : verb === 'pack' || verb === 'pack-sessions' || result.copied ? 'changed' : 'satisfied',
     exitCode: review ? EXIT.userAction : EXIT.ok, ...result, lines };
 }

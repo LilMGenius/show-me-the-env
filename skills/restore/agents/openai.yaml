@@ -1,0 +1,5 @@
+interface:
+  display_name: "Restore Files and Sessions"
+  short_description: "Restore verified files and session history"
+
+  default_prompt: "Use $restore to verify the bundle and preview the original destination paths."

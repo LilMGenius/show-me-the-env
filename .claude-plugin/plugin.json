@@ -29,6 +29,8 @@
     "./skills/init",
     "./skills/save",
     "./skills/load",
+    "./skills/backup",
+    "./skills/restore",
     "./skills/attach",
     "./skills/patch",
     "./skills/contribute"
