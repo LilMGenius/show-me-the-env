@@ -548,6 +548,36 @@ test('the Windows launcher starts an agenv task again after the hand-off ends it
 });
 
 
+test('a detached Windows launcher runs the current npm package launcher', { skip: !windows }, (t) => {
+  const s = launcherRoot(t, LAUNCHER.windows);
+  const installed = path.join(s.root, 'node_modules', 'show-me-the-env');
+  mkdirSync(path.dirname(installed), { recursive: true });
+  mkdirSync(installed);
+  for (const folder of ['launchers', 'scripts', 'bin']) mkdirSync(path.join(installed, folder));
+  copyFileSync(path.join(s.root, 'manifest.json'), path.join(installed, 'manifest.json'));
+  writeFileSync(path.join(installed, 'package.json'), JSON.stringify({ name: 'show-me-the-env' }));
+  copyFileSync(path.join(s.root, 'scripts', 'maintain.ps1'), path.join(installed, 'scripts', 'maintain.ps1'));
+  const detached = path.join(s.root, 'desktop', 'detached');
+  mkdirSync(detached);
+  const desktop = path.join(detached, path.basename(LAUNCHER.windows));
+  const batch = readFileSync(path.join(app, LAUNCHER.windows), 'utf8');
+  writeFileSync(desktop, batch);
+  writeFileSync(path.join(installed, LAUNCHER.windows), batch.replace(/#PS\r?\n/, "#PS\nWrite-Host 'Current npm launcher'\n"));
+  const fakeBin = path.join(s.root, 'fake-bin');
+  mkdirSync(fakeBin);
+  writeFileSync(path.join(fakeBin, 'npm.cmd'), '@echo %AGENV_TEST_NPM_ROOT%\r\n@exit /b 0\r\n');
+  const command = batch.match(/^"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "(.+)"\r?$/m)[1];
+  const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const r = spawnSync(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], {
+    input: 'n\r\n', encoding: 'utf8', windowsHide: true, timeout: 120_000,
+    env: { ...s.env, AGENV_LAUNCHER: desktop, AGENV_TEST_NPM_ROOT: path.dirname(installed), PATH: fakeBin + ';' + process.env.PATH },
+  });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /Current npm launcher/);
+  assert.match(r.stdout, /Maintenance log:/);
+  assert.deepEqual(s.calls(), ['maintain Audit stop=False handoff=False data=' + path.join(s.root, 'profile')]);
+});
+
 test('the macOS and Linux launcher previews, asks, applies and previews a save from a checkout', { skip: windows }, (t) => {
   const s = launcherRoot(t, LAUNCHER.posix);
   const run = (input) => spawnSync('bash', [path.join(s.root, LAUNCHER.posix)], { input, encoding: 'utf8', timeout: 120_000, env: s.env });

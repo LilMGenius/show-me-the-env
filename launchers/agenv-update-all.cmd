@@ -28,7 +28,34 @@ $self = $env:AGENV_LAUNCHER
 $drive = [IO.Path]::GetPathRoot($self).TrimEnd('\')
 $names = @($self) + @(& fsutil hardlink list $self 2>$null | Where-Object { $_ } | ForEach-Object { $drive + $_.Trim() })
 $root = $names | ForEach-Object { Split-Path -Parent (Split-Path -Parent $_) } | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ 'scripts\maintain.ps1')) } | Select-Object -First 1
-if (-not $root) { Write-Host 'This file is no longer a link to an agenv install: an update or checkout that rewrites it severs the Desktop hardlink. Relink it with agenv load, or from a checkout with pwsh -File scripts/copy-desktop-launchers.ps1.'; exit 1 }
+if (-not $root) {
+    # npm can replace the package file while the Desktop still holds its previous inode.
+    # Let the current installed launcher own the update, including its prompts and log.
+    $npm = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($npm) {
+        $modules = (& $npm.Source root -g 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0 -and [IO.Path]::IsPathRooted($modules)) {
+            $installed = Join-Path $modules 'show-me-the-env'
+            $packageFile = Join-Path $installed 'package.json'
+            $launcher = Join-Path $installed 'launchers\agenv-update-all.cmd'
+            if ((Test-Path -LiteralPath $packageFile -PathType Leaf) -and (Test-Path -LiteralPath $launcher -PathType Leaf) -and
+                (Test-Path -LiteralPath (Join-Path $installed 'scripts\maintain.ps1') -PathType Leaf) -and
+                -not [string]::Equals($launcher, $self, [StringComparison]::OrdinalIgnoreCase)) {
+                $package = Get-Content -LiteralPath $packageFile -Raw -Encoding UTF8 | ConvertFrom-Json
+                $script = [IO.File]::ReadAllText($launcher)
+                $marker = $script.LastIndexOf('#' + 'PS')
+                if ($package.name -eq 'show-me-the-env' -and $marker -ge 0) {
+                    Write-Host ('Using the installed agenv launcher: ' + $launcher)
+                    $env:AGENV_LAUNCHER = $launcher
+                    & ([scriptblock]::Create($script.Substring($marker + 3)))
+                    exit $LASTEXITCODE
+                }
+            }
+        }
+    }
+    Write-Host 'The Desktop launcher has lost its link to agenv. No current npm install was found. Relink it with agenv load, or from a checkout with pwsh -File scripts/copy-desktop-launchers.ps1.'
+    exit 1
+}
 $product = Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 # The profile: the folder the product's data-root variable names, else the snapshot repository agenv save makes by default.
 $dataRoot = [Environment]::GetEnvironmentVariable($product.dataRootVariable)
