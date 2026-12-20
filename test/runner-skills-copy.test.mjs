@@ -5,7 +5,7 @@
 // here passes the flag maintain.ps1 -Scope Npm updates with; the README's registry line allows the package by name instead.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -56,7 +56,20 @@ test('an npm global install as maintain.ps1 runs it brings an older task copy to
   const launcherSource = path.join(ROOT, 'launchers', 'agenv-update-all.cmd');
   const cpa = path.join(desktop, 'cli-proxy-api-start.cmd');
   mkdirSync(desktop);
-  writeFileSync(launcher, readFileSync(launcherSource));
+  if (process.platform === 'win32') {
+    const prior = path.join(root, 'previous');
+    mkdirSync(path.join(prior, 'launchers'), { recursive: true });
+    writeFileSync(path.join(prior, 'package.json'), JSON.stringify({ name: 'show-me-the-env', version: '0.0.1' }));
+    writeFileSync(path.join(prior, 'launchers', 'agenv-update-all.cmd'), readFileSync(launcherSource));
+    const previous = npm(['pack', '--ignore-scripts', '--pack-destination', root, '--json'], env, prior);
+    assert.equal(previous.status, 0, previous.stderr);
+    const archive = path.join(root, JSON.parse(previous.stdout)[0].filename);
+    const seed = npm(['install', '-g', '--ignore-scripts', '--prefix', prefix, '--no-audit', '--no-fund', archive], env, root);
+    assert.equal(seed.status, 0, seed.stdout + seed.stderr);
+    linkSync(path.join(prefix, 'node_modules', 'show-me-the-env', 'launchers', 'agenv-update-all.cmd'), launcher);
+  } else {
+    writeFileSync(launcher, readFileSync(launcherSource));
+  }
   writeFileSync(cpa, 'my own launcher');
   const install = npm(['install', '-g', '--dangerously-allow-all-scripts', '--prefix', prefix, '--no-audit', '--no-fund', tarball], env, root);
   assert.equal(install.status, 0, install.stdout + install.stderr);

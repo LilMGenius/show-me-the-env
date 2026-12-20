@@ -10,7 +10,7 @@
 // wrapper copy-desktop-launchers.ps1 made for the launcher. Anything else may be a person's edit and is
 // planned as blocked, naming the file. Nothing here runs a launcher.
 import { randomUUID } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { digest, sha256 } from './canonical.mjs';
 import { runManagedCommand } from './managed-command.mjs';
@@ -154,12 +154,12 @@ export async function planDesktopLaunchers({ applicationRoot, profile, home, pla
   return out;
 }
 
-function hardlink(source, destination, sameBytes) {
+function hardlink(source, destination, canReplace) {
   const staged = destination + '.agenv-' + randomUUID();
   linkSync(source, staged);
   try {
     if (identity(staged) !== identity(source)) throw new Error(staged + ' did not become a link to ' + source);
-    if (sameBytes && (contents(source) !== sameBytes || contents(destination) !== sameBytes || entryOf(destination)?.nlink !== 1n)) return false;
+    if (canReplace && !canReplace()) return false;
     renameSync(staged, destination);
   } finally {
     rmSync(staged, { force: true });
@@ -168,8 +168,20 @@ function hardlink(source, destination, sameBytes) {
   return true;
 }
 
-// npm replaces the source inode even when it ships identical bytes. Restore the generic launcher's link
-// only when it has become a standalone copy of the exact shipped file. load handles other versions,
+function isRetiredLauncherLink(file, applicationRoot, launcher) {
+  if (file.nlink === 1n) return true;
+  if (file.nlink !== 2n) return false;
+  const modules = path.dirname(applicationRoot);
+  const prefix = '.' + path.basename(applicationRoot) + '-';
+  return readdirSync(modules, { withFileTypes: true }).some((entry) => {
+    if (!entry.isDirectory() || !entry.name.startsWith(prefix) || !/^[a-zA-Z0-9]{8}$/.test(entry.name.slice(prefix.length))) return false;
+    const old = entryOf(path.join(modules, entry.name, launcher));
+    return old?.isFile() && old.dev === file.dev && old.ino === file.ino;
+  });
+}
+
+// npm replaces the source inode even when it ships identical bytes. At postinstall, npm may still hold
+// the previous package under its retired name. load handles other versions,
 // new launchers and tool-specific launcher selection with its normal plan and journal.
 export async function refreshDesktopLauncherLinks({ applicationRoot, home, platform, env }) {
   if (platform !== 'win32') return [];
@@ -183,9 +195,17 @@ export async function refreshDesktopLauncherLinks({ applicationRoot, home, platf
     const destination = path.join(folder, path.basename(pair.windows));
     const from = entryOf(source);
     const to = entryOf(destination);
-    if (!from?.isFile() || !to?.isFile() || to.nlink !== 1n || to.dev !== from.dev || to.ino === from.ino) continue;
+    if (!from?.isFile() || !to?.isFile() || to.dev !== from.dev || to.ino === from.ino) continue;
+    if (!isRetiredLauncherLink(to, applicationRoot, pair.windows)) continue;
     const want = fileDigest(source);
-    if (contents(destination) === want && hardlink(source, destination, want)) changed.push(destination);
+    if (contents(destination) !== want) continue;
+    const canReplace = () => {
+      const current = entryOf(destination);
+      return current?.isFile() && current.dev === to.dev && current.ino === to.ino
+        && isRetiredLauncherLink(current, applicationRoot, pair.windows)
+        && contents(destination) === want && contents(source) === want;
+    };
+    if (hardlink(source, destination, canReplace)) changed.push(destination);
   }
   return changed;
 }
