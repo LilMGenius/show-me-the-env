@@ -99,7 +99,13 @@ async function profileSources() {
   const { discover } = await import(new URL('./skill-sources.mjs', import.meta.url).href);
   const found = await discover({ skillLinks: manifest.skillLinks, home: os.homedir(), publishing: true });
   const kept = found.linked.filter((l) => !(values.exclude ?? []).some((x) => x === path.basename(l.checkout) || x.toLowerCase() === l.name.toLowerCase()));
-  return { sources: kept.flatMap((l) => l.sources), discovered: true, collisions: found.collisions, alerts: found.alerts };
+  return {
+    sources: kept.flatMap((l) => l.sources),
+    discovered: true,
+    pluginSpecs: manifest.skillLinks?.runners?.plugins ?? [],
+    collisions: found.collisions,
+    alerts: found.alerts,
+  };
 }
 const git = (args, timeout = 1800000) => spawnSync('git', args, { encoding: 'utf8', windowsHide: true, timeout });
 const excluded = new Set(values.exclude ?? []);
@@ -176,9 +182,15 @@ const plugins = (values.plugin ?? []).map((spec) => {
 // With discovery, a skill name two sources ship at their origin/main (or in their checkouts) links from neither on a runner either,
 // and a source skill a --plugin copy supplies is left to that copy.
 const twice = fromProfile?.discovered ? [...new Set([...fromProfile.collisions, ...shipped.filter((n, i) => shipped.indexOf(n) !== i)])].sort() : [];
-const toPlugins = [...new Set(shipped.filter((n) => plugins.some((p) => !p.missing && p.skill === n)))].sort();
+const toPlugins = [...new Set(shipped.filter((n) => plugins.some((p) => p.skill === n)))].sort();
 const skip = [...new Set([...twice, ...toPlugins])].sort();
 const expected = [...new Set([...shipped.filter((n) => !skip.includes(n)), ...plugins.filter((p) => !p.missing).map((p) => p.skill)])].sort();
+const sourceSkills = [...new Set(shipped.filter((n) => !skip.includes(n)))].sort();
+const profilePlugins = fromProfile?.pluginSpecs;
+const selectedPluginSpecs = [...new Set(values.plugin ?? [])].sort();
+const authoritativePluginSelection = fromProfile?.discovered && Array.isArray(profilePlugins)
+  && JSON.stringify([...new Set(profilePlugins)].sort()) === JSON.stringify(selectedPluginSpecs);
+const selectedPluginSkills = [...new Set(plugins.map((p) => p.skill))].sort();
 say('sources', plan.map((p) => p.name + '@' + p.sha.slice(0, 9) + ' ' + p.skills.length).join(', ') + ' | plugins', (plugins.map((p) => p.plugin + ':' + p.skill + (p.missing ? ' (not in the plugin cache here)' : '@' + p.version)).join(', ') || 'none') + (installs.length ? ' | installs ' + installs.map((i) => i.name + ':' + i.script).join(', ') : ''));
 // The one skill folder of a runner user's home every link below goes into.
 const skillRoot = '.agents/skills';
@@ -206,6 +218,37 @@ const send = (host, from, to) => {
     fs.cpSync(from, folder ? path.join(to, path.basename(from)) : to, { recursive: folder });
     return 0;
   } catch { return 1; }
+};
+// Only an exact profile-driven discovery run can retire mirrors. A partial --source/--no-sources run or a manually narrowed
+// --plugin selection has not declared the complete desired set, so it must leave existing runner links alone.
+const reconcilePluginLinks = (host, onlyNames) => {
+  if (!authoritativePluginSelection || (onlyNames && !onlyNames.length)) return true;
+  const selected = selectedPluginSkills.map((n) => "'" + n + "'").join(',');
+  const only = onlyNames ? onlyNames.map((n) => "'" + n + "'").join(',') : '';
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    "$selected = @(" + selected + ")",
+    "$only = @(" + only + ")",
+    "$pluginRoot = [IO.Path]::GetFullPath('" + root + "/skill-src/_plugins')",
+    "$prefix = $pluginRoot.TrimEnd([char[]]@('\\','/')) + [IO.Path]::DirectorySeparatorChar",
+    "$skillRoot = Join-Path $HOME '" + skillRoot + "'",
+    "if (Test-Path -LiteralPath $skillRoot) { foreach ($link in Get-ChildItem -LiteralPath $skillRoot -Directory -Force) {",
+    "if ($selected -contains $link.Name -or ($only.Count -and $only -notcontains $link.Name) -or $link.LinkType -ne 'Junction') { continue }",
+    "$targets = @($link.Target); if ($targets.Count -ne 1) { continue }",
+    "try { $target = [IO.Path]::GetFullPath([string]$targets[0]) } catch { continue }",
+    "if (-not $target.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { continue }",
+    "$parts = $target.Substring($prefix.Length) -split '[\\\\/]'",
+    "if ($parts.Count -ne 2 -or $parts[0] -notmatch '^[A-Za-z0-9_.-]+-\\d[\\w.+-]*$' -or $parts[1] -ine $link.Name) { continue }",
+    "[IO.Directory]::Delete($link.FullName); 'retired obsolete plugin skill junction ' + $link.Name + ' -> ' + $target",
+    "} }",
+  ].join('; ');
+  const result = ps(host, script);
+  if (result.status !== 0) {
+    say(host, 'FAIL obsolete plugin link reconciliation', clean(result.stderr || result.stdout).slice(-300));
+    return false;
+  }
+  for (const line of clean(result.stdout).split(/\r?\n/).filter(Boolean)) say(host, line);
+  return true;
 };
 const linker = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'link-skills.mjs');
 const linkerHash = createHash('sha256').update(fs.readFileSync(linker)).digest('hex').toUpperCase();
@@ -244,11 +287,14 @@ for (const host of hosts) {
       failed++; continue;
     }
     say(host, 'checkout', checked.join(' | '));
+    // Let a repository source take over a name previously linked to an obsolete plugin copy.
+    if (!reconcilePluginLinks(host, sourceSkills)) { failed++; continue; }
     const names = shipped.filter((n) => !skip.includes(n)).map((n) => "'" + n + "'").join(',');
     say(host, 'aside', clean(ps(host, "$names = @(" + names + "); $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'; foreach ($n in $names) { $p = Join-Path $HOME ('" + skillRoot + "/' + $n); $i = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; if ($i -and -not $i.LinkType) { New-Item -ItemType Directory -Force '" + root + "/skill-src/_replaced' | Out-Null; $to = '" + root + "/skill-src/_replaced/' + $n + '-' + $stamp; Move-Item -LiteralPath $p -Destination $to; 'moved ' + $p + ' to ' + $to } }").stdout).replace(/\r?\n/g, ' | ') || 'nothing in the way');
     const link = ps(host, "node '" + root + "/bin/link-skills.mjs' " + plan.flatMap((p) => p.subs.map((sub) => "--source '" + root + '/skill-src/' + p.name + '/' + sub + "'")).join(' ') + " --target (Join-Path $HOME '" + skillRoot + "')" + skip.map((n) => " --skip '" + n + "'").join('') + " --link-mode junction --prune --apply > '" + root + "/skill-src/link-skills.log' 2>&1; $code = $LASTEXITCODE; Get-Content '" + root + "/skill-src/link-skills.log' -Tail 3; exit $code");
     if (link.status !== 0) { say(host, 'FAIL link', clean(link.stdout || link.stderr).slice(-380)); failed++; continue; }
     say(host, 'link verified', clean(link.stdout).split(/\r?\n/).at(-1));
+    if (!reconcilePluginLinks(host)) { failed++; continue; }
     for (const { name, script } of installs) {
       const wt = root + '/skill-src/' + name;
       const sha = plan.find((p) => p.name === name).sha;
@@ -259,6 +305,7 @@ for (const host of hosts) {
       if (!ok) failed++;
     }
   }
+  if (!plan.length && !reconcilePluginLinks(host)) { failed++; continue; }
   // The plugin skills cost three shell calls and the copies a runner lacks, where each took three calls of its own: seventeen of them
   // took 13 to 21 s apiece on each runner from the leader on 2026-12-15, and the 03:05 run passed the task's 30 minutes. The first call
   // lists every skill folder the runner's _plugins holds, one makes the folders the copies go into, and the last links them all.
