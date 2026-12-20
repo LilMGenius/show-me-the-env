@@ -49,9 +49,27 @@ function packed(t) {
 }
 
 test('an npm global install as maintain.ps1 runs it brings an older task copy to the package scripts and adds none', { timeout: 300_000 }, (t) => {
-  const { root, env, installed, linkerTime, tarball } = packed(t);
-  const install = npm(['install', '-g', '--dangerously-allow-all-scripts', '--prefix', path.join(root, 'prefix'), '--no-audit', '--no-fund', tarball], env, root);
+  const { root, env, home, installed, linkerTime, tarball } = packed(t);
+  const prefix = path.join(root, 'prefix');
+  const desktop = path.join(home, 'Desktop');
+  const launcher = path.join(desktop, 'agenv-update-all.cmd');
+  const launcherSource = path.join(ROOT, 'launchers', 'agenv-update-all.cmd');
+  const cpa = path.join(desktop, 'cli-proxy-api-start.cmd');
+  mkdirSync(desktop);
+  writeFileSync(launcher, readFileSync(launcherSource));
+  writeFileSync(cpa, 'my own launcher');
+  const install = npm(['install', '-g', '--dangerously-allow-all-scripts', '--prefix', prefix, '--no-audit', '--no-fund', tarball], env, root);
   assert.equal(install.status, 0, install.stdout + install.stderr);
+  assert.deepEqual(readFileSync(launcher), readFileSync(launcherSource));
+  assert.equal(readFileSync(cpa, 'utf8'), 'my own launcher');
+  if (process.platform === 'win32') {
+    const installedLauncher = path.join(prefix, 'node_modules', 'show-me-the-env', 'launchers', 'agenv-update-all.cmd');
+    const fileId = (file) => {
+      const { dev, ino } = statSync(file, { bigint: true });
+      return [dev, ino];
+    };
+    assert.deepEqual(fileId(launcher), fileId(installedLauncher), 'npm left the Desktop launcher disconnected');
+  }
   assert.ok(readFileSync(path.join(installed, 'runner-skills.mjs')).equals(script('runner-skills.mjs')), 'the task copy still runs the earlier release after the install');
   assert.equal(statSync(path.join(installed, 'link-skills.mjs')).mtimeMs, linkerTime, 'a copy that already matched is rewritten');
   assert.equal(existsSync(path.join(installed, 'skill-sources.mjs')), false, 'a module the task never installed appears');

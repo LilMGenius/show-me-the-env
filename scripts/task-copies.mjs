@@ -15,9 +15,9 @@ if (process.env.npm_config_global !== 'true') process.exit(0);
 const app = path.resolve(import.meta.dirname, '..');
 const manifest = JSON.parse(readFileSync(path.join(app, 'manifest.json'), 'utf8'));
 const installed = path.dirname(manifest.tasks.runnerSkills.runner.replace('{HOME}', os.homedir()));
-if (!existsSync(installed)) process.exit(0);
 const scripts = path.join(app, 'scripts');
-for (const entry of readdirSync(installed, { withFileTypes: true })) {
+const entries = existsSync(installed) ? readdirSync(installed, { withFileTypes: true }) : [];
+for (const entry of entries) {
   const source = path.join(scripts, entry.name), copy = path.join(installed, entry.name);
   if (!entry.isFile() || !existsSync(source) || readFileSync(source).equals(readFileSync(copy))) continue;
   const next = copy + '.next-' + process.pid;
@@ -32,3 +32,10 @@ for (const entry of readdirSync(installed, { withFileTypes: true })) {
   console.log('agenv: the task copy ' + copy + ' now matches this release');
 }
 
+
+if (process.platform === 'win32') {
+  const { refreshDesktopLauncherLinks } = await import('../src/desktop-launchers.mjs');
+  for (const destination of await refreshDesktopLauncherLinks({ applicationRoot: app, home: os.homedir(), platform: process.platform, env: process.env })) {
+    console.log('agenv: linked ' + destination + ' to this release');
+  }
+}

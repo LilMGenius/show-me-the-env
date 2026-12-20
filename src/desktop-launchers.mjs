@@ -154,16 +154,40 @@ export async function planDesktopLaunchers({ applicationRoot, profile, home, pla
   return out;
 }
 
-function hardlink(source, destination) {
+function hardlink(source, destination, sameBytes) {
   const staged = destination + '.agenv-' + randomUUID();
   linkSync(source, staged);
   try {
     if (identity(staged) !== identity(source)) throw new Error(staged + ' did not become a link to ' + source);
+    if (sameBytes && (contents(source) !== sameBytes || contents(destination) !== sameBytes || entryOf(destination)?.nlink !== 1n)) return false;
     renameSync(staged, destination);
   } finally {
     rmSync(staged, { force: true });
   }
   if (identity(destination) !== identity(source)) throw new Error(destination + ' is not ' + source + ' after linking');
+  return true;
+}
+
+// npm replaces the source inode even when it ships identical bytes. Restore the generic launcher's link
+// only when it has become a standalone copy of the exact shipped file. load handles other versions,
+// new launchers and tool-specific launcher selection with its normal plan and journal.
+export async function refreshDesktopLauncherLinks({ applicationRoot, home, platform, env }) {
+  if (platform !== 'win32') return [];
+  const folder = await desktopFolder({ home, platform, env });
+  if (!folder || !entryOf(folder)?.isDirectory()) return [];
+  const pairs = JSON.parse(readFileSync(path.join(applicationRoot, 'manifest.json'), 'utf8')).desktopLaunchers ?? [];
+  const changed = [];
+  for (const pair of pairs) {
+    if (pair.tool) continue;
+    const source = path.join(applicationRoot, pair.windows);
+    const destination = path.join(folder, path.basename(pair.windows));
+    const from = entryOf(source);
+    const to = entryOf(destination);
+    if (!from?.isFile() || !to?.isFile() || to.nlink !== 1n || to.dev !== from.dev || to.ino === from.ino) continue;
+    const want = fileDigest(source);
+    if (contents(destination) === want && hardlink(source, destination, want)) changed.push(destination);
+  }
+  return changed;
 }
 
 // A removal as an owned write: the intent's after is null, which src/rollback.mjs reads as the file being

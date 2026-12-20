@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -230,4 +230,26 @@ test('tool launchers follow the profile selection even when tools is omitted', a
   assert.equal((await planFor([])).length, PAIRS.length);
   assert.equal((await planFor(undefined)).length, PAIRS.length);
   assert.equal((await planFor([{ id: 'cli-proxy-api' }])).length, PAIRS.length + 1);
+});
+
+test('npm only relinks an existing standalone copy with the current launcher bytes', { skip: !windows }, async (t) => {
+  const w = world(t);
+  const { refreshDesktopLauncherLinks } = await launchers();
+  const refresh = () => refreshDesktopLauncherLinks({ applicationRoot: w.product, home: w.home, platform: process.platform, env: process.env });
+  assert.deepEqual(await refresh(), []);
+  const source = path.join(w.product, PAIRS[0].windows);
+  const desktop = path.join(w.desktop, ALPHA);
+  writeFileSync(desktop, 'echo local edit');
+  assert.deepEqual(await refresh(), []);
+  assert.equal(readFileSync(desktop, 'utf8'), 'echo local edit');
+  rmSync(desktop);
+  const other = path.join(w.root, 'other-installed-launcher.cmd');
+  writeFileSync(other, readFileSync(source));
+  linkSync(other, desktop);
+  assert.deepEqual(await refresh(), []);
+  assert.equal(statSync(desktop, { bigint: true }).ino, statSync(other, { bigint: true }).ino);
+  rmSync(other);
+  assert.deepEqual(await refresh(), [desktop]);
+  assertPlaced(w.product, w.desktop, PAIRS[0].windows);
+  assert.deepEqual(await refresh(), []);
 });
