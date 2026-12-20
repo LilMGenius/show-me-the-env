@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.133.7": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "update profile-selected Bun globals",
+          "breaking": false,
+          "bullets": [
+            "Preview and update only installed Bun globals named by the profile, directing missing packages to load"
+          ]
+        }
+      ]
+    },
     "0.133.6": {
       "commits": [
         {
