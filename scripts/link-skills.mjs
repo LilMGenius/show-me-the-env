@@ -40,6 +40,7 @@ async function moveIntoPlace({ beside, staging }, directory, skill) {
 async function linkDestination(directory) {
   return path.resolve(path.dirname(directory), (await fs.readlink(directory)).replace(/^\\\\\?\\/, ''));
 }
+const linkKey = (file) => process.platform === 'win32' ? file.toLowerCase() : file;
 // Windows can report UNKNOWN through a junction even when readlink names a working source.
 // Only replace the exact source we own. Keep the old entry until the installed read succeeds.
 async function checkJunction(directory, skill) {
@@ -102,7 +103,7 @@ async function removeLinkEntry(link) {
 // What linking the sources takes: every skill each holds (a name in skip left out), the operations that link, relink, prune and
 // redirect them, and the conflicts that stop one. With isolate, a source or skill that cannot be planned is a conflict and the
 // rest is planned; without it, as the --source pass has always done, it throws.
-async function planLinks({ sources, targets, junctionMode, prune, skip = [], pruneRoots = [], isolate = false }) {
+async function planLinks({ sources, targets, junctionMode, prune, skip = [], pruneRoots = [], excludedSkills = new Set(), isolate = false }) {
   const operations = [];
   const conflicts = [];
   const real = isolate ? [] : await Promise.all(sources.map(s => fs.realpath(path.resolve(s))));
@@ -205,8 +206,8 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
     } catch (e) { if (!isolate) throw e; conflicts.push(`${skill}: ${e.message}`); }
   }
   // A skill a source deleted or renamed leaves its link dangling in every target; --prune removes
-  // such a link when it named a source, another target root or a root sources are discovered under,
-  // and nothing that resolves.
+  // such a link when it named a source, another target root or a root sources are discovered under.
+  // An explicit repository exclusion also retires links that still point to its skill folders.
   if (prune) {
     const within = (p, roots) => roots.some(root => p === root || p.toLowerCase().startsWith(root.toLowerCase() + path.sep));
     for (const target of targets) {
@@ -216,7 +217,9 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
         const directory = path.join(target, item.name);
         if (names.has(item.name) || !(await lstat(directory))?.isSymbolicLink()) continue;
         const pointed = await linkDestination(directory);
-        if (within(pointed, [...real, ...targets, ...pruneRoots]) && !await exists(directory)) {
+        if (excludedSkills.has(linkKey(pointed)) && linkKey(path.basename(pointed)) === linkKey(item.name)) {
+          operations.push({ kind: 'exclude', directory, pointed });
+        } else if (within(pointed, [...real, ...targets, ...pruneRoots]) && !await exists(directory)) {
           operations.push({ kind: 'prune', directory, pointed });
         }
       }
@@ -252,6 +255,14 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
 }
 
 async function applyOne(op) {
+  if (op.kind === 'exclude') {
+    if (linkKey(await linkDestination(op.directory)) !== linkKey(op.pointed)) {
+      throw new Error('Link changed during reconciliation: ' + op.directory);
+    }
+    await removeLinkEntry(op.directory);
+    console.log(`Removed link to excluded skill: ${op.directory} -> ${op.pointed}`);
+    return;
+  }
   if (op.kind === 'prune' || op.kind === 'relink') {
     const prepared = op.kind === 'relink' ? await linkBeside(op) : null;
     // Removes the link entry alone; its target is already gone.
@@ -350,14 +361,16 @@ const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many);
 // The profile pass the skill link task runs: the sources skill-sources.mjs finds, linked by junction with pruning; what it did is
 // written to --status, and it returns 1 on an alert or, without --apply, on a skill still without its link.
 async function profilePass(dataRoot) {
-  const { discover } = await import('./skill-sources.mjs');
+  const { discover, findSkills, skillFolders } = await import('./skill-sources.mjs');
   const targets = (values.target ?? defaultTargets()).map(p => path.resolve(p));
   let manifest;
   try { manifest = JSON.parse(readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8').replace(/^\uFEFF/, '')); } catch (e) { console.error(`Cannot read the profile manifest in ${dataRoot}: ${e.message}`); return 2; }
   const found = await discover({ skillLinks: manifest.skillLinks ?? {}, home: os.homedir() });
   const alerts = [...found.alerts];
   const pruneRoots = await Promise.all(found.roots.map(r => fs.realpath(r).catch(() => r)));
-  const plan = await planLinks({ sources: found.linked.flatMap(l => l.sources), targets, junctionMode: true, prune: true, skip: found.collisions, pruneRoots, isolate: true });
+  const excludedSkills = new Set(found.excluded.filter(x => x.reason.trim()).flatMap(x =>
+    x.checkouts.flatMap(checkout => skillFolders(checkout).flatMap(findSkills))).map(linkKey));
+  const plan = await planLinks({ sources: found.linked.flatMap(l => l.sources), targets, junctionMode: true, prune: true, skip: found.collisions, pruneRoots, excludedSkills, isolate: true });
   for (const message of plan.conflicts) alerts.push({ kind: 'unlinked', message });
   const where = found.mode === 'discover' ? 'under ' + found.roots.join(', ') : 'listed in skillLinks.sources';
   const skills = found.linked.reduce((n, l) => n + l.count, 0);
@@ -366,7 +379,7 @@ async function profilePass(dataRoot) {
   for (const x of found.excluded) console.log(`excluded ${x.repository}: ${x.reason || 'no reason given'}`);
   for (const k of found.skipped) console.log(`skipped ${k.checkout}: ${k.cause}`);
   console.log(`${plan.skills.length} skills; ${plan.operations.length} repairs; link=junction; mode=${values.apply ? 'apply' : 'audit'}`);
-  const pending = values.apply ? 0 : plan.operations.filter(op => op.kind === 'junction' || op.kind === 'relink').length;
+  const pending = values.apply ? 0 : plan.operations.filter(op => ['junction', 'relink', 'exclude'].includes(op.kind)).length;
   if (values.apply) {
     // One link that cannot be made is an alert; every other operation still runs.
     for (const op of plan.operations) {
@@ -379,7 +392,7 @@ async function profilePass(dataRoot) {
         if (!there && !alerts.some(a => a.message.includes(at))) alerts.push({ kind: 'unlinked', message: `${path.basename(skill)} from ${skill} has no link at ${at}` });
       }
     }
-  } else for (const op of plan.operations) console.log((op.kind === 'prune' ? 'would prune ' : 'would link ') + op.directory);
+  } else for (const op of plan.operations) console.log((op.kind === 'prune' || op.kind === 'exclude' ? 'would prune ' : 'would link ') + op.directory);
   for (const a of alerts) console.log(`alert ${a.kind}: ${a.message}`);
   if (values.status) {
     const status = {
@@ -399,7 +412,7 @@ async function profilePass(dataRoot) {
     renameSync(temporary, path.resolve(values.status));
   }
   if (alerts.length) { console.log(`ALERT: ${plural(alerts.length, 'alert')}; the first: ${alerts[0].message}`); return 1; }
-  if (pending) { console.log(`AUDIT: ${plural(pending, 'skill link')} to make; the pass with --apply makes them`); return 1; }
+  if (pending) { console.log(`AUDIT: ${plural(pending, 'skill link change')}; run again with --apply`); return 1; }
   console.log(values.apply ? 'PASS: every skill of every source resolves to its checkout in every target' : 'PASS: every skill of every source is linked');
   return 0;
 }

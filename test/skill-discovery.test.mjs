@@ -82,6 +82,42 @@ test("the 10:20 miss: a checkout renamed in place is linked by the next pass, an
   assert.deepEqual(w.status().linked.map((l) => l.repository), ['example-person/newbox']);
 });
 
+test('explicit repository exclusions remove only junctions pointing to the excluded skills', (t) => {
+  const w = discoveryWorld(t);
+  const kit = checkout(w.desktop, 'kit', { origin: github('ExampleOrg', 'kit'), skills: ['read', 'write', 'check'] });
+  w.gh({ 'ExampleOrg/kit': {} });
+  const discover = { roots, owners: ['ExampleOrg'] };
+  w.profile({ discover });
+  const linked = w.pass(['--apply']);
+  assert.equal(linked.status, 0, linked.stdout + linked.stderr);
+  const checkoutFile = path.join(kit, 'skills', 'read', 'SKILL.md');
+  const written = path.join(w.targets[1], 'write');
+  rmSync(written);
+  mkdirSync(written);
+  writeFileSync(path.join(written, 'SKILL.md'), 'my own local skill');
+  const other = path.join(w.home, 'other', 'check');
+  mkdirSync(other, { recursive: true });
+  writeFileSync(path.join(other, 'SKILL.md'), 'another checkout');
+  const redirected = path.join(w.targets[1], 'check');
+  rmSync(redirected);
+  symlinkSync(other, redirected, 'junction');
+
+  w.profile({ discover, exclude: { kit: 'the native plugin supplies these skills' } });
+  const preview = w.pass();
+  assert.equal(preview.status, 1, preview.stdout + preview.stderr);
+  assert.equal(w.status().pending, 4);
+  assert.match(preview.stdout, /would prune .*read/);
+  assert.deepEqual(w.resolved('read'), w.targets.map(() => w.real(path.dirname(checkoutFile))));
+
+  const applied = w.pass(['--apply']);
+  assert.equal(applied.status, 0, applied.stdout + applied.stderr);
+  assert.deepEqual(w.resolved('read'), [null, null]);
+  assert.deepEqual(w.resolved('check'), [null, w.real(other)]);
+  assert.equal(readFileSync(path.join(written, 'SKILL.md'), 'utf8'), 'my own local skill');
+  assert.equal(existsSync(checkoutFile), true);
+  assert.equal(w.pass().status, 0);
+});
+
 test('each skip, exclusion and alert is reported, and every other skill still links', (t) => {
   const w = discoveryWorld(t);
   const d = w.desktop;
