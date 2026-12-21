@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.135.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "runners kept links from excluded repositories",
+          "breaking": false,
+          "bullets": [
+            "Forward exported folders from explicit discovery exclusions to the runner",
+            "Retire only matching junctions to tracked skills in the runner worktree",
+            "Exercise dry runs, partial sync, personal folders, foreign links and a repeated sync"
+          ]
+        }
+      ]
+    },
     "0.135.2": {
       "commits": [
         {

@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.135.3",
+      "tag": "v0.135.3",
+      "at": "2026-12-21T20:53:18+09:00",
+      "through": "26d8621df9ca89d50b206e9039e3afb0c7d8fd57",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "runners kept links from excluded repositories",
+          "breaking": false,
+          "sha": "26d8621df9ca89d50b206e9039e3afb0c7d8fd57"
+        }
+      ]
+    },
+    {
       "version": "0.135.2",
       "tag": "v0.135.2",
       "at": "2026-12-21T20:40:43+09:00",
