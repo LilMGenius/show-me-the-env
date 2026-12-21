@@ -141,6 +141,16 @@ async function hooks(args, env) {
   }
   const r = spawnSync(node, [HOOKS_CLI, ...args], { env, stdio: ['inherit', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true });
   if (r.error) return { exitCode: EXIT.failure, text: 'agenv hooks: ' + r.error.message };
+  if (args[0] === 'status' && r.status === 0 && process.platform === 'win32') {
+    const { isOwnHome } = await import('../src/platform/own-user.mjs');
+    if (isOwnHome(env.HOME || env.USERPROFILE)) {
+      const { watchStatus } = await import('../src/commands/hook-watch.mjs');
+      const status = watchStatus(node);
+      const state = status.running ? (status.current ? 'running' : 'running with a stale installation') : 'absent or not ready';
+      const pending = status.retired ? '; previous watcher registration or process remains' : '';
+      return { exitCode: EXIT.ok, text: r.stdout.trimEnd() + '\n\nPlugin root watcher: ' + state + pending };
+    }
+  }
   return { exitCode: r.status ?? EXIT.failure, text: r.stdout.replace(/\r?\n$/, '') };
 }
 

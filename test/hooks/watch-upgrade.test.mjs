@@ -23,7 +23,7 @@ test('a running watcher switches to newer agenv code without being reinstalled',
   const install = join(home, 'global package');
   const [baseline, ...upgrades] = WATCHER_VERSIONS;
   copyPlugin(staged);
-  writeFileSync(join(staged, 'watch-install.json'), JSON.stringify({ version: baseline, source: install }));
+  writeFileSync(join(staged, 'watch-install.json'), JSON.stringify({ version: baseline, source: install, hosts: ['codex'] }));
 
   const publish = (version) => {
     const pending = join(home, 'pending');
@@ -42,7 +42,7 @@ watchPass = (host, options) => {
   };
   publish(baseline);
   mkdirSync(join(home, '.codex/plugins/cache'), { recursive: true });
-  const child = spawn(process.execPath, [join(staged, 'src', 'hooks', 'cli.mjs'), 'watch', 'codex'], {
+  const child = spawn(process.execPath, [join(staged, 'src', 'hooks', 'cli.mjs'), 'watch'], {
     env: { ...process.env, HOME: home, USERPROFILE: home, PATH: '' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
   });
   const closed = once(child, 'close');

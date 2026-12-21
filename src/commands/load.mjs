@@ -4,6 +4,7 @@
 // On Linux and macOS a scoped node and its npm tools are agenv's own copies, and the scope's npmGlobals
 // items go into that node's prefix (src/own-copy.mjs).
 import { existsSync } from 'node:fs';
+import { withProfileWatcher } from '../../adapters/hook-repair/adapter.mjs';
 import { restoreBrowsers } from '../browser-restore.mjs';
 import { checkAgentAccounts, providerChecks, recoverProviders } from '../profiles/accounts.mjs';
 import { digest } from '../canonical.mjs';
@@ -84,7 +85,7 @@ export async function load(values, m) {
   // its npmGlobals items go into.
   const itemCtx = { ...listCtx, runner, ...(ownNpm ? { ownNpm } : {}) };
   const tools = own?.registry ?? registry;
-  const selected = scope ? scopedProfile(whole, scope) : whole;
+  const selected = scope ? scopedProfile(whole, scope) : withProfileWatcher(whole, ctx);
   const profile = runner ? { ...selected, tools: selected.tools?.filter((t) => !writesCodexConfig(t.id)) } : selected;
   const coverage = values['recover-login'] && !scope ? profileCoverage({ dataRoot, profile, includeSecrets, runner, scope, platform: m.platform, home: m.home, cliProxyApiHome: cpaHome }) : undefined;
   if (coverage?.complete === false) {
@@ -207,6 +208,7 @@ export async function load(values, m) {
 // copy, or an npm global going into one, by its path, which the plan holds with the home as {HOME}.
 function targetOf(action, m) {
   const i = action.inputs;
+  if (action.adapterId === 'hook-repair' && i.watcherOnly) return 'hook watcher for ' + i.hosts.join(', ');
   const at = i.own ? ' at ' + i.own.replaceAll('{HOME}', m.home) : '';
   if (action.adapterId === 'desktop-launchers') return describeLauncher(i, { home: m.home, applicationRoot: APPLICATION_ROOT });
   if (action.adapterId === 'skill-copies') return describeSkill(i);

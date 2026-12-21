@@ -62,7 +62,7 @@ async function runWatch() {
     const { followWatcher, readWatchInstall, WATCH_INSTALL_FILE } = await import('./watch-install.mjs');
     const install = readWatchInstall(new URL('../../' + WATCH_INSTALL_FILE, import.meta.url));
     if (install) {
-      followWatcher(new URL(import.meta.url), install, hostIds);
+      followWatcher(new URL(import.meta.url), install, install.hosts ?? hostIds);
       return;
     }
   }

@@ -4,6 +4,8 @@ import fs, { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRegistry } from '../src/adapters.mjs';
+import { load } from '../src/commands/load.mjs';
+import { openJournal } from '../src/journal.mjs';
 import { builtinRegistry, loadSupport, supportCell } from '../src/inventory.mjs';
 import { applyOperation, declarationFor, planTools, preflight } from '../src/lifecycle.mjs';
 import { CLI, NOT_WINDOWS, SHIPPED, activation, activationSteps, parseStatus } from '../adapters/hook-repair/adapter.mjs';
@@ -21,6 +23,86 @@ function tmp(t, label) {
   return dir;
 }
 const machine = (t, extra) => fakeMachine(tmp(t, 'home'), extra);
+
+test('a saved enabled plugin alone plans the watcher without installing plugins or changing the profile', async (t) => {
+  const m = machine(t);
+  const dataRoot = tmp(t, 'profile');
+  const file = path.join(dataRoot, 'manifest.json');
+  const profile = JSON.stringify({ files: [], dirs: [], tools: [], codexPlugins: { enabled: ['agenv@show-me-the-env'] } });
+  writeFileSync(file, profile);
+  const stateRoot = path.join(m.home, 'state');
+  let journal;
+  const starts = [];
+  const cmd = {
+    ...m.ctx, platform: 'win32', stateRoot, env: { ...m.env, HOME: m.home, USERPROFILE: m.home },
+    journal: () => (journal ??= openJournal({ home: m.home, stateRoot })),
+    toolCtx: { hookRepairCli: m.cli, hookWatcher: {
+      own: (h) => h === m.home,
+      current: () => starts.length === 1,
+      install: async (_node, hosts) => { starts.push(hosts); return { exitCode: 0, text: 'watching' }; },
+    } },
+  };
+  const preview = () => load({ 'data-root': dataRoot }, cmd);
+  const isolated = await load({ 'data-root': dataRoot }, { ...cmd, env: { ...cmd.env, CODEX_HOME: path.join(m.home, 'sandbox') } });
+  assert.deepEqual(isolated.plan.actions, []);
+  const otherOS = await load({ 'data-root': dataRoot }, { ...cmd, platform: 'linux' });
+  assert.deepEqual(otherOS.plan.actions, []);
+  writeFileSync(file, JSON.stringify({ files: [], dirs: [], tools: [], codexPlugins: { enabled: ['example@other'] } }));
+  assert.deepEqual((await preview()).plan.actions, []);
+  writeFileSync(file, profile);
+  const plan = await preview();
+  assert.deepEqual(plan.plan.actions.map((a) => [a.adapterId, a.operation]), [['hook-repair', 'configure']]);
+  assert.deepEqual(starts, []);
+  const done = await load({ 'data-root': dataRoot, approve: plan.plan.digest }, cmd);
+  assert.equal(done.exitCode, 0, done.lines.join('\n'));
+  assert.deepEqual(starts, [['codex']]);
+  assert.deepEqual(m.calls(), []);
+  assert.equal(fs.readFileSync(file, 'utf8'), profile);
+  assert.deepEqual((await preview()).plan.actions, []);
+});
+
+test('an enabled plugin still needs a running watcher and a failed handoff cannot verify', async (t) => {
+  const m = machine(t);
+  const real = await builtinRegistry();
+  const adapter = real.get('hook-repair');
+  const inputs = { hosts: ['codex'] };
+  const route = declarationFor(adapter, 'configure', 'win32');
+  const enabled = { installed: true, activated: { codex: true } };
+  const calls = [];
+  let healthy = false;
+  const ctx = {
+    ...m.ctx, platform: 'win32',
+    env: { ...m.env, HOME: m.home, USERPROFILE: m.home },
+    hookWatcher: {
+      own: (home) => home === m.home,
+      current: () => healthy,
+      install: async (_node, hosts) => { calls.push(hosts); return { exitCode: 0, text: 'started' }; },
+    },
+  };
+  assert.equal(await route.satisfied(enabled, inputs, ctx), false);
+  assert.equal(await route.satisfied(enabled, inputs, { ...ctx, home: path.join(m.home, 'other') }), true);
+  assert.equal(await route.satisfied(enabled, {}, ctx), true);
+  assert.equal(await route.satisfied(enabled, inputs, { ...ctx, env: { ...ctx.env, CODEX_HOME: m.home } }), true);
+  fs.mkdirSync(path.join(m.home, '.codex'));
+  writeFileSync(path.join(m.home, '.codex', 'config.toml'), '[plugins."agenv@show-me-the-env"]\nenabled = true\n');
+  const registry = createRegistry([adapter, real.get('node')]);
+  const profile = { tools: [{ id: 'hook-repair', version: VERSION }], settings: { 'hook-repair': inputs } };
+  const plan = () => planTools({ registry, profile, inventory: null, ctx });
+  assert.deepEqual((await plan()).map((entry) => entry.operation), ['configure']);
+  const result = await applyOperation(adapter, 'configure', ctx, inputs, { observation: enabled });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.code, 'postcondition');
+  assert.deepEqual(calls, [['codex']]);
+  assert.deepEqual(m.calls(), []);
+  const denied = { ...ctx, hookWatcher: { ...ctx.hookWatcher, install: async () => ({
+    exitCode: 3, code: 'watch-retirement-pending', text: 'replacement is watching, earlier task still registered',
+  }) } };
+  const pending = await applyOperation(adapter, 'configure', denied, inputs, { observation: enabled });
+  assert.equal(pending.code, 'watch-retirement-pending');
+  assert.match(pending.summary, /replacement is watching/);
+  healthy = true;
+  assert.deepEqual(await plan(), []);
+});
 
 test('a profile without hook repair never plans it, and one that selects it installs nothing from npm and activates no host', async (t) => {
   const m = machine(t);

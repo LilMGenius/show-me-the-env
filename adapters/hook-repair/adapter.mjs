@@ -6,7 +6,7 @@
 // and Linux every cell is unsupported with the reason the project gives: hooks already run
 // natively there.
 //   install, update  not applicable: the CLI ships inside agenv, so installing or updating agenv does it
-//   configure        registers the plugin with each named host through that host's own commands
+//   configure        registers missing plugins and maintains the selected hosts' account watcher
 //                    (the routes the README documents), from this repository's main on both hosts
 //   repair           hooks patch <host> through the CLI agenv carries: report, repair what is
 //                    not healthy, prove the result
@@ -18,6 +18,8 @@ import { runningAsSea, whichAll } from '../../src/adapters.mjs';
 import { lifecycleAdapter, notApplicable, route, unsupported } from '../../src/lifecycle.mjs';
 import { RETIRED_PLUGINS } from '../../src/hooks/retired.mjs';
 import { probe, run } from '../../src/runtime.mjs';
+import { isOwnHome } from '../../src/platform/own-user.mjs';
+import { installWatch, watchCurrent } from '../../src/commands/hook-watch.mjs';
 
 export const REPO = 'LilMGenius/show-me-the-env';
 // Hook repair ships inside agenv's own plugin, agenv@show-me-the-env, so one plugin carries every agenv
@@ -115,7 +117,52 @@ export function activation(ctx) {
   return { claude, codex };
 }
 
-const activated = (obs, { hosts = [] }) => hosts.every((h) => obs?.activated?.[h] === true);
+const watcher = { current: watchCurrent, install: installWatch, own: isOwnHome };
+
+// A temporary CLI home must never schedule work under the account that owns the process.
+function selectedWatcher(ctx, hosts) {
+  if (ctx.platform !== 'win32' || !hosts.length) return null;
+  const owner = ctx.hookWatcher ?? watcher;
+  const env = ctx.env ?? process.env;
+  if (!owner.own(ctx.home) || [env.HOME, env.USERPROFILE].some((h) => h && !owner.own(h))) return null;
+  if (hosts.some((host) => {
+    const override = host === 'codex' ? env.CODEX_HOME : env.CLAUDE_CONFIG_DIR;
+    return override && path.relative(path.join(ctx.home, '.' + host), override) !== '';
+  })) return null;
+  return owner;
+}
+
+async function watching(ctx, hosts) {
+  const owner = selectedWatcher(ctx, hosts);
+  if (!owner) return true;
+  const node = await nodeFor(ctx.env ?? process.env, ctx.platform);
+  return Boolean(node && owner.current(node, hosts));
+}
+
+// Personal saves name plugins in the host lists. Those lists and config files still
+// own activation, so only the missing watcher enters the tool plan.
+export function withProfileWatcher(profile, ctx) {
+  const id = 'hook-repair';
+  if (profile.settings?.[id] || profile.tools?.some((tool) => tool.id === id)) return profile;
+  const hosts = Object.keys(HOSTS).filter((host) => profile[host + 'Plugins']?.enabled?.includes(PLUGIN));
+  if (!selectedWatcher(ctx, hosts)) return profile;
+  return { ...profile, tools: [...(profile.tools ?? []), { id }],
+    settings: { ...profile.settings, [id]: { hosts, watcherOnly: true } } };
+}
+
+async function activated(obs, { hosts = [], watcherOnly }, ctx) {
+  return (watcherOnly || hosts.every((h) => obs?.activated?.[h] === true)) && watching(ctx, hosts);
+}
+
+async function reconcile(ctx, hosts, records) {
+  const owner = selectedWatcher(ctx, hosts);
+  if (!owner) return { records };
+  const node = await nodeFor(ctx.env ?? process.env, ctx.platform);
+  if (!node) return { records, status: 'failed', code: 'command-missing', summary: 'no Node on PATH to start the hook watcher' };
+  const result = await owner.install(node, hosts);
+  return result.exitCode === 0 ? { records, detail: { hosts, watcher: result.text } }
+    : { records, status: 'failed', code: result.code ?? 'hook-watch', summary: result.text };
+}
 
 // The host commands that register the plugin, as the README gives them. Both hosts follow this
 // repository's main, where the plugin ships from the repository root: the tags of the standalone
@@ -132,20 +179,27 @@ export function activationSteps(hosts) {
 
 // Activation needs the hosts named: an empty list registers nothing, so selecting the tool alone
 // never changes a host's plugins.
-async function activateApply(ctx, { hosts = [] }, { runSteps }) {
+async function activateApply(ctx, { hosts = [], watcherOnly }, { runSteps }) {
   if (!hosts.length) return { status: 'satisfied', summary: 'no host named for hook repair activation; nothing registered', records: [] };
-  return { records: await runSteps(activationSteps(hosts), ctx), detail: { hosts } };
+  if (watcherOnly) return reconcile(ctx, hosts, []);
+  const enabled = activation(ctx);
+  const records = await runSteps(activationSteps(hosts.filter((host) => !enabled[host])), ctx);
+  return reconcile(ctx, hosts, records);
 }
 
-const activate = route({ os: ['windows'], requires: ['hook-repair'], permissions: ['network', 'write-home'], installRoot: 'each named host plugin directory', integrity: "each host fetches the marketplace from GitHub at this repository's main", source: SOURCES.readme, plan: () => [], apply: activateApply, satisfied: activated, verify: (after, inputs) => activated(after, inputs) });
+const activate = route({ os: ['windows'], requires: ['hook-repair'], permissions: ['network', 'write-home', 'service'], installRoot: 'each named host plugin directory and the account hook watcher', integrity: "each host fetches the marketplace from GitHub at this repository's main", source: SOURCES.readme, plan: () => [], apply: activateApply, satisfied: activated, verify: activated });
 
-async function patchApply(ctx, { hosts = Object.keys(HOSTS) }, { runSteps }) {
+async function patchApply(ctx, { hosts }, { runSteps }) {
   const cli = cliOf(ctx);
   const node = await nodeFor(ctx.env ?? process.env, ctx.platform);
   if (!node) return { status: 'failed', code: 'command-missing', summary: 'no Node on PATH to start ' + cli, records: [] };
-  return { records: await runSteps([{ run: [node, cli, 'patch', ...hosts] }], ctx) };
+  const records = await runSteps([{ run: [node, cli, 'patch', ...(hosts ?? Object.keys(HOSTS))] }], ctx);
+  return reconcile(ctx, hosts ?? [], records);
 }
-const patch = route({ os: ['windows'], permissions: ['write-home'], idempotent: true, source: SOURCES.readme, plan: () => [], apply: patchApply, verify: (after) => after.hosts !== null && Object.values(after.hosts).every((h) => h.healthy === true) });
+const patch = route({ os: ['windows'], permissions: ['write-home', 'service'], idempotent: true, source: SOURCES.readme, plan: () => [], apply: patchApply, verify: (after, { hosts = [] }, ctx) => {
+  const selected = hosts.length ? hosts : Object.keys(HOSTS);
+  return selected.every((host) => after.hosts?.[host]?.healthy === true) && watching(ctx, hosts);
+} });
 
 export const adapters = [
   lifecycleAdapter({
@@ -161,7 +215,7 @@ export const adapters = [
       configure: [activate, ONLY_WINDOWS()],
       repair: [patch, ONLY_WINDOWS()],
       auth: notApplicable('hook repair holds no account', SOURCES.readme),
-      service: notApplicable('hook repair runs from the hosts own session hooks, not as a service agenv manages', SOURCES.readme),
+      service: notApplicable('configure manages the account watcher together with the selected hosts', SOURCES.readme),
       uninstall: [unsupported("agenv does not remove hook repair, which ships inside it; each host's plugin remove command removes the plugin", SOURCES.readme, { os: ['windows'] }), ONLY_WINDOWS()],
     },
   }),

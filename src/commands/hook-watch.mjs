@@ -1,64 +1,18 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { EXIT } from '../exit-codes.mjs';
 import { RETIRED_TASK_NAME, RETIRED_WATCHER, RETIRED_WATCH_DIR } from '../hooks/retired.mjs';
 import { WATCH_INSTALL_FILE } from '../hooks/watch-install.mjs';
 import { isOwnHome, realHome, underTemp } from '../platform/own-user.mjs';
 import { commands, definition, layout, shimText, windowsTaskAction } from '../platform/startup.mjs';
+import { prepareVersion, watcherVersion } from './hook-watch-version.mjs';
 
-// The watcher runs from a copy of these folders of the package, so its code outlives the plugin cache.
-const payload = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
-const statusLog = (home) => join(home, '.codex', 'agenv-hooks', 'root-watch.log');
+const statusLog = (home, host) => join(home, '.' + host, 'agenv-hooks', 'root-watch.log');
 const WATCHER_COMMAND = '*\\src\\hooks\\cli.mjs* watch*';
 const WATCHER_SCRIPT = /\s+"([^"]+\\src\\hooks\\cli\.mjs)"\s+watch\s*$/i;
 const WATCHER_REVISION = /^([0-9a-f]{64})\\src\\hooks\\cli\.mjs$/i;
-
-function collect(dir, parents = []) {
-  return readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((entry) => {
-    const file = join(dir, entry.name);
-    const name = [...parents, entry.name];
-    if (entry.isDirectory()) return collect(file, name);
-    if (entry.isFile()) return [[name.join('/'), readFileSync(file)]];
-    throw new Error('unexpected entry in hook repair code: ' + file);
-  });
-}
-
-function prepareVersion(paths, node) {
-  const files = [['hook-dispatch'], ['src', 'hooks']].flatMap((parts) => collect(join(payload, ...parts), parts));
-  const packageRoot = payload;
-  const { version } = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
-  const source = packageRoot.split(/[\\/]/).includes('_npx') || underTemp(packageRoot) ? null : packageRoot;
-  files.push([WATCH_INSTALL_FILE, Buffer.from(JSON.stringify({ source, version }))]);
-  const app = '@echo off\r\nsetlocal DisableDelayedExpansion\r\nset "HOME=%USERPROFILE%"\r\n"'
-    + node.replaceAll('%', '%%') + '" "%~dp0src\\hooks\\cli.mjs" watch\r\n';
-  files.push([paths.executable, Buffer.from(app)]);
-  const ids = files.map(([name, bytes]) => [name, createHash('sha256').update(bytes).digest('hex')]);
-  const revision = createHash('sha256').update(JSON.stringify(ids)).digest('hex');
-  const target = join(paths.versionsDir, revision);
-  if (existsSync(target)) {
-    for (const [name, bytes] of files) {
-      if (!readFileSync(join(target, name)).equals(bytes)) throw new Error('installed watcher file differs: ' + name);
-    }
-    return revision;
-  }
-  mkdirSync(paths.versionsDir, { recursive: true });
-  const stage = mkdtempSync(join(paths.versionsDir, '.install-'));
-  try {
-    for (const [name, bytes] of files) {
-      const file = join(stage, name);
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, bytes);
-    }
-    renameSync(stage, target);
-  } finally {
-    rmSync(stage, { recursive: true, force: true });
-  }
-  return revision;
-}
 
 function run([file, ...args]) {
   const result = spawnSync(file, args, { windowsHide: true, timeout: 10_000 });
@@ -91,6 +45,7 @@ function readTask(name) {
     + "if ($null -eq $task) { exit 0 }; $p = $task.Principal; $sid = $p.UserId; "
     + "if ($sid -notmatch '^S-1-') { $sid = ([Security.Principal.NTAccount] $sid).Translate([Security.Principal.SecurityIdentifier]).Value }; "
     + "[pscustomobject]@{sid=$sid; logon=$p.LogonType.ToString(); runLevel=[int]$p.RunLevel; running=$task.State -eq 'Running'; "
+    + "atLogon=$task.Settings.Enabled -and @($task.Triggers | Where-Object { $_.Enabled -and $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }).Count -gt 0; "
     + "actions=@($task.Actions | ForEach-Object { @{execute=$_.Execute; arguments=$_.Arguments} })} | ConvertTo-Json -Depth 4 -Compress");
 }
 
@@ -123,10 +78,10 @@ function point(paths, revision) {
 }
 
 const WATCHING = /\tpid=\d+\tstate=watching\b/;
-const readLog = (home) => readText(statusLog(home)).split('\n');
+const readLog = (file) => readText(file).split('\n');
 
-function readiness(home) {
-  return readLog(home).findLast((line) => WATCHING.test(line));
+function readiness(file) {
+  return readLog(file).findLast((line) => WATCHING.test(line));
 }
 
 const receiptPid = (receipt) => Number(receipt?.match(/\tpid=(\d+)\t/)?.[1]);
@@ -173,10 +128,10 @@ export async function awaitFirstScan({ start, readLog: lines, watchers, revision
   }
 }
 
-function startWatcher(scheduler, paths, home, revision) {
+function startWatcher(scheduler, paths, log, revision) {
   return awaitFirstScan({
     start: () => requireSuccess(scheduler.start),
-    readLog: () => readLog(home),
+    readLog: () => readLog(log),
     watchers: () => watcherProcesses(paths),
     revision,
   });
@@ -197,15 +152,19 @@ export function retireEarlierWatcher({ task, stopTask, deleteTask, watchers, kil
   return done;
 }
 
-function retireEarlier(watchRoot) {
+function retireEarlier(watchRoot, user) {
   const root = join(dirname(watchRoot), RETIRED_WATCH_DIR);
   const earlierPaths = { versionsDir: join(root, 'versions') };
   const scheduler = commands('win32', { name: RETIRED_TASK_NAME, file: join(root, RETIRED_TASK_NAME + '.xml') });
-  // This release's watcher is already running, so a failure here is a note and not a failed install.
+  // Keep a replacement that already passed its first scan even if cleanup needs more rights.
   try {
-    return retireEarlierWatcher({
+    const done = retireEarlierWatcher({
       root,
-      task: readTask,
+      task: (name) => {
+        const task = readTask(name);
+        if (task && !ownsTask(task, user, join(root, name + '.cmd'))) throw new Error('task belongs to a different account or command: ' + name);
+        return task;
+      },
       stopTask: () => requireSuccess(scheduler.stop),
       deleteTask: () => requireSuccess(scheduler.unregister),
       watchers: () => watcherProcesses(earlierPaths, RETIRED_WATCHER),
@@ -213,53 +172,105 @@ function retireEarlier(watchRoot) {
       exists: existsSync,
       remove: (dir) => rmSync(dir, { recursive: true, force: true }),
     });
+    return { done };
   } catch (error) {
-    return ['could not retire the earlier watcher - ' + error.message];
+    return { error: error.message };
   }
 }
 
-export async function installWatch(node) {
+function ownsTask(task, user, shim) {
+  const action = windowsTaskAction(shim);
+  return task.sid === user && task.logon === 'Interactive' && task.runLevel === 0
+    && task.actions.length === 1 && task.actions[0].execute === action.execute
+    && task.actions[0].arguments === action.arguments;
+}
+
+function registration() {
+  const home = realHome();
+  const { tasks } = JSON.parse(readFileSync(new URL('../../manifest.json', import.meta.url), 'utf8'));
+  const name = tasks.hookWatch.taskName;
+  const whoami = join(process.env.SystemRoot, 'System32', 'whoami.exe');
+  const user = requireSuccess([whoami, '/user', '/fo', 'csv', '/nh']).match(/S-1-(?:\d+-)*\d+/)?.[0];
+  if (!user) throw new Error('could not resolve the Windows account SID');
+  const paths = layout({ root: join(home, '.local', 'share', 'show-me-the-env', 'hook-watch'), name, platform: 'win32' });
+  return { home, name, user, paths, existing: readTask(name) };
+}
+
+export function watchHealth({ task, revision, pointer, watchers, receipt, retired, intact = true }) {
+  const running = Boolean(task?.running && WATCHING.test(receipt) && watchers.some((w) => w.pid === receiptPid(receipt)));
+  const current = running && task.atLogon && intact && watchers.length === 1 && watchers[0].revision === revision && pointer === revision;
+  return { running, current, retired, healthy: current && !retired };
+}
+
+function selectedHosts(hosts = ['claude', 'codex']) {
+  if (!Array.isArray(hosts) || !hosts.length || hosts.some((host) => !['claude', 'codex'].includes(host))) {
+    throw new Error('the hook watcher needs claude or codex');
+  }
+  return [...new Set(hosts)].sort();
+}
+
+export function watchStatus(node, hosts) {
+  const { home, paths, user, name, existing } = registration();
+  const pointer = readText(paths.pointer).trim();
+  const earlier = readTask(RETIRED_TASK_NAME);
+  const older = join(dirname(paths.root), RETIRED_WATCH_DIR);
+  const retired = Boolean(earlier || watcherProcesses({ versionsDir: join(older, 'versions') }, RETIRED_WATCHER).length);
+  const installed = /^[a-f0-9]{64}$/.test(pointer) && readText(join(paths.versionsDir, pointer, WATCH_INSTALL_FILE));
+  const selected = selectedHosts(hosts ?? (installed ? JSON.parse(installed).hosts : undefined));
+  const { revision, files, target } = watcherVersion(paths, node, selected);
+  const intact = readText(paths.shim) === shimText('win32', paths, name)
+    && revision === pointer && files.every(([file, bytes]) => existsSync(join(target, file)) && readFileSync(join(target, file)).equals(bytes));
+  const task = existing && ownsTask(existing, user, paths.shim) && existing;
+  return watchHealth({ task, revision, pointer, intact, watchers: watcherProcesses(paths),
+    receipt: readiness(statusLog(home, selected.at(-1))), retired });
+}
+
+export function watchCurrent(node, hosts) {
+  return watchStatus(node, hosts).healthy;
+}
+
+export function watchResult(message, cleanup) {
+  if (cleanup.error) return { exitCode: EXIT.userAction, code: 'watch-retirement-pending',
+    text: message + '\nCould not retire the earlier watcher - ' + cleanup.error };
+  return { exitCode: EXIT.ok, text: [message, ...cleanup.done].join('\n') };
+}
+
+export async function installWatch(node, selection) {
   if (process.platform !== 'win32') return { exitCode: EXIT.ok, text: 'agenv hooks: plugin root watch is for Windows.' };
   try {
     const home = realHome();
     if (!isOwnHome(process.env.HOME || process.env.USERPROFILE) || underTemp(home) || underTemp(node)) {
       throw new Error('run the installer directly from your Windows account with a permanent Node install');
     }
-    const { tasks } = JSON.parse(readFileSync(new URL('../../manifest.json', import.meta.url), 'utf8'));
-    const name = tasks.hookWatch.taskName;
-    const whoami = join(process.env.SystemRoot, 'System32', 'whoami.exe');
-    const user = requireSuccess([whoami, '/user', '/fo', 'csv', '/nh']).match(/S-1-(?:\d+-)*\d+/)?.[0];
-    if (!user) throw new Error('could not resolve the Windows account SID');
-    const paths = layout({ root: join(home, '.local', 'share', 'show-me-the-env', 'hook-watch'), name, platform: 'win32' });
+    const hosts = selectedHosts(selection);
+    const { name, user, paths, existing } = registration();
     const scheduler = commands('win32', { name, file: paths.definitionFile });
-    const existing = readTask(name);
-    const action = windowsTaskAction(paths.shim);
-    if (existing && (existing.sid !== user || existing.logon !== 'Interactive' || existing.runLevel !== 0
-      || existing.actions.length !== 1 || existing.actions[0].execute !== action.execute
-      || existing.actions[0].arguments !== action.arguments)) {
+    if (existing && !ownsTask(existing, user, paths.shim)) {
       throw new Error('the existing task does not run the scheduled watcher for this account: ' + name);
     }
     const previous = readText(paths.pointer).trim();
-    const revision = prepareVersion(paths, node);
+    if (previous && !/^[a-f0-9]{64}$/.test(previous)) throw new Error('invalid hook watcher version pointer');
+    const revision = prepareVersion(paths, watcherVersion(paths, node, hosts));
     const shim = shimText('win32', paths, name);
     if (readText(paths.shim) !== shim) writeFileSync(paths.shim, shim);
-    if (!existing) {
+    if (!existing?.atLogon) {
       writeFileSync(paths.definitionFile, definition('win32', { name, shim: paths.shim, user, restart: true }).bytes);
       requireSuccess(scheduler.register);
     }
-    const last = readiness(home);
+    const log = statusLog(home, hosts.at(-1));
+    const last = readiness(log);
     const watchers = watcherProcesses(paths);
     const current = watchers.find((w) => w.revision === revision && w.pid === receiptPid(last));
     if (previous === revision && existing?.running && current) {
       stopWatchers(watchers.filter((w) => w.pid !== current.pid));
-      return { exitCode: EXIT.ok, text: [...retireEarlier(paths.root), 'agenv hooks: ' + name + ' is already watching', 'Codex observer log: ' + statusLog(home)].join('\n') };
+      return watchResult('agenv hooks: ' + name + ' is already watching\nObserver log: ' + log, retireEarlier(paths.root, user));
     }
     let stopped = false;
     try {
       if (previous !== revision) point(paths, revision);
       if (existing?.running) { requireSuccess(scheduler.stop); stopped = true; }
       stopWatchers(watcherProcesses(paths));
-      await startWatcher(scheduler, paths, home, revision);
+      await startWatcher(scheduler, paths, log, revision);
     } catch (error) {
       try {
         if (readTask(name)?.running) requireSuccess(scheduler.stop);
@@ -267,12 +278,13 @@ export async function installWatch(node) {
         if (!existing) requireSuccess(scheduler.unregister);
         if (previous !== revision) point(paths, previous);
         if (stopped && previous) {
-          await startWatcher(scheduler, paths, home, previous);
+          const old = JSON.parse(readText(join(paths.versionsDir, previous, WATCH_INSTALL_FILE)) || '{}');
+          await startWatcher(scheduler, paths, statusLog(home, selectedHosts(old.hosts).at(-1)), previous);
         }
       } catch (rollback) { throw new Error(error.message + '; restoring the old watcher failed: ' + rollback.message); }
       throw error;
     }
-    return { exitCode: EXIT.ok, text: [...retireEarlier(paths.root), 'agenv hooks: ' + name + ' is watching', 'Codex observer log: ' + statusLog(home)].join('\n') };
+    return watchResult('agenv hooks: ' + name + ' is watching\nObserver log: ' + log, retireEarlier(paths.root, user));
   } catch (error) {
     return { exitCode: EXIT.failure, text: 'agenv hooks: watcher installation failed - ' + error.message };
   }

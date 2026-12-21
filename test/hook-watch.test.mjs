@@ -3,8 +3,21 @@
 // handed in, so the steps run against a stand-in machine and never touch a real scheduler.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { retireEarlierWatcher } from '../src/commands/hook-watch.mjs';
+import { retireEarlierWatcher, watchHealth, watchResult } from '../src/commands/hook-watch.mjs';
 import { RETIRED_TASK_NAME } from '../src/hooks/retired.mjs';
+
+test('a task needs its current watcher and receipt, with no previous task left behind', () => {
+  const live = { task: { running: true, atLogon: true }, revision: 'new', pointer: 'new', watchers: [{ pid: 23, revision: 'new' }], receipt: 'time\tpid=23\tstate=watching', retired: false };
+  assert.equal(watchHealth(live).healthy, true);
+  for (const change of [{ task: null }, { task: { running: true, atLogon: false } }, { intact: false }, { pointer: 'old' }, { watchers: [] }, { watchers: [{ pid: 23, revision: 'old' }] }, { receipt: 'time\tpid=42\tstate=watching' }]) {
+    assert.equal(watchHealth({ ...live, ...change }).healthy, false);
+  }
+  assert.deepEqual(watchHealth({ ...live, retired: true }), { running: true, current: true, retired: true, healthy: false });
+  const result = watchResult('replacement is watching', { error: 'access denied' });
+  assert.equal(result.exitCode, 3);
+  assert.equal(result.code, 'watch-retirement-pending');
+  assert.match(result.text, /replacement is watching[\s\S]*access denied/);
+});
 
 function machine({ task = null, watchers = [], tree = true } = {}) {
   const calls = [];
