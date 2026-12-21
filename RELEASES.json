@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.135.1",
+      "tag": "v0.135.1",
+      "at": "2026-12-21T18:58:35+09:00",
+      "through": "a4aaa6ebe751f921476368a09591df896048d2bd",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "windows",
+          "subject": "resolve portable command links to their executable",
+          "breaking": false,
+          "sha": "a4aaa6ebe751f921476368a09591df896048d2bd"
+        }
+      ]
+    },
+    {
       "version": "0.135.0",
       "tag": "v0.135.0",
       "at": "2026-12-21T17:52:20+09:00",

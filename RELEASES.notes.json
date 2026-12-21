@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.135.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "windows",
+          "subject": "resolve portable command links to their executable",
+          "breaking": false,
+          "bullets": [
+            "Follow Windows portable command links when Node cannot stat or launch the alias, while preserving PATH order and ignoring broken targets"
+          ]
+        }
+      ]
+    },
     "0.135.0": {
       "commits": [
         {
