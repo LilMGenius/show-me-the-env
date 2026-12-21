@@ -1,6 +1,28 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.134.7": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "profiles",
+          "subject": "follow the configured Chrome account after a rename",
+          "breaking": false,
+          "bullets": [
+            "Bind Chrome extension inventory to a single configured account during save and load and keep the account address out of the plan"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "transfer",
+          "subject": "retry temporary Windows fixture cleanup",
+          "breaking": false,
+          "bullets": [
+            "Allow short-lived Windows file holders to release transfer test fixtures before failing cleanup"
+          ]
+        }
+      ]
+    },
     "0.134.6": {
       "commits": [
         {
