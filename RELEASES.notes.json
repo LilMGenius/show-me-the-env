@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.135.6": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "sparse runners lost plugin namespaces",
+          "breaking": false,
+          "bullets": [
+            "Include the plugin manifests above each skill source when building a sparse checkout",
+            "Verify that a linked skill can reach both host manifests while unrelated directories stay out"
+          ]
+        }
+      ]
+    },
     "0.135.5": {
       "commits": [
         {

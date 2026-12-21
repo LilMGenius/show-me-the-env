@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.135.6",
+      "tag": "v0.135.6",
+      "at": "2026-12-22T02:12:50+09:00",
+      "through": "00e448b657caf34b62158a54b7f821af2611fa65",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "sparse runners lost plugin namespaces",
+          "breaking": false,
+          "sha": "00e448b657caf34b62158a54b7f821af2611fa65"
+        }
+      ]
+    },
+    {
       "version": "0.135.5",
       "tag": "v0.135.5",
       "at": "2026-12-22T01:22:28+09:00",
