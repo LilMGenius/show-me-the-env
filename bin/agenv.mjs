@@ -59,6 +59,7 @@ const HELP = [
   "                        machine: the public key to accept, and how long and where to serve the setup script",
   "  --root, --class, --classes, --restore, --settled-before",
   "                        ignored: the folders that hold your repositories, your own classes file, putting copies back, and the time a file must have last changed by",
+  "  ignored --archive <id> --root <repo> --file <ignored path> (--recipient <GPG fingerprint> [--lfs] | --restore --sha <plaintext SHA-256>) [--external <folder>]",
   "  --host, --id, --place, --role, --reach, --state, --register",
   "                        machine specs and register: the computer to read and the row to keep for it in your register of machines",
   "  --from, --branch, --sha  machine fetch: a write session's clone, its branch and the full commit id it reported (--repo: yours)",
@@ -107,6 +108,7 @@ const MACHINE_OPTIONS = { 'key-file': { type: 'string' }, 'also-allow': { type: 
 const OPTIONS = { 'data-root': { type: 'string' }, 'state-root': { type: 'string' }, approve: { type: 'string' }, jobs: { type: 'string' }, scope: { type: 'string' }, select: { type: 'string' }, role: { type: 'string' }, gaps: { type: 'boolean' }, readiness: { type: 'boolean' }, profile: { type: 'string' }, policy: { type: 'string' }, keep: { type: 'string' }, stop: { type: 'boolean' }, create: { type: 'boolean' }, adapter: { type: 'string' }, os: { type: 'string' }, operation: { type: 'string' }, kind: { type: 'string' }, receipt: { type: 'string', multiple: true }, summary: { type: 'string' }, revision: { type: 'string' }, send: { type: 'string' }, withdraw: { type: 'string' }, head: { type: 'string' }, 'no-open': { type: 'boolean' }, 'include-secrets': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' } };
 const LOAD_OPTIONS = { 'tool-archive': { type: 'string', multiple: true }, 'recover-login': { type: 'boolean' } };
 const SAVE_OPTIONS = { 'preserve-list': { type: 'string', multiple: true } };
+const ARCHIVE_OPTIONS = { archive: { type: 'string' }, file: { type: 'string' }, recipient: { type: 'string' }, lfs: { type: 'boolean' }, external: { type: 'string' } };
 
 // Commands that wait for Ctrl+C themselves to stop a server (ui, desktop) keep their own handling.
 const STOPS_ITSELF = new Set(['ui', 'desktop']);
@@ -173,13 +175,14 @@ export async function main(argv, env = process.env, { interrupts = false } = {})
   // hooks reads its own words and flags, so they reach its CLI unparsed.
   if (argv[0] === 'hooks') return hooks(argv.slice(1), env);
   let parsed;
-  try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...LOAD_OPTIONS, ...SAVE_OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS }, allowPositionals: true, strict: true }); }
+  try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...LOAD_OPTIONS, ...SAVE_OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS, ...ARCHIVE_OPTIONS }, allowPositionals: true, strict: true }); }
   catch (e) { return { exitCode: EXIT.invalidInput, text: e.message + '\n\n' + HELP }; }
   const { values, positionals } = parsed;
   // The version is the published package's, read only when asked so no other command depends on the file.
   if (values.version) return { exitCode: EXIT.ok, text: JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version };
   if (values.help || positionals.length === 0) return { exitCode: values.help ? EXIT.ok : EXIT.invalidInput, text: HELP };
   const [name, ...rest] = positionals;
+  if (Object.keys(ARCHIVE_OPTIONS).some(k => Object.hasOwn(values, k)) && (name !== 'ignored' || !values.archive)) return { exitCode: EXIT.invalidInput, text: 'Archive options require ignored --archive <id>.' };
   if (values['recover-login'] && name !== 'load') return { exitCode: EXIT.invalidInput, text: '--recover-login requires load' };
   if (values['preserve-list'] && name !== 'save') return { exitCode: EXIT.invalidInput, text: '--preserve-list requires save' };
   const resolveCommand = COMMANDS.get(name);

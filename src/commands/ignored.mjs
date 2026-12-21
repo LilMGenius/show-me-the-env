@@ -58,6 +58,14 @@ const capLine = (c) => 'cap ' + c.repo + ': kept ' + c.kept + ' file(s) (' + siz
   + (c.unread ? '; ' + c.unread + ' folder(s) at depth ' + c.depth + ' and below not read' : '');
 
 export async function ignoredCommand(values, m) {
+  if (values.archive !== undefined) {
+    const { archive } = await import('../ignored/archive.mjs');
+    try { return await archive(values, m); }
+    catch (error) {
+      if (error instanceof UsageError) throw error;
+      throw new UsageError('Archive operation failed (' + (error.code ?? 'file or path verification') + '). Keep the original.', EXIT.failure);
+    }
+  }
   const roots = (values.root ?? []).map((r) => path.resolve(r));
   if (!roots.length) throw new UsageError('Name the folders that hold your repositories with --root <folder>.\n' + USAGE);
   const dataRoot = dataRootOf(values, m.env);

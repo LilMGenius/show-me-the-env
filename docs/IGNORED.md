@@ -9,11 +9,30 @@ Some of what a person writes lives in files a repository's ignore rules leave ou
 - `--data-root <profile>` (or `AGENV_DATA_ROOT`) names the profile. Copies go to `ignored/<repository path under its root>/<file>` beside `ignored/manifest.json`, a list of `{ path, class, bytes, sha256 }` with relative paths only. Nothing is sent anywhere: publishing the profile is your own git push.
 - `--settled-before <time>` (milliseconds since 1970 or an ISO date) copies only files that last changed before that time; a file that changed since keeps its place under the cap and whatever copy the profile has of it, neither updated nor dropped, until a later run, and the preview counts such files; a preview and its approval given the same time agree while other files are still being written.
 
+## Archive one ignored file
+
+Use `--archive` for a binary, a large file or a secret you select by name. This mode encrypts every file with GnuPG. The ordinary scan, `agenv save` and the scheduled runner mirror never select these archives. The class rules and exclusions below still apply to the ordinary scan.
+
+Choose an opaque lowercase archive ID using letters, digits, underscores or hyphens, starting with a letter or digit. Use a new ID for each version. The ID is visible in Git. Keep the input path and the receipt private. Verify the recipient's full fingerprint and access to its decryption key on a recovery machine first. GnuPG must already trust the recipient and be able to use the key without a prompt.
+
+```bash
+agenv ignored --archive <id> --root <repository> --file <relative-path> --recipient <full-fingerprint> --data-root <profile>
+agenv ignored --archive <id> --root <repository> --file <relative-path> --restore --sha <original-sha256> --data-root <profile>
+```
+
+Here `--root` names one repository itself. Git must ignore the exact file path there. Use forward slashes. Links, alternate data streams and overwrites are refused. Each command previews the operation. Review the source, destination and recipient, then repeat the same command with `--approve <digest>`. Keep the original SHA-256 from the approved capture in an independent private recovery record with the archive ID, repository, path and recipient. Restore checks that hash before making the destination file visible. Only the main file contents are archived. Record required permissions and other metadata separately.
+
+For Git storage, the profile root must have a single matching fetch and push origin on GitHub with verified private visibility. The encrypted output is `archives/<id>.gpg`. At [GitHub's 50 MiB warning](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github) or with `--lfs`, run `git lfs install --local` in the profile first. The output then uses `archives/<id>.lfs.gpg` and `archives/.gitattributes`. Check your storage and bandwidth allowance before publishing. This mode uses [GitHub's 2 GB per-file limit for Free and Pro](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-git-large-file-storage) across plans.
+
+Approval writes locally. Commit only the encrypted output and its archive attributes, verify the indexed LFS pointer for an LFS file, and push the private profile with Git LFS enabled. Record the pushed commit. Fetch that commit in an independent checkout, run `git lfs pull` there for LFS files, and restore into a clean copy of the source repository. Keep the original until that recovery passes.
+
+For a file too large for Git LFS or when GitHub is unavailable, replace `--data-root <profile>` with `--external <existing-folder>` on both commands. Choose a separate folder outside Git, such as a private OneDrive folder. Omit `--lfs`. The command writes only the encrypted file into that folder. Verify an independent download and restore on another machine. A local write cannot confirm cloud sync.
+
 ## Classes
 
 A class is a name and a list of file patterns. A pattern without a slash matches a file name at any depth; with a slash it starts at the repository root, a leading slash only anchoring it as in `.gitignore`, `**` crosses folders and `*` does not. The defaults are `ledger` (`/TODO*.md`, `/PLAN*.md`: a ledger lives at the repository root, so a ledger-shaped copy inside an evidence folder is evidence), `work` (the text coding-agent plugins write into `.omo/` and `.re0/` at the repository root: `md`, `json`, `jsonl`, `html`, `txt` and `csv` files at any depth there, so images, video, sound and archives stay out), `evidence` (`evidence/**`, `**/evidence/**`) and `notes` (`NOTES*.md`, `notes/**`, `scratch/**`); a file two classes match is the first one's, so text in an evidence folder under `.omo/` or `.re0/` is work. `--classes <file>` replaces them with a JSON object such as `{ "memos": ["memo/*.md"] }`, and `--class ledger,notes` uses only the named ones. git is asked only for paths a class can match, so it never walks a folder no class reaches into. A broad class on a large machine can match a lot (an evidence folder of screenshots), so look at the counts before approving.
 
-## What is never copied
+## What the ordinary scan never copies
 
 Dependency and build folders (`node_modules`, `dist`, `build`, `target` and the like); a file named, placed or written like a secret (a key file, `.env` or any other environment file such as `.envrc` or `prod.env`, a folder or file whose name holds `secret` or `credential`, a token in its text); a file that is not text; a file over 2 MiB, a size chosen because a ledger or note is far smaller and a larger text file is nearly always a dump; a path whose `<repository>/<file>` passes 200 characters, since the copy sits under the profile's and a runner's `ignored/` folder, about 30 characters each, and a Windows tool held to the 260-character limit (git without `core.longpaths`) fails past it. The preview says how many of each were left out.
 
