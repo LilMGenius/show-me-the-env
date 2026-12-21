@@ -75,6 +75,7 @@
   },
   "scripts": {
     "build:ui": "vite build --config ui/vite.config.mjs",
+    "prepublishOnly": "node tools/release/launcher-history.mjs",
     "postinstall": "node scripts/task-copies.mjs"
   }
 }

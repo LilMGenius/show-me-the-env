@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSupport } from '../src/inventory.mjs';
+import { sha256 } from '../src/canonical.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { applyLoad, planLoad } from '../src/profiles/load.mjs';
 import { rollback } from '../src/rollback.mjs';
@@ -251,5 +252,25 @@ test('npm only relinks an existing standalone copy with the current launcher byt
   rmSync(other);
   assert.deepEqual(await refresh(), [desktop]);
   assertPlaced(w.product, w.desktop, PAIRS[0].windows);
+  assert.deepEqual(await refresh(), []);
+});
+
+test('npm replaces an older released launcher with no local receipt and keeps edited neighbors', { skip: !windows }, async (t) => {
+  const w = world(t);
+  const { refreshDesktopLauncherLinks } = await launchers();
+  const [alpha, beta] = PAIRS.map((pair) => pair.windows);
+  const product = (rel) => path.join(w.product, rel);
+  const desktop = (rel) => path.join(w.desktop, path.basename(rel));
+  writeFileSync(product('manifest.json'), JSON.stringify({
+    desktopLaunchers: PAIRS,
+    desktopLauncherHistory: { [alpha]: [sha256('echo alpha from an npm release\n')] },
+  }));
+  writeFileSync(desktop(alpha), 'echo alpha from an npm release\n');
+  writeFileSync(desktop(beta), 'echo alpha from an npm release\n');
+  const refresh = () => refreshDesktopLauncherLinks({ applicationRoot: w.product, home: w.home,
+    platform: process.platform, env: process.env });
+  assert.deepEqual(await refresh(), [desktop(alpha)]);
+  assertPlaced(w.product, w.desktop, alpha);
+  assert.equal(readFileSync(desktop(beta), 'utf8'), 'echo alpha from an npm release\n');
   assert.deepEqual(await refresh(), []);
 });

@@ -5,8 +5,8 @@
 // agenv-update-all.cmd follows back to that copy of the product through the link's other name (docs/
 // CONTRACT.md, Desktop launchers, says why that copy is the target). On macOS and Linux it is an executable
 // copy, which agenv-update-all.command follows through the agenv command on PATH. A Desktop entry is
-// replaced only when it is provably the product's: the launcher's current bytes, a version this machine's
-// agenv installed (a receipt in its journal), a version the product checkout committed, or a shortcut or
+// replaced only when it is provably the product's: the launcher's current bytes, a tagged npm release,
+// a version this machine's agenv installed (a receipt in its journal), a version the checkout committed, or a shortcut or
 // wrapper copy-desktop-launchers.ps1 made for the launcher. Anything else may be a person's edit and is
 // planned as blocked, naming the file. Nothing here runs a launcher.
 import { randomUUID } from 'node:crypto';
@@ -38,6 +38,7 @@ const entryOf = (file) => {
 // ino (copy-desktop-launchers.ps1 reads them through fsutil, ssotize-local's identity.mjs through statSync).
 const identity = (file) => { const s = statSync(file, { bigint: true }); return s.dev + ':' + s.ino; };
 const contents = (file) => { const s = entryOf(file); return s === null ? null : s.isFile() ? fileDigest(file) : 'not-a-file'; };
+const released = (history, launcher, digest) => Array.isArray(history?.[launcher]) && history[launcher].includes(digest);
 // What a launcher action was judged against: the Desktop entry, the shortcut it removes and the product's
 // file. The executor reads it again before the change, so one that moved since the plan is a conflict.
 const launcherState = (e) => digest({ desktop: contents(e.destination), shortcut: e.shortcut ? contents(e.shortcut) : null, source: contents(e.source) });
@@ -90,7 +91,7 @@ async function shipped({ e, have, root, receipts, ctx }) {
   return { known: log.text.split('\n').some((line) => line.includes(' ' + blob.text.trim() + ' ')) };
 }
 
-async function judge(e, { windows, folder, root, receipts, ctx }) {
+async function judge(e, { windows, folder, root, history, receipts, ctx }) {
   if (!entryOf(e.source)?.isFile()) return block(e, 'failed', 'launcher-missing', 'the product manifest lists ' + e.launcher + ', and ' + e.source + ' is missing');
   if (windows) {
     const lnk = path.join(folder, path.parse(e.name).name + '.lnk');
@@ -111,9 +112,10 @@ async function judge(e, { windows, folder, root, receipts, ctx }) {
     const wrapper = windows ? null : wrapperTarget(bytes.toString('utf8'));
     if (have === want) e.install = windows ? 'relink' : there.mode & 0o100n ? null : 'chmod';
     else if (wrapper !== null) e.install = entryOf(wrapper)?.isFile() && identity(wrapper) === identity(e.source) ? null : 'replace';
+    else if (released(history, e.launcher, have)) e.install = 'replace';
     else {
       const v = await shipped({ e, have, root, receipts, ctx });
-      if (!v.known) return block(e, 'conflict', 'launcher-edited', e.destination + ' differs from ' + e.source + ' and from every version of ' + e.launcher + ' agenv installed here' + (existsSync(path.join(root, '.git')) ? ' or the checkout committed' : '') + (v.unread ? ' (its history could not be read: ' + v.unread + ')' : '') + ", so it may be a person's edit or another copy of agenv's; move it away to have load put the launcher there");
+      if (!v.known) return block(e, 'conflict', 'launcher-edited', e.destination + ' differs from ' + e.source + ' and from every known version of ' + e.launcher + (v.unread ? ' (its history could not be read: ' + v.unread + ')' : '') + ", so it may be a person's edit or another copy of agenv's; move it away to have load put the launcher there");
       e.install = 'replace';
     }
   }
@@ -128,7 +130,7 @@ async function judge(e, { windows, folder, root, receipts, ctx }) {
 // makes no Desktop. receipts returns this machine's journal operations, read only when a Desktop file needs it.
 export async function planDesktopLaunchers({ applicationRoot, profile, home, platform, env, receipts }) {
   const windows = platform === 'win32';
-  const pairs = JSON.parse(readFileSync(path.join(applicationRoot, 'manifest.json'), 'utf8')).desktopLaunchers ?? [];
+  const { desktopLaunchers: pairs = [], desktopLauncherHistory: history } = JSON.parse(readFileSync(path.join(applicationRoot, 'manifest.json'), 'utf8'));
   const tools = new Set((profile?.tools ?? []).map((t) => t.id));
   const selected = pairs.filter((pair) => !pair.tool || tools.has(pair.tool));
   const entries = (folder) => selected.map((pair) => {
@@ -145,7 +147,7 @@ export async function planDesktopLaunchers({ applicationRoot, profile, home, pla
   const out = [];
   for (const e of entries(folder)) {
     try {
-      const planned = await judge(e, { windows, folder, root: applicationRoot, receipts: read, ctx: { env, platform, home } });
+      const planned = await judge(e, { windows, folder, root: applicationRoot, history, receipts: read, ctx: { env, platform, home } });
       if (planned) out.push(planned);
     } catch (err) {
       out.push(block(e, 'failed', 'launcher-unreadable', e.destination + ' could not be compared with ' + e.source + ': ' + err.message));
@@ -181,13 +183,13 @@ function isRetiredLauncherLink(file, applicationRoot, launcher) {
 }
 
 // npm replaces the source inode even when it ships identical bytes. At postinstall, npm may still hold
-// the previous package under its retired name. load handles other versions,
-// new launchers and tool-specific launcher selection with its normal plan and journal.
+// the previous package under its retired name. The release manifest attests earlier launcher bytes.
+// Load handles new launchers and tool-specific launcher selection with its normal plan and journal.
 export async function refreshDesktopLauncherLinks({ applicationRoot, home, platform, env }) {
   if (platform !== 'win32') return [];
   const folder = await desktopFolder({ home, platform, env });
   if (!folder || !entryOf(folder)?.isDirectory()) return [];
-  const pairs = JSON.parse(readFileSync(path.join(applicationRoot, 'manifest.json'), 'utf8')).desktopLaunchers ?? [];
+  const { desktopLaunchers: pairs = [], desktopLauncherHistory: history } = JSON.parse(readFileSync(path.join(applicationRoot, 'manifest.json'), 'utf8'));
   const changed = [];
   for (const pair of pairs) {
     if (pair.tool) continue;
@@ -198,12 +200,13 @@ export async function refreshDesktopLauncherLinks({ applicationRoot, home, platf
     if (!from?.isFile() || !to?.isFile() || to.dev !== from.dev || to.ino === from.ino) continue;
     if (!isRetiredLauncherLink(to, applicationRoot, pair.windows)) continue;
     const want = fileDigest(source);
-    if (contents(destination) !== want) continue;
+    const have = contents(destination);
+    if (have !== want && !released(history, pair.windows, have)) continue;
     const canReplace = () => {
       const current = entryOf(destination);
       return current?.isFile() && current.dev === to.dev && current.ino === to.ino
         && isRetiredLauncherLink(current, applicationRoot, pair.windows)
-        && contents(destination) === want && contents(source) === want;
+        && contents(destination) === have && contents(source) === want;
     };
     if (hardlink(source, destination, canReplace)) changed.push(destination);
   }
