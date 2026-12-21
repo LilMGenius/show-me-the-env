@@ -1,6 +1,17 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.135.5": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "transfer",
+          "subject": "show redirected Windows Desktop in restore review",
+          "breaking": false,
+          "bullets": []
+        }
+      ]
+    },
     "0.135.4": {
       "commits": [
         {

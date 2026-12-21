@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.135.5",
+      "tag": "v0.135.5",
+      "at": "2026-12-22T01:22:28+09:00",
+      "through": "713423196e7c5cba6f6d7f484d4efdf2f81df16a",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "transfer",
+          "subject": "show redirected Windows Desktop in restore review",
+          "breaking": false,
+          "sha": "713423196e7c5cba6f6d7f484d4efdf2f81df16a"
+        }
+      ]
+    },
+    {
       "version": "0.135.4",
       "tag": "v0.135.4",
       "at": "2026-12-21T21:34:07+09:00",
