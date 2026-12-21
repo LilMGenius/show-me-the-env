@@ -3,7 +3,7 @@
 // The host local runs a sync on this machine, which the plugin link tests below use to reach a real junction.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -261,6 +261,49 @@ function localRunner(t) {
   };
 }
 const WINDOWS_ONLY = process.platform !== 'win32' && 'a runner links plugin skills as Windows junctions';
+
+test('explicit exclusions retire only the runner junctions from the excluded checkout, even with no sources left', { skip: WINDOWS_ONLY }, (t) => {
+  const { root, home, linkedTo } = localRunner(t);
+  const source = checkout(home, 'kit', ['read', 'group/write', 'keep', 'other']);
+  const args = ['--host', 'local', '--root', root];
+  const env = { HOME: home, USERPROFILE: home };
+  const first = run([...args, '--source', source], env);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  const deployed = path.join(root, 'skill-src', 'kit', 'skills');
+  const target = path.join(home, '.agents', 'skills');
+  assert.equal(linkedTo('read'), realpathSync(path.join(deployed, 'read')));
+  rmSync(path.join(target, 'keep'));
+  mkdirSync(path.join(target, 'keep'));
+  writeFileSync(path.join(target, 'keep', 'SKILL.md'), 'personal');
+  rmSync(path.join(target, 'other'));
+  symlinkSync(path.join(source, 'other'), path.join(target, 'other'), 'junction');
+  symlinkSync(path.join(deployed, 'read'), path.join(target, 'alias'), 'junction');
+  const personal = path.join(root, 'skill-src', 'extra', 'skills', 'personal');
+  mkdirSync(personal, { recursive: true });
+  writeFileSync(path.join(personal, 'SKILL.md'), 'not a runner checkout');
+  symlinkSync(personal, path.join(target, 'personal'), 'junction');
+  const extra = checkout(home, 'extra', ['personal']);
+  assert.equal(git(path.dirname(extra), 'remote', 'add', 'origin', github('ExampleOrg', 'extra')).status, 0);
+
+  assert.equal(git(path.dirname(source), 'remote', 'add', 'origin', github('ExampleOrg', 'kit')).status, 0);
+  const profile = path.join(home, 'profile');
+  mkdirSync(profile);
+  const skillLinks = { discover: { roots: [home], owners: ['ExampleOrg'] }, exclude: { 'ExampleOrg/kit': 'native plugin', extra: 'separate install' } };
+  writeFileSync(path.join(profile, 'manifest.json'), JSON.stringify({ skillLinks }));
+  const reconcile = (...extra) => run([...args, '--data-root', profile, ...extra], env);
+  assert.equal(reconcile('--dry-run').status, 0);
+  assert.equal(reconcile('--no-sources').status, 0);
+  assert.equal(linkedTo('read'), realpathSync(path.join(deployed, 'read')));
+  const applied = reconcile();
+  assert.equal(applied.status, 0, applied.stdout + applied.stderr);
+  for (const name of ['read', 'write']) assert.equal(existsSync(path.join(target, name)), false, applied.stdout);
+  assert.equal(linkedTo('alias'), realpathSync(path.join(deployed, 'read')));
+  assert.equal(linkedTo('other'), realpathSync(path.join(source, 'other')));
+  assert.equal(linkedTo('personal'), realpathSync(personal));
+  assert.equal(readFileSync(path.join(target, 'keep', 'SKILL.md'), 'utf8'), 'personal');
+  assert.equal(existsSync(path.join(deployed, 'group/write/SKILL.md')), true);
+  assert.equal(reconcile().status, 0);
+});
 
 test('a refreshing publisher catches up to another publisher without changing its checkout', { skip: WINDOWS_ONLY }, (t) => {
   const { root, home, linkedTo } = localRunner(t);

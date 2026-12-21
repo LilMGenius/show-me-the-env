@@ -100,11 +100,13 @@ const home = os.homedir().replaceAll('\\', '/');
 async function profileSources() {
   const manifest = readProfile();
   if (!manifest.skillLinks?.discover) return { sources: (manifest.skillLinks?.sources ?? []).map((s) => s.replaceAll('{HOME}', home)) };
-  const { discover } = await import(new URL('./skill-sources.mjs', import.meta.url).href);
+  const { discover, skillFolders } = await import(new URL('./skill-sources.mjs', import.meta.url).href);
   const found = await discover({ skillLinks: manifest.skillLinks, home: os.homedir(), publishing: true });
   const kept = found.linked.filter((l) => !(values.exclude ?? []).some((x) => x === path.basename(l.checkout) || x.toLowerCase() === l.name.toLowerCase()));
   return {
     sources: kept.flatMap((l) => l.sources),
+    retired: found.excluded.filter((item) => item.reason.trim()).flatMap((item) => item.checkouts.flatMap((checkout) =>
+      skillFolders(checkout).map((folder) => path.relative(path.dirname(checkout), folder).replaceAll('\\', '/')))),
     discovered: true,
     pluginSpecs: manifest.skillLinks?.runners?.plugins ?? [],
     pluginsByHost: manifest.skillLinks?.runners?.pluginsByHost,
@@ -192,6 +194,11 @@ const profilePlugins = fromProfile?.pluginSpecs;
 const selectedPluginSpecs = [...new Set(values.plugin ?? [])].sort();
 const authoritativePluginSelection = fromProfile?.discovered && Array.isArray(profilePlugins)
   && JSON.stringify([...new Set(profilePlugins)].sort()) === JSON.stringify(selectedPluginSpecs);
+const retired = authoritativePluginSelection ? fromProfile.retired : [];
+if (retired.some((dir) => !/^[\w./ -]+$/.test(dir) || dir.split('/').includes('..'))) {
+  console.error('invalid excluded runner source path');
+  process.exit(2);
+}
 const additions = authoritativePluginSelection ? fromProfile.pluginsByHost : undefined;
 if (additions !== undefined && (!additions || typeof additions !== 'object' || Array.isArray(additions)
   || Object.entries(additions).some(([host, specs]) => !/^\w[\w.-]*$/.test(host) || !Array.isArray(specs)
@@ -222,6 +229,7 @@ say('sources', plan.map((p) => p.name + '@' + p.sha.slice(0, 9) + ' ' + p.skills
 // The one skill folder of a runner user's home every link below goes into.
 const skillRoot = '.agents/skills';
 say('links into', '~/' + skillRoot);
+if (retired.length) say('retire links from excluded runner sources', retired.join(', '));
 for (const a of fromProfile?.alerts ?? []) say('discovery alert', a.message);
 if (twice.length) say('left off every runner, shipped by two sources:', twice.join(', '));
 if (shared.toPlugins.length) say('left to the plugin copy on every runner, which --plugin supplies:', shared.toPlugins.join(', '));
@@ -296,6 +304,12 @@ for (const [host, root] of rootsByHost) {
     if (pushed.status !== 0) { say(host, 'FAIL push', p.name, clean(pushed.stderr).slice(-300)); sent = false; }
   }
   if (!sent) { failed++; continue; }
+  if (retired.length) {
+    const flags = retired.map((dir) => " --retire-source '" + root + "/skill-src/" + dir + "'").join('');
+    const result = ps(host, "node '" + root + "/bin/link-skills.mjs'" + flags + " --target (Join-Path $HOME '" + skillRoot + "') --apply; exit $LASTEXITCODE");
+    if (result.status !== 0) { say(host, 'FAIL excluded source reconciliation', clean(result.stderr || result.stdout).slice(-300)); failed++; continue; }
+    if (clean(result.stdout)) say(host, clean(result.stdout));
+  }
   if (plan.length) {
     const checkout = ps(host, plan.map(({ name, subs, sha }) => {
       const wt = root + '/skill-src/' + name;

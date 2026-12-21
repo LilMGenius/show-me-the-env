@@ -18,6 +18,7 @@ const { values } = parseArgs({ options: {
   source: { type: 'string', multiple: true }, target: { type: 'string', multiple: true },
   apply: { type: 'boolean', default: false }, 'link-mode': { type: 'string', default: 'hardlink' },
   prune: { type: 'boolean', default: false }, skip: { type: 'string', multiple: true },
+  'retire-source': { type: 'string', multiple: true },
   'data-root': { type: 'string' }, status: { type: 'string' }, 'status-check': { type: 'string' },
 } });
 const defaultTargets = () => [path.join(os.homedir(), '.agents/skills'), path.join(os.homedir(), '.claude/skills')];
@@ -216,7 +217,7 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
   // A skill a source deleted or renamed leaves its link dangling in every target; --prune removes
   // such a link when it named a source, another target root or a root sources are discovered under.
   // An explicit repository exclusion also retires links that still point to its skill folders.
-  if (prune) {
+  if (prune || excludedSkills.size) {
     const managed = [...roots.flatMap(({ source, requested }) => [source, requested]), ...targets, ...pruneRoots];
     const within = (p, roots) => roots.some(root => p === root || p.toLowerCase().startsWith(root.toLowerCase() + path.sep));
     for (const target of targets) {
@@ -228,7 +229,7 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
         const pointed = await linkDestination(directory);
         if (excludedSkills.has(linkKey(pointed)) && linkKey(path.basename(pointed)) === linkKey(item.name)) {
           operations.push({ kind: 'exclude', directory, pointed });
-        } else if (within(pointed, managed) && !await exists(directory)) {
+        } else if (prune && within(pointed, managed) && !await exists(directory)) {
           operations.push({ kind: 'prune', directory, pointed });
         }
       }
@@ -344,6 +345,30 @@ async function applyOne(op) {
   if (a.dev !== b.dev || a.ino !== b.ino) throw new Error(`Identity check failed: ${op.destination}`);
 }
 
+// Runner mirrors are linked worktrees of a sibling bare repository. A directory that merely
+// shares the checkout name has no claim on a link, nor does an untracked personal skill.
+async function retireSources(sources) {
+  const excludedSkills = new Set();
+  for (const source of sources) {
+    if (!await exists(source)) continue;
+    let repo = path.resolve(source);
+    while (path.basename(path.dirname(repo)) !== 'skill-src' && path.dirname(repo) !== repo) repo = path.dirname(repo);
+    if (path.dirname(repo) === repo || !(await lstat(path.join(repo, '.git')))?.isFile()) continue;
+    const git = (...args) => execFileSync('git', ['-C', source, ...args], { encoding: 'utf8', windowsHide: true });
+    if (path.relative(repo, git('rev-parse', '--show-toplevel').trim())) continue;
+    const bare = path.resolve(repo, '../..', path.basename(repo) + '.git');
+    if (path.relative(bare, git('rev-parse', '--path-format=absolute', '--git-common-dir').trim())) continue;
+    for (const file of git('ls-tree', '-r', '-z', '--name-only', 'refs/skills/main', '--', '.').split('\0')) {
+      if (path.basename(file) === 'SKILL.md') excludedSkills.add(linkKey(path.dirname(path.resolve(source, file))));
+    }
+  }
+  const { operations } = await planLinks({ sources: [], targets: values.target ?? [], excludedSkills });
+  for (const op of operations) {
+    if (values.apply) await applyOne(op);
+    else console.log('would prune ' + op.directory);
+  }
+}
+
 // The --source pass: exactly the named sources, which stop it on any conflict.
 async function sourcePass() {
   if (!values.source?.length) throw new Error('Use --source <repository skill directory>... [--target <agent skills root>] [--link-mode junction|hardlink] [--prune] [--skip <skill>]... [--apply], --data-root <profile> [--status <file>] [--apply], or --status-check <file>');
@@ -444,4 +469,5 @@ function statusCheck(file) {
 
 if (values['status-check']) process.exitCode = statusCheck(values['status-check']);
 else if (values['data-root']) process.exitCode = await profilePass(values['data-root']);
+else if (values['retire-source']) await retireSources(values['retire-source']);
 else await sourcePass();
