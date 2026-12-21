@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { EXIT } from '../../exit-codes.mjs';
 import { TransferError, checksum, contains, fileStreams, localFolder, nodeAt, openBundle, place, under, verifiedRecords } from './bundle.mjs';
 
-export async function checkBundle({ folder, out, approve, retire = false }) {
+export async function checkBundle({ folder, out, approve, retire = false, physicalDesktop }) {
   const dir = localFolder(folder);
   const target = out && localFolder(out);
   if (target && (contains(dir, target) || contains(target, dir))) throw new TransferError('Restore outside the transfer folder.');
@@ -11,11 +11,11 @@ export async function checkBundle({ folder, out, approve, retire = false }) {
   if (retire && bundle.legacy) throw new TransferError('Keep this transfer. Its inventory cannot verify the original file streams for retirement.');
   const streams = fileStreams(bundle.receipt.kind === 'sessions');
   try {
-    return await inspect(bundle, streams, { dir, target, approve, retire });
+    return await inspect(bundle, streams, { dir, target, approve, retire, physicalDesktop });
   } finally { streams.close(); }
 }
 
-async function inspect(bundle, streams, { dir, target, approve, retire }) {
+async function inspect(bundle, streams, { dir, target, approve, retire, physicalDesktop }) {
   const { receipt, data } = bundle;
   const sessions = receipt.kind === 'sessions';
   if (retire && sessions) throw new TransferError('Keep session bundles until the destination app and its history have been verified.');
@@ -27,6 +27,7 @@ async function inspect(bundle, streams, { dir, target, approve, retire }) {
     if (!target) continue;
     const { rel, sha, size, directory } = row;
     const dest = under(target, rel);
+    if (physicalDesktop && !retire && !sessions && contains(physicalDesktop, dest)) result.restoredDesktop = physicalDesktop;
     const current = nodeAt(dest);
     const matches = directory ? current?.isDirectory() : current?.isFile() && current.size === size && checksum(dest) === sha
       && (sessions || await streams.read(dest) === row.zoneSha);

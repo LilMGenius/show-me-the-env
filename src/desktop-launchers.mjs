@@ -14,9 +14,8 @@ import { chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, re
 import path from 'node:path';
 import { digest, sha256 } from './canonical.mjs';
 import { runManagedCommand } from './managed-command.mjs';
-import { isOwnHome } from './platform/own-user.mjs';
+import { desktopFolder, windowsPowerShell } from './platform/desktop.mjs';
 import { fileDigest, recordIntent, writeAtomic } from './rollback.mjs';
-import { run } from './runtime.mjs';
 
 export const launcherKey = (name) => 'config:desktop-launcher/' + name;
 
@@ -44,36 +43,11 @@ const released = (history, launcher, digest) => Array.isArray(history?.[launcher
 const launcherState = (e) => digest({ desktop: contents(e.destination), shortcut: e.shortcut ? contents(e.shortcut) : null, source: contents(e.source) });
 const block = (e, status, code, reason) => ({ ...e, block: { status, code, reason: reason.slice(0, 1024) } });
 
-// Windows PowerShell ships with every Windows and reaches the shell's known folders and shortcuts; its
-// output is set to UTF-8 so a path outside ASCII arrives as it is.
-async function windowsPowerShell(env, script, vars = {}) {
-  const exe = path.join(env.SystemRoot ?? env.SYSTEMROOT ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const r = await run({ executable: exe, args: ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false; ' + script], env: { ...env, ...vars }, timeoutMs: 60_000 });
-  if (r.status !== 'satisfied') throw new Error('Windows PowerShell ' + (r.timedOut ? 'gave no answer within 60 s' : 'exited ' + (r.exit ?? r.error)) + ': ' + (r.stderr.text || r.stdout.text).trim().slice(-300));
-  return r.stdout.text.trim();
-}
-
 const shortcutTarget = (env, file) => windowsPowerShell(env, '(New-Object -ComObject WScript.Shell).CreateShortcut($env:AGENV_SHORTCUT).TargetPath', { AGENV_SHORTCUT: file });
 
 // The wrapper copy-desktop-launchers.ps1 -Shortcut writes on macOS and Linux runs the launcher where it
 // lies, its path single-quoted with each ' written as '"'"'.
 const wrapperTarget = (text) => text.match(/^#!\/bin\/bash\nexec \/bin\/bash '((?:[^']|'"'"')*)' "\$@"\n$/)?.[1].replaceAll(`'"'"'`, "'") ?? null;
-
-// The Desktop the launchers go to. On Windows it is this account's Desktop known folder, a redirected one
-// included, which only the shell answers; a run acting for another home (a test's or a sandbox's,
-// platform/own-user.mjs) uses that home's own Desktop and never the account's. Linux takes XDG_DESKTOP_DIR
-// from user-dirs.dirs, whose value is "$HOME/<folder>" or an absolute path (freedesktop xdg-user-dirs),
-// read from another home's own .config, since an XDG_CONFIG_HOME a sandbox left set is the account's.
-async function desktopFolder({ home, platform, env }) {
-  if (platform === 'win32') return isOwnHome(home) ? windowsPowerShell(env, "[Environment]::GetFolderPath('DesktopDirectory')") : path.join(home, 'Desktop');
-  if (platform === 'linux') {
-    const file = path.join(env.XDG_CONFIG_HOME && isOwnHome(home) ? env.XDG_CONFIG_HOME : path.join(home, '.config'), 'user-dirs.dirs');
-    const value = existsSync(file) ? readFileSync(file, 'utf8').match(/^XDG_DESKTOP_DIR="([^"]*)"/m)?.[1] : undefined;
-    if (value?.startsWith('$HOME/')) return path.join(home, value.slice('$HOME/'.length));
-    if (value && path.isAbsolute(value)) return value;
-  }
-  return path.join(home, 'Desktop');
-}
 
 // Whether bytes on the Desktop are a version of the launcher the product shipped: one this machine's agenv
 // installed (a receipt in its journal) or, in a product checkout, one the launcher's git history holds,

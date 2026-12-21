@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { checkBundle } from '../src/machines/transfer/restore.mjs';
 
 const cli = fileURLToPath(new URL('../bin/agenv.mjs', import.meta.url));
 
@@ -77,6 +78,21 @@ test('no implicit roots, profile options, remote paths or reused output folders'
   run(2, 'pack', folder, '--root', 'Photos');
   run(2, 'restore', folder);
   run(0, 'verify', folder);
+});
+
+test('restore identifies a recorded path landing on the physical Desktop', async (t) => {
+  const { home, target, folder, run } = fixture(t);
+  const desktop = path.join(home, 'Desktop');
+  fs.mkdirSync(desktop);
+  fs.writeFileSync(path.join(desktop, 'notes.txt'), 'keep me');
+  run(0, 'pack', folder, '--root', 'Desktop');
+  const preview = await checkBundle({ folder, out: home, physicalDesktop: desktop });
+  assert.equal(preview.restoredDesktop, desktop);
+  assert.equal(preview.same, 1);
+  const staging = await checkBundle({ folder, out: target, physicalDesktop: desktop });
+  assert.equal(staging.restoredDesktop, undefined);
+  assert.equal(staging.missing, 1);
+  assert.deepEqual(fs.readdirSync(target), []);
 });
 
 test('retirement checks every original destination before removing listed duplicates and can resume', (t) => {
