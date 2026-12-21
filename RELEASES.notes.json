@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.135.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "load missed the watcher for enabled plugins",
+          "breaking": false,
+          "bullets": [
+            "Plan the account watcher for selected Windows hosts even when the plugin is already enabled",
+            "Keep plugin activation with its owner and verify the task, running version and first scan",
+            "Report a remaining earlier task separately while keeping its replacement running"
+          ]
+        }
+      ]
+    },
     "0.135.1": {
       "commits": [
         {
