@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.134.10": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "adapters",
+          "subject": "recognize verified pinned CLI releases",
+          "breaking": false,
+          "bullets": [
+            "Pin Aside CLI 2.26.1210.2014 to its signed per-architecture Windows installers",
+            "Verify GitHub CLI 2.106.1 archives against the publisher's release checksums"
+          ]
+        }
+      ]
+    },
     "0.134.9": {
       "commits": [
         {
