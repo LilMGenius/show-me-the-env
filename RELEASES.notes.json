@@ -1,6 +1,31 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.135.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "runner previews still replaced OpenCodex routes",
+          "breaking": false,
+          "bullets": [
+            "Keep the two OpenCodex route files local to each registered runner",
+            "Verify scoped and full previews still plan both files for leaders"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "sparse profiles lost the runner's machine role",
+          "breaking": false,
+          "bullets": [
+            "Read a skipped register from the profile's own Git index without materializing it",
+            "Stop before planning when a tracked register is missing or cannot be read",
+            "Exercise full and scoped previews against a sparse checkout with an unrelated index in the environment"
+          ]
+        }
+      ]
+    },
     "0.135.3": {
       "commits": [
         {
