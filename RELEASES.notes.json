@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.134.8": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "maintenance",
+          "subject": "elevated launch blocked user-scope updates",
+          "breaking": false,
+          "bullets": [
+            "Run Windows maintenance with the caller's token and retry only the selected machine package when WinGet requires administrator rights",
+            "Verify the batch entry, shared handoff, and failure reporting with Windows regression tests"
+          ]
+        }
+      ]
+    },
     "0.134.7": {
       "commits": [
         {
