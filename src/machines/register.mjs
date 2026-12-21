@@ -2,10 +2,11 @@
 // adds or updates one row by its id and nothing else: other rows, other keys, the file's own indent and every key of the row a
 // caller did not name stay as they were, and a row that would not change leaves the file unwritten. The file never lives in this
 // repository; its place is an argument, and the tests here use a register of invented machines.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { findGit, gitIn } from '../git.mjs';
 
 export const profileRegister = (dataRoot) => path.join(dataRoot, 'secrets', 'machines.json');
 
@@ -16,6 +17,10 @@ function readRegister(file) {
     if (e.code === 'ENOENT') return { text, data: {}, machines: [] };
     throw e;
   }
+  return parseRegister(file, text);
+}
+
+function parseRegister(file, text) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error(file + ' is not valid JSON, so it was left as it was.'); }
   if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new Error(file + ' is not an object with a "machines" list, so it was left as it was.');
@@ -24,8 +29,32 @@ function readRegister(file) {
   return { text, data, machines };
 }
 
-export function localMachineRole(dataRoot, { host = hostname(), platform = process.platform } = {}) {
-  const { machines } = readRegister(profileRegister(dataRoot));
+// Only load may consult the index. A sparse checkout must not turn a runner into an
+// unregistered machine, and reading its role must not put the register on disk.
+async function skippedRegister(dataRoot, file, env) {
+  const root = realpathSync(dataRoot);
+  if (!lstatSync(path.join(root, '.git'), { throwIfNoEntry: false })) return [];
+  const clean = Object.fromEntries(Object.entries(env).filter(([key]) => !/^GIT_/i.test(key)));
+  const git = await findGit(clean);
+  const read = async (...args) => {
+    const result = await gitIn(git, root, args, { ...clean, GIT_NO_LAZY_FETCH: '1', GIT_OPTIONAL_LOCKS: '0', GIT_NO_REPLACE_OBJECTS: '1' });
+    if (!result.ok) throw new Error('Git could not read the profile machine register locally');
+    return result.out;
+  };
+  const top = (await read('rev-parse', '--show-toplevel')).trimEnd();
+  if (path.relative(root, realpathSync(top))) throw new Error('the profile is not the root of its Git checkout');
+  const relative = path.relative(dataRoot, file).split(path.sep).join('/');
+  const entry = await read('ls-files', '-t', '--stage', '-z', '--', relative);
+  if (!entry) return [];
+  const skipped = /^S 100(?:644|755) ([a-f0-9]+) 0\t([^\0]+)\0$/.exec(entry);
+  if (!skipped || skipped[2] !== relative) throw new Error('the tracked machine register is missing or conflicted');
+  return parseRegister(file, await read('cat-file', 'blob', skipped[1])).machines;
+}
+
+export async function localMachineRole(dataRoot, { host = hostname(), platform = process.platform, env = process.env } = {}) {
+  const file = profileRegister(dataRoot);
+  const register = readRegister(file);
+  const machines = register.text === null ? await skippedRegister(dataRoot, file, env) : register.machines;
   const name = host.toLowerCase();
   const exact = machines.find((row) => row?.host?.toLowerCase?.() === name);
   // A Windows register may hold the longer name of a machine that reports its 15-character name.

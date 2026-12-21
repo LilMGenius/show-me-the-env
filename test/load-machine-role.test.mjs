@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -84,6 +85,76 @@ test('runner load previews preserve WSL, Codex, Git signing, and CPA accounts wh
   assert.deepEqual(withoutSecrets.filter((target) => targets.has(target)).sort(), expected);
   assert.deepEqual(scoped, [agent]);
   for (const [file, contents] of local) assert.equal(readFileSync(path.join(home, file), 'utf8'), contents);
+});
+
+function trackedProfile(t, contents) {
+  const world = fixture(t, 'Runner (build)');
+  const { dataRoot, env } = world;
+  const git = (...args) => execFileSync('git', args, { cwd: dataRoot, env, encoding: 'utf8', windowsHide: true }).trim();
+  if (contents !== undefined) writeFileSync(path.join(dataRoot, register), contents);
+  git('init', '-q');
+  git('add', '-f', 'manifest.json', 'secrets');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--no-gpg-sign', '-qm', 'fixture');
+  return { ...world, git };
+}
+
+test('a sparse runner reads its skipped register without materializing it or planning to overwrite local Codex settings', async (t) => {
+  const { dataRoot, home, local, git, preview, env } = trackedProfile(t);
+  git('sparse-checkout', 'set', '--cone', 'configs', 'scopes');
+  assert.equal(git('ls-files', '-t', '--', register), 'S ' + register);
+  assert.equal(existsSync(path.join(dataRoot, register)), false);
+  env.GIT_INDEX_FILE = path.join(home, 'unrelated-index');
+  const full = await preview();
+  assert.ok(!full.includes(codex));
+  assert.ok(!full.includes(wsl));
+  assert.ok(!full.some((target) => signing.includes(target) || target.includes(plugin)));
+  assert.deepEqual(await preview('--scope', 'settings'), [agent]);
+  assert.equal(readFileSync(path.join(home, '.codex/config.toml'), 'utf8'), local.get('.codex/config.toml'));
+  assert.equal(existsSync(path.join(dataRoot, register)), false);
+  assert.equal(existsSync(env.GIT_INDEX_FILE), false);
+});
+
+test('a nested profile does not inherit the parent repository machine register', async (t) => {
+  const { dataRoot, home, env, preview } = fixture(t);
+  rmSync(path.join(dataRoot, register));
+  const parent = path.dirname(dataRoot);
+  mkdirSync(path.join(parent, 'secrets'));
+  writeFileSync(path.join(parent, register), JSON.stringify({ machines: [{ host: os.hostname(), role: 'runner' }] }));
+  const git = (...args) => execFileSync('git', args, { cwd: parent, env, windowsHide: true });
+  git('init', '-q');
+  git('add', '-f', register);
+  git('update-index', '--skip-worktree', register);
+  assert.ok((await preview()).includes(codex));
+  assert.equal(existsSync(path.join(home, register)), false);
+});
+
+test('a profile without a register keeps its ordinary settings plan both outside and inside Git', async (t) => {
+  const { dataRoot, preview, env } = fixture(t);
+  rmSync(path.join(dataRoot, register));
+  assert.ok((await preview()).includes(codex));
+  execFileSync('git', ['init', '-q'], { cwd: dataRoot, env, windowsHide: true });
+  assert.ok((await preview()).includes(codex));
+});
+
+test('a broken sparse register or a missing tracked file stops load before it can plan an overwrite', async (t) => {
+  const { dataRoot, env, git } = trackedProfile(t, 'invalid-private-register');
+  const refused = async () => {
+    const result = await run({ executable: process.execPath, args: [bin, 'load', '--data-root', dataRoot, '--json'], env });
+    assert.equal(result.exit, 2);
+    assert.match(result.stdout.text + result.stderr.text, /could not read the machine register/);
+    assert.doesNotMatch(result.stdout.text + result.stderr.text, /invalid-private-register|"actions"/);
+  };
+  git('sparse-checkout', 'set', '--cone', 'configs', 'scopes');
+  await refused();
+  const blob = git('rev-parse', ':' + register);
+  git('update-index', '--add', '--cacheinfo', '100644,' + '1'.repeat(blob.length) + ',' + register);
+  git('update-index', '--skip-worktree', register);
+  await refused();
+  git('update-index', '--add', '--cacheinfo', '100644,' + blob + ',' + register);
+  git('update-index', '--no-skip-worktree', register);
+  assert.equal(git('ls-files', '-t', '--', register), 'H ' + register);
+  assert.equal(existsSync(path.join(dataRoot, register)), false);
+  await refused();
 });
 
 test('leader load previews still plan the profile settings and gate CPA accounts on secret inclusion', async (t) => {

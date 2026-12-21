@@ -58,7 +58,7 @@ export async function load(values, m) {
   const useSnapshot = fallback && existsSync(path.join(fallback, 'manifest.json'));
   const { dataRoot, profile: whole } = profileRoot(useSnapshot ? { ...values, 'data-root': fallback } : values, m.env);
   let role;
-  try { role = localMachineRole(dataRoot, { platform: m.platform }) ?? ''; }
+  try { role = await localMachineRole(dataRoot, { platform: m.platform, env: m.env }) ?? ''; }
   catch (e) { throw new UsageError('could not read the machine register: ' + e.message); }
   const runner = /\brunner\b/i.test(role) && !/\bleader\b/i.test(role);
   // The load log is filed by the day in the profile's zone, the one its snapshot tags are named in.
