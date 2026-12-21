@@ -22,3 +22,21 @@ test("aside 1.26.1023.1115 has no pinned route off Windows, so it is refused the
   const pf = await L.preflight(adapters[0], "install", { platform: "linux", arch: "x64", home: "/srv/agenv-test", env: {} }, { version: "1.26.1023.1115" }, { installed: false })
   assert.equal(pf.blocked?.code, "no-digest")
 })
+
+test("Aside 2.26.1210.2014 uses the signed, versioned Windows installers for both architectures", async () => {
+  const { planOperation } = await import("../../src/lifecycle.mjs")
+  const { adapters } = await import("../../adapters/aside/adapter.mjs")
+  const installers = {
+    x64: "e1f968be5cc45c32fa659e950638788491a529b891db9d7df5500ab370f3eea7",
+    arm64: "5100fc272a06df172e8434e3cc92a3f39f3ff4872255e6d60a1ba886e7985a20",
+  }
+  for (const [arch, sha256] of Object.entries(installers)) {
+    const p = planOperation(adapters[0], "install", { platform: "win32", arch, home: "C:\\agenv-test", env: {} }, { version: "2.26.1210.2014" })
+    assert.equal(p.status, "planned", JSON.stringify(p))
+    assert.deepEqual(p.steps[0].script, {
+      url: "https://releases.aside.com/cli/AsideCLI-win-" + arch + "-2.26.1210.2014-install.ps1",
+      sha256,
+      shell: "powershell",
+    })
+  }
+})

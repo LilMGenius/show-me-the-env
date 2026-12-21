@@ -29,6 +29,13 @@ export const SCRIPTS = Object.freeze({
       arm64: { url: 'https://releases.aside.com/cli/AsideCLI-win-arm64-1.26.1023.1115-install.ps1', sha256: 'd42eda51d668fdac9a48a238568308c5ed82057eac514108aa300dc888329c31' },
     },
   },
+  // Both architecture-specific installers name 2.26.1210.2014 and validate as signed by AT YOUR SIDE INC.
+  '2.26.1210.2014': {
+    ps1ByArch: {
+      x64: { url: 'https://releases.aside.com/cli/AsideCLI-win-x64-2.26.1210.2014-install.ps1', sha256: 'e1f968be5cc45c32fa659e950638788491a529b891db9d7df5500ab370f3eea7' },
+      arm64: { url: 'https://releases.aside.com/cli/AsideCLI-win-arm64-2.26.1210.2014-install.ps1', sha256: '5100fc272a06df172e8434e3cc92a3f39f3ff4872255e6d60a1ba886e7985a20' },
+    },
+  },
 });
 const OMIT = Object.freeze(['routineDeviceId', 'paymentUse.cards', 'paymentUse.defaultCardId', 'paymentUse.cardPrefs', 'communication.identities', 'externalPasswordManagers']);
 export const FILES = Object.freeze([

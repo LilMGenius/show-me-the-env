@@ -21,6 +21,15 @@ const ARCHIVES = Object.freeze({
     'macOS_amd64.zip': 'a6fd66c88e2f07d6e4e058173db341d07dd74d58cf8f19ae668293d2bb614ca3',
     'macOS_arm64.zip': 'e4303e39d8f07141c4bad4b99b01079f05029c59b27076e8fbc825c985ecdd8b',
   },
+  // https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_checksums.txt
+  '2.106.1': {
+    'windows_amd64.zip': '13a7ffb0aee8d0a172a6749916dd6d7b6b5013d4c3b08ef0533c6be769f61425',
+    'windows_arm64.zip': 'b52787c41fe94a0b38b33c703e24214fc74b05181f9f64d3c628e720e6867396',
+    'linux_amd64.tar.gz': '1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d',
+    'linux_arm64.tar.gz': 'b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024',
+    'macOS_amd64.zip': '58e9120d5a62718d5e9f467478e58177fe27a5764c421181742bcd10d961a5ba',
+    'macOS_arm64.zip': '629e8b6ea3d0e915091e65ef6477515c839885eba7c188383dc8773702c746d1',
+  },
 });
 
 // The Windows zip holds bin/gh.exe at its top; the Linux and macOS archives hold one gh_<v>_<target>
