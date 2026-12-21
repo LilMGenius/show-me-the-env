@@ -18,6 +18,83 @@ function run(w, root, args, env = w.env) {
   });
 }
 
+test('discovery adds plugin skills only to the named SSH alias and leaves partial CLI plans alone', (t) => {
+  const w = discoveryWorld(t);
+  const discover = { roots: ['{HOME}/Desktop'], owners: ['ExampleOrg'] };
+  const runners = { root: 'D:/{HOST}', hosts: ['user@lab-a', 'lab-b'], plugins: ['kit/shared'],
+    pluginsByHost: { 'lab-a': ['kit/shared', 'kit/first', 'kit/second'] } };
+  for (const name of ['shared', 'first', 'second']) skill(`${w.home}/.codex/plugins/cache/demo/kit/1.0/skills/${name}`, name);
+  w.profile({ discover, runners });
+  const dry = (...args) => spawnSync(process.execPath, [RUNNER_SKILLS, '--data-root', w.dataRoot,
+    '--host', 'user@lab-a', '--host', 'lab-b', '--dry-run', ...args], { encoding: 'utf8', windowsHide: true, env: w.env });
+  const all = dry('--plugin', 'kit/shared');
+  assert.equal(all.status, 0, all.stdout + all.stderr);
+  assert.match(all.stdout, /dry run: would sync 3 skills to user@lab-a:D:\/lab-a .*kit:first@1\.0.*kit:second@1\.0/);
+  assert.match(all.stdout, /dry run: would sync 1 skills to lab-b:D:\/lab-b .*kit:shared@1\.0\r?\n/);
+  const partial = dry('--plugin', 'kit/first');
+  assert.equal(partial.status, 0, partial.stdout + partial.stderr);
+  assert.doesNotMatch(partial.stdout, /kit:second|kit:shared/);
+  assert.equal(dry('--plugin', 'kit/first/trailing').status, 2);
+  w.profile({ discover, runners: { ...runners, pluginsByHost: { 'lab-a': ['kit/missing'] } } });
+  const missing = dry('--plugin', 'kit/shared');
+  assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+  assert.match(missing.stdout, /user@lab-a:D:\/lab-a .*kit:missing \(not in the plugin cache here\)/);
+  w.profile({ discover, runners: { ...runners, pluginsByHost: { 'lab-a': ['other/shared'] } } });
+  assert.equal(dry('--plugin', 'kit/shared').status, 2);
+  w.profile({ discover, runners: { ...runners, pluginsByHost: { 'lab-a': 'kit/first' } } });
+  assert.equal(dry('--plugin', 'kit/shared').status, 2);
+});
+
+test('a missing cache entry keeps its installed skill and does not block other plugin links', (t) => {
+  if (process.platform !== 'win32') { t.skip('runner sync writes Windows junctions through PowerShell'); return; }
+  const w = discoveryWorld(t);
+  const root = `${w.root}/runner`;
+  const existing = skill(`${root}/skill-src/_plugins/kit-1.0/kept`, 'kept');
+  mkdirSync(w.targets[0], { recursive: true });
+  symlinkSync(existing, `${w.targets[0]}/kept`, 'junction');
+  const sync = (name, extra) => {
+    skill(`${w.home}/.codex/plugins/cache/demo/kit/2.0/skills/${name}`, name);
+    w.profile({ discover: { roots: ['{HOME}/Desktop'], owners: ['ExampleOrg'] },
+      runners: { hosts: ['local'], root, plugins: ['kit/kept'], pluginsByHost: { local: [`kit/${name}`, ...extra] } } });
+    return run(w, root, ['--plugin', 'kit/kept']);
+  };
+  const first = sync('added', []);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.equal(w.resolved('kept')[0], w.real(existing));
+  assert.equal(w.resolved('added')[0], w.real(`${root}/skill-src/_plugins/kit-2.0/added`));
+  const next = sync('second', ['kit/added', 'kit/absent']);
+  assert.equal(next.status, 1, next.stdout + next.stderr);
+  assert.match(next.stdout, /FAIL ~\/.agents\/skills .*missing absent\r?\n/);
+  assert.equal(w.resolved('kept')[0], w.real(existing));
+  assert.equal(w.resolved('second')[0], w.real(`${root}/skill-src/_plugins/kit-2.0/second`));
+});
+
+test('the authoritative selection keeps the host mirror until removed, partial runs preserve it', (t) => {
+  if (process.platform !== 'win32') { t.skip('runner sync writes Windows junctions through PowerShell'); return; }
+  const w = discoveryWorld(t);
+  const root = `${w.root}/runner`;
+  const profile = (pluginsByHost) => w.profile({ discover: { roots: ['{HOME}/Desktop'], owners: ['ExampleOrg'] },
+    runners: { hosts: ['local'], root, plugins: [], pluginsByHost } });
+  skill(`${w.home}/.codex/plugins/cache/demo/kit/1.0/skills/extra`, 'extra');
+  mkdirSync(w.targets[0], { recursive: true });
+  const mirror = `${root}/skill-src/_plugins/kit-1.0/extra`;
+  profile({ local: ['kit/extra'] });
+  for (let pass = 0; pass < 2; pass++) {
+    const result = run(w, root, []);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(w.resolved('extra')[0], w.real(mirror));
+    assert.doesNotMatch(result.stdout, /retired obsolete plugin skill junction extra/);
+  }
+  profile({});
+  const partial = run(w, root, ['--no-sources']);
+  assert.equal(partial.status, 0, partial.stdout + partial.stderr);
+  assert.equal(w.resolved('extra')[0], w.real(mirror));
+  const retired = run(w, root, []);
+  assert.equal(retired.status, 0, retired.stdout + retired.stderr);
+  assert.equal(w.resolved('extra')[0], null);
+  assert.ok(existsSync(`${mirror}/SKILL.md`));
+});
+
 test('profile discovery replaces obsolete plugin junctions and keeps active mirrors and lookalikes', (t) => {
   if (process.platform !== 'win32') { t.skip('runner sync writes Windows junctions through PowerShell'); return; }
   const w = discoveryWorld(t);

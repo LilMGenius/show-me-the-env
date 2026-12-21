@@ -107,6 +107,7 @@ async function profileSources() {
     sources: kept.flatMap((l) => l.sources),
     discovered: true,
     pluginSpecs: manifest.skillLinks?.runners?.plugins ?? [],
+    pluginsByHost: manifest.skillLinks?.runners?.pluginsByHost,
     collisions: found.collisions,
     alerts: found.alerts,
   };
@@ -173,36 +174,62 @@ const installs = (values.install ?? []).map((spec) => {
 const cache = path.join(os.homedir(), '.codex', 'plugins', 'cache');
 const dirs = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { return []; } };
 const byVersion = (a, b) => a.localeCompare(b, 'en', { numeric: true });
-const plugins = (values.plugin ?? []).map((spec) => {
+const validPlugin = (spec) => typeof spec === 'string' && /^\w[\w.-]*\/\w[\w.-]*$/.test(spec);
+function cachedPlugin(spec) {
+  if (!validPlugin(spec)) { console.error('--plugin takes <plugin>/<skill>, got ' + spec + '\n' + USAGE); process.exit(2); }
   const [plugin, skill] = spec.split('/');
-  if (!plugin || !skill || !/^[\w.-]+$/.test(plugin + skill)) { console.error('--plugin takes <plugin>/<skill>, got ' + spec + '\n' + USAGE); process.exit(2); }
   for (const market of dirs(cache)) {
     if (!dirs(path.join(cache, market)).includes(plugin)) continue;
     const version = dirs(path.join(cache, market, plugin)).sort(byVersion).filter((v) => fs.existsSync(path.join(cache, market, plugin, v, 'skills', skill, 'SKILL.md'))).at(-1);
     if (version) return { plugin, skill, version, from: path.join(cache, market, plugin, version, 'skills', skill) };
   }
   return { plugin, skill, missing: true };
-});
+}
 // With discovery, a skill name two sources ship at their origin/main (or in their checkouts) links from neither on a runner either,
 // and a source skill a --plugin copy supplies is left to that copy.
 const twice = fromProfile?.discovered ? [...new Set([...fromProfile.collisions, ...shipped.filter((n, i) => shipped.indexOf(n) !== i)])].sort() : [];
-const toPlugins = [...new Set(shipped.filter((n) => plugins.some((p) => p.skill === n)))].sort();
-const skip = [...new Set([...twice, ...toPlugins])].sort();
-const expected = [...new Set([...shipped.filter((n) => !skip.includes(n)), ...plugins.filter((p) => !p.missing).map((p) => p.skill)])].sort();
-const sourceSkills = [...new Set(shipped.filter((n) => !skip.includes(n)))].sort();
 const profilePlugins = fromProfile?.pluginSpecs;
 const selectedPluginSpecs = [...new Set(values.plugin ?? [])].sort();
 const authoritativePluginSelection = fromProfile?.discovered && Array.isArray(profilePlugins)
   && JSON.stringify([...new Set(profilePlugins)].sort()) === JSON.stringify(selectedPluginSpecs);
-const selectedPluginSkills = [...new Set(plugins.map((p) => p.skill))].sort();
-say('sources', plan.map((p) => p.name + '@' + p.sha.slice(0, 9) + ' ' + p.skills.length).join(', ') + ' | plugins', (plugins.map((p) => p.plugin + ':' + p.skill + (p.missing ? ' (not in the plugin cache here)' : '@' + p.version)).join(', ') || 'none') + (installs.length ? ' | installs ' + installs.map((i) => i.name + ':' + i.script).join(', ') : ''));
+const additions = authoritativePluginSelection ? fromProfile.pluginsByHost : undefined;
+if (additions !== undefined && (!additions || typeof additions !== 'object' || Array.isArray(additions)
+  || Object.entries(additions).some(([host, specs]) => !/^\w[\w.-]*$/.test(host) || !Array.isArray(specs)
+    || !specs.every(validPlugin)))) {
+  console.error('skillLinks.runners.pluginsByHost must map SSH aliases to lists of plugin/skill names');
+  process.exit(2);
+}
+function selection(specs) {
+  const plugins = [...new Set(specs)].map(cachedPlugin);
+  const selected = plugins.map((p) => p.skill);
+  if (new Set(selected.map((name) => name.toLowerCase())).size !== selected.length) {
+    console.error('Two plugins select the same runner skill: ' + specs.join(', '));
+    process.exit(2);
+  }
+  const toPlugins = [...new Set(shipped.filter((n) => selected.includes(n)))].sort();
+  const skip = [...new Set([...twice, ...toPlugins])].sort();
+  const sourceSkills = [...new Set(shipped.filter((n) => !skip.includes(n)))].sort();
+  return { plugins, selected, toPlugins, skip, sourceSkills, expected: [...sourceSkills, ...selected] };
+}
+const shared = selection(values.plugin ?? []);
+const byHost = new Map(hosts.map((host) => {
+  const key = host.split('@').at(-1);
+  const extra = additions && Object.hasOwn(additions, key) ? additions[key] : [];
+  return [host, extra.length ? selection([...selectedPluginSpecs, ...extra]) : shared];
+}));
+const describe = ({ plugins }) => plugins.map((p) => p.plugin + ':' + p.skill + (p.missing ? ' (not in the plugin cache here)' : '@' + p.version)).join(', ') || 'none';
+say('sources', plan.map((p) => p.name + '@' + p.sha.slice(0, 9) + ' ' + p.skills.length).join(', ') + ' | plugins', describe(shared) + (installs.length ? ' | installs ' + installs.map((i) => i.name + ':' + i.script).join(', ') : ''));
 // The one skill folder of a runner user's home every link below goes into.
 const skillRoot = '.agents/skills';
 say('links into', '~/' + skillRoot);
 for (const a of fromProfile?.alerts ?? []) say('discovery alert', a.message);
 if (twice.length) say('left off every runner, shipped by two sources:', twice.join(', '));
-if (toPlugins.length) say('left to the plugin copy on every runner, which --plugin supplies:', toPlugins.join(', '));
-if (values['dry-run']) { say('dry run: would sync', expected.length, 'skills to', [...rootsByHost].map(([host, root]) => host + ':' + root).join(', ')); process.exit(plugins.some((p) => p.missing) ? 1 : 0); }
+if (shared.toPlugins.length) say('left to the plugin copy on every runner, which --plugin supplies:', shared.toPlugins.join(', '));
+if (values['dry-run']) {
+  if ([...byHost.values()].every((s) => s === shared)) say('dry run: would sync', shared.expected.length, 'skills to', [...rootsByHost].map(([host, root]) => host + ':' + root).join(', '));
+  else for (const [host, root] of rootsByHost) say('dry run: would sync', byHost.get(host).expected.length, 'skills to', host + ':' + root, '| plugins', describe(byHost.get(host)));
+  process.exit([...byHost.values()].some((s) => s.plugins.some((p) => p.missing)) ? 1 : 0);
+}
 
 // The ssh and scp this machine's git uses, so the runner aliases in ~/.ssh/config resolve the same way for all three.
 const tool = (name) => { const g = path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git', 'usr', 'bin', name + '.exe'); return fs.existsSync(g) ? g : name; };
@@ -227,7 +254,7 @@ const send = (host, from, to) => {
 // --plugin selection has not declared the complete desired set, so it must leave existing runner links alone.
 const reconcilePluginLinks = (host, root, onlyNames) => {
   if (!authoritativePluginSelection || (onlyNames && !onlyNames.length)) return true;
-  const selected = selectedPluginSkills.map((n) => "'" + n + "'").join(',');
+  const selected = byHost.get(host).selected.map((n) => "'" + n + "'").join(',');
   const only = onlyNames ? onlyNames.map((n) => "'" + n + "'").join(',') : '';
   const script = [
     "$ErrorActionPreference = 'Stop'",
@@ -258,6 +285,7 @@ const linker = path.join(path.dirname(new URL(import.meta.url).pathname.replace(
 const linkerHash = createHash('sha256').update(fs.readFileSync(linker)).digest('hex').toUpperCase();
 let failed = 0;
 for (const [host, root] of rootsByHost) {
+  const { plugins, sourceSkills, skip, expected } = byHost.get(host);
   say(host, 'prepare', clean(ps(host, "New-Item -ItemType Directory -Force '" + root + "/bin','" + root + "/skill-src' | Out-Null; " + plan.map((p) => "if (-not (Test-Path '" + root + '/' + p.name + ".git')) { git init --bare -q '" + root + '/' + p.name + ".git'; 'created " + p.name + "' }").join('; ')).stdout).replace(/\r?\n/g, ' | ') || 'ready');
   const linkerState = clean(ps(host, "if ((Test-Path '" + root + "/bin/link-skills.mjs') -and (Get-FileHash -Algorithm SHA256 '" + root + "/bin/link-skills.mjs').Hash -eq '" + linkerHash + "') { 'current' } else { 'stale' }").stdout);
   if (linkerState !== 'current' && send(host, linker, root + '/bin/link-skills.mjs') !== 0) { say(host, 'FAIL linker copy'); failed++; continue; }
@@ -313,7 +341,7 @@ for (const [host, root] of rootsByHost) {
   // The plugin skills cost three shell calls and the copies a runner lacks, where each took three calls of its own: seventeen of them
   // took 13 to 21 s apiece on each runner from the leader on 2026-12-15, and the 03:05 run passed the task's 30 minutes. The first call
   // lists every skill folder the runner's _plugins holds, one makes the folders the copies go into, and the last links them all.
-  const usable = plugins.filter((x) => !x.missing);
+  const usable = plugins.filter((p) => !p.missing);
   if (usable.length) {
     const held = new Set(clean(ps(host, "Get-ChildItem '" + root + "/skill-src/_plugins' -Directory -ErrorAction SilentlyContinue | ForEach-Object { $v = $_.Name; Get-ChildItem -LiteralPath $_.FullName -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | ForEach-Object { $v + '/' + $_.Name } }").stdout).split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
     const need = usable.filter((p) => !held.has(p.plugin + '-' + p.version + '/' + p.skill));

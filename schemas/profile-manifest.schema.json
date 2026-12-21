@@ -205,6 +205,14 @@
         "runners": {
           "type": "object",
           "properties": {
+            "pluginsByHost": {
+              "type": "object",
+              "propertyNames": { "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$" },
+              "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*$" }
+              }
+            },
             "root": {
               "oneOf": [
                 { "type": "string" },
