@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.136.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "ignored",
+          "subject": "archive selected private files outside runner sync",
+          "breaking": false,
+          "bullets": [
+            "Encrypt one reviewed ignored file for a recipient, storing large payloads through Git LFS or an explicit external folder",
+            "Restore only to an absent ignored path after verifying the original hash",
+            "Exercise independent LFS checkout and external recovery with a disposable key and synthetic binary data"
+          ]
+        }
+      ]
+    },
     "0.135.6": {
       "commits": [
         {

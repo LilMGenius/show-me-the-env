@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.136.0",
+      "tag": "v0.136.0",
+      "at": "2026-12-22T02:31:22+09:00",
+      "through": "95c41a6314db43cbfaa822fdda25c6b5dcde40be",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "ignored",
+          "subject": "archive selected private files outside runner sync",
+          "breaking": false,
+          "sha": "95c41a6314db43cbfaa822fdda25c6b5dcde40be"
+        }
+      ]
+    },
+    {
       "version": "0.135.6",
       "tag": "v0.135.6",
       "at": "2026-12-22T02:12:50+09:00",
