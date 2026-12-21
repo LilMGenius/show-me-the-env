@@ -10,14 +10,14 @@ test('reuse matching planLists rows without treating installed as enabled or acc
   const key = 'chromeExtensions.list';
   const item = id + ' Reader';
   const only = new Map([[key, new Set([item])]]);
-  const row = { key, declared: 1, present: 1, missing: 0, note: 'in the Chrome profile do-not-export' };
+  const row = { key, declared: 1, present: 1, missing: 0, chromeProfileMatch: 'name' };
   const lists = { report: [row], desired: [] };
   const result = () => restoreBrowsers({ profile, only, lists }).browsers[0];
   assert.equal(result().extensions[0].inventory, 'present');
   assert.equal(result().status, 'unverified');
-  row.note = 'using the only signed-in Chrome profile (Default)';
+  row.chromeProfileMatch = 'fallback';
   assert.equal(result().extensions[0].inventory, undefined);
-  row.note = 'in the Chrome profile do-not-export';
+  row.chromeProfileMatch = 'account';
   Object.assign(row, { present: 0, missing: 1 });
   lists.desired.push({ inputs: { list: key, item }, block: { code: 'person-step' } });
   assert.equal(result().status, 'needs-action');

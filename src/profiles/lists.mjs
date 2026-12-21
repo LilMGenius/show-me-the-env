@@ -156,19 +156,26 @@ function readConnectors(ctx) {
 
 // The extensions of the Chrome profile Chrome shows under a name, as "<id> <name>"; built-in and
 // component ones (no manifest, or location 5 or 10) come with Chrome (Get-ChromeExtensionLines).
-function readChrome(ctx, profileName, destination = false) {
+function readChrome(ctx, { profile: profileName, account } = {}, destination = false) {
   const env = ctx.env ?? process.env;
   const userData = ctx.platform === 'win32' ? path.join(env.LOCALAPPDATA ?? path.join(ctx.home, 'AppData', 'Local'), 'Google', 'Chrome', 'User Data') : ctx.platform === 'darwin' ? path.join(ctx.home, 'Library', 'Application Support', 'Google', 'Chrome') : path.join(ctx.home, '.config', 'google-chrome');
   const localState = path.join(userData, 'Local State');
   if (!existsSync(localState)) return { ok: false, reason: 'no Chrome user data at ' + userData };
   const profiles = readJson(localState).profile?.info_cache ?? {};
-  const named = Object.keys(profiles).filter((d) => profileName && profiles[d]?.name === profileName);
+  const directories = Object.keys(profiles);
+  const accountKey = typeof account === 'string' ? account.trim().toLowerCase() : '';
+  const explicit = account !== undefined
+    ? directories.filter((d) => accountKey && !profiles[d]?.is_signin_required &&
+        typeof profiles[d]?.user_name === 'string' && profiles[d].user_name.trim().toLowerCase() === accountKey)
+    : directories.filter((d) => profileName && profiles[d]?.name === profileName);
   // Only load may follow a renamed profile. Never save from a different account or expose its identity.
-  const candidates = named.length || !destination || !profileName ? named : Object.keys(profiles).filter((d) => {
+  const candidates = account !== undefined || explicit.length || !destination || !profileName ? explicit : directories.filter((d) => {
     const p = profiles[d];
     return p && !p.is_signin_required && (p.is_consented_primary_account === true || [p.gaia_id, p.user_name].some((v) => typeof v === 'string' && v.trim()));
   });
-  if (candidates.length !== 1) return { ok: false, reason: 'cannot identify one Chrome profile for ' + profileName + ', check chromeExtensions.profile' };
+  if (candidates.length !== 1) return { ok: false, reason: account !== undefined
+    ? 'cannot identify one signed-in Chrome profile, check chromeExtensions.account'
+    : 'cannot identify one Chrome profile for ' + profileName + ', check chromeExtensions.profile' };
   const [dir] = candidates;
   if (!dir || /[\\/:]/.test(dir) || dir === '.' || dir === '..') return { ok: false, reason: 'invalid Chrome profile directory' };
   const settings = {};
@@ -180,8 +187,10 @@ function readChrome(ctx, profileName, destination = false) {
     read = true;
   }
   if (!read) return { ok: false, reason: 'no Chrome preferences for ' + dir };
-  const note = named.length ? 'in the Chrome profile ' + profileName : 'using the only signed-in Chrome profile (' + dir + ')';
-  return { ok: true, note, have: Object.keys(settings).filter((id) => settings[id]?.manifest && ![5, 10].includes(settings[id].location)).map((id) => id + ' ' + String(settings[id].manifest.name).replace(/["\\]/g, '')) };
+  const chromeProfileMatch = account !== undefined ? 'account' : explicit.length ? 'name' : 'fallback';
+  const note = chromeProfileMatch === 'account' ? 'in the Chrome profile matching the configured account'
+    : chromeProfileMatch === 'name' ? 'in the Chrome profile ' + profileName : 'using the only signed-in Chrome profile (' + dir + ')';
+  return { ok: true, note, chromeProfileMatch, have: Object.keys(settings).filter((id) => settings[id]?.manifest && ![5, 10].includes(settings[id].location)).map((id) => id + ' ' + String(settings[id].manifest.name).replace(/["\\]/g, '')) };
 }
 
 // --- the user environment and PATH -----------------------------------------------------------
@@ -918,8 +927,8 @@ export const LISTS = [
     key: 'chromeExtensions.list',
     // Chrome installs an extension only from the Web Store with a person's click.
     items: (p) => (p.chromeExtensions?.list ?? []).map((x) => item('chromeExtensions.list', x, { person: 'install ' + x.slice(x.indexOf(' ') + 1) + ' from https://chromewebstore.google.com/detail/' + x.split(' ')[0] })),
-    read: async (ctx, p) => readChrome(ctx, p.chromeExtensions?.profile, true),
-    saveRead: async (ctx, p) => readChrome(ctx, p.chromeExtensions?.profile),
+    read: async (ctx, p) => readChrome(ctx, p.chromeExtensions, true),
+    saveRead: async (ctx, p) => readChrome(ctx, p.chromeExtensions),
     present: (e, r) => r.have.some((x) => x.split(' ')[0] === e.item.split(' ')[0]),
     operation: 'configure', resource: (id) => 'config:chrome-extension/' + id.split(' ')[0], permissions: [],
     save: (ctx, { have }) => have,
@@ -1010,6 +1019,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
     if (!reads.has(spec.key)) reads.set(spec.key, await spec.read(ctx, profile).catch((e) => ({ ok: false, reason: e.message })));
     const r = reads.get(spec.key);
     if (r.note) row.note = r.note;
+    if (r.chromeProfileMatch) row.chromeProfileMatch = r.chromeProfileMatch;
     if (!r.ok && !(r.missing && spec.owner && (installing.has(spec.owner) || ownerEntries(profile, spec.owner).length))) {
       row.missing = entries.length;
       row.note = 'not read: ' + r.reason;

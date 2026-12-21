@@ -33,7 +33,7 @@ When machines share a profile but install different packages, `agenv save --pres
 
 ## Chrome extensions
 
-Save reads the one profile named by `chromeExtensions.profile`. Load prefers the same name. If the name is absent on the destination, load can use a single signed-in profile and reports its directory. Duplicate matches, no eligible profile and missing preferences leave the list unread. An extension matches by store ID even if its label changed. Install missing extensions yourself from the store links in the plan.
+Set `chromeExtensions.account` in a private profile to select the same Chrome account on save and load even if the profile display name changes. It matches the signed-in email address without regard to case. An explicit account must match exactly one profile, and the address is omitted from plan output. With no account specified, save reads the profile named by `chromeExtensions.profile`. Load prefers the same name and can use one signed-in profile when that name is absent. Duplicate matches, no eligible profile and missing preferences leave the list unread. Extensions match by store ID and missing extensions have store links in the plan.
 
 ## Codex plugins from a marketplace
 

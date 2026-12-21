@@ -6,6 +6,16 @@
   "type": "object",
   "additionalProperties": true,
   "properties": {
+    "chromeExtensions": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": "string",
+          "maxLength": 254,
+          "pattern": "\\S"
+        }
+      }
+    },
     "files": {
       "type": "array",
       "items": {

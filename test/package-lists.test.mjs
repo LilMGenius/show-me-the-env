@@ -317,7 +317,34 @@ function personLists(m) {
   mkdirSync(path.join(userData, 'Profile 1'), { recursive: true });
   writeFileSync(path.join(userData, 'Local State'), JSON.stringify({ profile: { info_cache: { 'Profile 1': { name: 'Work' } } } }));
   writeFileSync(path.join(userData, 'Profile 1', 'Preferences'), JSON.stringify({ extensions: { settings: { aaa: { manifest: { name: 'Reader' }, location: 1 }, bbb: { manifest: { name: 'Component' }, location: 5 } } } }));
+  return userData;
 }
+
+test('Chrome account selection survives a renamed profile and declines ambiguous or missing accounts', async (t) => {
+  const m = machine(t, {});
+  const userData = personLists(m);
+  const cache = {
+    'Profile 1': { name: 'Renamed', user_name: 'reader@example.test' },
+    'Profile 2': { name: 'Work', user_name: 'other@example.test' },
+  };
+  const writeState = () => writeFileSync(path.join(userData, 'Local State'), JSON.stringify({ profile: { info_cache: cache } }));
+  writeState();
+  const profile = { chromeExtensions: { profile: 'Work', account: ' Reader@Example.Test ', list: ['aaa Reader'] } };
+  const plan = () => planLists({ profile, ctx: m.ctx });
+  const loaded = await plan();
+  assert.equal(loaded.report.find((row) => row.key === 'chromeExtensions.list').present, 1);
+  assert.doesNotMatch(JSON.stringify(loaded), /example\.test/i);
+  const saved = await readLists({ profile, ctx: m.ctx, file: () => null });
+  assert.deepEqual(saved.values['chromeExtensions.list'], ['aaa Reader']);
+  cache['Profile 2'].user_name = cache['Profile 1'].user_name;
+  writeState();
+  for (const account of [profile.chromeExtensions.account, 'absent@example.test']) {
+    profile.chromeExtensions.account = account;
+    const result = await plan();
+    assert.equal(result.desired[0].block.code, 'list-unreadable');
+    assert.doesNotMatch(JSON.stringify(result), /example\.test/i);
+  }
+});
 
 test('connectors and Chrome extensions are saved from their owners\' files and a missing one is planned for a person', async (t) => {
   const m = machine(t, {});

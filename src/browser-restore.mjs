@@ -70,8 +70,7 @@ export function restoreBrowsers({ profile = {}, observations = {}, only = null, 
     const counts = lists?.report?.find((r) => r.key === key);
     const actions = lists?.desired?.filter((d) => d.inputs?.list === key) ?? [];
     const missing = new Set(actions.map((d) => d.inputs.item?.split(' ')[0]));
-    if (browser === 'chrome' && profile.chromeExtensions?.profile && counts &&
-        counts.note === 'in the Chrome profile ' + profile.chromeExtensions.profile &&
+    if (browser === 'chrome' && counts && ['account', 'name'].includes(counts.chromeProfileMatch) &&
         !row.invalidIds && counts.declared === row.extensions.length &&
         counts.present + counts.missing === counts.declared && counts.missing === missing.size &&
         actions.every((d) => d.block?.code === 'person-step') &&
