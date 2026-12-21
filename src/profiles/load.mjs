@@ -49,6 +49,8 @@ function runnerOwnsFile(repo, target, home, platform) {
   const relative = path.relative(home, target).split(path.sep).join('/');
   const live = platform === 'win32' ? relative.toLowerCase() : relative;
   return repo === 'configs/wsl/.wslconfig' || repo === CODEX_CONFIG || repo.startsWith(CPA_ACCOUNTS + '/')
+    || repo === 'configs/codex/opencodex.config.toml' || repo === 'configs/opencodex/config.json'
+    || live === '.codex/opencodex.config.toml' || live === '.opencodex/config.json'
     || ['.wslconfig', '.codex/config.toml', '.gitconfig', '.config/git/config'].includes(live)
     || (live.startsWith('.cli-proxy-api/') && live.endsWith('.json'));
 }

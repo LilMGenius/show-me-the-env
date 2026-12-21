@@ -13,6 +13,7 @@ const bin = fileURLToPath(new URL('../bin/agenv.mjs', import.meta.url));
 const register = 'secrets/machines.json';
 const wsl = 'configs/wsl/.wslconfig';
 const codex = 'configs/codex/config.toml';
+const routes = ['configs/codex/opencodex.config.toml', 'configs/opencodex/config.json'];
 const agent = 'configs/gnupg/gpg-agent.conf';
 const plugin = 'sample@fixture';
 const accounts = ['first.json', 'second.json'];
@@ -28,26 +29,29 @@ function fixture(t, role, tools) {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, contents);
   };
-  const { files, dirs } = profileEntries(['wsl', 'codex', 'gpg', 'cli-proxy-api']);
+  const { files, dirs } = profileEntries(['wsl', 'codex', 'opencodex', 'gpg', 'cli-proxy-api']);
   const profile = {
-    files: files.filter((f) => [wsl, codex, agent].includes(f.repo)),
+    files: files.filter((f) => [wsl, codex, ...routes, agent].includes(f.repo)),
     dirs: dirs.filter((d) => d.repo === 'secrets/cli-proxy-api-auth'),
     git: { config: { 'commit.gpgsign': true, 'tag.gpgSign': true, 'user.signingkey': 'example-key', 'gpg.format': 'ssh', 'core.editor': 'example-editor' } },
     codexPlugins: { marketplace: [plugin], marketplaces: { fixture: 'fixture-owner/fixture-marketplace' } },
     tools,
   };
   put(dataRoot, 'manifest.json', JSON.stringify(profile));
-  put(dataRoot, 'scopes/settings.json', JSON.stringify({ tools: tools?.map((t) => t.id), files: [wsl, codex, agent], lists: { 'codexPlugins.marketplace': [plugin] } }));
+  put(dataRoot, 'scopes/settings.json', JSON.stringify({ tools: tools?.map((t) => t.id), files: [wsl, codex, ...routes, agent], lists: { 'codexPlugins.marketplace': [plugin] } }));
   put(dataRoot, register, JSON.stringify({ machines: [
     { id: 'other', role: 'leader', host: 'other-machine.invalid' },
     { id: 'current', role, host: os.hostname().toUpperCase() },
   ] }));
   put(dataRoot, wsl, '[wsl2]\nmemory=8GB\n');
   put(dataRoot, codex, 'model = "saved-model"\n');
+  put(dataRoot, routes[0], 'openai_base_url = "https://saved.invalid/v1"\n');
+  put(dataRoot, routes[1], '{"baseUrl":"https://saved.invalid/v1"}');
   put(dataRoot, agent, 'default-cache-ttl 600\n');
   const local = new Map([
     ['.wslconfig', '[wsl2]\nkernelCommandLine=clocksource=tsc\n'],
     ['.codex/config.toml', 'model = "local-model"\n'],
+    ['.opencodex/config.json', '{"baseUrl":"https://local.invalid/v1"}'],
     ['.gitconfig', '[user]\n  name = Fixture User\n'],
   ]);
   for (const file of accounts) {
@@ -77,13 +81,14 @@ test('runner load previews preserve WSL, Codex, Git signing, and CPA accounts wh
   const { home, local, preview } = fixture(t, 'Runner (build)');
   const expected = [agent, 'git core.editor=example-editor'].sort();
   const accountTargets = accounts.map((name) => 'secrets/cli-proxy-api-auth/' + name);
-  const targets = new Set([wsl, codex, ...signing, ...accountTargets, ...expected]);
+  const targets = new Set([wsl, codex, ...routes, ...signing, ...accountTargets, ...expected]);
   const withSecrets = await preview('--include-secrets');
   const withoutSecrets = await preview();
   const scoped = await preview('--scope', 'settings');
   assert.deepEqual(withSecrets.filter((target) => targets.has(target)).sort(), expected);
   assert.deepEqual(withoutSecrets.filter((target) => targets.has(target)).sort(), expected);
   assert.deepEqual(scoped, [agent]);
+  assert.equal(existsSync(path.join(home, '.codex/opencodex.config.toml')), false);
   for (const [file, contents] of local) assert.equal(readFileSync(path.join(home, file), 'utf8'), contents);
 });
 
@@ -106,6 +111,7 @@ test('a sparse runner reads its skipped register without materializing it or pla
   env.GIT_INDEX_FILE = path.join(home, 'unrelated-index');
   const full = await preview();
   assert.ok(!full.includes(codex));
+  assert.ok(!routes.some((file) => full.includes(file)));
   assert.ok(!full.includes(wsl));
   assert.ok(!full.some((target) => signing.includes(target) || target.includes(plugin)));
   assert.deepEqual(await preview('--scope', 'settings'), [agent]);
@@ -124,7 +130,8 @@ test('a nested profile does not inherit the parent repository machine register',
   git('init', '-q');
   git('add', '-f', register);
   git('update-index', '--skip-worktree', register);
-  assert.ok((await preview()).includes(codex));
+  const ordinary = await preview();
+  for (const file of [codex, ...routes]) assert.ok(ordinary.includes(file), file);
   assert.equal(existsSync(path.join(home, register)), false);
 });
 
@@ -159,10 +166,12 @@ test('a broken sparse register or a missing tracked file stops load before it ca
 
 test('leader load previews still plan the profile settings and gate CPA accounts on secret inclusion', async (t) => {
   const { preview } = fixture(t, 'Leader (workstation)');
-  const settings = [codex, agent, ...signing];
+  const settings = [codex, ...routes, agent, ...signing];
   if (process.platform === 'win32') settings.push(wsl);
   const withSecrets = await preview('--include-secrets');
   const withoutSecrets = await preview();
+  const scoped = await preview('--scope', 'settings');
+  for (const file of routes) assert.ok(scoped.includes(file), file);
   for (const target of settings) {
     assert.ok(withSecrets.includes(target), target);
     assert.ok(withoutSecrets.includes(target), target);
