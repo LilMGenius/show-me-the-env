@@ -1,21 +1,15 @@
 @echo off
 setlocal
 title agenv-update-all
-rem Updates everything the agenv profile names on this machine through scripts/maintain.ps1: every app
-rem winget tracks, the tools the profile pins (each through its adapter's route), its package lists, the
+rem Updates everything the agenv profile names on this machine through scripts/maintain.ps1, including
+rem selected winget packages, the tools the profile pins (each through its adapter's route), the
 rem global npm packages, CLIProxyAPI, plugins and skill packages. It shows what would change and asks
 rem before it changes anything or ends a process, and it ends with an agenv save preview that approves
-rem nothing. Installers that write Program Files need administrator rights, so it asks for them once, up
-rem front. The PowerShell after the marker line runs from this file's own bytes in Windows PowerShell,
+rem nothing. Only a package that requires administrator rights gets an elevated retry.
+rem The PowerShell after the marker line runs from this file's own bytes in Windows PowerShell,
 rem which no package this run upgrades replaces, so a Desktop hardlink needs no second file.
 set "AGENV_LAUNCHER=%~f0"
 set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
-net session >nul 2>&1
-if errorlevel 1 (
-    echo Asking for administrator rights...
-    "%PS%" -NoProfile -Command "Start-Process -FilePath $env:AGENV_LAUNCHER -Verb RunAs" || pause & rem windowed: the person started this launcher to watch the update in its own elevated window
-    exit /b
-)
 "%PS%" -NoProfile -ExecutionPolicy Bypass -Command "$s = [IO.File]::ReadAllText($env:AGENV_LAUNCHER); Invoke-Expression $s.Substring($s.LastIndexOf('#' + 'PS') + 3)"
 set "status=%errorlevel%"
 echo.
@@ -90,6 +84,7 @@ $status = $LASTEXITCODE
 # process started) is started again afterwards, as maintain.ps1 does, since a task whose only trigger is
 # logon otherwise stays down. This copy runs where PowerShell 7, which maintain.ps1 needs, cannot.
 if (Test-Path -LiteralPath $handOff) {
+    . (Join-Path $root 'scripts\winget-operation.ps1')
     foreach ($line in @(Get-Content -LiteralPath $handOff -Encoding UTF8 | Where-Object { $_ })) {
         $id, $source, $folder, $verb = $line -split [char]9
         if ($verb -notin 'install', 'upgrade') { Write-Host ('FAILED invalid winget handoff for ' + $id); $status = 1; continue }
@@ -114,8 +109,8 @@ if (Test-Path -LiteralPath $handOff) {
             Write-Host ('FAILED ' + $id + ': processes still hold ' + $folder)
             $status = 1
         } else {
-            & winget $verb --id $id --exact --source $source --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1 | Out-Host
-            if ($LASTEXITCODE -ne 0) { Write-Host ('FAILED ' + $id + ': winget ' + $verb + ' exited ' + $LASTEXITCODE); $status = 1 }
+            $result = Invoke-WingetOperation $verb $id $source
+            if ($result.ExitCode -ne 0) { Write-Host ('FAILED ' + $id + ': winget ' + $verb + ' exited ' + $result.ExitCode); $status = 1 }
         }
         foreach ($task in @($tasks | Select-Object -Unique)) {
             $name = Split-Path -Leaf $task

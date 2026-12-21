@@ -229,6 +229,7 @@ Invoke-Scope 'Winget' {
         if ($t.root) { $folders[$source + ':' + [string]$t.package] = $t.root }
     }
     if (-not $pending.Count) { Write-Output 'winget: no selected packages have an available update'; return }
+    . (Join-Path $PSScriptRoot 'winget-operation.ps1')
     $own = Get-OwnProcessIds
     $failed = [Collections.Generic.List[string]]::new()
     $handedOff = [Collections.Generic.List[string]]::new()
@@ -259,12 +260,9 @@ Invoke-Scope 'Winget' {
             elseif ($StopHolders) { Stop-FolderHolders $others $folder $own }
             else { $failed.Add("$($item.Id): held by PID $(($others | ForEach-Object { $_.ProcessId }) -join ', '); close them, or rerun with -StopHolders"); continue }
         }
-        # Shown as it arrives and kept, so a failure can name winget's last line.
-        $out = @(& winget $verb --id $item.Id --exact --source $item.Source --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1 | ForEach-Object {
-            $line = ("$_" -split [char]13)[-1].Trim()
-            if ($line) { Write-Host "  $line"; $line }
-        })
-        $attempts[$item.Id] = 'winget ' + $verb + ' exited ' + $LASTEXITCODE + $(if ($out.Count) { ': ' + $out[-1] } else { '' })
+        $result = Invoke-WingetOperation $verb $item.Id $item.Source
+        $attempts[$item.Id] = 'winget ' + $verb + ' exited ' + $result.ExitCode + $(if ($result.LastLine) { ': ' + $result.LastLine } else { '' })
+        if ($result.Retried -and $result.ExitCode -ne 0) { $failed.Add("$($item.Id): " + $result.LastLine) }
         $changed = $true
         # A task ended for this package starts again on what it just installed.
         foreach ($f in @(Restart-HolderTasks)) { $failed.Add('agenv task ' + $f) }

@@ -100,7 +100,7 @@ function maintainRun(t, { profile = {}, routes = {}, fakes = '', args }) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv maintain '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const dir of ['scripts', 'profile']) mkdirSync(path.join(root, dir));
-  for (const file of ['manifest.json', 'scripts/maintain.ps1', 'scripts/common.ps1']) copyFileSync(path.join(app, file), path.join(root, file));
+  for (const file of ['manifest.json', 'scripts/maintain.ps1', 'scripts/common.ps1', 'scripts/winget-operation.ps1']) copyFileSync(path.join(app, file), path.join(root, file));
   writeFileSync(path.join(root, 'scripts', 'routes.json'), JSON.stringify({ platform: process.platform, tools: [], packages: [], failures: [], ...routes }));
   writeFileSync(path.join(root, 'scripts', 'update-routes.mjs'), "import { readFileSync } from 'node:fs';\nprocess.stdout.write(readFileSync(new URL('./routes.json', import.meta.url), 'utf8'));\n");
   writeFileSync(path.join(root, 'scripts', 'maintain-lazycodex.mjs'), "process.stdout.write(JSON.stringify({ lines: [] }));\n");
@@ -122,7 +122,7 @@ function maintainRun(t, { profile = {}, routes = {}, fakes = '', args }) {
 // winget, the process table and Stop-Process as functions: a listing returns the packages still pending,
 // an upgrade clears one unless it is sticky (as a package whose upgrade uses another install technology
 // stays), list answers for the packages it tracks, and install starts tracking one.
-const WINGET_FAKES = (pending, { sticky = [], crash = [], tracked = [], processes = [] } = {}) => lines(
+const WINGET_FAKES = (pending, { sticky = [], crash = [], tracked = [], processes = [], exits = {} } = {}) => lines(
   '$global:pending = [Collections.Generic.List[object]]::new()',
   ...pending.map((p) => "$global:pending.Add([pscustomobject]@{ Name = 'App " + p.id + "'; Id = '" + p.id + "'; Version = '1.0.0'; Available = '1.1.0' })"),
   '$global:sticky = @(' + sticky.map((s) => "'" + s + "'").join(', ') + ')',
@@ -141,6 +141,7 @@ const WINGET_FAKES = (pending, { sticky = [], crash = [], tracked = [], processe
   '    if ($args[0] -eq "install") { $global:tracked.Add((Arg $args "--id")); "Successfully installed"; return }',
   '    if ($args -contains "--id") {',
   '        $id = Arg $args "--id"',
+  ...Object.entries(exits).map(([id, code]) => "        if ($id -eq '" + id + "') { $global:LASTEXITCODE = " + code + "; return }"),
   '        if ($global:sticky -contains $id) { "A newer version was found, but the install technology is different from the current version installed."; $global:LASTEXITCODE = -1978335189; return }',
   '        if ($global:crash -contains $id) { throw "the installer crashed" }',
   '        $global:pending.RemoveAll([Predicate[object]] { param($p) $p.Id -eq $id }) | Out-Null; "Successfully installed"; return',
@@ -179,6 +180,48 @@ test('Winget with -StopHolders ends a package\'s holders right before its instal
   assert.ok(stop >= 0 && upgrade > stop, 'the holder ends before the installer runs: ' + r.calls.join(' | '));
   assert.ok(!r.calls.some((c) => /Example\.Shell/.test(c)), 'the package holding this PowerShell is not upgraded from inside it');
   assert.equal(readFileSync(path.join(r.root, handOff), 'utf8').trim(), 'Example.Shell\twinget\tC:\\Program Files\\PowerShell\tupgrade');
+});
+
+test('Winget retries only an admin-required package and still reports ordinary and user-scope failures', { skip: !windows }, (t) => {
+  const exits = { 'Example.Machine': -1978335207, 'Example.User': -1978335107, 'Example.Failed': 42 };
+  const profile = { packageLists: { wingetPackages: Object.keys(exits) } };
+  const fakes = WINGET_FAKES(Object.keys(exits).map((id) => ({ id })), { exits }) + lines(
+    'function Start-Process {',
+    '    param($FilePath, $Verb, $ArgumentList, $WindowStyle, $WorkingDirectory, [switch]$Wait, [switch]$PassThru, $ErrorAction)',
+    '    Record ("child " + $FilePath.ToLowerInvariant() + " " + $Verb + " wait=" + $Wait + " result=" + $PassThru)',
+    '    Record ("argv " + ($ArgumentList -join " "))',
+    '    $global:pending.RemoveAll([Predicate[object]] { param($p) $p.Id -eq "Example.Machine" }) | Out-Null',
+    '    [pscustomobject]@{ ExitCode = 0 }',
+    '}',
+  );
+  const r = maintainRun(t, { profile, fakes, args: '-Scope Winget -Mode Apply' });
+  assert.equal(r.status, 1, r.out);
+  assert.deepEqual(r.calls.filter((c) => c.startsWith('child ')), [
+    'child ' + path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe').toLowerCase() + ' RunAs wait=True result=True',
+  ]);
+  const encoded = r.calls.find((c) => c.startsWith('argv ')).split(' -EncodedCommand ')[1];
+  const child = Buffer.from(encoded, 'base64').toString('utf16le');
+  const payload = child.match(/FromBase64String\('([A-Za-z0-9+/=]+)'\)/)[1];
+  const request = JSON.parse(Buffer.from(payload, 'base64').toString());
+  assert.match(request.sid, /^S-1-/);
+  assert.deepEqual(request.argv, [
+    'upgrade', '--id', 'Example.Machine', '--exact', '--source', 'winget', '--silent',
+    '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity', '--scope', 'machine',
+  ]);
+  assert.match(r.out, /Example\.Machine.*--scope machine.*exited 0/);
+  assert.match(r.out, /Example\.User: .*exited -1978335107/);
+  assert.match(r.out, /Example\.Failed: .*exited 42/);
+  assert.doesNotMatch(r.out, /Example\.Machine: winget still lists/);
+});
+
+test('a failed administrator retry fails Winget even if the package disappears from the listing', { skip: !windows }, (t) => {
+  const profile = { packageLists: { wingetPackages: ['Example.Machine'] } };
+  const fakes = WINGET_FAKES([{ id: 'Example.Machine' }], { exits: { 'Example.Machine': -1978335207 } }) + lines(
+    'function Start-Process { $global:pending.Clear(); [pscustomobject]@{ ExitCode = 37 } }',
+  );
+  const r = maintainRun(t, { profile, fakes, args: '-Scope Winget -Mode Apply' });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /FAILED Winget: Example\.Machine: .*exited 37/);
 });
 
 test('Winget Audit lists pending packages and their holders and changes nothing', { skip: !windows }, (t) => {
@@ -410,6 +453,7 @@ function launcherRoot(t, file) {
   for (const dir of ['launchers', 'scripts', 'bin', 'profile', 'desktop', 'held']) mkdirSync(path.join(root, dir));
   copyFileSync(path.join(app, 'manifest.json'), path.join(root, 'manifest.json'));
   copyFileSync(path.join(app, file), path.join(root, file));
+  copyFileSync(path.join(app, 'scripts', 'winget-operation.ps1'), path.join(root, 'scripts', 'winget-operation.ps1'));
   writeFileSync(path.join(root, 'profile', 'manifest.json'), '{}');
   writeFileSync(path.join(root, 'scripts', 'maintain.ps1'), lines(
     'param([string]$Mode, [string]$DataRoot, [switch]$StopHolders, [string]$HandOff)',
@@ -425,8 +469,18 @@ function launcherRoot(t, file) {
   return { root, log, env, calls: () => (existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean) : []) };
 }
 
-// The batch half only asks for administrator rights and starts the PowerShell after the marker, so the
-// test starts that PowerShell with the batch half's own command, from a Desktop hardlink of the file.
+test('the Windows batch entry reaches Audit without probing for administrator rights', { skip: !windows }, (t) => {
+  const s = launcherRoot(t, LAUNCHER.windows);
+  const cwd = path.join(s.root, 'launchers');
+  // An old launcher transfers control to this harmless batch file before it can ask for elevation.
+  writeFileSync(path.join(cwd, 'net.cmd'), '@echo net %*>>"%AGENV_TEST_LOG%"\r\n@exit /b 0\r\n');
+  const r = spawnSync(process.env.ComSpec, ['/d', '/c', path.basename(LAUNCHER.windows)], {
+    cwd, input: 'n\r\n\r\n', encoding: 'utf8', windowsHide: true, timeout: 120_000, env: { ...s.env, PATH: cwd + ';' + process.env.PATH },
+  });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(s.calls(), ['maintain Audit stop=False handoff=False data=' + path.join(s.root, 'profile')]);
+});
+
 test('the Windows launcher finds its checkout through its hardlink, previews, asks, applies, upgrades the hand-off and previews a save', { skip: !windows }, (t) => {
   const s = launcherRoot(t, LAUNCHER.windows);
   const desktop = path.join(s.root, 'desktop', path.basename(LAUNCHER.windows));
@@ -466,6 +520,26 @@ test('the Windows launcher finds its checkout through its hardlink, previews, as
   assert.equal(failed.status, 1, failed.stdout + failed.stderr);
   assert.match(failed.stdout, /Skipped the save preview/);
   assert.ok(!s.calls().some((call) => call.startsWith('agenv save')), s.calls().join('\n'));
+});
+
+test('the Windows handoff records a cancelled machine retry and skips the save preview', { skip: !windows }, (t) => {
+  const s = launcherRoot(t, LAUNCHER.windows);
+  const launcher = path.join(s.root, LAUNCHER.windows);
+  const command = readFileSync(launcher, 'utf8').match(/^"%PS%" -NoProfile -ExecutionPolicy Bypass -Command "(.+)"\r?$/m)[1];
+  const fakes = lines(
+    'function winget { $global:LASTEXITCODE = -1978335207 }',
+    'function Start-Process { throw "elevation cancelled by fixture" }',
+  );
+  const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const r = spawnSync(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', fakes + command], {
+    input: 'y\r\n', encoding: 'utf8', windowsHide: true, timeout: 120_000, env: { ...s.env, AGENV_LAUNCHER: launcher },
+  });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const log = readFileSync(r.stdout.match(/^Maintenance log: (.+)\r?$/m)[1].trim(), 'utf8');
+  assert.match(log, /Example\.Handed winget install exited -1978335207.*--scope machine/);
+  assert.match(log, /elevation cancelled by fixture/);
+  assert.match(log, /Skipped the save preview/);
+  assert.ok(!s.calls().some((call) => call.startsWith('agenv save')));
 });
 
 test('the Windows launcher starts an agenv task again after the hand-off ends its process', { skip: !windows }, (t) => {
