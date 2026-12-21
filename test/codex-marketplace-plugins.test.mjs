@@ -3,8 +3,8 @@
 // codex reports installed and plans each one missing; its action adds the marketplace from that address when
 // Codex has no marketplace of that name, then the plugin, and a second load has nothing to do. A plugin whose
 // marketplace has no address in the profile is a step for a person. A scope may name an item, which is how a
-// machine that gets no config.toml, and so none of codexPlugins.enabled, gets a plugin. Every id and address here
-// is invented.
+// machine that gets no config.toml, and so none of codexPlugins.enabled, gets a plugin. The CodexClaw cases
+// verify its published install arguments against the same fake CLI.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -37,7 +37,8 @@ const save = () => fs.writeFileSync(process.env.FAKE_STATE, JSON.stringify(st));
 const config = path.join(process.env.CODEX_HOME, 'config.toml');
 const toml = () => { try { return fs.readFileSync(config, 'utf8'); } catch { return ''; } };
 if (args.join(' ') === '--version') process.stdout.write('codex-cli 0.173.0\n');
-else if (args.join(' ') === 'plugin list --json') process.stdout.write(JSON.stringify({ installed: st.installed.map((id) => ({ pluginId: id, name: id.split('@')[0], marketplaceName: id.split('@')[1], installed: true, enabled: true })) }));
+else if (args.join(' ') === 'plugin list --json') process.stdout.write(JSON.stringify({ installed: st.installed.map((id) => ({ pluginId: id, name: id.split('@')[0], marketplaceName: id.split('@')[1], installed: true, enabled: st.enabled })) }));
+else if (args.join(' ') === 'mcp list --json') process.stdout.write(st.mcp);
 else if (args.slice(0, 3).join(' ') === 'plugin marketplace add') {
   const name = st.serves[args[3]];
   if (!name) { save(); console.error('Error: invalid marketplace source format'); process.exit(1); }
@@ -52,7 +53,7 @@ else if (args.slice(0, 3).join(' ') === 'plugin marketplace add') {
 save();
 `;
 
-function machine(t, { installed = [], config = null } = {}) {
+function machine(t, { installed = [], config = null, enabled = true, mcp = '[]' } = {}) {
   const root = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'agenv-codex-marketplace-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = path.join(root, 'home');
@@ -62,17 +63,65 @@ function machine(t, { installed = [], config = null } = {}) {
   const bin = path.join(root, 'bin');
   fakeCommand(bin, 'codex', CODEX);
   const stateFile = path.join(root, 'state.json');
-  writeFileSync(stateFile, JSON.stringify({ calls: [], installed, serves: { [ADDRESS]: MARKET } }));
+  writeFileSync(stateFile, JSON.stringify({ calls: [], installed, enabled, mcp, serves: { [ADDRESS]: MARKET, 'https://github.com/lidge-jun/codexclaw': 'codexclaw' } }));
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH' && !k.startsWith('AGENV_')));
   const env = { ...base, PATH: bin + path.delimiter + path.dirname(process.execPath), FAKE_STATE: stateFile, HOME: home, USERPROFILE: home, CODEX_HOME: codexHome };
   const ctx = { env, platform: process.platform, arch: process.arch, home, applicationRoot: ROOT, userEnv: new Map(), userPath: () => '' };
   const state = () => JSON.parse(readFileSync(stateFile, 'utf8'));
   // What codex was asked to change: every call but the plugin list a read makes and the version a detection asks.
-  const changes = () => state().calls.filter((c) => c !== 'codex plugin list --json' && c !== 'codex --version');
+  const changes = () => state().calls.filter((c) => !['codex plugin list --json', 'codex --version', 'codex mcp list --json'].includes(c));
   return { root, home, codexHome, env, ctx, state, changes };
 }
 
 const profile = { codexPlugins: { marketplaces: { [MARKET]: ADDRESS }, marketplace: [PLUGIN] } };
+const claw = 'codexclaw@codexclaw';
+const selected = { codexPlugins: { marketplace: [claw] } };
+const ready = JSON.stringify([{ name: 'codexclaw', enabled: true }]);
+
+test('CodexClaw uses the official marketplace once and verifies its MCP registration', async (t) => {
+  const m = machine(t, { mcp: ready });
+  const run = await apply(m, await planned(m, selected), selected);
+  assert.deepEqual(run.results.map((r) => r.status), ['changed']);
+  assert.deepEqual((await planned(m, selected)).plan.actions, []);
+  assert.deepEqual(m.changes(), ['codex plugin marketplace add https://github.com/lidge-jun/codexclaw', 'codex plugin add ' + claw]);
+  assert.equal(m.state().calls.filter((c) => c === 'codex mcp list --json').length, 2);
+});
+
+test('disabled or unreadable CodexClaw needs review without reinstalling or approving hooks', async (t) => {
+  for (const opts of [{ enabled: false, mcp: ready }, { mcp: '[{"name":"codexclaw","enabled":false}]' }, { mcp: '[]' }, { mcp: 'invalid' }]) {
+    const m = machine(t, { installed: [claw], ...opts });
+    const { desired } = await planLists({ profile: selected, ctx: m.ctx });
+    assert.match(desired[0].block.reason, /CodexClaw/);
+    assert.deepEqual(m.changes(), []);
+  }
+});
+
+test('an install without the CodexClaw MCP entry fails verification', async (t) => {
+  const m = machine(t);
+  const run = await apply(m, await planned(m, selected), selected);
+  assert.deepEqual(run.results.map((r) => r.status), ['failed']);
+  assert.match(run.results[0].evidence[0].summary, /MCP/);
+});
+
+test('only an explicit CodexClaw scope adds the plugin on a runner, leaving the local model in place', async (t) => {
+  const m = machine(t, { config: 'model = "local-model"\n', mcp: ready });
+  const dataRoot = path.join(m.root, 'profile');
+  for (const folder of ['secrets', 'scopes']) mkdirSync(path.join(dataRoot, folder), { recursive: true });
+  writeFileSync(path.join(dataRoot, 'manifest.json'), JSON.stringify({ ...selected, files: [], dirs: [], tools: [] }));
+  writeFileSync(path.join(dataRoot, 'secrets/machines.json'), JSON.stringify({ machines: [{ id: 'worker', role: 'runner', host: os.hostname() }] }));
+  writeFileSync(path.join(dataRoot, 'scopes/claw.json'), JSON.stringify({ lists: { 'codexPlugins.marketplace': [claw] } }));
+  const stateRoot = path.join(m.root, 'state');
+  const cmd = { ...m.ctx, stateRoot, installRoot: path.join(m.root, 'tools'), journal: () => openJournal({ stateRoot, home: m.home }) };
+  const args = { 'data-root': dataRoot, scope: 'claw' };
+  const ordinary = await load({ 'data-root': dataRoot }, cmd);
+  assert.equal(ordinary.plan.actions.some((a) => a.target.includes(claw)), false);
+  const preview = await load(args, cmd);
+  assert.deepEqual(preview.plan.actions.map((a) => a.target), ['codexPlugins.marketplace ' + claw]);
+  const applied = await load({ ...args, approve: preview.plan.digest }, cmd);
+  assert.equal(applied.exitCode, 0, applied.lines.join('\n'));
+  assert.equal((await load(args, cmd)).exitCode, 0);
+  assert.match(readFileSync(path.join(m.codexHome, 'config.toml'), 'utf8'), /^model = "local-model"/);
+});
 
 async function planned(m, p = profile) {
   return planLoad({ dataRoot: m.root, profile: { files: [], dirs: [] }, home: m.home, support: loadSupport(), lists: (await planLists({ profile: p, ctx: m.ctx })).desired });

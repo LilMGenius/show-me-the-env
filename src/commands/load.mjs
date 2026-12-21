@@ -83,7 +83,7 @@ export async function load(values, m) {
   }
   // The context its lists and skills plan and apply in: under a scope on Linux and macOS, with the own node
   // its npmGlobals items go into.
-  const itemCtx = { ...listCtx, runner, ...(ownNpm ? { ownNpm } : {}) };
+  const itemCtx = { ...listCtx, runner, scopedPlugins: scopedLists?.get('codexPlugins.marketplace'), ...(ownNpm ? { ownNpm } : {}) };
   const tools = own?.registry ?? registry;
   const selected = scope ? scopedProfile(whole, scope) : withProfileWatcher(whole, ctx);
   const profile = runner ? { ...selected, tools: selected.tools?.filter((t) => !writesCodexConfig(t.id)) } : selected;

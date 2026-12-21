@@ -194,6 +194,7 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | Atuin | 🗓️ Planned | shell history sync; history is private |
 | chezmoi | 🗓️ Planned | dotfile manager; an alternative to this repository, not a dependency |
 | omo (LazyCodex) | 🟡 Partial | Directly managed Codex plugin with pinned install, automatic updates for a following official marketplace, and Windows shim repair |
+| CodexClaw | 🟡 Partial | Opt-in Codex marketplace install and checks for an enabled plugin and MCP registration. Runners require an explicit scope. Hook approval stays in Codex. |
 
 ### Cloud CLI
 

@@ -1121,6 +1121,15 @@
       ]
     },
     {
+      "name": "CodexClaw",
+      "category": "Tooling",
+      "level": "partial",
+      "what": "Opt-in Codex marketplace install and checks for an enabled plugin and MCP registration. Runners require an explicit scope. Hook approval stays in Codex.",
+      "captures": [
+        "list:codexPlugins.marketplace"
+      ]
+    },
+    {
       "name": "AWS CLI",
       "category": "Cloud CLI",
       "level": "planned",

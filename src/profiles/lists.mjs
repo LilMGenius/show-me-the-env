@@ -598,9 +598,28 @@ const codexInstalled = (remote) => async (ctx) => {
   let installed;
   try { installed = JSON.parse(r.text)?.installed; } catch { return unread('Codex returned invalid JSON'); }
   if (!Array.isArray(installed) || installed.some((x) => typeof x?.installed !== 'boolean' || typeof x.pluginId !== 'string' || !x.pluginId)) return unread('Codex returned an incomplete plugin list');
-  return { ok: true, have: installed.filter((x) => x.installed).map((x) => x.pluginId) };
+  return { ok: true, have: installed.filter((x) => x.installed).map((x) => x.pluginId), installed };
 };
 const remoteInstalled = codexInstalled(true);
+const localInstalled = codexInstalled(false);
+const CODEXCLAW = 'codexclaw@codexclaw';
+const CODEXCLAW_SOURCE = 'https://github.com/lidge-jun/codexclaw';
+
+async function readMarketplacePlugins(ctx, _profile, entries) {
+  const result = await localInstalled(ctx);
+  if (!result.ok || !entries.some((e) => e.item === CODEXCLAW) || !result.have.includes(CODEXCLAW)) return result;
+  const review = (reason) => ({ ...result, clawProblem: {
+    status: 'needs-consent', code: 'person-step',
+    reason: 'CodexClaw ' + reason + '. Check the plugin and its MCP settings in Codex, restart Codex and review the hook prompts.',
+  } });
+  if (!result.installed.some((p) => p.pluginId === CODEXCLAW && p.installed && p.enabled === true)) return review('is installed but Codex does not report it enabled');
+  const mcp = await runManagedCommand(ctx, ['codex', 'mcp', 'list', '--json'], { fresh: true });
+  if (mcp.status !== 'satisfied') return review('MCP registration could not be read with codex mcp list --json');
+  let servers;
+  try { servers = JSON.parse(mcp.text); } catch { return review('MCP listing returned invalid JSON'); }
+  if (!Array.isArray(servers) || !servers.some((s) => s?.name === 'codexclaw' && s.enabled === true)) return review('MCP server is absent or disabled');
+  return result;
+}
 
 // The marketplaces Codex has added: the [marketplaces.<name>] tables of its config.toml, the configured marketplace
 // sources codex plugin marketplace add writes to (and the lazycodex adapter reads its pin from).
@@ -783,16 +802,19 @@ export const LISTS = [
     // A plugin from a Git or local marketplace, each <plugin>@<marketplace> resolved against the address
     // codexPlugins.marketplaces gives that marketplace. It puts a plugin on a machine that takes no config.toml,
     // such as one a scope loads without that file, where codexPlugins.enabled never arrives. A person adds each
-    // item and save leaves the list as written. The action adds the marketplace when Codex has none of that name,
-    // then the plugin.
-    items: (p, ctx) => (ctx.runner ? [] : p.codexPlugins?.marketplace ?? []).map((id) => {
+    // item and save leaves the list as written. Only an explicit CodexClaw scope can request this change
+    // on a runner, where the rest of the Codex configuration belongs to that machine.
+    items: (p, ctx) => (p.codexPlugins?.marketplace ?? []).filter((id) =>
+      !ctx.runner || (id === CODEXCLAW && ctx.scopedPlugins?.has(id))).map((id) => {
       const marketplace = id.slice(id.indexOf('@') + 1);
-      const address = marketplaceAddress(p.codexPlugins?.marketplaces?.[marketplace]);
+      const source = p.codexPlugins?.marketplaces?.[marketplace];
+      const address = marketplaceAddress(source ?? (id === CODEXCLAW ? CODEXCLAW_SOURCE : undefined));
       if (!address) return item('codexPlugins.marketplace', id, { person: 'the profile gives no address for the marketplace ' + marketplace + ' in codexPlugins.marketplaces, as a local path, owner/repo or Git URL that codex plugin marketplace add takes; give it one there and load again, or run codex plugin add ' + id });
       return item('codexPlugins.marketplace', id, { marketplace, address, inputs: { marketplace, address } });
     }),
-    read: codexInstalled(false),
-    present: (e, r) => r.have.includes(e.item),
+    read: readMarketplacePlugins,
+    present: (e, r) => r.have.includes(e.item) && !(e.item === CODEXCLAW && r.clawProblem),
+    problem: (e, r) => e.item === CODEXCLAW ? r.clawProblem : null,
     operation: 'configure', resource: (id) => 'config:codex-plugin/' + id,
     // Two codex steps, each given the 15 minutes manager() gives one.
     timeoutMs: 2 * 900_000,
@@ -1016,7 +1038,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
     const skipped = spec.skipped?.(profile, ctx) ?? [];
     if (skipped.length) row.skipped = skipped;
     if (!entries.length) { report.push(row); continue; }
-    if (!reads.has(spec.key)) reads.set(spec.key, await spec.read(ctx, profile).catch((e) => ({ ok: false, reason: e.message })));
+    if (!reads.has(spec.key)) reads.set(spec.key, await spec.read(ctx, profile, entries).catch((e) => ({ ok: false, reason: e.message })));
     const r = reads.get(spec.key);
     if (r.note) row.note = r.note;
     if (r.chromeProfileMatch) row.chromeProfileMatch = r.chromeProfileMatch;
@@ -1085,7 +1107,9 @@ export function listAdapter({ profile, ctx, archives = new Map() }) {
       const out = await spec.apply(ctx, { ...entry, profile, ...(archive ? { archive } : {}) });
       if (out.gap) return { status: 'unsupported', summary: out.gap };
       if (out.status !== 'satisfied') return { status: 'failed', summary: action.inputs.list + ' ' + entry.item + ': ' + out.reason };
-      const after = await spec.read(ctx, profile);
+      const after = await spec.read(ctx, profile, [entry]);
+      const problem = after.ok && spec.problem?.(entry, after);
+      if (problem) return { status: 'failed', summary: problem.reason ?? problem };
       // An installer that returns before it registers the package (Claude's setup exits while its
       // updater finishes, measured 2026-11-06 on the clean guest) shows up a little later, so a
       // confirm is asked again for up to two minutes.
