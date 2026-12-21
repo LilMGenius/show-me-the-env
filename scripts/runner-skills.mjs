@@ -315,7 +315,16 @@ for (const [host, root] of rootsByHost) {
       const wt = root + '/skill-src/' + name;
       const full = installs.some((p) => p.name === name);
       const gitAt = "git -C '" + wt + "' ";
-      const layout = full ? 'sparse-checkout disable' : 'sparse-checkout set --cone ' + subs.join(' ');
+      // Hosts derive the namespace from the plugin owning the linked skill, including nested plugins.
+      const folders = new Set(subs);
+      for (const sub of subs) {
+        for (let dir = path.posix.dirname(sub); ; dir = path.posix.dirname(dir)) {
+          folders.add(path.posix.join(dir, '.claude-plugin'));
+          folders.add(path.posix.join(dir, '.codex-plugin'));
+          if (dir === '.') break;
+        }
+      }
+      const layout = full ? 'sparse-checkout disable' : 'sparse-checkout set --cone ' + [...folders].join(' ');
       return [
         "$new = -not (Test-Path '" + wt + "/.git')",
         "if ($new) { git -c core.symlinks=true --git-dir='" + root + '/' + name + ".git' worktree add -q --detach --no-checkout '" + wt + "' " + sha + "; if ($LASTEXITCODE) { exit 1 } }",

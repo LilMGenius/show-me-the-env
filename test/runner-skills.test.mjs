@@ -350,6 +350,25 @@ test('a refreshing publisher catches up to another publisher without changing it
   assert.equal(git(path.join(root, 'publisher.git'), 'rev-parse', 'refs/skills/main').stdout.trim(), fresh);
 });
 
+test('a sparse runner keeps the plugin manifests beside linked skills without copying unrelated folders', { skip: WINDOWS_ONLY }, (t) => {
+  const { root, home, linkedTo } = localRunner(t);
+  const src = checkout(home, 'kit', ['one']);
+  const repo = path.dirname(src);
+  const manifest = JSON.stringify({ name: 'kit', skills: ['./skills/one'] });
+  for (const dir of ['.claude-plugin', '.codex-plugin', 'unrelated']) {
+    mkdirSync(path.join(repo, dir));
+    writeFileSync(path.join(repo, dir, 'plugin.json'), manifest);
+  }
+  assert.equal(git(repo, 'add', '.').status, 0);
+  assert.equal(git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'manifests').status, 0);
+  assert.equal(git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD').status, 0);
+  const result = run(['--host', 'local', '--root', root, '--source', src], { HOME: home, USERPROFILE: home });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const deployed = path.resolve(linkedTo('one'), '../..');
+  for (const dir of ['.claude-plugin', '.codex-plugin']) assert.equal(readFileSync(path.join(deployed, dir, 'plugin.json'), 'utf8'), manifest);
+  assert.equal(existsSync(path.join(deployed, 'unrelated')), false);
+});
+
 test('one checkout supplies installs and skills, and a stale publisher cannot replay its old main', { skip: WINDOWS_ONLY }, (t) => {
   const { root, home, linkedTo } = localRunner(t);
   const src = checkout(home, 'alpha', ['one']);
