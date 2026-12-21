@@ -11,7 +11,8 @@ const cli = fileURLToPath(new URL('../bin/agenv.mjs', import.meta.url));
 
 function fixture(t) {
   const temp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'offline-transfer-'));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  // A Windows scanner can briefly hold a file after a transfer subprocess has exited.
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 }));
   const home = path.join(temp, 'home');
   const source = path.join(home, 'Photos');
   const target = path.join(temp, 'target');
