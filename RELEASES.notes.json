@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.134.9": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "launchers",
+          "subject": "refresh older Windows Desktop launchers on npm update",
+          "breaking": false,
+          "bullets": [
+            "Render release launcher hashes before npm publication using the tagged checkout bytes",
+            "Relink verified older releases during global installation and preserve local edits"
+          ]
+        }
+      ]
+    },
     "0.134.8": {
       "commits": [
         {
