@@ -1,6 +1,30 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.137.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "CodexClaw lacked a scoped install and MCP check",
+          "breaking": false,
+          "bullets": [
+            "Resolve the official CodexClaw marketplace for profiles that select it",
+            "Let runners install only the explicitly scoped plugin through Codex",
+            "Verify enabled plugin and MCP registration while preserving hook trust"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ignored",
+          "subject": "reject conflicting archive destinations",
+          "breaking": false,
+          "bullets": [
+            "Require one explicit storage location for both capture and restore"
+          ]
+        }
+      ]
+    },
     "0.136.0": {
       "commits": [
         {
