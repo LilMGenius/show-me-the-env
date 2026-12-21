@@ -40,9 +40,18 @@ function fixture(t) {
   const data = Buffer.concat([Buffer.from('AGENV_CANARY_synthetic\0'), randomBytes(2 * 1024 * 1024 + 1)]);
   fs.writeFileSync(path.join(repo, '.env'), data);
   const ctx = { env, platform: process.platform, remoteOf: async () => ({ repository: 'example/private', visibility: 'private' }) };
-  const go = (options, context = {}) => ignoredCommand({ archive: 'sample', root: [repo], 'data-root': profile, ...options }, { ...ctx, ...context });
+  const go = (options, context = {}) => ignoredCommand({ archive: 'sample', root: [repo], ...(options.external ? {} : { 'data-root': profile }), ...options }, { ...ctx, ...context });
   return { go, git, run, data, profile, base, vault, repo, env };
 }
+
+test('an external archive cannot silently override an explicit private profile', async t => {
+  const { go, profile, vault } = fixture(t);
+  for (const mode of [{ recipient: 'A'.repeat(40) }, { restore: true, sha: '0'.repeat(64) }]) {
+    await assert.rejects(go({ ...mode, file: '.env', external: vault, 'data-root': profile }), /--external.*--data-root/);
+  }
+  assert.deepEqual(fs.readdirSync(vault), []);
+  assert.equal(fs.existsSync(path.join(profile, 'archives')), false);
+});
 
 test('the archive refuses unverified, unignored and escaping selections without writing', async t => {
   const { go, profile, git, repo } = fixture(t);
@@ -98,7 +107,7 @@ test('a selected binary secret survives an LFS checkout and a separate external 
   assert.equal(plan.exitCode, 3, plan.text);
   const approved = await main([...args, '--approve', JSON.parse(plan.text).preview.digest], env);
   assert.equal(approved.exitCode, 0, approved.text);
-  const restore = { ...recover, external: vault };
+  const restore = { file: recover.file, restore: true, sha, external: vault };
   const check = await go(restore);
   await go({ ...restore, approve: check.preview.digest });
   assert.deepEqual(fs.readFileSync(output), data);

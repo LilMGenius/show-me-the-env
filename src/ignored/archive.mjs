@@ -72,6 +72,7 @@ async function transform(m, source, target, recipient, expected, external) {
 
 export async function archive(values, m) {
   const { archive: id, file, recipient, restore, sha, external } = values;
+  if (external !== undefined && values['data-root'] !== undefined) throw new UsageError('Choose either --external or --data-root, never both.');
   const allowed = ['archive', 'root', 'file', 'data-root', 'approve', 'json', 'restore', 'external', ...(restore ? ['sha'] : ['recipient', 'lfs'])];
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || values.root?.length !== 1 || !file
     || Object.keys(values).some(key => !allowed.includes(key)) || (values.lfs && external) || external === ''
