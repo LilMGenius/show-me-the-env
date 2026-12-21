@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.135.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "runners",
+          "subject": "select additional plugin skills by SSH alias",
+          "breaking": false,
+          "bullets": [
+            "Merge each host's profile selections with shared plugins during discovery",
+            "Keep selected mirrors when a cache entry is missing and check the skills present after the sync",
+            "Verify per-host plans, partial commands and junction cleanup on repeated runs"
+          ]
+        }
+      ]
+    },
     "0.134.10": {
       "commits": [
         {
