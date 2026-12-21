@@ -51,6 +51,37 @@ function treeDigest(root) {
 
 const envWith = (dirs) => ({ PATH: dirs.join(win ? ';' : ':'), PATHEXT: '.COM;.EXE;.BAT;.CMD', SystemRoot: process.env.SystemRoot });
 
+test('Windows portable command links resolve to a launchable file and keep PATH order', async (t) => {
+  const root = tmp(t, 'portable-links');
+  const dirs = Object.fromEntries(['broken', 'links', 'package', 'other'].map((name) => [name, path.join(root, name)]));
+  for (const dir of Object.values(dirs)) mkdirSync(dir);
+  const name = 'portable-tool.exe';
+  const broken = path.join(dirs.broken, name);
+  const link = path.join(dirs.links, name);
+  const file = path.join(dirs.package, name);
+  const other = path.join(dirs.other, name);
+  writeFileSync(file, 'portable executable');
+  writeFileSync(other, 'second executable');
+
+  const stat = nodeFs.stat;
+  const readlink = nodeFs.readlink;
+  const unknown = Object.assign(new Error('Windows could not follow the link'), { code: 'UNKNOWN' });
+  t.mock.method(nodeFs, 'stat', async (p, ...args) => {
+    if (p === link || p === broken) throw unknown;
+    return stat(p, ...args);
+  });
+  t.mock.method(nodeFs, 'readlink', async (p, ...args) => {
+    if (p === link) return path.join('..', 'package', name);
+    if (p === broken) return path.join('..', 'missing', name);
+    return readlink(p, ...args);
+  });
+
+  const options = { platform: 'win32', env: { PATH: [dirs.broken, dirs.links, dirs.other, dirs.package].join(';'), PATHEXT: '.EXE' } };
+  assert.deepEqual(await whichAll('portable-tool', options), [file, other]);
+  options.env.PATH = dirs.broken;
+  assert.deepEqual(await whichAll('portable-tool', options), []);
+});
+
 test('inventory is read-only and keeps installed, executable, reachable and authenticated apart', async (t) => {
   const home = tmp(t, 'home');
   const bin = path.join(home, 'bin');

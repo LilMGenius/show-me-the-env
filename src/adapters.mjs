@@ -93,16 +93,25 @@ export async function whichAll(command, { env = process.env, platform = process.
   for (const dir of dirs) {
     for (const ext of exts) {
       const candidate = path.join(dir, command + ext);
+      let file;
       try {
-        const st = await fs.stat(candidate);
-        if (st.isFile() && !found.includes(candidate)) found.push(candidate);
+        if ((await fs.stat(candidate)).isFile()) file = candidate;
       } catch (e) {
-        // A Windows app execution alias (WindowsApps\winget.exe) refuses stat and realpath with
-        // EACCES while starting normally, so the link itself is what proves it is there.
-        if (e.code !== 'EACCES') continue;
-        const lst = await fs.lstat(candidate).catch(() => null);
-        if (lst && !lst.isDirectory() && !found.includes(candidate)) found.push(candidate);
+        if (platform === 'win32' && e.code === 'UNKNOWN') {
+          // WinGet portable links can return UNKNOWN from both stat and spawn. Node can still
+          // read the link and start its executable target directly.
+          const link = await fs.readlink(candidate).catch(() => null);
+          if (link) {
+            const target = path.resolve(path.dirname(candidate), link);
+            if ((await fs.stat(target).catch(() => null))?.isFile()) file = target;
+          }
+        } else if (e.code === 'EACCES') {
+          // Windows app execution aliases refuse stat and realpath while starting normally.
+          const entry = await fs.lstat(candidate).catch(() => null);
+          if (entry && !entry.isDirectory()) file = candidate;
+        }
       }
+      if (file && !found.includes(file)) found.push(file);
     }
   }
   return found;
