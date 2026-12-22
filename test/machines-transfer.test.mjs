@@ -46,6 +46,7 @@ test('offline CLI packs only the selected folders and restores missing files aft
   assert.equal(run(0, 'verify', folder).digest, packed.digest);
   const preview = run(3, 'restore', folder, '--out', target);
   assert.equal(preview.missing, 3);
+  assert.equal(preview.missingBytes, 13);
   assert.deepEqual(fs.readdirSync(target), []);
   const other = path.join(temp, 'other');
   fs.mkdirSync(other);
@@ -56,10 +57,35 @@ test('offline CLI packs only the selected folders and restores missing files aft
   const done = run(0, 'restore', folder, '--out', target, '--approve', preview.approval);
   assert.equal(done.copied, 3);
   assert.equal(done.missing, 0);
+  assert.equal(done.copiedBytes, 13);
   assert.equal(fs.readFileSync(path.join(target, 'Photos', 'notes.txt'), 'utf8'), 'keep me');
   assert(fs.statSync(path.join(target, 'Photos', 'Empty')).isDirectory());
-  assert.equal(run(0, 'restore', folder, '--out', target).same, 3);
+  const repeated = run(0, 'restore', folder, '--out', target);
+  assert.equal(repeated.same, 3);
+  assert.equal(repeated.sameBytes, 13);
+  assert.equal(repeated.missingBytes, 0);
   assert(!fs.existsSync(path.join(temp, 'state')));
+});
+
+test('preflight counts transferable candidates without opening payloads or creating the output', (t) => {
+  const { source, folder, run } = fixture(t);
+  fs.mkdirSync(path.join(source, 'app', 'node_modules'), { recursive: true });
+  fs.writeFileSync(path.join(source, 'app', 'node_modules', 'dependency.js'), 'exclude before inventory');
+  fs.writeFileSync(path.join(source, 'app', 'node_modules.md'), 'keep');
+  fs.mkdirSync(path.join(source, 'repo', '.git'), { recursive: true });
+  fs.mkdirSync(path.join(source, 'worktree'));
+  fs.writeFileSync(path.join(source, 'worktree', '.git'), 'gitdir: elsewhere');
+  const plan = run(0, 'plan', folder, '--root', 'Photos');
+  assert.equal(plan.status, 'planned');
+  assert.equal(plan.files, 2);
+  assert.equal(plan.bytes, 11);
+  assert.equal(plan.largestFileBytes, 7);
+  assert.equal(plan.excludedByReason.rebuild, 1);
+  assert.equal(plan.repositories, 1);
+  assert.equal(plan.linkedWorktrees, 1);
+  assert.equal(fs.existsSync(folder), false);
+  assert.equal(typeof plan.availableBytes, 'number');
+  run(2, 'plan', folder, '--root', 'Photos/app/node_modules');
 });
 
 test('packing prunes installed dependencies before enumeration and keeps project inputs and similar names', async (t) => {

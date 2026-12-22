@@ -64,7 +64,7 @@ const HELP = [
   "                        machine specs and register: the computer to read and the row to keep for it in your register of machines",
   "  --from, --branch, --sha  machine fetch: a write session's clone, its branch and the full commit id it reported (--repo: yours)",
   "  --print               machine browser-skill: show the steps without running them",
-  "  machine transfer      pack <new folder> --root <relative folder>, verify <folder>, restore/retire <folder> --out <destination> [--approve <digest>]",
+  "  machine transfer      plan/pack <new folder> --root <relative folder>, verify <folder>, restore/retire <folder> --out <destination> [--approve <digest>]",
   "  --create              save: make the snapshot repository snapshotDefaults names when it is missing",
   "  --commit <rev>        tags create: the profile commit to tag (default: the profile's HEAD)",
   "  --include-secrets     save and load: include secrets/ entries (off by default)",

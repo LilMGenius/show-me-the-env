@@ -27,7 +27,7 @@ async function sqliteSources(home, roots) {
   }
 }
 
-export async function pack(home, folder, roots, sessions = false) {
+function selectFolders(home, folder, roots, sessions) {
   home = localFolder(home);
   const dir = localFolder(folder, true);
   if (!roots?.length) throw new TransferError('Select at least one folder with --root.');
@@ -42,7 +42,59 @@ export async function pack(home, folder, roots, sessions = false) {
     return src;
   });
   if (selected.some((src, i) => selected.some((other, j) => i !== j && contains(src, other)))) throw new TransferError('Overlapping selections.');
+  return { home, dir, roots };
+}
 
+function* entries(home, rel, sessions) {
+  const src = path.join(home, rel);
+  const st = sessions ? fs.lstatSync(src) : null;
+  const reason = sessions ? sessionSkip(rel, st.isDirectory()) : skip(rel);
+  if (reason) {
+    yield { rel, src, reason };
+    return;
+  }
+  const source = st ?? fs.lstatSync(src);
+  if (source.isDirectory()) {
+    const children = fs.readdirSync(src).sort();
+    if (!children.length) yield { rel, directory: true };
+    for (const child of children) yield* entries(home, rel + '/' + child, sessions);
+  } else if (source.isFile() && source.nlink === 1) {
+    yield { rel, src, source };
+  } else {
+    yield { reason: 'link or special file' };
+  }
+}
+
+export function planPack(home, folder, roots) {
+  const selection = selectFolders(home, folder, roots, false);
+  const { bavail, bsize } = fs.statfsSync(path.dirname(selection.dir));
+  const result = { roots: selection.roots, folder: selection.dir, availableBytes: bavail * bsize, files: 0, bytes: 0, largestFileBytes: 0,
+    emptyDirectories: 0, excluded: 0, excludedByReason: {}, repositories: 0, linkedWorktrees: 0 };
+  for (const root of selection.roots) {
+    for (const row of entries(selection.home, root, false)) {
+      if (row.reason) {
+        result.excluded++;
+        result.excludedByReason[row.reason] = (result.excludedByReason[row.reason] ?? 0) + 1;
+        if (row.rel && /(?:^|\/)\.git$/i.test(row.rel)) {
+          const metadata = fs.lstatSync(row.src);
+          if (metadata.isDirectory()) result.repositories++;
+          if (metadata.isFile()) result.linkedWorktrees++;
+        }
+      } else if (row.directory) {
+        result.emptyDirectories++;
+      } else {
+        result.files++;
+        result.bytes += row.source.size;
+        result.largestFileBytes = Math.max(result.largestFileBytes, row.source.size);
+      }
+    }
+  }
+  return result;
+}
+
+export async function pack(home, folder, roots, sessions = false) {
+  const selected = selectFolders(home, folder, roots, sessions);
+  const { dir } = selected;
   fs.mkdirSync(dir, { mode: 0o700 });
   const data = path.join(dir, PAYLOAD);
   const reports = path.join(dir, REPORTS);
@@ -58,22 +110,13 @@ export async function pack(home, folder, roots, sessions = false) {
     record({ skip: reason });
   }
   const readers = new Map();
-  async function visit(rel) {
-    const src = path.join(home, rel);
-    const st = sessions ? fs.lstatSync(src) : null;
-    const reason = sessions ? sessionSkip(rel, st.isDirectory()) : skip(rel);
+  async function copy({ rel, src, source, directory, reason }) {
     if (reason) return exclude(reason);
-    const source = st ?? fs.lstatSync(src);
-    if (source.isDirectory()) {
-      const children = fs.readdirSync(src).sort();
-      if (!children.length) {
-        fs.mkdirSync(under(data, rel, true));
-        record({ rel, directory: true });
-      }
-      for (const child of children) await visit(rel + '/' + child);
+    if (directory) {
+      fs.mkdirSync(under(data, rel, true));
+      record({ rel, directory: true });
       return;
     }
-    if (!source.isFile() || source.nlink !== 1) return exclude('link or special file');
     const snapshot = readers.get(rel);
     if (sessions && /^\.codex\/(?:state|thread_history)_\d+\.sqlite$/.test(rel) && !snapshot) {
       throw new Error('Session database appeared during transfer.');
@@ -100,9 +143,11 @@ export async function pack(home, folder, roots, sessions = false) {
   }
   try {
     if (sessions) {
-      for (const [rel, reader] of await sqliteSources(home, roots)) readers.set(rel, reader);
+      for (const [rel, reader] of await sqliteSources(selected.home, selected.roots)) readers.set(rel, reader);
     }
-    for (const rel of roots) await visit(rel);
+    for (const rel of selected.roots) {
+      for (const row of entries(selected.home, rel, sessions)) await copy(row);
+    }
     for (const { db, version } of readers.values()) {
       if (db.prepare('PRAGMA data_version').get().data_version !== version) throw new Error('Session database changed during transfer.');
     }

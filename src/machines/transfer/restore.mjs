@@ -21,8 +21,10 @@ async function inspect(bundle, streams, { dir, target, approve, retire, physical
   if (retire && sessions) throw new TransferError('Keep session bundles until the destination app and its history have been verified.');
   const { files, bytes, excluded, digest } = receipt;
   const result = { ...(sessions ? { kind: receipt.kind } : {}), files, bytes, same: 0, missing: 0, copied: 0, conflicts: 0, excluded, digest };
+  if (target && !retire) Object.assign(result, { sameBytes: 0, missingBytes: 0, copiedBytes: 0 });
   if (bundle.legacy) result.streamVerification = 'unverified';
   const pending = [];
+  let firstConflict;
   for await (const { row, payloadPresent } of verifiedRecords(bundle, { allowMissingPayload: retire, streams })) {
     if (!target) continue;
     const { rel, sha, size, directory } = row;
@@ -35,9 +37,16 @@ async function inspect(bundle, streams, { dir, target, approve, retire, physical
       if (!matches) result.conflicts++;
       else if (!directory && payloadPresent) pending.push(row);
       else result.same++;
-    } else if (!current) pending.push(row);
-    else if (matches) result.same++;
-    else result.conflicts++;
+    } else if (!current) {
+      pending.push(row);
+      result.missingBytes += size ?? 0;
+    } else if (matches) {
+      result.same++;
+      result.sameBytes += size ?? 0;
+    } else {
+      result.conflicts++;
+      firstConflict ??= rel;
+    }
   }
   if (!target) return result;
   if (retire) {
@@ -65,7 +74,8 @@ async function inspect(bundle, streams, { dir, target, approve, retire, physical
   const review = createHash('sha256').update(JSON.stringify([receipt.digest, target]));
   for (const row of pending) review.update(JSON.stringify(bundle.legacy ? [row.rel, row.zoneSha] : row.rel) + '\n');
   result.approval = review.digest('hex');
-  if (result.conflicts) throw new TransferError('Destination paths, contents or file streams conflict. Choose another folder. Nothing was restored.', EXIT.conflict);
+  if (result.conflicts) throw new TransferError('Destination paths, contents or file streams conflict (' + result.conflicts
+    + '; first: ' + firstConflict + '). Keep the live files and compare the conflicting paths separately. Nothing was restored.', EXIT.conflict);
   if (approve === undefined) return result;
   if (approve !== result.approval) throw new TransferError('Restore preview changed. Review the destination again.', EXIT.conflict);
   // Use only the paths and hashes checked above, even if the inventory is replaced.
@@ -75,7 +85,9 @@ async function inspect(bundle, streams, { dir, target, approve, retire, physical
     if (row.directory) fs.mkdirSync(dest, { mode: 0o700 });
     else await place(under(data, row.rel), dest, row, streams);
     result.copied++;
+    result.copiedBytes += row.size ?? 0;
     result.missing--;
+    result.missingBytes -= row.size ?? 0;
   }
   return result;
 }
