@@ -15,6 +15,12 @@ The inventory counts exclusions. The command skips links, multiply linked files,
 
 On Windows, ordinary file transfers use Windows PowerShell to enumerate file streams. They keep the exact bytes of `Zone.Identifier` on a drive that supports named streams. A file with any other named stream or a recognized secret in the zone data is excluded as a whole. Review the exclusion count and keep the originals. The byte count covers the main file contents. The inventory records a separate SHA-256 for the zone data or its explicit absence.
 
+## Project dependencies
+
+Packing skips installed dependencies such as `node_modules` at every depth before reading their contents. The inventory records one `rebuild` exclusion per skipped directory and omits its path. The exclusion count includes other reasons too. An explicit root inside an excluded directory is rejected.
+
+Apply the same exclusions to extra roots, manual inventories, comparisons and copies. Prune the directory before enumerating, hashing or transferring its contents. Preserve source files, package manifests, lockfiles and similarly named user files such as `node_modules.md`. Plan to reinstall from those inputs on the destination using the project's package manager, for example `npm ci` for a trusted npm project with a matching lockfile. Restore does not run that command.
+
 ## Verify and recover
 
 ```sh

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { pack } from '../src/machines/transfer/pack.mjs';
 import { checkBundle } from '../src/machines/transfer/restore.mjs';
 
 const cli = fileURLToPath(new URL('../bin/agenv.mjs', import.meta.url));
@@ -59,6 +60,38 @@ test('offline CLI packs only the selected folders and restores missing files aft
   assert(fs.statSync(path.join(target, 'Photos', 'Empty')).isDirectory());
   assert.equal(run(0, 'restore', folder, '--out', target).same, 3);
   assert(!fs.existsSync(path.join(temp, 'state')));
+});
+
+test('packing prunes installed dependencies before enumeration and keeps project inputs and similar names', async (t) => {
+  const { home, source, folder, target, run } = fixture(t);
+  const installed = ['node_modules', 'work/app/node_modules', 'work/lib/NODE_MODULES'];
+  for (const rel of installed) {
+    const dir = path.join(source, rel, '.vite', 'deps');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'generated.js'), 'generated');
+  }
+  const kept = ['work/app/package.json', 'work/app/package-lock.json', 'work/app/main.js', 'node_modules.md', 'my_node_modules/notes.txt'];
+  for (const rel of kept) {
+    fs.mkdirSync(path.dirname(path.join(source, rel)), { recursive: true });
+    fs.writeFileSync(path.join(source, rel), rel);
+  }
+  const read = t.mock.method(fs, 'readdirSync');
+  const packed = await pack(home, folder, ['Photos']);
+  const visited = read.mock.calls.map(call => call.arguments[0]);
+  for (const rel of installed) assert(!visited.includes(path.join(source, rel)), rel);
+  assert.equal(packed.excluded, installed.length);
+  assert.equal(packed.files, kept.length + 1);
+  const records = fs.readFileSync(path.join(folder, '02-Reports', 'records.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(records.filter(row => row.skip), installed.map(() => ({ skip: 'rebuild' })));
+  assert.equal(run(0, 'verify', folder).digest, packed.digest);
+  const restore = ['restore', folder, '--out', target];
+  const preview = run(3, ...restore);
+  run(0, ...restore, '--approve', preview.approval);
+  for (const rel of kept) assert.equal(fs.readFileSync(path.join(target, 'Photos', rel), 'utf8'), rel);
+  for (const rel of installed) assert(!fs.existsSync(path.join(target, 'Photos', rel)));
+  const direct = path.join(target, 'direct');
+  run(2, 'pack', direct, '--root', 'Photos/work/app/node_modules/.vite');
+  assert(!fs.existsSync(direct));
 });
 
 test('no implicit roots, profile options, remote paths or reused output folders', (t) => {
@@ -240,7 +273,7 @@ test('a replacement receipt cannot authorize traversal or an excluded destinatio
   const receipt = JSON.parse(fs.readFileSync(end, 'utf8'));
   fs.appendFileSync(log, ' ');
   run(5, 'verify', folder);
-  for (const rel of ['../outside', 'Photos/.ssh/item', 'Photos/OneDrive/item']) {
+  for (const rel of ['../outside', 'Photos/.ssh/item', 'Photos/OneDrive/item', 'Photos/app/node_modules/pkg/index.js']) {
     const text = JSON.stringify({ ...row, rel }) + '\n';
     fs.writeFileSync(log, text);
     receipt.digest = createHash('sha256').update(text).digest('hex');
