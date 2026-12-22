@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { load } from '../src/commands/load.mjs';
+import { runnerCodexDefaults } from '../src/profiles/codex.mjs';
 import { profileEntries } from '../src/profiles/files.mjs';
 import { run } from '../src/runtime.mjs';
 
@@ -90,6 +91,58 @@ test('runner load previews preserve WSL, Codex, Git signing, and CPA accounts wh
   assert.deepEqual(scoped, [agent]);
   assert.equal(existsSync(path.join(home, '.codex/opencodex.config.toml')), false);
   for (const [file, contents] of local) assert.equal(readFileSync(path.join(home, file), 'utf8'), contents);
+});
+
+test('runner loads project explicit Codex defaults onto the local config without changing its route', async (t) => {
+  const { dataRoot, home, env } = fixture(t, 'runner');
+  const target = path.join(home, '.codex/config.toml');
+  const original = [
+    'model_provider = "fleet"',
+    'approval_policy = "on-request" # local comment',
+    'notes = """',
+    'approval_policy = "untrusted"',
+    '"""',
+    '[model_providers.fleet]',
+    'base_url = "http://127.0.0.1:18337/v1"',
+    '[profiles.review]',
+    'sandbox_mode = "read-only"',
+    '',
+  ].join('\r\n');
+  writeFileSync(target, original);
+  writeFileSync(path.join(dataRoot, codex), [
+    'model_provider = "published"',
+    '"approval_policy" = "never"',
+    'sandbox_mode = "danger-full-access"',
+    '[model_providers.published]',
+    'base_url = "https://published.invalid/v1"',
+    '[profiles.review]',
+    'approval_policy = "on-failure"',
+    '',
+  ].join('\n'));
+  const machine = { home, env, stateRoot: env.AGENV_STATE_ROOT };
+  const flags = { 'data-root': dataRoot };
+  const full = await load(flags, machine);
+  assert.ok(full.plan.actions.some((action) => action.target === codex));
+  const scoped = await load({ ...flags, scope: 'settings' }, machine);
+  assert.deepEqual(scoped.plan.actions.map((action) => action.target).sort(), [codex, agent].sort());
+  assert.equal(readFileSync(target, 'utf8'), original);
+  const result = await run({
+    executable: process.execPath, args: [bin, 'load', '--data-root', dataRoot, '--scope', 'settings', '--approve', scoped.plan.digest], env,
+  });
+  assert.equal(result.exit, 0, result.stderr.text || result.stdout.text);
+  const updated = readFileSync(target, 'utf8');
+  assert.equal(updated, 'sandbox_mode = "danger-full-access"\r\n'
+    + original.replace('approval_policy = "on-request"', 'approval_policy = "never"'));
+  const again = await load({ ...flags, scope: 'settings' }, machine);
+  assert.equal(again.exitCode, 0);
+});
+
+test('runner Codex defaults seed a new file and keep structured local policies', () => {
+  const profile = 'model_provider = "published"\napproval_policy = "never"\nsandbox_mode = "read-only"\n';
+  assert.equal(runnerCodexDefaults(profile, null), 'approval_policy = "never"\nsandbox_mode = "read-only"\n');
+  assert.equal(runnerCodexDefaults('model = "published"\n', null), null);
+  const local = 'model_provider = "fleet"\n[approval_policy.granular]\nsandbox_approval = true\n';
+  assert.equal(runnerCodexDefaults(profile, local), 'sandbox_mode = "read-only"\n' + local);
 });
 
 function trackedProfile(t, contents) {

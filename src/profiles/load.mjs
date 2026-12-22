@@ -15,7 +15,7 @@ import { desktopLaunchersAdapter, launcherKey } from '../desktop-launchers.mjs';
 import { execute } from '../executor.mjs';
 import { compilePlan } from '../planner.mjs';
 import { fromPortable, TEXT_EXTENSIONS } from '../portable.mjs';
-import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './codex.mjs';
+import { CODEX_CONFIG, CODEX_HOOKS, codexSettings, runnerCodexDefaults } from './codex.mjs';
 import { keepPaths, mergeAgentCache, profileLivePath, putPaths, readProfileFiles, sameAt, sameWithAppWrites, signingAgent } from './files.mjs';
 import { neverSaved } from './save-policy.mjs';
 import { fileDigest, ownedWrite } from '../rollback.mjs';
@@ -46,9 +46,10 @@ function listTree(root, rel = '') {
 const CPA_ACCOUNTS = 'secrets/cli-proxy-api-auth';
 
 function runnerOwnsFile(repo, target, home, platform) {
+  if (repo === CODEX_CONFIG) return false;
   const relative = path.relative(home, target).split(path.sep).join('/');
   const live = platform === 'win32' ? relative.toLowerCase() : relative;
-  return repo === 'configs/wsl/.wslconfig' || repo === CODEX_CONFIG || repo.startsWith(CPA_ACCOUNTS + '/')
+  return repo === 'configs/wsl/.wslconfig' || repo.startsWith(CPA_ACCOUNTS + '/')
     || repo === 'configs/codex/opencodex.config.toml' || repo === 'configs/opencodex/config.json'
     || live === '.codex/opencodex.config.toml' || live === '.opencodex/config.json'
     || ['.wslconfig', '.codex/config.toml', '.gitconfig', '.config/git/config'].includes(live)
@@ -175,7 +176,12 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     if (agent?.declared && w.repo === agent.entry.repo && w.live === agent.entry.live && existsSync(target)) {
       w.bytes = Buffer.from(mergeAgentCache(w.bytes.toString('utf8'), readFileSync(target, 'utf8')));
     }
-    if (w.repo === CODEX_CONFIG || w.repo === CODEX_HOOKS) {
+    const runnerDefaults = runner && w.repo === CODEX_CONFIG;
+    if (runnerDefaults) {
+      const projected = runnerCodexDefaults(w.bytes.toString('utf8'), existsSync(target) ? readFileSync(target, 'utf8') : null);
+      if (projected === null) continue;
+      w.bytes = Buffer.from(projected);
+    } else if (w.repo === CODEX_CONFIG || w.repo === CODEX_HOOKS) {
       w.bytes = Buffer.from(codexSettings(w.repo, w.bytes.toString('utf8'), existsSync(target) ? readFileSync(target, 'utf8') : null));
     }
     // The machine's own values at the fields the profile omits are kept (adapters/profile-files.json).
@@ -187,7 +193,7 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     const have = fileDigest(target);
     if (want === have) continue;
     const key = 'config:' + w.repo;
-    const fresh = w.repo !== CODEX_HOOKS && !(w.repo === CODEX_CONFIG && have) && installing.has(ownerOf(w.repo));
+    const fresh = !runnerDefaults && w.repo !== CODEX_HOOKS && !(w.repo === CODEX_CONFIG && have) && installing.has(ownerOf(w.repo));
     if (fresh) unchecked.add(key);
     observed[key] = { digest: fresh ? null : have };
     files.set(key, { target, bytes: w.bytes });
