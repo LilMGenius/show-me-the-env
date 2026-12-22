@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.137.2",
+      "tag": "v0.137.2",
+      "at": "2026-12-22T21:19:49+09:00",
+      "through": "4baacea177168b5b51b5df528ecb01c152fcf9c5",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "carry Codex defaults without replacing runner routes",
+          "breaking": false,
+          "sha": "4baacea177168b5b51b5df528ecb01c152fcf9c5"
+        }
+      ]
+    },
+    {
       "version": "0.137.1",
       "tag": "v0.137.1",
       "at": "2026-12-22T14:59:52+09:00",
