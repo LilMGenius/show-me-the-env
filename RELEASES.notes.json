@@ -1,6 +1,27 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.138.0": {
+      "commits": [
+        {
+          "type": "docs",
+          "scope": "roadmap",
+          "subject": "plan the CLI and skill boundary refactor",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "feat",
+          "scope": "transfer",
+          "subject": "size offline backups before copying",
+          "breaking": false,
+          "bullets": [
+            "Show candidate bytes, rebuildable exclusions, Git pointers and available disk space before packing",
+            "Report already restored and remaining bytes in the restore preview"
+          ]
+        }
+      ]
+    },
     "0.137.2": {
       "commits": [
         {
