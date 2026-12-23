@@ -11,6 +11,18 @@ import { checkBundle } from '../src/machines/transfer/restore.mjs';
 
 const cli = fileURLToPath(new URL('../bin/agenv.mjs', import.meta.url));
 
+test('transfer commands are discoverable in help and usage errors', (t) => {
+  const { temp, folder, run } = fixture(t);
+  const help = spawnSync(process.execPath, [cli, '--help'], { cwd: temp, encoding: 'utf8', windowsHide: true });
+  assert.equal(help.status, 0, help.stderr);
+  const usage = run(2, 'verify', folder, '--out', temp).error;
+  for (const verb of ['plan', 'pack', 'pack-sessions', 'verify', 'restore', 'retire']) {
+    const command = new RegExp(`agenv machine transfer ${verb} <`);
+    assert.match(help.stdout, command);
+    assert.match(usage, command);
+  }
+});
+
 function fixture(t) {
   const temp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'offline-transfer-'));
   // A Windows scanner can briefly hold a file after a transfer subprocess has exited.

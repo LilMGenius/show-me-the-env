@@ -17,16 +17,13 @@ import { lanCandidates, parseCidr, toCidr } from '../machines/subnet.mjs';
 import { BundleError, defaultSkillsRoot, installBundle, packSkill, sshKeygenProgram } from '../../scripts/skill-bundle.mjs';
 import { EXIT } from '../schema.mjs';
 import { dataRootOf, UsageError } from './context.mjs';
+import { transferUsage } from './transfer-usage.mjs';
 
 const USAGE = [
   'usage: agenv machine bootstrap --key-file <public key file> [--also-allow <a.b.c.d/n>]... [--rule-name agenv-<name>]',
   '       agenv machine serve --key-file <public key file> [--minutes <n>] [--once] [--bind <address>] [--subnet <a.b.c.d/n>] [--port <n>] [--also-allow <a.b.c.d/n>]... [--open-firewall]',
   '       agenv machine detach',
-  '       agenv machine transfer plan/pack <new folder> --root <home-relative folder> [--root <folder> ...]',
-  '       agenv machine transfer pack-sessions <new folder> --root <codex|claude> [--root <codex|claude>]',
-  '       agenv machine transfer verify <folder>',
-  '       agenv machine transfer restore <folder> --out <destination> [--approve <digest>]',
-  '       agenv machine transfer retire <folder> --out <destination> [--approve <digest>]',
+  ...transferUsage.map(line => '       ' + line),
   '       agenv machine lanes --host <ssh host | local> --runner-root <folder> --counts <1,3,6> [--lanes <n>] [--no-install] [--out <file>] <worktree> -- <command and arguments>',
   '       agenv machine specs --host <ssh host | local>',
   '       agenv machine browser-skill --host <ssh host | local> | --print',

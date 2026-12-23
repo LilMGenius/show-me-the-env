@@ -5,15 +5,16 @@ import { pack, planPack } from '../machines/transfer/pack.mjs';
 import { checkBundle } from '../machines/transfer/restore.mjs';
 import { desktopFolder } from '../platform/desktop.mjs';
 import { UsageError } from './context.mjs';
+import { transferUsage, transferVerbs } from './transfer-usage.mjs';
 
 export async function transfer(values, home, [verb, folder, ...extra]) {
-  const options = { plan: ['root'], pack: ['root'], 'pack-sessions': ['root'], verify: [], restore: ['out', 'approve'], retire: ['out', 'approve'] };
-  if (!folder || extra.length || !Object.hasOwn(options, verb)
-    || Object.keys(values).some(k => k !== 'json' && !options[verb].includes(k))
-    || (['restore', 'retire'].includes(verb) && !values.out)) {
-    throw new UsageError('Use machine transfer plan/pack <folder> --root <relative folder>, pack-sessions <folder> --root <codex|claude>, verify <folder>, or restore/retire <folder> --out <destination> [--approve <digest>].');
+  const command = Object.hasOwn(transferVerbs, verb) ? transferVerbs[verb] : undefined;
+  if (!folder || extra.length || !command
+    || Object.keys(values).some(k => k !== 'json' && !command.options.includes(k))
+    || (command.requiresOut && !values.out)) {
+    throw new UsageError('Usage:\n' + transferUsage.join('\n'));
   }
-  const physicalDesktop = (verb === 'restore' || verb === 'retire') && process.platform === 'win32' ? path.resolve(home, 'Desktop') : undefined;
+  const physicalDesktop = command.requiresOut && process.platform === 'win32' ? path.resolve(home, 'Desktop') : undefined;
   let result;
   try {
     if (verb === 'plan') {
