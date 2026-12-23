@@ -98,6 +98,7 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 | [`agenv:init`](skills/init/SKILL.md) | Start a profile or find gaps in this machine's setup. |
 | [`agenv:save`](skills/save/SKILL.md) | Preview and save this machine's environment. |
 | [`agenv:load`](skills/load/SKILL.md) | Preview and restore an existing profile. |
+| [`agenv:update`](skills/update/SKILL.md) | Audit and update installed tools through profile maintenance. |
 | [`agenv:backup`](skills/backup/SKILL.md) | Verify an offline backup of files and selected session history. |
 | [`agenv:restore`](skills/restore/SKILL.md) | Restore verified files and session history into their destination layout. |
 | [`agenv:attach`](skills/attach/SKILL.md) | Attach a spare computer to take jobs, without restoring a profile to it. |

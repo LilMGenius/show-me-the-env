@@ -106,6 +106,7 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 | [`agenv:init`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/init/SKILL.md) | Start a profile or find gaps in this machine's setup. |
 | [`agenv:save`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/save/SKILL.md) | Preview and save this machine's environment. |
 | [`agenv:load`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/load/SKILL.md) | Preview and restore an existing profile. |
+| [`agenv:update`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/update/SKILL.md) | Audit and update installed tools through profile maintenance. |
 | [`agenv:backup`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/backup/SKILL.md) | Verify an offline backup of files and selected session history. |
 | [`agenv:restore`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/restore/SKILL.md) | Restore verified files and session history into their destination layout. |
 | [`agenv:attach`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/attach/SKILL.md) | Attach a spare computer to take jobs, without restoring a profile to it. |
@@ -754,7 +755,7 @@ Source: [agenv:agenv](https://raw.githubusercontent.com/LilMGenius/show-me-the-e
 
 ---
 name: agenv
-description: "Start here when you are new to agenv or are unsure which step comes next. agenv saves a coding-agent environment in a versioned profile and restores it on another machine. Routes to init, save, load, attach, patch, and contribute when the task is known."
+description: "Start here when you are new to agenv or are unsure which step comes next. agenv saves a coding-agent environment in a versioned profile and restores it on another machine. Routes to init, save, load, update, attach, patch, and contribute when the task is known."
 ---
 
 # Agenv
@@ -768,6 +769,7 @@ For a first backup, start with `agenv:init`, then use `agenv:save` on the source
 | No profile yet, or unsure what the source machine is missing | `agenv:init` | A gap report or a new profile manifest |
 | The source machine has an environment worth keeping | `agenv:save` | A preview and, when authorized, a saved profile |
 | Another working machine should match an existing profile | `agenv:load` | A restore preview and, after approval, the restored environment |
+| Installed tools or plugins are due for an upgrade | `agenv:update` | An audit or an update of the selected maintenance scope |
 | A spare machine should take jobs rather than inherit your environment | `agenv:attach` | A runner, not a copy of the working profile |
 | Plugin hooks fail on Windows | `agenv:patch` | Diagnosed and repaired Windows plugin hooks |
 | A product gap remains after local triage, or an adapter change is ready to propose | `agenv:contribute` | A local issue or pull request draft that stays local until approved |
@@ -955,6 +957,22 @@ Replaced files are recoverable. Each one has a copy under the state root, as des
 - Confirm with hashes, not by printing the contents: compare the copy against `before`, and the current file against `after`. If the current file differs from `after`, it was edited since.
 - Tell the person exactly which files the load changed, where each original copy is, and how to restore it. Offer to copy it back for them. Do it only if they confirm, and never move, delete or add anything inside the state root.
 - Warn that the next load will replace the file again unless the profile changes. Changing it means a save, which is a separate decision, and a save refuses files carrying tokens, so inline credentials would have to move out first.
+
+---
+
+Source: [agenv:update](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/update/SKILL.md)
+
+---
+name: update
+description: "Audit or update installed tools, package managers, global packages, plugins, and skills through agenv maintenance. Use when someone asks to upgrade their existing setup or to run the npmupg workflow."
+---
+
+# Update
+
+1. Resolve the engine through [Find the engine](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md#find-the-engine). Use the profile directory the person names or the one in `AGENV_DATA_ROOT`.
+2. Run `agenv update --data-root <dir>` to audit. Add `--scope <name>` to limit maintenance. Use `--scope PackageManagers` for the npmupg workflow. The [maintenance contract](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/UPDATES.md) lists the available scopes and the decisions they own.
+3. When the person requests execution, run the same command with `--apply`. Pass `--stop-holders` only if the person agreed to end live holder processes. Use the actual exit status and report each failed scope with its reason.
+4. Run `agenv save --data-root <dir>` if the person wants to preview recording the resulting versions. Use `agenv load` for tools or packages missing from the machine.
 
 ---
 

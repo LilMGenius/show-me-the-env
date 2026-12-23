@@ -1,0 +1,4 @@
+interface:
+  display_name: "Update"
+  short_description: "Update this machine through agenv maintenance"
+  default_prompt: "Use $update to preview or apply profile maintenance."

@@ -17,6 +17,7 @@ import { freshWhich, lifecycleAdapter, notApplicable, route, unsupported } from 
 import { runManagedCommand } from '../../src/managed-command.mjs';
 import { isOwnHome } from '../../src/platform/own-user.mjs';
 import { readIfPresent } from '../probes.mjs';
+import { commentChecker, repairCommentChecker } from './comment-checker.mjs';
 
 export const REPO = 'code-yeongyu/lazycodex';
 const MARKETPLACE = 'sisyphuslabs';
@@ -30,6 +31,9 @@ export const SOURCES = Object.freeze({
 export const codexHome = (ctx) => (ctx.env ?? process.env).CODEX_HOME || path.join(ctx.home, '.codex');
 export const binDir = (ctx) => (ctx.env ?? process.env).CODEX_LOCAL_BIN_DIR || path.join(ctx.home, '.local', 'bin');
 const cacheDir = (ctx) => path.join(codexHome(ctx), 'plugins', 'cache', MARKETPLACE, 'omo');
+
+const officialMarketplace = (market) => market?.source_type === 'git' &&
+  String(market.source).replace(/\/$/, '').replace(/\.git$/, '').toLowerCase() === ('https://github.com/' + REPO).toLowerCase();
 
 // The marketplace block and the plugin switch, read from the file Codex reads.
 function readConfig(text) {
@@ -78,7 +82,16 @@ export async function detect(ctx) {
   const pinned = ref?.replace(/^v/, '') ?? null;
   const shims = readShims(ctx);
   const obs = { id: 'lazycodex', installed: cfg.enabled && versions.length > 0, executable: null, reachable: null, authenticated: null, inferenceVerified: null, route: null, candidates: [], ambiguities: [], marketplace: cfg.marketplace, versions, shims: shims.map((s) => ({ file: s.file, dangling: s.dangling, versions: [...new Set(s.targets.map((t) => t.version))] })) };
-  if (obs.installed) obs.route = { path: cacheDir(ctx), realPath: path.join(cacheDir(ctx), versions.includes(pinned) ? pinned : versions.at(-1)), manager: 'codex-plugin', ownership: 'user', version: versions.includes(pinned) ? pinned : versions.at(-1), architecture: null };
+  if (obs.installed) {
+    const version = versions.includes(pinned) ? pinned : versions.at(-1);
+    const root = path.join(cacheDir(ctx), version);
+    obs.route = { path: cacheDir(ctx), realPath: root, manager: 'codex-plugin', ownership: 'user', version, architecture: null };
+    const { issue } = commentChecker(ctx, root);
+    if (issue) {
+      obs.installIssue = issue;
+      obs.ambiguities.push({ kind: 'missing-lifecycle-payload', detail: issue });
+    }
+  }
   if (cfg.marketplace && !ref) obs.ambiguities.push({ kind: 'unpinned-marketplace', detail: 'the sisyphuslabs marketplace follows its default branch' });
   if (pinned && obs.installed && !versions.includes(pinned)) obs.ambiguities.push({ kind: 'pin-not-cached', detail: ref });
   for (const s of obs.shims.filter((x) => x.dangling)) obs.ambiguities.push({ kind: 'dangling-shim', detail: s.file });
@@ -129,10 +142,18 @@ async function installApply(ctx, { version }, { runSteps }) {
   if (d.marketplace) steps.push(withGit('plugin', 'marketplace', 'remove', MARKETPLACE));
   steps.push(withGit('plugin', 'marketplace', 'add', REPO, '--ref', 'v' + version), withGit('plugin', 'add', PLUGIN));
   records.push(...(await runSteps(steps, ctx)));
+  try { await repairCommentChecker(ctx, path.join(cacheDir(ctx), version), { official: true }); }
+  catch (error) { return { status: 'failed', code: 'missing-lifecycle-payload', summary: error.message, records }; }
   return { records };
 }
 
 async function repairApply(ctx, inputs, { runSteps }) {
+  if (inputs.lifecyclePayload) {
+    const d = await detect(ctx);
+    if (!d.route || d.route.version !== inputs.version) return { status: 'failed', summary: 'LazyCodex cache version changed after the plan', records: [] };
+    const repaired = await repairCommentChecker(ctx, d.route.realPath, { official: officialMarketplace(d.marketplace) });
+    return { ...(repaired ? { summary: 'repaired and started LazyCodex comment-checker from ' + d.route.realPath } : { status: 'satisfied', summary: 'LazyCodex comment-checker is executable' }), records: [] };
+  }
   const versions = cachedVersions(ctx).map((v) => ({ version: v, executable: true }));
   const steps = [];
   const repointed = [];
@@ -156,9 +177,19 @@ export async function maintainMarketplace(profile, ctx, { apply = false, execute
   const report = (line) => ({ marketplace: MARKETPLACE, lines: ['LazyCodex: ' + line] });
   const config = readConfig(readIfPresent(() => readFileSync(path.join(codexHome(ctx), 'config.toml'), 'utf8')));
   if (!config.enabled || !config.marketplace) return report('OMO is not enabled here. Use agenv load to install it.');
-  if (config.marketplace.ref) return report('marketplace pinned to ' + config.marketplace.ref);
-  const source = String(config.marketplace.source ?? '').replace(/\.git$/, '').replace(/\/$/, '');
-  if (config.marketplace.source_type !== 'git' || source.toLowerCase() !== ('https://github.com/' + REPO).toLowerCase()) {
+  const reportInstalled = async (version, line) => {
+    const root = path.join(cacheDir(ctx), version);
+    if (!apply) {
+      const { issue } = commentChecker(ctx, root);
+      return report(issue ? issue + '; Apply can attempt a scoped repair' : line);
+    }
+    try {
+      const repaired = await repairCommentChecker(ctx, root, { official: officialMarketplace(config.marketplace) });
+      return report(repaired ? line + '. Repaired and started comment-checker.' : line);
+    } catch (error) { return { ...report(error.message), failed: true }; }
+  };
+  if (config.marketplace.ref) return reportInstalled(config.marketplace.ref.replace(/^v/, ''), 'marketplace pinned to ' + config.marketplace.ref);
+  if (!officialMarketplace(config.marketplace)) {
     return report('the official Git marketplace is required for automatic updates');
   }
   if (!apply) return report('refresh the official marketplace and update OMO if its version changed');
@@ -188,11 +219,11 @@ export async function maintainMarketplace(profile, ctx, { apply = false, execute
     }
     const target = readJson(path.join(root, plugin.source, '.codex-plugin', 'plugin.json')).version;
     if (typeof target !== 'string' || !/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(target)) throw new Error('The marketplace does not declare an OMO version');
-    if (target === installed) return report('OMO ' + installed + ' is current');
-    if (compareVersions(target, installed) < 0) return report('installed OMO ' + installed + ' is newer than the marketplace version ' + target);
+    if (target === installed) return reportInstalled(installed, 'OMO ' + installed + ' is current');
+    if (compareVersions(target, installed) < 0) return reportInstalled(installed, 'installed OMO ' + installed + ' is newer than the marketplace version ' + target);
     await runCodex('add', PLUGIN);
     if (await installedVersion() !== target) throw new Error('Codex did not activate OMO ' + target);
-    return report('updated OMO from ' + installed + ' to ' + target + '. Start a new Codex session and review hook trust.');
+    return reportInstalled(target, 'updated OMO from ' + installed + ' to ' + target + '. Start a new Codex session and review hook trust.');
   } catch (error) {
     return { ...report(error.message), failed: true };
   }
@@ -201,7 +232,7 @@ export async function maintainMarketplace(profile, ctx, { apply = false, execute
 const ALL = ['windows', 'macos', 'linux'];
 // orderAfter: a profile routed through opencodex needs the catalog opencodex writes, so when the same
 // load installs opencodex lazycodex runs after it; a direct profile never gets opencodex added.
-const pinnedRoute = route({ os: ALL, manager: 'codex', managerHint: 'LazyCodex runs inside Codex; select the codex adapter first', managerFrom: 'codex', requires: ['codex', 'git'], orderAfter: ['opencodex'], permissions: ['network', 'write-home'], installRoot: 'CODEX_HOME/plugins/cache/sisyphuslabs', integrity: 'Codex fetches the marketplace at the pinned Git tag', source: SOURCES.readme, plan: () => [], apply: installApply, verify: (d, { version }) => d.installed === true && d.marketplace?.ref === 'v' + version && d.versions.includes(version) });
+const pinnedRoute = route({ os: ALL, manager: 'codex', managerHint: 'LazyCodex runs inside Codex; select the codex adapter first', managerFrom: 'codex', requires: ['codex', 'git'], orderAfter: ['opencodex'], permissions: ['network', 'write-home'], installRoot: 'CODEX_HOME/plugins/cache/sisyphuslabs', integrity: 'Codex fetches the marketplace at the pinned Git tag', source: SOURCES.readme, plan: () => [], apply: installApply, verify: (d, { version }) => d.installed === true && d.marketplace?.ref === 'v' + version && d.versions.includes(version) && !d.installIssue });
 
 export const adapters = [
   lifecycleAdapter({
@@ -215,7 +246,7 @@ export const adapters = [
       install: pinnedRoute,
       update: pinnedRoute,
       configure: notApplicable('LazyCodex settings live in Codex config.toml and its own config, which load restores as profile files', SOURCES.docs),
-      repair: route({ os: ALL, source: SOURCES.readme, permissions: ['write-home'], plan: () => [], apply: repairApply, verify: (d) => d.shims.every((s) => !s.dangling), idempotent: true }),
+      repair: route({ os: ALL, source: SOURCES.readme, permissions: ['write-home'], plan: () => [], apply: repairApply, verify: (d, inputs) => inputs.lifecyclePayload ? d.installed && d.route.version === inputs.version && !d.installIssue : d.shims.every((s) => !s.dangling), idempotent: true }),
       auth: notApplicable('LazyCodex uses the sign-in of the Codex it augments, which the codex adapter reports', SOURCES.docs),
       service: unsupported('LazyCodex runs inside Codex sessions and ships no background service', SOURCES.readme),
       uninstall: route({ os: ALL, manager: 'codex', managerFrom: 'codex', requires: ['codex'], permissions: ['write-home'], source: SOURCES.readme, plan: () => [codex('plugin', 'remove', PLUGIN), codex('plugin', 'marketplace', 'remove', MARKETPLACE)], verify: (d) => d.installed === false && d.marketplace === null }),

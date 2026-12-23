@@ -99,11 +99,12 @@ test('an install folder is the first folder below a Windows install base, one MS
 function maintainRun(t, { profile = {}, routes = {}, fakes = '', args }) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv maintain '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const dir of ['scripts', 'profile']) mkdirSync(path.join(root, dir));
-  for (const file of ['manifest.json', 'scripts/maintain.ps1', 'scripts/common.ps1', 'scripts/winget-operation.ps1']) copyFileSync(path.join(app, file), path.join(root, file));
+  for (const dir of ['scripts', 'profile', 'src']) mkdirSync(path.join(root, dir));
+  for (const file of ['manifest.json', 'scripts/maintain.ps1', 'scripts/common.ps1', 'scripts/winget-operation.ps1', 'scripts/npm-install.mjs', 'src/npm-install.mjs']) copyFileSync(path.join(app, file), path.join(root, file));
   writeFileSync(path.join(root, 'scripts', 'routes.json'), JSON.stringify({ platform: process.platform, tools: [], packages: [], failures: [], ...routes }));
   writeFileSync(path.join(root, 'scripts', 'update-routes.mjs'), "import { readFileSync } from 'node:fs';\nprocess.stdout.write(readFileSync(new URL('./routes.json', import.meta.url), 'utf8'));\n");
   writeFileSync(path.join(root, 'scripts', 'maintain-lazycodex.mjs'), "process.stdout.write(JSON.stringify({ lines: [] }));\n");
+  writeFileSync(path.join(root, 'scripts', 'maintain-packages.mjs'), "console.log('package maintenance', process.argv[2], process.argv[4]);\n");
   writeFileSync(path.join(root, 'profile', 'manifest.json'), JSON.stringify(profile));
   writeFileSync(path.join(root, 'run.ps1'), lines(
     "$ErrorActionPreference = 'Stop'",
@@ -292,7 +293,9 @@ test('Npm updates only profile-listed globals and a sparse profile is a no-op', 
     '  $joined = $args -join " "',
     '  if ($joined -eq "ls -g --depth=0 --json") { @{ dependencies = @{ selected = @{ version = $global:versions.selected }; "machine-only" = @{ version = $global:versions["machine-only"] }; "tool-owned" = @{ version = $global:versions["tool-owned"] } } } | ConvertTo-Json -Compress; return }',
     '  if ($args[0] -eq "ls" -and $args -contains "--depth=0") { $name = $args[2]; @{ dependencies = @{ $name = @{ version = $global:versions[$name] } } } | ConvertTo-Json -Compress; return }',
-    '  if ($joined -eq "prefix -g") { New-Item -ItemType Directory -Path (Join-Path $PSScriptRoot "node_modules") -Force | Out-Null; $PSScriptRoot; return }',
+    '  if ($joined -eq "root -g") { $modules = Join-Path $PSScriptRoot "node_modules"; New-Item -ItemType Directory -Path $modules -Force | Out-Null; $modules; return }',
+    '  if ($joined -eq "prefix -g") { $PSScriptRoot; return }',
+    '  if ($joined -eq "--version") { "12.2.3"; return }',
     '  if ($args[0] -eq "view") { Record ("npm view " + ($args -join " ")); ConvertTo-Json -InputObject "2.0.0" -Compress; return }',
     '  if ($args[0] -eq "install") { $spec = [string]$args[2]; $at = $spec.LastIndexOf("@"); $global:versions[$spec.Substring(0, $at)] = $spec.Substring($at + 1) }',
     '  Record ("npm " + ($args -join " "))',
@@ -303,12 +306,36 @@ test('Npm updates only profile-listed globals and a sparse profile is a no-op', 
   const selected = maintainRun(t, { profile, routes, fakes, args: '-Scope Npm -Mode Apply' });
   assert.equal(selected.status, 0, selected.out);
   assert.ok(selected.calls.some((c) => c.includes('selected@2.0.0')), selected.calls.join('\n'));
+  assert.ok(selected.calls.some((c) => c.includes('selected@2.0.0 --dangerously-allow-all-scripts=false')), selected.calls.join('\n'));
   assert.ok(selected.calls.some((c) => c.includes('tool-owned@2.0.0')), selected.calls.join('\n'));
   assert.ok(!selected.calls.some((c) => c.includes('machine-only')), selected.calls.join('\n'));
   const empty = maintainRun(t, { profile: {}, fakes, args: '-Scope Npm -Mode Apply' });
   assert.equal(empty.status, 0, empty.out);
   assert.match(empty.out, /npm: no global packages selected by this profile/);
   assert.deepEqual(empty.calls, []);
+});
+
+test('PackageManagers audits or applies the npmupg sequence and reports a blocked Bun lifecycle', (t) => {
+  const fakes = lines(
+    '$env:ProgramFiles = $PSScriptRoot',
+    'function npm { $global:LASTEXITCODE = 0; Record ("npm " + ($args -join " ")); "12.2.3" }',
+    'function bun {',
+    '  $global:LASTEXITCODE = 0; Record ("bun " + ($args -join " "))',
+    '  if ($args[0] -eq "--version") { "1.5.0" }',
+    '  if ($args[0] -eq "pm") { "example [postinstall]" }',
+    '}',
+  );
+  const audit = maintainRun(t, { fakes, args: '-Scope PackageManagers -Mode Audit' });
+  assert.equal(audit.status, 0, audit.out);
+  assert.match(audit.out, /package maintenance Audit bunGlobals/);
+  assert.ok(!audit.calls.includes('bun upgrade'));
+  const apply = maintainRun(t, { fakes, args: '-Scope PackageManagers -Mode Apply' });
+  assert.equal(apply.status, 1, apply.out);
+  assert.match(apply.out, /package maintenance Apply bunGlobals/);
+  assert.match(apply.out, /bun blockedScripts=1/);
+  assert.ok(apply.calls.indexOf('npm --version') < apply.calls.indexOf('bun upgrade'));
+  assert.ok(apply.calls.indexOf('bun upgrade') < apply.calls.indexOf('bun pm -g untrusted'));
+  assert.ok(!apply.calls.some((call) => call.includes('trust --all')));
 });
 
 test('Winget updates only profile-listed packages and an empty profile is a no-op', { skip: !windows }, (t) => {

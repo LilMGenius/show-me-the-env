@@ -4,7 +4,7 @@ import path from 'node:path';
 import { runManagedCommand } from '../src/managed-command.mjs';
 import { LISTS, pep503, pnpmEnv, uvItem } from '../src/profiles/lists.mjs';
 
-const [mode, dataRoot] = process.argv.slice(2);
+const [mode, dataRoot, only] = process.argv.slice(2);
 if (!dataRoot || !['Audit', 'Apply'].includes(mode)) throw new Error('expected Audit or Apply and a profile root');
 const profile = JSON.parse(readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8').replace(/^\uFEFF/, ''));
 const ctx = { home: os.homedir(), platform: process.platform, env: process.env };
@@ -39,6 +39,7 @@ function fail(message) {
 }
 
 for (const [key, requested] of Object.entries(profile.packageLists ?? {})) {
+  if (only && only !== key) continue;
   if (!Array.isArray(requested) || requested.some((item) => typeof item !== 'string')) { fail('packageLists.' + key + ': expected a list of names'); continue; }
   if (!requested.length) continue;
   const label = 'packageLists.' + key + ' (' + requested.length + ' listed): ';

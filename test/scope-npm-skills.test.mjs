@@ -137,7 +137,7 @@ test('a scope naming npm:<package> copies the skills that package ships after it
   assert.equal(applied.exitCode, 0, applied.lines.join('\n'));
   assert.deepEqual(applied.results.map((r) => r.status), ['changed', 'changed', 'changed', 'changed'], applied.lines.join('\n'));
   const npm = w.calls.filter((c) => c.executable === path.join(w.ownBin, 'npm'));
-  assert.deepEqual(npm.map((c) => c.args), [['install', '-g', '--prefix', w.ownRoot, ITEM]]);
+  assert.deepEqual(npm.map((c) => c.args), [['--prefix', w.ownRoot, '--version'], ['install', '-g', '--ignore-scripts', '--prefix', w.ownRoot, ITEM]]);
   assert.ok(npm[0].PATH.startsWith(w.ownBin + ':'), npm[0].PATH);
   for (const name of ['sketch', 'palette']) assert.deepEqual(tree(path.join(w.skills, name)), shipped(name), name + ' byte for byte');
   assert.deepEqual(readdirSync(w.skills).sort(), ['palette', 'sketch']);

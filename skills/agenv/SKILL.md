@@ -1,6 +1,6 @@
 ---
 name: agenv
-description: "Start here when you are new to agenv or are unsure which step comes next. agenv saves a coding-agent environment in a versioned profile and restores it on another machine. Routes to init, save, load, attach, patch, and contribute when the task is known."
+description: "Start here when you are new to agenv or are unsure which step comes next. agenv saves a coding-agent environment in a versioned profile and restores it on another machine. Routes to init, save, load, update, attach, patch, and contribute when the task is known."
 ---
 
 # Agenv
@@ -14,6 +14,7 @@ For a first backup, start with `agenv:init`, then use `agenv:save` on the source
 | No profile yet, or unsure what the source machine is missing | `agenv:init` | A gap report or a new profile manifest |
 | The source machine has an environment worth keeping | `agenv:save` | A preview and, when authorized, a saved profile |
 | Another working machine should match an existing profile | `agenv:load` | A restore preview and, after approval, the restored environment |
+| Installed tools or plugins are due for an upgrade | `agenv:update` | An audit or an update of the selected maintenance scope |
 | A spare machine should take jobs rather than inherit your environment | `agenv:attach` | A runner, not a copy of the working profile |
 | Plugin hooks fail on Windows | `agenv:patch` | Diagnosed and repaired Windows plugin hooks |
 | A product gap remains after local triage, or an adapter change is ready to propose | `agenv:contribute` | A local issue or pull request draft that stays local until approved |

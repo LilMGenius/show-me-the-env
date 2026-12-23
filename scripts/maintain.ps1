@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Audit', 'Apply')][string]$Mode = 'Audit',
-    [ValidateSet('All', 'Winget', 'Tools', 'Npm', 'Packages', 'Plugins', 'OmoShims', 'CliProxyApi', 'OpenCodex')][string]$Scope = 'All',
+    [ValidateSet('All', 'Winget', 'Tools', 'Npm', 'Packages', 'Plugins', 'OmoShims', 'CliProxyApi', 'OpenCodex', 'PackageManagers')][string]$Scope = 'All',
     [string]$DataRoot,
     # The person agreed to end the processes that hold what an update replaces, agent sessions included
     # (the desktop launcher asks before it passes this). Without it a package such a process holds is
@@ -26,7 +26,7 @@ $failedScopes = [Collections.Generic.List[string]]::new()
 # Each scope runs on its own, so one that fails stops only itself, and the run fails at the end naming
 # each scope that did.
 function Invoke-Scope([string]$ScopeName, [scriptblock]$ScopeBody) {
-    if ($Scope -ne 'All' -and $Scope -ne $ScopeName) { return }
+    if ($Scope -ne $ScopeName -and $Scope -ne 'All' -and -not ($Scope -eq 'PackageManagers' -and $ScopeName -eq 'Npm')) { return }
     try { & $ScopeBody }
     catch {
         $failedScopes.Add($ScopeName)
@@ -339,6 +339,52 @@ Invoke-Scope 'Tools' {
     if ($failed.Count) { throw ('no route here updates ' + ($failed -join ', ') + '; each reason is above') }
 }
 
+if ($Scope -eq 'PackageManagers') {
+    Invoke-Scope 'PackageManagers' {
+        $ocx = if ($IsWindows) { Join-Path $env:ProgramFiles 'OpenCodex\ocx.exe' }
+        if ($ocx -and (Test-Path -LiteralPath $ocx -PathType Leaf)) {
+            $check = & $ocx update --desktop --check --json | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw 'OpenCodex desktop update check failed' }
+            if ($Mode -eq 'Apply' -and $check.outcome -ne 'up-to-date') {
+                $update = Start-Process $ocx -ArgumentList 'update', '--desktop' -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+                if ($update.ExitCode -ne 0) { throw 'OpenCodex desktop update failed' }
+                $check = & $ocx update --desktop --check --json | ConvertFrom-Json
+                if ($LASTEXITCODE -ne 0 -or $check.outcome -ne 'up-to-date') { throw 'OpenCodex desktop did not reach the publisher version' }
+            }
+            Write-Output "opencodex desktop: $($check.installedVersion) ($($check.outcome))"
+        }
+        $npmLatest = & npm view npm version
+        if ($LASTEXITCODE -ne 0 -or $npmLatest -notmatch '^\d+\.\d+\.\d+$') { throw 'Cannot resolve npm latest' }
+        $npmVersion = & npm --version
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot read npm version' }
+        Write-Output "npm installed=$npmVersion latest=$npmLatest"
+        if ($Mode -eq 'Apply' -and $npmVersion -ne $npmLatest) {
+            $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
+            $nodeDir = Split-Path $node
+            if ($IsWindows) {
+                $npmCli = Join-Path $nodeDir 'node_modules/npm/bin/npm-cli.js'
+                $update = Start-Process $node -ArgumentList ('"{0}" install -g npm@{1} --ignore-scripts --prefix "{2}"' -f $npmCli, $npmLatest, $nodeDir) -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+                if ($update.ExitCode -ne 0) { throw 'Bundled npm update failed' }
+            } else {
+                & npm install -g "npm@$npmLatest" --ignore-scripts --prefix (Split-Path $nodeDir)
+                if ($LASTEXITCODE -ne 0) { throw 'Bundled npm update failed' }
+            }
+            if ((& npm --version) -ne $npmLatest -or $LASTEXITCODE -ne 0) { throw 'npm did not reach the publisher version on PATH' }
+        }
+        if (Get-Command bun -ErrorAction SilentlyContinue) {
+            if ($Mode -eq 'Apply') {
+                # Bun's Windows updater launches PowerShell 5.1 (oven-sh/bun#49334).
+                $modulePath = $env:PSModulePath
+                try { if ($IsWindows) { $env:PSModulePath = $null }; & bun upgrade }
+                finally { if ($IsWindows) { $env:PSModulePath = $modulePath } }
+                if ($LASTEXITCODE -ne 0) { throw 'bun upgrade failed' }
+            }
+            Write-Output "bun: $(& bun --version)"
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot read Bun version' }
+        }
+    }
+}
+
 Invoke-Scope 'Npm' {
     $npmSpecs = @(Get-ProfileItems 'npmGlobals')
     $routes = Get-UpdateRoutes
@@ -360,10 +406,10 @@ Invoke-Scope 'Npm' {
     $installedJson = & npm ls -g --depth=0 --json 2>$null | Out-String
     if ($LASTEXITCODE -ne 0) { throw 'npm inventory failed' }
     $installed = ($installedJson | ConvertFrom-Json).dependencies
-    $modules = Join-Path (& npm prefix -g) 'node_modules'
-    # npm 12 blocks dependency install scripts outside an allowScripts policy, and a global install has no
-    # package.json to hold one (npm docs, npm-install-scripts), so every update here runs them.
-    $allowScripts = '--dangerously-allow-all-scripts'
+    $modules = & npm root -g
+    if ($LASTEXITCODE -ne 0 -or -not $modules) { throw 'npm global root lookup failed' }
+    $npmVersion = & npm --version
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read npm version' }
     # Windows cannot replace an executable a process holds: one held binary failed a whole `npm update -g`
     # with EBUSY (2026-11-22, a language server's daemon). Holders are stopped, except a CLI hosting live
     # agent sessions, whose update waits for the person to close them.
@@ -420,7 +466,14 @@ Invoke-Scope 'Npm' {
                 if ($holders.Count -and $sessionHosts -contains $name -and -not $StopHolders) { Write-Output "$name held by session PID $($holders.ProcessId -join ', '); close them and rerun"; $failed += $name; continue }
                 Register-HolderTasks $holders
                 $holders | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-                & npm install -g "$name@$target" $allowScripts --fetch-retries=0 --fetch-timeout=30000
+                $scriptPolicyArgs = @($npmVersion, "$name@$target")
+                if ($name -eq 'show-me-the-env' -and $npmVersion -match '^(\d+)\.' -and [int]$Matches[1] -ge 12) {
+                    $configured = & npm config get --global allow-scripts
+                    if ($LASTEXITCODE -eq 0) { $scriptPolicyArgs += ($configured -join ',') }
+                }
+                $scriptPolicy = @(& node (Join-Path $PSScriptRoot 'npm-install.mjs') @scriptPolicyArgs)
+                if ($LASTEXITCODE -ne 0) { throw 'Cannot resolve npm lifecycle policy' }
+                & npm install -g "$name@$target" @scriptPolicy --fetch-retries=0 --fetch-timeout=30000
                 if ($LASTEXITCODE -ne 0) { $failed += $name; continue }
                 $actual = (& npm ls -g $name --depth=0 --json | ConvertFrom-Json).dependencies.$name.version
                 if ($LASTEXITCODE -ne 0 -or $actual -ne $target) { Write-Output "Installed version mismatch: $name"; $failed += $name; continue }
@@ -454,6 +507,23 @@ Invoke-Scope 'Npm' {
         if (Test-Path -LiteralPath $folder.FullName) { $failed += $folder.Name }
     }
     if ($failed) { throw "npm update failed: $($failed -join ', ')" }
+}
+
+if ($Scope -eq 'PackageManagers') {
+    Invoke-Scope 'PackageManagers' {
+        & node (Join-Path $PSScriptRoot 'maintain-packages.mjs') $Mode (Get-DataRoot) 'bunGlobals'
+        if ($LASTEXITCODE -ne 0) { throw 'Bun global maintenance failed' }
+        if (Get-Command bun -ErrorAction SilentlyContinue) {
+            $rows = @(& bun pm -g untrusted 2>&1)
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot read Bun global lifecycle status' }
+            $blocked = @($rows | Where-Object { "$_" -match '\[(preinstall|install|postinstall|prepare)\]' })
+            Write-Output "bun blockedScripts=$($blocked.Count)"
+            if ($Mode -eq 'Apply' -and $blocked.Count) {
+                $blocked | Write-Output
+                throw 'Bun has blocked lifecycle scripts; review trust in its global tree'
+            }
+        }
+    }
 }
 
 Invoke-Scope 'Packages' {

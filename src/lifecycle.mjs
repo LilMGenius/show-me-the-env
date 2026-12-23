@@ -13,6 +13,7 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { npmScriptFlags } from './npm-install.mjs';
 import { OPERATIONS, defineAdapter, launchCommand, whichAll } from './adapters.mjs';
 import { digest } from './canonical.mjs';
 import { download } from './download.mjs';
@@ -325,7 +326,12 @@ export async function runSteps(steps, ctx, { timeoutMs = 900_000 } = {}) {
     let resolved = null;
     if (s.run) {
       resolved = await resolveCommand(s.run[0], ctx);
-      const launch = await launchCommand(resolved.file, fill(s.run.slice(1), vars), ctx);
+      const argv = fill(s.run.slice(1), vars);
+      if (path.basename(s.run[0]) === 'npm' && argv[0] === 'install' && argv.includes('-g')) {
+        const manager = await runArgv([resolved.file, '--version'], ctx, { env: s.env, timeoutMs: 60_000 });
+        argv.push(...npmScriptFlags(manager.stdout.text));
+      }
+      const launch = await launchCommand(resolved.file, argv, ctx);
       if (launch.ambiguity) throw new LifecycleError('batch-shim', launch.ambiguity.detail);
       ({ executable: exe, args } = launch);
     } else if (s.script) {
@@ -519,6 +525,13 @@ export async function planTools({ registry, profile, inventory, ctx, scope = nul
     // profile itself pins turns a present copy into an update.
     if (!seen?.installed) entry.operation = 'install';
     else if (pins.has(id) && version && !versionMatches(seen.route?.version, version)) entry.operation = 'update';
+    if (!entry.operation && seen?.installIssue && (!scope || scope.has(id))) {
+      entry.operation = 'repair';
+      entry.version = seen.route.version;
+      entry.inputs = { lifecyclePayload: seen.installIssue };
+      entry.preflight = await preflight(adapter, 'repair', ctx, { ...entry.inputs, version: entry.version }, seen);
+      return entry;
+    }
     if (!entry.operation) return entry;
     // A prerequisite neither the profile nor its adapter pins cannot be installed at an exact
     // version: it is blocked with the reason, and what needs it waits behind it.

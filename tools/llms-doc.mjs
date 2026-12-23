@@ -18,6 +18,7 @@ const sections = [
     ['skills/init/SKILL.md', 'agenv:init', 'Find gaps or start a profile on the source machine.'],
     ['skills/save/SKILL.md', 'agenv:save', 'Preview and save the source machine’s environment.'],
     ['skills/load/SKILL.md', 'agenv:load', 'Preview and restore an existing profile on a working machine.'],
+    ['skills/update/SKILL.md', 'agenv:update', 'Audit and update an existing installation through profile maintenance.'],
     ['skills/attach/SKILL.md', 'agenv:attach', 'Set up a spare machine to take jobs, without restoring a profile to it.'],
     ['skills/patch/SKILL.md', 'agenv:patch', 'Diagnose and repair Windows plugin hooks.'],
     ['skills/contribute/SKILL.md', 'agenv:contribute', 'Triage a product gap or draft an adapter contribution.'],

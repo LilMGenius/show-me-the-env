@@ -16,6 +16,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { npmScriptFlags, ownPackageTrust } from '../npm-install.mjs';
 import { pathToFileURL } from 'node:url';
 import { digest } from '../canonical.mjs';
 import { runArgv, runSteps } from '../lifecycle.mjs';
@@ -720,14 +721,19 @@ export const LISTS = [
     // another package this profile declares; any other existing file still stops the install.
     async apply(ctx, e) {
       const npm = (args) => (ctx.ownNpm ? ownNpm(ctx, args) : runManagedCommand(ctx, ['npm', ...args], { fresh: true, timeoutMs: 900_000 }));
-      const r = await npm(['install', '-g', e.item]);
+      const version = (await npm(['--version'])).text;
+      const policy = e.name === 'show-me-the-env' && Number(version.split('.')[0]) >= 12
+        ? await npm(['config', 'get', '--global', 'allow-scripts']) : null;
+      const flags = npmScriptFlags(version, ownPackageTrust(e.item, policy?.status === 'satisfied' ? policy.text : undefined));
+      const spec = ctx.ownNpm ? [...flags, e.item] : [e.item, ...flags];
+      const r = await npm(['install', '-g', ...spec]);
       const file = r.status === 'satisfied' ? null : (r.err + r.text).match(/File exists: (.+?)\r?\n/)?.[1]?.trim();
       if (!file || !existsSync(file)) return r;
       const declared = (e.profile.npmGlobals ?? []).map(npmName).filter((n) => n !== e.name);
       const shim = readFileSync(file, 'utf8');
       const owner = declared.find((n) => new RegExp('node_modules[\\\\/]' + n.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + '[\\\\/]').test(shim));
       if (!owner) return r;
-      const forced = await npm(['install', '-g', '--force', e.item]);
+      const forced = await npm(['install', '-g', '--force', ...spec]);
       return forced.status === 'satisfied' ? forced : { ...forced, reason: forced.reason + ' (forced past the ' + path.basename(file) + ' shim ' + owner + ' installed)' };
     },
     // A package a pinned tool installs keeps its version in that pin alone, so save drops it here.

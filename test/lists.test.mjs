@@ -78,7 +78,7 @@ test('load plans only the missing list entries, runs each owner program, and a s
   const run = await applyLoad({ planned: first.planned, approval: first.planned.digest, stateRoot: path.join(m.root, 'state'), journal: openJournal({ stateRoot: path.join(m.root, 'state'), home: m.home }), adapters: { lists: listAdapter({ profile, ctx: m.ctx }) } });
   assert.deepEqual(run.results.map((r) => r.status), ['changed', 'changed', 'changed', 'changed'], JSON.stringify(run.results.map((r) => r.evidence[0].summary)));
   const calls = m.state().calls.filter((c) => !['ls', 'list', '--list'].some((v) => c.includes(v)));
-  assert.deepEqual(calls.map((c) => c.join(' ')).sort(), ['claude plugin install new@official', 'git config --global user.name Fixture User', 'npm install -g want@2.0.0', 'npx -y skills@latest add https://github.com/example/skills --global --agent * --skill * -y']);
+  assert.deepEqual(calls.map((c) => c.join(' ')).filter((c) => c !== 'npm --version').sort(), ['claude plugin install new@official', 'git config --global user.name Fixture User', 'npm install -g want@2.0.0 --ignore-scripts', 'npx -y skills@latest add https://github.com/example/skills --global --agent * --skill * -y']);
   const second = await loadOnce(m);
   assert.deepEqual(second.planned.plan.actions, []);
 });
@@ -103,7 +103,7 @@ const fs = require('fs'); const path = require('path');
 const st = JSON.parse(fs.readFileSync(process.env.FAKE_STATE, 'utf8')); const args = process.argv.slice(2);
 const prefix = process.env.FAKE_PREFIX; fs.mkdirSync(prefix, { recursive: true });
 if (args[0] === 'ls') process.stdout.write(JSON.stringify({ dependencies: Object.fromEntries(st.npm.map((s) => [s.slice(0, s.lastIndexOf('@')), { version: s.slice(s.lastIndexOf('@') + 1) }])) }));
-else if (args[0] === 'install') { const spec = args[args.length - 1]; const name = spec.slice(0, spec.lastIndexOf('@')); const shim = path.join(prefix, 'pyright.cmd');
+else if (args[0] === 'install') { const spec = args.find((arg) => arg.includes('@')); const name = spec.slice(0, spec.lastIndexOf('@')); const shim = path.join(prefix, 'pyright.cmd');
   if (fs.existsSync(shim) && !args.includes('--force')) { process.stderr.write('npm error code EEXIST\nnpm error File exists: ' + shim + '\nnpm error Remove the existing file and try again\n'); process.exit(1); }
   fs.writeFileSync(shim, '"%dp0%\\node_modules\\' + name + '\\index.js" %*\r\n'); st.npm.push(spec); fs.writeFileSync(process.env.FAKE_STATE, JSON.stringify(st)); }
 `;

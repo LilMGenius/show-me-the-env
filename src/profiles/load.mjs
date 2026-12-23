@@ -149,7 +149,7 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
   // first (measured 2026-11-04: opencodex's install rewrote ~/.codex/opencodex.config.toml).
   const toolActs = (toolPlan ?? []).filter((t) => t.operation && t.operation !== 'configure');
   const softAfterTools = toolActs.map((t) => 'tool:' + t.id);
-  const installing = new Set(toolActs.map((t) => t.id));
+  const installing = new Set(toolActs.filter((t) => ['install', 'update'].includes(t.operation)).map((t) => t.id));
   const table = readProfileFiles();
   const agent = signingAgent(profile, table);
   // A settings file is written after the list actions of the tool that owns it as well (measured

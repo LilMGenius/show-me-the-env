@@ -19,6 +19,7 @@ const HELP = [
   "  init     Start a profile in --data-root, or list missing prerequisites when none is given",
   "  save     Show what would be saved from this machine; --approve <digest> writes it",
   "  load     Show what this machine lacks from the profile; --approve <digest> applies it",
+  "  update   Audit installed tools; --apply runs maintenance (--scope <name> selects one scope)",
   "  lists    Add an item to, or remove one from, a list you keep in the profile manifest; --approve <digest> writes it",
   "  tags     List the profile repository's v<YY>.<MMDD>.<HHMMSS> commit tags; sync (run by its push), create and prune show a preview, --approve <digest> applies it",
   "  doctor   Report tools, orphaned installers, commit signing and pending saves; changes nothing",
@@ -40,6 +41,9 @@ const HELP = [
   "  --approve <digest>    Approve the exact preview or plan printed by the previous run",
   "  --jobs <1-16>         How many independent changes load may run at once (default 1)",
   "  --scope <name>        load: restore only what the profile's scopes/<name>.json names",
+  "                        update: select a maintenance scope, such as Npm, Plugins or PackageManagers",
+  "  --apply               update: apply maintenance after reviewing the audit",
+  "  --stop-holders        update --apply: allow ending processes that hold selected installations",
   "  --select <ids>        init and save: tools to record in the profile, comma separated",
   "  --role <roles>        init: suggest a tool per role for this platform (terminal, session)",
   "  --gaps                doctor: inspect every known tool, not only the profile's",
@@ -88,6 +92,7 @@ const COMMANDS = new Map(Object.entries({
   init: () => import('../src/commands/init.mjs').then((m) => m.init),
   save: () => import('../src/commands/save.mjs').then((m) => m.save),
   load: () => import('../src/commands/load.mjs').then((m) => m.load),
+  update: () => import('../src/commands/update.mjs').then((m) => m.update),
   lists: () => import('../src/commands/lists.mjs').then((m) => m.lists),
   tags: () => import('../src/commands/tags.mjs').then((m) => m.tags),
   doctor: () => import('../src/commands/doctor.mjs').then((m) => m.doctor),
@@ -112,7 +117,7 @@ const SAVE_OPTIONS = { 'preserve-list': { type: 'string', multiple: true } };
 const ARCHIVE_OPTIONS = { archive: { type: 'string' }, file: { type: 'string' }, recipient: { type: 'string' }, lfs: { type: 'boolean' }, external: { type: 'string' } };
 
 // Commands that wait for Ctrl+C themselves to stop a server (ui, desktop) keep their own handling.
-const STOPS_ITSELF = new Set(['ui', 'desktop']);
+const STOPS_ITSELF = new Set(['ui', 'desktop', 'update']);
 
 // What agenv hooks prints for no words, --help or -h. The CLI takes no verb as heal, a repair that
 // rewrites hook settings, so a person asking what the command does is answered here, before it starts.
@@ -176,7 +181,7 @@ export async function main(argv, env = process.env, { interrupts = false } = {})
   // hooks reads its own words and flags, so they reach its CLI unparsed.
   if (argv[0] === 'hooks') return hooks(argv.slice(1), env);
   let parsed;
-  try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...LOAD_OPTIONS, ...SAVE_OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS, ...ARCHIVE_OPTIONS }, allowPositionals: true, strict: true }); }
+  try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...LOAD_OPTIONS, ...SAVE_OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS, ...ARCHIVE_OPTIONS, apply: { type: 'boolean' }, 'stop-holders': { type: 'boolean' } }, allowPositionals: true, strict: true }); }
   catch (e) { return { exitCode: EXIT.invalidInput, text: e.message + '\n\n' + HELP }; }
   const { values, positionals } = parsed;
   // The version is the published package's, read only when asked so no other command depends on the file.
@@ -186,6 +191,7 @@ export async function main(argv, env = process.env, { interrupts = false } = {})
   if (Object.keys(ARCHIVE_OPTIONS).some(k => Object.hasOwn(values, k)) && (name !== 'ignored' || !values.archive)) return { exitCode: EXIT.invalidInput, text: 'Archive options require ignored --archive <id>.' };
   if (values['recover-login'] && name !== 'load') return { exitCode: EXIT.invalidInput, text: '--recover-login requires load' };
   if (values['preserve-list'] && name !== 'save') return { exitCode: EXIT.invalidInput, text: '--preserve-list requires save' };
+  if ((values.apply || values['stop-holders']) && name !== 'update') return { exitCode: EXIT.invalidInput, text: '--apply and --stop-holders require update' };
   const resolveCommand = COMMANDS.get(name);
   if (!resolveCommand || (rest.length && !TAKES_ARGUMENTS.has(name))) return { exitCode: EXIT.invalidInput, text: (resolveCommand ? 'unexpected argument: ' + rest[0] : 'unknown command: ' + name) + '\n\n' + HELP };
   const [command, { machine, UsageError }] = await Promise.all([resolveCommand(), import('../src/commands/context.mjs')]);

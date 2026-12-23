@@ -105,7 +105,7 @@ export async function load(values, m) {
   // Each --tool-archive file is checked against the digest its planned download carries before anything is written.
   const checked = await checkToolArchives(archives.filter((a) => a.kind === 'tool'), toolPlan, select);
   const signing = !runner && profile.signingKeys && includeSecrets ? await heldKeys({ keys: profile.signingKeys.keys, env: m.env, platform: m.platform }) : null;
-  const installing = new Set(toolPlan.filter((t) => t.operation && t.operation !== 'configure' && t.preflight?.status !== 'blocked').map((t) => t.id));
+  const installing = new Set(toolPlan.filter((t) => ['install', 'update'].includes(t.operation) && t.preflight?.status !== 'blocked').map((t) => t.id));
   // The product's desktop launchers this machine lacks; what its agenv installed before is read from the
   // journal, which a preview opens only when it already exists, since opening it makes the state root. A
   // scoped load plans no launcher, no retired-plugin removal and only the list items its scope names.

@@ -20,6 +20,7 @@ If you already have a profile, use its directory as the data root, not the appli
 - [agenv:init](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/init/SKILL.md): Find gaps or start a profile on the source machine.
 - [agenv:save](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/save/SKILL.md): Preview and save the source machine’s environment.
 - [agenv:load](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/load/SKILL.md): Preview and restore an existing profile on a working machine.
+- [agenv:update](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/update/SKILL.md): Audit and update an existing installation through profile maintenance.
 - [agenv:attach](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/attach/SKILL.md): Set up a spare machine to take jobs, without restoring a profile to it.
 - [agenv:patch](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/patch/SKILL.md): Diagnose and repair Windows plugin hooks.
 - [agenv:contribute](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/contribute/SKILL.md): Triage a product gap or draft an adapter contribution.
