@@ -6,7 +6,7 @@ import { isGuardHook } from '../hooks/window-guard-install.mjs';
 export const CODEX_CONFIG = 'configs/codex/config.toml';
 export const CODEX_HOOKS = 'configs/codex/hooks.json';
 
-function* tomlLines(text) {
+export function* tomlLines(text) {
   let quote = null;
   let depth = 0;
   for (const line of text.split(/(?<=\n)/)) {

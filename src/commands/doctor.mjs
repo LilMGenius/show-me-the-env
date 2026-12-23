@@ -7,6 +7,7 @@ import { agenvOnPath, orphanedInstallers, processTable, signingCapability } from
 import { listPending } from '../pending.mjs';
 import { EXIT } from '../schema.mjs';
 import { profileRoot } from './context.mjs';
+import { adviceLines, modelAdvice } from '../profiles/model-advice.mjs';
 
 
 
@@ -56,5 +57,7 @@ export async function doctor(values, m) {
     else if (auth.status !== 'satisfied') problems.push(name + ' CLI sign-in was not verified');
   }
   const exitCode = problems.length ? EXIT.failure : EXIT.ok;
-  return { status: problems.length ? 'failed' : 'satisfied', exitCode, inventory, orphans, signing, pending, readiness, problems, lines };
+  const advice = modelAdvice(m);
+  lines.push(...adviceLines(advice));
+  return { status: problems.length ? 'failed' : 'satisfied', exitCode, inventory, orphans, signing, pending, readiness, problems, modelAdvice: advice, lines };
 }
