@@ -173,6 +173,18 @@ const commit = (host, plugins) => {
   } catch { /* best effort */ }
 };
 
+function pluginReaders(host) {
+  let catalog;
+  const readCatalog = () => {
+    if (catalog === undefined) catalog = host.listCatalog?.();
+    return catalog;
+  };
+  return {
+    hooks: () => host.listPlugins(readCatalog()),
+    skills: host.pluginSkills ? () => host.pluginSkills(readCatalog()) : undefined,
+  };
+}
+
 // Scan, patch, and verify one host. Returns a summary; prints nothing.
 export function heal(hostId, { changedOnly = false } = {}) {
   const host = HOSTS[hostId];
@@ -181,7 +193,8 @@ export function heal(hostId, { changedOnly = false } = {}) {
   // guard watches. A prompt can restore roots, but only full passes consult
   // the process table to retire them (CASE-36).
   const roots = maintainPluginRoots(host, { from: ROOT, reap: !changedOnly });
-  const skills = restoreSkills(host, SKILL_SOURCES);
+  const readers = pluginReaders(host);
+  const skills = restoreSkills(host, SKILL_SOURCES, started, readers.skills);
   const repairs = [...roots.lines, ...skills];
   const restored = roots.restored + skills.length;
   recordSkills(host);
@@ -191,7 +204,7 @@ export function heal(hostId, { changedOnly = false } = {}) {
     return { host, scanned: 0, patched: [], failed: [], settings: [], issues: [], fixes: repairs };
   }
 
-  const plugins = host.listPlugins();
+  const plugins = readers.hooks();
   if (!plugins) {
     // No list was read (CASE-44): the watch list and stamp stay, so the next
     // prompt's guard tries the scan again.
@@ -227,7 +240,8 @@ export function inspect(hostId) {
   const host = HOSTS[hostId];
   keepState(host);
   // An unread list checked no hook file, so it is reported as unread rather than healthy (CASE-44).
-  const listed = host.listPlugins();
+  const readers = pluginReaders(host);
+  const listed = readers.hooks();
   const plugins = listed ?? [];
   return {
     host,
@@ -237,7 +251,7 @@ export function inspect(hostId) {
     issues: verify(host, { templateCmd: TEMPLATE_CMD, plugins }).issues,
     settings: [...fixSettings(host.settingsFile), ...fixUserHooks(host)],
     roots: staleRoots(host),
-    skills: staleSkills(host, SKILL_SOURCES),
+    skills: staleSkills(host, SKILL_SOURCES, Date.now(), readers.skills),
     log: readLog(host),
     vacancies: readVacancies(host),
   };

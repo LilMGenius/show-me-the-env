@@ -1171,6 +1171,38 @@ test('CASE-37: an expired skill record restores nothing', (sb) => {
   assert(!existsSync(gone), 'an expired record must not be restored');
 });
 
+test('CASE-37: an enabled Codex plugin prevents a retired loose skill from coming back', (sb) => {
+  const plugin = sb.install('shScript', 'skill-owner', 'codex');
+  writeFileSync(join(plugin, '.codex-plugin/plugin.json'), JSON.stringify({ name: 'skill-owner', skills: './skills' }));
+  const loose = join(sb.home, '.agents/skills/moved');
+  const fallback = join(sb.home, '.claude/skills/moved');
+  writeSkill(loose, 'moved');
+  writeSkill(fallback, 'moved');
+  writeSkill(join(plugin, 'skills/moved'), 'moved');
+  sb.run('heal', 'codex');
+
+  rmSync(loose, { recursive: true });
+  assert(!statusOf(sb, 'codex').includes('moved'), 'the skill is already available from the enabled plugin');
+  sb.run('heal', 'codex', '--changed-only');
+  assert(!existsSync(loose), 'the retired loose path must stay absent');
+  const records = JSON.parse(read(join(sb.home, '.codex/agenv-hooks/skills.json')));
+  assert(!Object.keys(records).some((key) => key.endsWith('/.agents/skills/moved')),
+    'the retired path must not need another catalogue read on every prompt');
+  assert(existsSync(join(fallback, 'SKILL.md')), 'the other host keeps its own skill');
+  assert(existsSync(join(plugin, 'skills/moved/SKILL.md')), 'Codex keeps the plugin skill');
+});
+
+test('CASE-37: Codex defers a missing skill repair when the plugin list could not be read', (sb) => {
+  const loose = join(sb.home, '.agents/skills/unknown-owner');
+  writeSkill(loose, 'unknown-owner');
+  writeSkill(join(sb.home, '.claude/skills/unknown-owner'), 'unknown-owner');
+  sb.run('heal', 'codex');
+  rmSync(loose, { recursive: true });
+  sb.breakCodex();
+  sb.run('heal', 'codex', '--changed-only');
+  assert(!existsSync(loose), 'an unread catalogue cannot prove no plugin provides the skill');
+});
+
 
 test('CASE-36: versions rank the way Codex ranks them when it picks the one to load', () => {
   const above = [['1.0.109', '1.0.89'], ['5.1.90', '5.1.9'], ['1.0.0', '1.0.0-beta'],

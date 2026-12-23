@@ -54,6 +54,13 @@ function readRecords(host, now) {
   }));
 }
 
+function writeRecords(host, records) {
+  mkdirSync(host.stateDir, { recursive: true });
+  const tmp = recordsFile(host) + '.' + process.pid;
+  writeFileSync(tmp, JSON.stringify(records, null, 2) + '\n');
+  renameSync(tmp, recordsFile(host));
+}
+
 // Note every skill folder this host lists right now. Written through a
 // rename, so a concurrent heal never reads half a file.
 export function recordSkills(host, now = Date.now()) {
@@ -62,10 +69,7 @@ export function recordSkills(host, now = Date.now()) {
   try {
     const records = readRecords(host, now);
     for (const dir of dirs) records[toPosix(resolve(dir))] = new Date(now).toISOString();
-    mkdirSync(host.stateDir, { recursive: true });
-    const tmp = recordsFile(host) + '.' + process.pid;
-    writeFileSync(tmp, JSON.stringify(records, null, 2) + '\n');
-    renameSync(tmp, recordsFile(host));
+    writeRecords(host, records);
   } catch { /* a missing record costs a restart, never a session */ }
 }
 
@@ -86,7 +90,7 @@ function otherInstall(dir, sources) {
 // Every recorded skill folder that lost its SKILL.md and can be linked to
 // another install: `missing` (removed whole), `emptied` (an empty folder left
 // behind) or `dangling` (a link whose target is gone). Reads only.
-export function staleSkills(host, sources, now = Date.now()) {
+export function staleSkills(host, sources, now = Date.now(), readPluginSkills, onCovered) {
   const found = [];
   for (const recorded of Object.keys(readRecords(host, now))) {
     const dir = resolve(recorded);
@@ -100,13 +104,27 @@ export function staleSkills(host, sources, now = Date.now()) {
     const source = otherInstall(dir, sources);
     if (source) found.push({ name: basename(dir), dir, source, state });
   }
-  return found;
+  if (!found.length || !readPluginSkills) return found;
+  const pluginSkills = readPluginSkills();
+  if (!pluginSkills) return [];
+  const covered = found.filter(({ name }) => pluginSkills.has(name.toLowerCase()));
+  if (covered.length) onCovered?.(covered);
+  return found.filter(({ name }) => !pluginSkills.has(name.toLowerCase()));
 }
 
 // Link every folder staleSkills finds to its other install; one line each.
-export function restoreSkills(host, sources, now = Date.now()) {
+export function restoreSkills(host, sources, now = Date.now(), readPluginSkills) {
   const lines = [];
-  for (const s of staleSkills(host, sources, now)) {
+  const candidates = staleSkills(host, sources, now, readPluginSkills, (covered) => {
+    try {
+      const records = readRecords(host, now);
+      for (const { dir } of covered) {
+        if (!hasSkill(dir)) delete records[toPosix(dir)];
+      }
+      writeRecords(host, records);
+    } catch { /* keep the records if another heal has the file open */ }
+  });
+  for (const s of candidates) {
     try {
       if (s.state === 'dangling') {
         try { unlinkSync(s.dir); } catch { rmdirSync(s.dir); }
