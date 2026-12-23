@@ -22,7 +22,7 @@ test('a Windows known Documents folder redirects only the declared PowerShell pr
 import { save } from '../src/commands/save.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { guardCommand } from '../src/hooks/window-guard-install.mjs';
-import { CODEX_HOOKS, codexSettings } from '../src/profiles/codex.mjs';
+import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from '../src/profiles/codex.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -270,6 +270,51 @@ test('Registration trust and project permissions remain local even with an older
   assert.equal([...planned.files.values()][0].bytes.toString(), inline + local('destination'));
   put(path.join(home, '.codex', 'config.toml'), inline + local('destination'));
   assert.deepEqual(planLoad({ dataRoot, profile, home }).plan.actions, []);
+});
+
+test('Codex Desktop MCP registration stays on its own machine through save and load', async (t) => {
+  const { ctx, dataRoot, profile } = codexProfile(t);
+  const portable = 'model = "fixture"\n[mcp_servers.example]\ncommand = "example"\n';
+  const notify = (version) => [
+    'notify = [',
+    '  ' + JSON.stringify('C:\\Program Files\\WindowsApps\\OpenAI.Codex_' + version
+      + '_x64__fixture\\app\\resources\\cua_node\\bin\\node_modules\\@oai\\sky\\bin\\windows\\codex-computer-use.exe'),
+    ']',
+    '',
+  ].join('\n');
+  const desktop = (version, pipe) => [
+    '[mcp_servers.node_repl]',
+    'command = ' + JSON.stringify('C:\\Program Files\\WindowsApps\\OpenAI.Codex_' + version
+      + '_x64__fixture\\app\\resources\\cua_node\\bin\\node_repl.exe'),
+    'args = []',
+    '["mcp_servers".\'node_repl\'.env]',
+    'SKY_CUA_NATIVE_PIPE = ' + JSON.stringify(pipe),
+    '',
+  ].join('\n');
+  const old = desktop('1.2.3.4', 'source-pipe');
+  const current = desktop('9.8.7.6', 'target-pipe');
+  put(path.join(ctx.home, '.codex/config.toml'), notify('1.2.3.4') + portable + old);
+  const values = { 'data-root': dataRoot };
+  const preview = await save(values, ctx);
+  assert.equal((await save({ ...values, approve: preview.preview.digest }, ctx)).exitCode, 0);
+  const file = path.join(dataRoot, CODEX_CONFIG);
+  assert.equal(readFileSync(file, 'utf8'), portable);
+
+  put(file, notify('1.2.3.4') + portable + old);
+  const fresh = machine(t);
+  const existing = machine(t);
+  const target = path.join(existing.home, '.codex/config.toml');
+  assert.equal([...planLoad({ dataRoot, profile, home: fresh.home }).files.values()][0].bytes.toString(), portable);
+  put(target, notify('9.8.7.6') + current);
+  assert.equal([...planLoad({ dataRoot, profile, home: existing.home }).files.values()][0].bytes.toString(),
+    notify('9.8.7.6') + portable + current);
+  put(target, notify('9.8.7.6') + portable + current);
+  assert.deepEqual(planLoad({ dataRoot, profile, home: existing.home }).plan.actions, []);
+});
+
+test('Codex keeps a user-configured node_repl command portable', () => {
+  const custom = '[mcp_servers.node_repl]\ncommand = "my-node-repl"\n[mcp_servers.node_repl.env]\nMODE = "example"\n';
+  assert.equal(codexSettings(CODEX_CONFIG, custom), custom);
 });
 
 test('Registration merges commands once per event and matcher even with different invocation settings', () => {

@@ -1,5 +1,5 @@
-// Codex owns approvals on each machine (HOOK-CASES, CASE-33). Only user declarations
-// travel. Apply the same filter on load so an older snapshot cannot supply approvals.
+// Codex owns approvals and Desktop MCP registration on each machine. Apply
+// the same filter on load so an older snapshot cannot supply either.
 import { digest } from '../canonical.mjs';
 import { isGuardHook } from '../hooks/window-guard-install.mjs';
 
@@ -31,18 +31,50 @@ function* tomlLines(text) {
   if (quote) throw new Error('cannot safely separate local decisions in Codex config.toml');
 }
 
-// Keep Codex's project and hook decision tables verbatim on their own machine, including
-// their original paths. Inline hook declarations are separate array tables and do travel.
+const nodeReplTable = /^\s*\[\s*(?:"mcp_servers"|'mcp_servers'|mcp_servers)\s*\.\s*(?:"node_repl"|'node_repl'|node_repl)\s*([.\]])/;
+const desktopCommand = /^\s*(?:"command"|'command'|command)\s*=\s*(["'])[^"\r\n]*\/WindowsApps\/OpenAI\.Codex_[^"'\/\r\n]+\/app\/resources\/cua_node\/bin\/node_repl\.exe\1[ \t]*(?:#.*)?\s*$/i;
+const notifyKey = /^\s*(?:"notify"|'notify'|notify)\s*=/;
+const desktopNotify = /^\s*(?:"notify"|'notify'|notify)\s*=\s*\[\s*(["'])[^"\r\n]*\/WindowsApps\/OpenAI\.Codex_[^"'\/\r\n]+\/app\/resources\/cua_node\/bin\/node_modules\/@oai\/sky\/bin\/windows\/codex-computer-use\.exe\1/i;
+
+// Keep local tables verbatim. Inspect the Desktop launcher before assigning its
+// whole table family to the machine, including env tables before the launcher.
 function tables(text) {
+  const tokens = [...tomlLines(text)];
+  const firstTable = tokens.findIndex(({ header }) => header);
+  const notifyStart = tokens.findIndex(({ line, syntax }, i) =>
+    (firstTable < 0 || i < firstTable) && syntax && notifyKey.test(line));
+  const nextLine = tokens.findIndex(({ syntax }, i) => i > notifyStart && syntax);
+  const notifyEnd = nextLine < 0 ? tokens.length : nextLine;
+  const notifyText = notifyStart < 0 ? '' : tokens.slice(notifyStart, notifyEnd).map(({ line }) => line).join('');
+  const notify = desktopNotify.test(notifyText.replace(/[\\/]+/g, '/')) ? notifyText : '';
+  let section = 'settings';
+  let replBase = false;
+  let hasNodeRepl = false;
+  let isDesktop = false;
+  const lines = tokens.map(({ line, syntax, header }, i) => {
+    if (notify && i >= notifyStart && i < notifyEnd) return { line, section: 'notify' };
+    if (header) {
+      const repl = nodeReplTable.exec(line);
+      replBase = repl?.[1] === ']';
+      if (repl) hasNodeRepl = true;
+      section = repl ? 'repl'
+        : /^\s*\[\s*(?:["']?projects["']?|["']?hooks["']?\s*\.\s*["']?state["']?)\s*[.\]]/.test(line)
+          ? 'local' : 'settings';
+    } else if (syntax && replBase && desktopCommand.test(line.replace(/[\\/]+/g, '/'))) {
+      isDesktop = true;
+    }
+    return { line, section };
+  });
   let settings = '';
   let local = '';
-  let keep = false;
-  for (const { line, header } of tomlLines(text)) {
-    if (header) keep = /^\s*\[\s*(?:["']?projects["']?|["']?hooks["']?\s*\.\s*["']?state["']?)\s*[.\]]/.test(line);
-    if (keep) local += line; else settings += line;
+  let desktop = '';
+  for (const { line, section } of lines) {
+    if (section === 'local') local += line;
+    else if (section === 'repl' && isDesktop) desktop += line;
+    else if (section !== 'notify') settings += line;
   }
   if (/\b(?:trusted_hash|trust_level)["']?\s*=/.test(settings)) throw new Error('cannot safely separate local decisions in Codex config.toml');
-  return { settings, local };
+  return { settings, local, desktop, notify, portableRepl: hasNodeRepl && !isDesktop, portableNotify: Boolean(notifyText && !notify) };
 }
 
 const policyPath = /^[ \t]*(?:\[\[?[ \t]*)?(["']?)(approval_policy|sandbox_mode)\1[ \t]*[.=\]]/;
@@ -109,11 +141,13 @@ function hookIdentities({ hooks, ...selector }) {
 
 export function codexSettings(repo, text, live = null) {
   if (repo === CODEX_CONFIG) {
-    const { settings } = tables(text);
+    const { settings, portableRepl, portableNotify } = tables(text);
     if (live === null) return settings;
     const current = tables(live);
-    if (current.settings === settings) return live;
-    return settings + (current.local && settings && !settings.endsWith('\n') ? '\n' : '') + current.local;
+    if (current.settings === settings && !(portableRepl && current.desktop)) return live;
+    const local = portableRepl ? [current.local] : [current.local, current.desktop];
+    const parts = [portableNotify ? '' : current.notify, settings, ...local];
+    return parts.filter(Boolean).reduce((body, part) => body + (body && !body.endsWith('\n') ? '\n' : '') + part, '');
   }
   // Preserve destination-only groups and their positions. Heal owns the generated guard.
   const data = registrations(live ?? '{}');
