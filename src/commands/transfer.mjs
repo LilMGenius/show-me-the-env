@@ -13,7 +13,7 @@ export async function transfer(values, home, [verb, folder, ...extra]) {
     || (['restore', 'retire'].includes(verb) && !values.out)) {
     throw new UsageError('Use machine transfer plan/pack <folder> --root <relative folder>, pack-sessions <folder> --root <codex|claude>, verify <folder>, or restore/retire <folder> --out <destination> [--approve <digest>].');
   }
-  const physicalDesktop = verb === 'restore' && process.platform === 'win32' ? path.resolve(home, 'Desktop') : undefined;
+  const physicalDesktop = (verb === 'restore' || verb === 'retire') && process.platform === 'win32' ? path.resolve(home, 'Desktop') : undefined;
   let result;
   try {
     if (verb === 'plan') {
@@ -29,7 +29,10 @@ export async function transfer(values, home, [verb, folder, ...extra]) {
       return { status: 'planned', exitCode: EXIT.ok, ...plan, lines };
     }
     result = verb === 'pack' || verb === 'pack-sessions'
-      ? await pack(home, folder, values.root, verb === 'pack-sessions') : await checkBundle({ folder, out: values.out, approve: values.approve, retire: verb === 'retire', physicalDesktop });
+      ? await pack(home, folder, values.root, verb === 'pack-sessions') : await checkBundle({
+        folder, out: values.out, approve: values.approve, retire: verb === 'retire', physicalDesktop,
+        resolveDesktop: physicalDesktop ? () => desktopFolder({ home, platform: process.platform, env: process.env }) : undefined,
+      });
   } catch (e) {
     if (e instanceof TransferError) throw new UsageError(e.message, e.exitCode);
     throw new UsageError('Offline transfer failed. Check the source and inventory (' + (e.code ?? 'integrity check') + ').', EXIT.failure);
@@ -46,15 +49,7 @@ export async function transfer(values, home, [verb, folder, ...extra]) {
   if (verb === 'restore') lines.push(result.same + ' unchanged (' + result.sameBytes + ' bytes), '
     + result.missing + ' missing (' + result.missingBytes + ' bytes), ' + result.copied + ' restored (' + result.copiedBytes + ' bytes)');
   if (result.restoredDesktop) {
-    try {
-      const shown = await desktopFolder({ home, platform: process.platform, env: process.env });
-      if (shown && path.relative(result.restoredDesktop, shown)) {
-        result.windowsDesktop = shown;
-        lines.push('The inventory restores files into ' + result.restoredDesktop + '. Windows shows your Desktop at ' + shown + '.');
-      }
-    } catch {
-      lines.push('Could not read the Desktop folder Windows displays. Review the restore path ' + result.restoredDesktop + '.');
-    }
+    lines.push('Windows Desktop destination: ' + result.restoredDesktop);
   }
   if (verb === 'retire') lines.push(result.remaining + ' bundle files ready to remove, ' + result.removed + ' removed. The inventory and any unlisted files stay in place.');
   if (review) lines.push('Review the destination, then repeat with --approve ' + result.approval);

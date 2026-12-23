@@ -47,7 +47,7 @@ For older ordinary transfers (format 1), `verify` checks the main file contents 
 
 Choose an existing destination outside the transfer folder. The preview writes nothing. It reports the count and byte total for matching and missing files. Exit 3 means files or folders are missing. Review the destination and repeat the restore command with the printed `--approve` value. This approval binds the inventory, destination and missing paths. Matching files stay in place on reruns, including after an interrupted restore. A conflict or changed approval stops the restore with exit 4. Compare the reported conflicting path separately instead of copying the entire tree to a new destination.
 
-On Windows, if a recorded path lands in your home folder's physical Desktop and Windows displays a different Desktop folder, restore reports both paths. Restored files follow their recorded paths under the destination you chose.
+On Windows, a regular file bundle restored with `--out` set to the user home maps recorded `Desktop/` paths to the Desktop folder Windows displays, including a redirected OneDrive Desktop. The preview prints that folder and binds it to the approval digest. Retirement uses the same mapping. A staging destination keeps the recorded paths under the selected folder. Packing still reads the explicitly selected local directories and excludes cloud folders.
 
 The command never replaces or removes existing files. If a copy is interrupted, use a new folder for another pack. For a partial restore, run the preview again. If a file conflicts, keep it and choose another destination. Restore copies ordinary file contents and empty folders. It does not install applications or reproduce permissions.
 

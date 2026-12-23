@@ -154,6 +154,36 @@ test('restore identifies a recorded path landing on the physical Desktop', async
   assert.deepEqual(fs.readdirSync(target), []);
 });
 
+test('a home restore and retirement use the redirected Desktop for recorded Desktop paths', async (t) => {
+  const { home, target, folder, run } = fixture(t);
+  const desktop = path.join(home, 'Desktop');
+  const redirected = path.join(home, 'OneDrive', 'Desktop');
+  fs.mkdirSync(desktop);
+  fs.mkdirSync(redirected, { recursive: true });
+  fs.writeFileSync(path.join(desktop, 'notes.txt'), 'original payload');
+  run(0, 'pack', folder, '--root', 'Desktop');
+  fs.writeFileSync(path.join(desktop, 'notes.txt'), 'keep old folder untouched');
+  const options = { folder, out: home, physicalDesktop: desktop, resolveDesktop: async () => redirected };
+  const preview = await checkBundle(options);
+  assert.equal(preview.restoredDesktop, redirected);
+  assert.equal(preview.missing, 1);
+  const changed = path.join(home, 'AnotherDesktop');
+  fs.mkdirSync(changed);
+  await assert.rejects(checkBundle({ ...options, approve: preview.approval, resolveDesktop: async () => changed }), /Restore preview changed/);
+  assert.deepEqual(fs.readdirSync(changed), []);
+  const privateFolder = path.join(redirected, '.ssh');
+  fs.mkdirSync(privateFolder);
+  await assert.rejects(checkBundle({ ...options, resolveDesktop: async () => privateFolder }), /Choose a separate local folder/);
+  const staging = await checkBundle({ ...options, out: target });
+  assert.equal(staging.restoredDesktop, undefined);
+  const remapped = await checkBundle({ ...options, approve: preview.approval });
+  assert.equal(remapped.copied, 1);
+  assert.equal(fs.readFileSync(path.join(redirected, 'notes.txt'), 'utf8'), 'original payload');
+  assert.equal(fs.readFileSync(path.join(desktop, 'notes.txt'), 'utf8'), 'keep old folder untouched');
+  const retirement = await checkBundle({ ...options, retire: true });
+  assert.equal((await checkBundle({ ...options, retire: true, approve: retirement.approval })).removed, 1);
+});
+
 test('retirement checks every original destination before removing listed duplicates and can resume', (t) => {
   const { source, target, folder, run } = fixture(t);
   fs.writeFileSync(path.join(source, 'second.txt'), 'second');

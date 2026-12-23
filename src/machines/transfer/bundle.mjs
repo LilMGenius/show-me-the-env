@@ -103,9 +103,9 @@ function parts(rel) {
   return names;
 }
 
-export function skip(rel) {
+export function skip(rel, { knownDesktop = false } = {}) {
   const names = parts(rel);
-  if (names.some(n => /^onedrive/i.test(n))) return 'cloud';
+  if (!knownDesktop && names.some(n => /^onedrive/i.test(n))) return 'cloud';
   if (names.some(n => secretNamed(n) || secretPlaced(n)
     || /^(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.git|\.agenv|\.cli-proxy-api|\.opencodex|\.codex|\.claude|\.config|\.local|appdata|keychains|user data|\.mozilla|private-keys-v1\.d|\.pypirc|\.dockerconfigjson|local state|cookies(?:-journal)?|login data(?:-journal)?|web data|.*\.(?:kdbx|ppk|gpg|asc|pub|p8|jwk|keytab))$/i.test(n)
     || /(?:^|[-_. ])(?:auth(?:entication|orization)?|oauth2?|logins?|passwords?|tokens?|(?:api|private|public)?keys?|keyrings?)(?:$|[-_. ])/i.test(n))) return 'private';
@@ -157,13 +157,16 @@ export function under(root, rel, create = false) {
   return file;
 }
 
-export function localFolder(input, fresh = false) {
+export function localFolder(input, fresh = false, { knownDesktop = false } = {}) {
   if (!input || /^[\\/]{2}|^[a-z]+:\/\//i.test(input)) throw new TransferError('Choose a local folder.');
   const folder = path.resolve(input);
   const root = path.parse(folder).root;
   if (/^[\\/]{2}/.test(root)) throw new TransferError('Choose a local folder.');
   const relative = path.relative(root, folder).split(path.sep).join('/');
-  if (!relative || skip(relative.replace(/(^|\/)AppData\/Local\/Temp\//i, '$1Temp/'))) throw new TransferError('Choose a separate local folder.');
+  // A home-relative Desktop row may use the shell's own OneDrive redirection.
+  if (!relative || skip(relative.replace(/(^|\/)AppData\/Local\/Temp\//i, '$1Temp/'), { knownDesktop })) {
+    throw new TransferError('Choose a separate local folder.');
+  }
   under(root, relative);
   if (fresh ? nodeAt(folder) || !nodeAt(path.dirname(folder))?.isDirectory() : !nodeAt(folder)?.isDirectory()) {
     throw new TransferError(fresh ? 'Choose a new transfer folder under an existing directory.' : 'Choose an existing local folder.');
