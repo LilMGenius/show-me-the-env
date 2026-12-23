@@ -22,3 +22,11 @@ test('update requires apply before granting permission to stop holders', async (
   assert.equal(outcome.exitCode, 2);
   assert.match(outcome.text, /requires --apply/);
 });
+
+test('unknown update scope reports invalid input before running maintenance', { skip: powerShell.error?.code === 'ENOENT' }, async () => {
+  const result = await main(['update', '--scope', 'not-a-scope', '--data-root', profile, '--json']);
+  assert.equal(result.exitCode, 2, result.text);
+  const body = JSON.parse(result.text);
+  assert.equal(body.status, 'failed');
+  assert.match(body.output, /Unknown update scope 'not-a-scope'/);
+});

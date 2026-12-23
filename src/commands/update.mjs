@@ -4,7 +4,7 @@ import { EXIT } from '../exit-codes.mjs';
 import { APPLICATION_ROOT, profileRoot, UsageError } from './context.mjs';
 
 export async function update(values, { env, live }) {
-  if (values.approve) throw new UsageError('update applies with --apply');
+  if (values.approve !== undefined) throw new UsageError('update applies with --apply');
   if (values['stop-holders'] && !values.apply) throw new UsageError('--stop-holders requires --apply');
   const { dataRoot } = profileRoot(values, env);
   const scope = values.scope ?? 'All';
@@ -21,7 +21,11 @@ export async function update(values, { env, live }) {
     output(child.stdout);
     output(child.stderr);
     child.once('error', (error) => reject(new UsageError('could not start PowerShell 7: ' + error.message)));
-    child.once('close', (code, signal) => resolve(signal === 'SIGINT' || code === 130 ? EXIT.cancelled : code === 0 ? EXIT.ok : EXIT.failure));
+    child.once('close', (code, signal) => {
+      if (signal === 'SIGINT' || code === 130) return resolve(EXIT.cancelled);
+      if (code === EXIT.ok || code === EXIT.invalidInput) return resolve(code);
+      resolve(EXIT.failure);
+    });
   });
   const output = lines.join('').trimEnd();
   return { status: exitCode === EXIT.ok ? (values.apply ? 'completed' : 'audited') : exitCode === EXIT.cancelled ? 'cancelled' : 'failed', exitCode, mode, scope, dataRoot, output, lines: output ? [output] : [] };

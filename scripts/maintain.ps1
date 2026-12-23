@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Audit', 'Apply')][string]$Mode = 'Audit',
-    [ValidateSet('All', 'Winget', 'Tools', 'Npm', 'Packages', 'Plugins', 'OmoShims', 'CliProxyApi', 'OpenCodex', 'PackageManagers')][string]$Scope = 'All',
+    [string]$Scope = 'All',
     [string]$DataRoot,
     # The person agreed to end the processes that hold what an update replaces, agent sessions included
     # (the desktop launcher asks before it passes this). Without it a package such a process holds is
@@ -16,6 +16,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($IsWindows) { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
+$scopes = @('All', 'Winget', 'Tools', 'Npm', 'Packages', 'Plugins', 'OmoShims', 'CliProxyApi', 'OpenCodex', 'PackageManagers')
+if ($Scope -notin $scopes) {
+    [Console]::Error.WriteLine("Unknown update scope '$Scope'. Choose " + ($scopes -join ', ') + '.')
+    exit 2
+}
 . (Join-Path $PSScriptRoot 'common.ps1')
 if ($DataRoot) { Set-DataRoot $DataRoot }
 # Shim repair reads no profile. Every other scope reads the profile's lists, holds and settings, and
