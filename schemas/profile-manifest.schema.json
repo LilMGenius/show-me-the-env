@@ -131,7 +131,7 @@
       }
     },
     "skillLinks": {
-      "$comment": "Where the skill link pass finds the checkouts whose skills it junctions into the agent skill folders (docs/UPDATES.md, Lifecycle replay and skill links). discover names the folders searched, the GitHub owners whose repositories count and, for a repository with several checkouts, the folder that serves it (scripts/skill-sources.mjs); sources is the hand-written list of skill folders a profile kept before discover, read as before, and a profile names one or the other. exclude maps a repository name to why its skills stay off, and an empty reason is reported as an alert; runners is what the runner task reads; alarms is the folder the hourly tasks list their failures in, for a board that already watches it.",
+      "$comment": "Where the skill link pass finds the checkouts whose skills it junctions into the agent skill folders (docs/SKILL-LINKS.md). discover names the folders searched, the GitHub owners whose repositories count and, for a repository with several checkouts, the folder that serves it (scripts/skill-sources.mjs); sources is the hand-written list of skill folders a profile kept before discover, read as before, and a profile names one or the other. exclude maps a repository name to why its skills stay off, and an empty reason is reported as an alert; runners is what the runner task reads; alarms is the folder the hourly tasks list their failures in, for a board that already watches it.",
       "type": "object",
       "additionalProperties": true,
       "not": {

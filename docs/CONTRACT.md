@@ -140,7 +140,7 @@ The repository kit, desktop launcher links, omo shim repair and Codex hook diagn
 
 ### Updates, lifecycle replay and skill links
 
-[Updates and skill links](./UPDATES.md#lifecycle-replay-and-skill-links) covers replaying a failed update or rebuild, checking the executable and its consumers, and linking skill sources locally and on runners.
+[Updates](./UPDATES.md#lifecycle-replay) covers replaying a failed update or rebuild and checking the executable and its consumers, and [Skill links](./SKILL-LINKS.md) covers linking skill sources locally and on runners.
 
 ### Language servers
 

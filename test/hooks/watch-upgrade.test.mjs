@@ -13,6 +13,7 @@ const plugin = fileURLToPath(new URL('../../', import.meta.url));
 
 function copyPlugin(target) {
   for (const part of ['hook-dispatch', 'src/hooks']) cpSync(join(plugin, part), join(target, part), { recursive: true });
+  cpSync(join(plugin, 'scripts/plugin-skills.mjs'), join(target, 'scripts/plugin-skills.mjs'));
 }
 
 // The watcher repairs Windows hook roots; it ran only in the Windows hook workflow before the fold, and on Linux its CLI exits at once.

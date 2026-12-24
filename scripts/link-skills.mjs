@@ -8,17 +8,28 @@
 // links into a source, a target or a discover root are pruned, and --status <file> records the run. A skill name two sources ship,
 // a checkout GitHub would not describe and a skill that could not link are alerts, and every other skill still links; the pass
 // exits 1 on an alert or, without --apply, on a skill that has no link yet. --status-check <file> reads such a status in one line.
-import { promises as fs, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+//
+// Both passes link no skill an enabled plugin of the folder's own host already ships (scripts/plugin-skills.mjs), and take away a link
+// of theirs that is there. The profile pass also keeps the plugin skills one host borrows from another (Claude Code running a Codex
+// plugin's skill) at the version installed there.
+//
+// --runner-root <runner folder> is the runner task's pass over the sources deployed there: like the profile pass, a skill that cannot
+// link is named and every other one still links. --retire-mirrors drops each link to a plugin copy under the runner folder whose skill
+// no --keep <skill> names.
+import { existsSync, promises as fs, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import { cachedSkillNames, hostOf, pluginsOf, skillNames, skillRoots } from './plugin-skills.mjs';
+import { alarmId, wordsId, writeAlarms } from './task-alarms.mjs';
 
 const { values } = parseArgs({ options: {
   source: { type: 'string', multiple: true }, target: { type: 'string', multiple: true },
   apply: { type: 'boolean', default: false }, 'link-mode': { type: 'string', default: 'hardlink' },
   prune: { type: 'boolean', default: false }, skip: { type: 'string', multiple: true },
   'retire-source': { type: 'string', multiple: true },
+  'runner-root': { type: 'string' }, keep: { type: 'string', multiple: true }, 'retire-mirrors': { type: 'boolean', default: false },
   'data-root': { type: 'string' }, status: { type: 'string' }, 'status-check': { type: 'string' },
 } });
 const defaultTargets = () => [path.join(os.homedir(), '.agents/skills'), path.join(os.homedir(), '.claude/skills')];
@@ -42,6 +53,15 @@ async function linkDestination(directory) {
   return path.resolve(path.dirname(directory), (await fs.readlink(directory)).replace(/^\\\\\?\\/, ''));
 }
 const linkKey = (file) => process.platform === 'win32' ? file.toLowerCase() : file;
+const lower = (s) => String(s).toLowerCase();
+const within = (p, roots) => roots.some(root => linkKey(p) === linkKey(root) || linkKey(p).startsWith(linkKey(root) + path.sep));
+// A copy of one plugin skill the tasks keep: <runner folder>/skill-src/_plugins/<plugin>-<version>/<skill>.
+const mirrorsOf = (root) => path.join(path.resolve(root), 'skill-src', '_plugins');
+function mirrorAt(pointed, name, roots) {
+  const root = roots.find(r => within(pointed, [r]) && linkKey(pointed) !== linkKey(r));
+  const parts = root ? path.relative(root, pointed).split(path.sep) : [];
+  return parts.length === 2 && /^[\w.-]+-(?:\d|[0-9a-f]{7,})[\w.+-]*$/i.test(parts[0]) && lower(parts[1]) === lower(name) ? { root, copy: parts[0] } : null;
+}
 // Windows can report UNKNOWN through a junction even when readlink names a working source.
 // Only replace the exact source we own. Keep the old entry until the installed read succeeds.
 async function checkJunction(directory, skill) {
@@ -104,9 +124,14 @@ async function removeLinkEntry(link) {
 // What linking the sources takes: every skill each holds (a name in skip left out), the operations that link, relink, prune and
 // redirect them, and the conflicts that stop one. With isolate, a source or skill that cannot be planned is a conflict and the
 // rest is planned; without it, as the --source pass has always done, it throws.
-async function planLinks({ sources, targets, junctionMode, prune, skip = [], pruneRoots = [], excludedSkills = new Set(), isolate = false }) {
+// shipped and held name, for a target, the skills its host's plugins ship and the entries another rule keeps: neither is linked, and
+// a link under a shipped name goes when it points under one of the owned roots. takesOver says a link that points elsewhere is this
+// source's to replace, and obsolete that a link no source claims has nothing left to serve.
+async function planLinks({ sources, targets, junctionMode, prune, skip = [], pruneRoots = [], excludedSkills = new Set(), isolate = false,
+  shipped = new Map(), held = new Map(), owned = [], takesOver = () => false, obsolete = () => false }) {
   const operations = [];
   const conflicts = [];
+  const kept = [];
   // Junctions retain the configured path across a root migration. All identity checks use the resolved directory.
   const roots = [];
   for (const s of sources) {
@@ -148,6 +173,7 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
       if (!junctionMode && !members.includes(path.join(skill, 'SKILL.md'))) throw new Error(`SKILL.md must be tracked: ${skill}`);
       for (const target of targets) {
         const directory = path.join(target, path.basename(skill));
+        if (shipped.get(target)?.has(lower(path.basename(skill))) || held.get(target)?.has(lower(path.basename(skill)))) continue;
         if (directory === skill || source.startsWith(directory + path.sep) || directory === linkTarget || linkTarget.startsWith(directory + path.sep)) throw new Error('Destination overlaps source');
         const dirInfo = await lstat(directory);
         // A hard link cannot cross filesystems; say so before anything is written, instead of
@@ -169,6 +195,11 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
               continue;
             }
             if (state === 'foreign') {
+              const pointed = await linkDestination(directory);
+              if (takesOver(pointed, path.basename(skill), source)) {
+                operations.push({ kind: 'relink', directory, skill, linkTarget, pointed });
+                continue;
+              }
               // A link into another checkout is that checkout's install, never displaced from here.
               conflicts.push(`Directory points elsewhere: ${directory} -> ${await fs.realpath(directory)}`);
               continue;
@@ -217,18 +248,26 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
   // A skill a source deleted or renamed leaves its link dangling in every target; --prune removes
   // such a link when it named a source, another target root or a root sources are discovered under.
   // An explicit repository exclusion also retires links that still point to its skill folders.
-  if (prune || excludedSkills.size) {
+  if (prune || excludedSkills.size || shipped.size) {
     const managed = [...roots.flatMap(({ source, requested }) => [source, requested]), ...targets, ...pruneRoots];
-    const within = (p, roots) => roots.some(root => p === root || p.toLowerCase().startsWith(root.toLowerCase() + path.sep));
     for (const target of targets) {
       let entries = [];
       try { entries = await fs.readdir(target, { withFileTypes: true }); } catch (e) { if (e.code !== 'ENOENT') throw e; }
       for (const item of entries) {
         const directory = path.join(target, item.name);
-        if (names.has(item.name) || !(await lstat(directory))?.isSymbolicLink()) continue;
+        const link = (await lstat(directory))?.isSymbolicLink();
+        if (shipped.get(target)?.has(lower(item.name))) {
+          const pointed = link ? await linkDestination(directory) : null;
+          if (pointed && within(pointed, owned)) operations.push({ kind: 'retire', directory, pointed, why: 'an enabled plugin of this host ships ' + item.name });
+          else if (await lstat(path.join(directory, 'SKILL.md')).catch(() => null)) kept.push(directory + ' has the name of a skill an enabled plugin ships, and ' + (pointed ? 'points at ' + pointed : 'is a real folder') + ', which these tasks did not make');
+          continue;
+        }
+        if (names.has(item.name) || !link) continue;
         const pointed = await linkDestination(directory);
         if (excludedSkills.has(linkKey(pointed)) && linkKey(path.basename(pointed)) === linkKey(item.name)) {
           operations.push({ kind: 'exclude', directory, pointed });
+        } else if (obsolete(pointed, item.name)) {
+          operations.push({ kind: 'retire', directory, pointed, why: 'no plugin selection names ' + item.name });
         } else if (prune && within(pointed, managed) && !await exists(directory)) {
           operations.push({ kind: 'prune', directory, pointed });
         }
@@ -262,23 +301,131 @@ async function planLinks({ sources, targets, junctionMode, prune, skip = [], pru
       }
     }
   }
-  return { skills, names, operations, conflicts };
+  return { skills, names, operations, conflicts, kept };
+}
+
+// What each target's host already lists from its plugins. While a host's plugin list cannot be read nothing is taken from it, and no
+// name any cached version of its plugins holds is linked anew.
+// among narrows the question to a few names, and a host whose cache holds none of them is not asked at all, since its answer costs a
+// start of the host's own command.
+function hostSkills(targets, among) {
+  const plugins = new Map(), shipped = new Map(), held = new Map(), unread = [];
+  for (const target of targets) {
+    const host = hostOf(target);
+    if (!host || (among && cachedSkillNames(host).isDisjointFrom(among))) continue;
+    if (!plugins.has(host)) plugins.set(host, pluginsOf(host));
+    const names = skillNames(plugins.get(host));
+    if (names) shipped.set(target, names);
+    else {
+      if (!unread.includes(host)) unread.push(host);
+      held.set(target, cachedSkillNames(host));
+    }
+  }
+  return { plugins, shipped, held, unread };
+}
+
+async function sameTree(a, b) {
+  const list = async (dir, at = '') => (await fs.readdir(path.join(dir, at), { withFileTypes: true })).sort((x, y) => (x.name < y.name ? -1 : 1));
+  const same = async (at) => {
+    const [left, right] = [await list(a, at), await list(b, at)];
+    if (left.length !== right.length) return false;
+    for (const [i, item] of left.entries()) {
+      const rel = path.join(at, item.name);
+      if (item.name !== right[i].name || item.isDirectory() !== right[i].isDirectory()) return false;
+      if (item.isDirectory() ? !await same(rel) : !(await fs.readFile(path.join(a, rel))).equals(await fs.readFile(path.join(b, rel)))) return false;
+    }
+    return true;
+  };
+  try { return await same(''); } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
+}
+
+// The skills one host runs from a plugin only another host has, each a link into a copy under the runner folder. The copy follows the
+// version installed on that other host: a link to an earlier one is an operation, and while the plugin is installed the entry is the
+// plugin's, whatever a source of the same name ships. A copy whose plugin no host has any more stays as it is and is named.
+async function planMirrors({ targets, mirrors, plugins, shipped, held, unread }) {
+  const operations = [], kept = [];
+  for (const target of targets) {
+    let entries = [];
+    try { entries = await fs.readdir(target); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    for (const name of entries) {
+      const directory = path.join(target, name);
+      if (shipped.get(target)?.has(lower(name)) || !(await lstat(directory))?.isSymbolicLink()) continue;
+      const pointed = await linkDestination(directory), at = mirrorAt(pointed, name, mirrors);
+      if (!at) continue;
+      const provider = [...plugins.values()].flatMap(list => list ?? []).filter(p => p.skills.has(lower(name)) && linkKey(at.copy).startsWith(linkKey(p.plugin) + '-'))
+        .sort((a, b) => b.plugin.length - a.plugin.length)[0];
+      if (!provider) {
+        if (unread.length) held.set(target, new Set([...(held.get(target) ?? []), lower(name)]));
+        else kept.push(directory + ' stays on ' + at.copy + ': no host here has that plugin enabled any more');
+        continue;
+      }
+      held.set(target, new Set([...(held.get(target) ?? []), lower(name)]));
+      const from = provider.skills.get(lower(name)), to = path.join(at.root, provider.plugin + '-' + provider.version, name);
+      if (linkKey(pointed) !== linkKey(to) || !await sameTree(from, to)) operations.push({ kind: 'mirror', directory, pointed, from, to });
+    }
+  }
+  return { operations, kept };
+}
+
+// Deletes a folder these tasks made. A link inside it is removed as a link, so nothing outside the folder is reached.
+async function removeTree(dir) {
+  for (const item of await fs.readdir(dir, { withFileTypes: true })) {
+    const at = path.join(dir, item.name);
+    if (item.isDirectory()) await removeTree(at);
+    else if (item.isSymbolicLink()) await removeLinkEntry(at);
+    else await fs.unlink(at);
+  }
+  await fs.rmdir(dir);
+}
+
+// The plugin copies no skill folder on this machine links any more. One made within the hour may belong to a task still linking it.
+const COPY_SETTLES_MS = 3_600_000;
+async function unlinkedCopies(targets, mirrors) {
+  const used = new Set();
+  for (const dir of new Set([...targets, ...skillRoots().map(r => r.dir)])) {
+    let entries = [];
+    try { entries = await fs.readdir(dir); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    for (const name of entries) if ((await lstat(path.join(dir, name)))?.isSymbolicLink()) used.add(linkKey(path.dirname(await linkDestination(path.join(dir, name)))));
+  }
+  const found = [];
+  for (const root of mirrors) for (const item of await fs.readdir(root, { withFileTypes: true })) {
+    const copy = path.join(root, item.name);
+    if (item.isDirectory() && !used.has(linkKey(copy)) && Date.now() - statSync(copy).mtimeMs > COPY_SETTLES_MS) found.push(copy);
+  }
+  return found;
 }
 
 async function applyOne(op) {
-  if (op.kind === 'exclude') {
+  if (op.kind === 'exclude' || op.kind === 'retire') {
     if (linkKey(await linkDestination(op.directory)) !== linkKey(op.pointed)) {
       throw new Error('Link changed during reconciliation: ' + op.directory);
     }
     await removeLinkEntry(op.directory);
-    console.log(`Removed link to excluded skill: ${op.directory} -> ${op.pointed}`);
+    console.log(op.kind === 'retire' ? `Retired link: ${op.directory} -> ${op.pointed}; ${op.why}` : `Removed link to excluded skill: ${op.directory} -> ${op.pointed}`);
+    return;
+  }
+  if (op.kind === 'mirror') {
+    const copies = path.dirname(op.to), staged = path.join(copies, '.staging-' + process.pid), before = path.join(copies, '.before-' + process.pid);
+    if (!await sameTree(op.from, op.to)) {
+      await fs.cp(op.from, staged, { recursive: true, dereference: true, errorOnExist: true, force: false });
+      const replaces = Boolean(await lstat(op.to));
+      if (replaces) await fs.rename(op.to, before);
+      await fs.rename(staged, op.to);
+      if (replaces) await removeTree(before);
+    }
+    if (linkKey(await linkDestination(op.directory)) !== linkKey(op.to)) {
+      const skill = await fs.realpath(op.to), prepared = await linkBeside({ directory: op.directory, linkTarget: op.to, skill });
+      await removeLinkEntry(op.directory);
+      await moveIntoPlace(prepared, op.directory, skill);
+    }
+    console.log(`Brought to the installed version: ${op.directory} -> ${op.to}`);
     return;
   }
   if (op.kind === 'prune' || op.kind === 'relink') {
     const prepared = op.kind === 'relink' ? await linkBeside(op) : null;
     // Removes the link entry alone; its target is already gone.
     await removeLinkEntry(op.directory);
-    console.log(op.kind === 'prune' ? `Removed dangling link: ${op.directory} -> ${op.pointed}` : `Relinked dangling link: ${op.directory}`);
+    console.log(op.kind === 'prune' ? `Removed dangling link: ${op.directory} -> ${op.pointed}` : op.pointed ? `Moved link from ${op.pointed}: ${op.directory}` : `Relinked dangling link: ${op.directory}`);
     if (op.kind === 'prune') return;
     await moveIntoPlace(prepared, op.directory, op.skill);
     return;
@@ -371,12 +518,15 @@ async function retireSources(sources) {
 
 // The --source pass: exactly the named sources, which stop it on any conflict.
 async function sourcePass() {
-  if (!values.source?.length) throw new Error('Use --source <repository skill directory>... [--target <agent skills root>] [--link-mode junction|hardlink] [--prune] [--skip <skill>]... [--apply], --data-root <profile> [--status <file>] [--apply], or --status-check <file>');
+  if (!values.source?.length) throw new Error('Use --source <repository skill directory>... [--target <agent skills root>] [--link-mode junction|hardlink] [--prune] [--skip <skill>]... [--apply], --data-root <profile> [--status <file>] [--apply], --runner-root <runner folder> [--source <directory>]... [--keep <skill>]... [--retire-mirrors] [--apply], or --status-check <file>');
   if (!['junction', 'hardlink'].includes(values['link-mode'])) throw new Error('--link-mode accepts junction or hardlink');
   const junctionMode = values['link-mode'] === 'junction';
   if (values.prune && !junctionMode) throw new Error('--prune removes dangling directory links and needs --link-mode junction');
   const targets = (values.target ?? defaultTargets()).map(p => path.resolve(p));
-  const { skills, operations, conflicts } = await planLinks({ sources: values.source, targets, junctionMode, prune: values.prune, skip: values.skip ?? [] });
+  const names = new Set((await Promise.all(values.source.map(s => findSkills(path.resolve(s)).catch(() => [])))).flat().map(dir => lower(path.basename(dir))));
+  const { shipped, held, unread } = hostSkills(targets, names);
+  for (const host of unread) console.log(`The ${host} plugin list could not be read, so no skill its cache holds is linked there`);
+  const { skills, operations, conflicts } = await planLinks({ sources: values.source, targets, junctionMode, prune: values.prune, skip: values.skip ?? [], shipped, held, owned: values.source.map(s => path.resolve(s)) });
   if (conflicts.length) {
     console.error('Skill link conflict: ' + conflicts.join('\n'));
     process.exitCode = 1;
@@ -393,10 +543,33 @@ async function sourcePass() {
 
 const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many);
 
+// The runner task's pass on one machine. What cannot link is named line by line and the exit is 1, and everything else is done.
+async function runnerPass(root) {
+  const targets = (values.target ?? defaultTargets()).map(p => path.resolve(p));
+  const deployed = path.join(path.resolve(root), 'skill-src'), mirrors = [mirrorsOf(root)];
+  const keep = new Set((values.keep ?? []).map(lower));
+  const { shipped, held, unread } = hostSkills(targets);
+  // A skill the profile selects for this machine is linked by name whatever an unread list may hold.
+  for (const target of targets) held.set(target, new Set([...(held.get(target) ?? []), ...keep]));
+  const obsolete = (pointed, name) => values['retire-mirrors'] && !keep.has(lower(name)) && mirrorAt(pointed, name, mirrors) !== null;
+  const plan = await planLinks({ sources: values.source ?? [], targets, junctionMode: true, prune: values.prune, skip: values.skip ?? [], pruneRoots: [deployed], isolate: true,
+    shipped, held, owned: [deployed, ...skillRoots().map(r => r.dir)], takesOver: obsolete, obsolete });
+  const conflicts = [...plan.conflicts, ...unread.map(host => `the ${host} plugin list could not be read, so its duplicate skills were left as they are`)];
+  for (const op of plan.operations) {
+    if (!values.apply) { console.log(`would ${op.kind} ${op.directory}`); continue; }
+    try { await applyOne(op); } catch (e) { conflicts.push(`${op.directory}: ${e.message}`); }
+  }
+  for (const line of plan.kept) console.log('kept ' + line);
+  for (const line of conflicts) console.log('conflict ' + line);
+  console.log(`${conflicts.length ? 'FAIL' : 'PASS'}: ${plural(plan.skills.length, 'skill')}, ${plural(plan.operations.length, 'change')}, ${plural(conflicts.length, 'conflict')}`);
+  return conflicts.length ? 1 : 0;
+}
+
 // The profile pass the skill link task runs: the sources skill-sources.mjs finds, linked by junction with pruning; what it did is
 // written to --status, and it returns 1 on an alert or, without --apply, on a skill still without its link.
 async function profilePass(dataRoot) {
   const { discover, findSkills, skillFolders } = await import('./skill-sources.mjs');
+  const { localRunnerRoots } = await import('./runner-roots.mjs');
   const targets = (values.target ?? defaultTargets()).map(p => path.resolve(p));
   let manifest;
   try { manifest = JSON.parse(readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8').replace(/^\uFEFF/, '')); } catch (e) { console.error(`Cannot read the profile manifest in ${dataRoot}: ${e.message}`); return 2; }
@@ -405,7 +578,19 @@ async function profilePass(dataRoot) {
   const pruneRoots = await Promise.all(found.roots.map(r => fs.realpath(r).catch(() => r)));
   const excludedSkills = new Set(found.excluded.filter(x => x.reason.trim()).flatMap(x =>
     x.checkouts.flatMap(checkout => skillFolders(checkout).flatMap(findSkills))).map(linkKey));
-  const plan = await planLinks({ sources: found.linked.flatMap(l => l.sources), targets, junctionMode: true, prune: true, skip: found.collisions, pruneRoots, excludedSkills, isolate: true });
+  const deployed = localRunnerRoots(manifest.skillLinks?.runners).map(root => path.join(path.resolve(root), 'skill-src'));
+  const mirrors = deployed.map(dir => path.join(dir, '_plugins')).filter(existsSync);
+  const { plugins, shipped, held, unread } = hostSkills(targets);
+  for (const host of unread) alerts.push({ kind: 'plugins', skill: host, message: `the ${host} plugin list could not be read, so its duplicate skills were left as they are` });
+  const borrowed = await planMirrors({ targets, mirrors, plugins, shipped, held, unread });
+  const checkouts = found.linked.flatMap(l => [l.checkout, ...(l.siblings ?? [])]);
+  const siblingsOf = new Map(await Promise.all(found.linked.flatMap(l => l.sources.map(async s => [await fs.realpath(s).catch(() => s), l.siblings ?? []]))));
+  // A link another checkout of this source's repository served, or a plugin copy no host's plugin stands behind, is this source's to take.
+  const takesOver = (pointed, name, source) => lower(path.basename(pointed)) === lower(name) && (within(pointed, siblingsOf.get(source) ?? []) || mirrorAt(pointed, name, mirrors) !== null);
+  const plan = await planLinks({ sources: found.linked.flatMap(l => l.sources), targets, junctionMode: true, prune: true, skip: found.collisions, pruneRoots: [...pruneRoots, ...deployed], excludedSkills, isolate: true,
+    shipped, held, owned: [...deployed, ...checkouts, ...skillRoots().map(r => r.dir)], takesOver });
+  plan.operations.unshift(...borrowed.operations);
+  plan.kept.push(...borrowed.kept);
   for (const message of plan.conflicts) alerts.push({ kind: 'unlinked', message });
   const where = found.mode === 'discover' ? 'under ' + found.roots.join(', ') : 'listed in skillLinks.sources';
   const skills = found.linked.reduce((n, l) => n + l.count, 0);
@@ -414,7 +599,7 @@ async function profilePass(dataRoot) {
   for (const x of found.excluded) console.log(`excluded ${x.repository}: ${x.reason || 'no reason given'}`);
   for (const k of found.skipped) console.log(`skipped ${k.checkout}: ${k.cause}`);
   console.log(`${plan.skills.length} skills; ${plan.operations.length} repairs; link=junction; mode=${values.apply ? 'apply' : 'audit'}`);
-  const pending = values.apply ? 0 : plan.operations.filter(op => ['junction', 'relink', 'exclude'].includes(op.kind)).length;
+  const pending = values.apply ? 0 : plan.operations.filter(op => ['junction', 'relink', 'exclude', 'retire', 'mirror'].includes(op.kind)).length;
   if (values.apply) {
     // One link that cannot be made is an alert; every other operation still runs.
     for (const op of plan.operations) {
@@ -423,11 +608,25 @@ async function profilePass(dataRoot) {
     for (const { skill } of plan.skills) {
       for (const target of targets) {
         const at = path.join(target, path.basename(skill));
+        if (shipped.get(target)?.has(lower(path.basename(skill))) || held.get(target)?.has(lower(path.basename(skill)))) continue;
         const there = await fs.realpath(at).then(r => r === skill, () => false);
         if (!there && !alerts.some(a => a.message.includes(at))) alerts.push({ kind: 'unlinked', message: `${path.basename(skill)} from ${skill} has no link at ${at}` });
       }
     }
-  } else for (const op of plan.operations) console.log((op.kind === 'prune' || op.kind === 'exclude' ? 'would prune ' : 'would link ') + op.directory);
+  } else for (const op of plan.operations) console.log((['prune', 'exclude', 'retire'].includes(op.kind) ? 'would prune ' : 'would link ') + op.directory);
+  // Copies go last, listed one line each, once no link needs them.
+  for (const copy of await unlinkedCopies(targets, mirrors)) {
+    console.log((values.apply ? 'removing' : 'would remove') + ' the plugin copy no skill folder links: ' + copy);
+    if (values.apply) try { await removeTree(copy); } catch (e) { alerts.push({ kind: 'copy', skill: path.basename(copy), message: `${copy} could not be removed: ${e.message}` }); }
+  }
+  for (const line of plan.kept) console.log('kept ' + line);
+  if (values.apply && values.status) {
+    const beside = path.dirname(path.resolve(values.status));
+    try {
+      writeAlarms({ manifest, home: os.homedir(), source: 'agenv-skill-links', log: path.join(beside, 'skill-links.log'), faults: alerts.map(a => ({ id: a.repository || a.skill ? alarmId(a.kind, a.repository ?? a.skill) : wordsId(a.kind, a.message), summary: a.message })) });
+      omoShimAlarm(manifest, path.join(beside, 'omo-shims.log'));
+    } catch (e) { alerts.push({ kind: 'alarms', message: e.message }); }
+  }
   for (const a of alerts) console.log(`alert ${a.kind}: ${a.message}`);
   if (values.status) {
     const status = {
@@ -439,6 +638,7 @@ async function profilePass(dataRoot) {
       excluded: found.excluded,
       skipped: found.skipped,
       alerts,
+      kept: plan.kept,
       pending,
     };
     mkdirSync(path.dirname(path.resolve(values.status)), { recursive: true });
@@ -450,6 +650,15 @@ async function profilePass(dataRoot) {
   if (pending) { console.log(`AUDIT: ${plural(pending, 'skill link change')}; run again with --apply`); return 1; }
   console.log(values.apply ? 'PASS: every skill of every source resolves to its checkout in every target' : 'PASS: every skill of every source is linked');
   return 0;
+}
+
+// The omo shim task is a PowerShell function that knows no profile, so this pass, which runs beside it every hour, lists its last run:
+// anything but its closing count in the log is a failure, and a log that stopped moving leaves the list late.
+function omoShimAlarm(manifest, log) {
+  if (!existsSync(log)) return;
+  const said = readFileSync(log, 'utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/).at(-1) ?? '';
+  const faults = /^OmoShims Apply: \d+ shim/.test(said) ? [] : [{ id: 'omo-shims', summary: 'the omo shim task failed: ' + (said || 'it wrote nothing').slice(0, 200) }];
+  writeAlarms({ manifest, home: os.homedir(), source: 'agenv-omo-shims', log, faults, at: statSync(log).mtimeMs });
 }
 
 // One line from a status the profile pass wrote: 0 when it is clean, 1 on an alert or a status older than two hours (the task
@@ -470,4 +679,5 @@ function statusCheck(file) {
 if (values['status-check']) process.exitCode = statusCheck(values['status-check']);
 else if (values['data-root']) process.exitCode = await profilePass(values['data-root']);
 else if (values['retire-source']) await retireSources(values['retire-source']);
+else if (values['runner-root']) process.exitCode = await runnerPass(values['runner-root']);
 else await sourcePass();

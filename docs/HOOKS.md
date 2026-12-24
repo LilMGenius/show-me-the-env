@@ -67,7 +67,7 @@ src/hooks/hosts.mjs    Claude and Codex descriptors and plugin enumeration
 src/hooks/stale.mjs    restores a plugin version an open session still runs from (CASE-35, 36, 38, 39)
 src/hooks/retention.mjs, watch.mjs, watch-install.mjs   the resident watcher (CASE-40, 41, 43)
 src/hooks/processes.mjs which processes can still run from a retired version (CASE-51)
-src/hooks/skills.mjs   links a skill folder an open session listed and lost (CASE-37)
+src/hooks/skills.mjs   links a skill folder an open session listed and lost (CASE-37), unless a plugin ships it (CASE-52)
 src/hooks/env.mjs      functional interpreter probes, encoding-safe file IO
 src/hooks/retired.mjs  the one module that names what earlier releases called things (CASE-42)
 src/commands/hook-watch.mjs   registers the scheduled watcher task

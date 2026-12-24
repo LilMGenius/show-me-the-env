@@ -13,11 +13,19 @@
 // ship is an alert, and neither links it. A profile with skillLinks.sources and no discover keeps its list, read as before and asked
 // nothing of GitHub.
 //
+// A source this machine holds a deployment of (<runner root>/skill-src/<name>, a worktree of <runner root>/<name>.git) stays a source
+// once its checkout under a root is gone or ships no skill any more: the deployment's own origin, which the runner task records, says
+// which repository it is. Without that, on 2026-12-24 five deployments had no checkout left to be published from, a sixth kept
+// serving a skill its repository had deleted a week before, and nothing said so.
+//
 // Node builtins only: the skill link and runner tasks run installed copies of their scripts with this file beside them.
 import { execFile, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import { findSkills } from './plugin-skills.mjs';
 import { localRunnerRoots } from './runner-roots.mjs';
+
+export { findSkills };
 
 export const CAUSES = Object.freeze({
   local: 'local worktree',
@@ -33,15 +41,6 @@ const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 const here = (p) => { try { lstatSync(p); return true; } catch { return false; } };
 const within = (parent, child) => { const rel = path.relative(parent, child); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
 export const expandHome = (p, home) => path.resolve(String(p).replaceAll('{HOME}', home));
-
-// The skill folders under a source by the rule scripts/link-skills.mjs follows: a folder holding SKILL.md is a skill and is not
-// descended into, and folders starting with a dot and node_modules are skipped. A folder that is not there holds none.
-export function findSkills(dir) {
-  if (here(path.join(dir, 'SKILL.md'))) return [dir];
-  let entries;
-  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return []; }
-  return entries.filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules').sort(byName).flatMap((e) => findSkills(path.join(dir, e.name)));
-}
 
 // A JSON file a host reads, or null when it is not there; a file that is there and cannot be parsed is reported to problem.
 function hostJson(file, problem) {
@@ -85,23 +84,26 @@ function originOf(dir, env) {
 // A live skill can have a published worktree beside an editable checkout, or the managed worktree of a receiver.
 // Only use an actual linked worktree of the expected repository. Neither stale desktop edits nor an unrelated
 // folder of the same name should become the runtime. Publication still reads the upstream checkout's origin/main.
+function linked(dir, common) {
+  try {
+    const gitFile = path.join(dir, '.git');
+    if (!lstatSync(gitFile, { throwIfNoEntry: false })?.isFile()) return null;
+    const line = readFileSync(gitFile, 'utf8').trim();
+    if (!line.startsWith('gitdir: ')) return null;
+    const gitDir = path.resolve(dir, line.slice(8));
+    const expected = realpathSync.native(path.join(common, 'worktrees'));
+    if (path.relative(expected, realpathSync.native(path.dirname(gitDir))) !== '' || !existsSync(path.join(gitDir, 'HEAD'))) return null;
+    return realpathSync.native(dir);
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+    throw error;
+  }
+}
+
+const manyDeployments = (name, checkouts) => ({ kind: 'ambiguous', checkouts, message: name + ' has multiple local deployments. Set skillLinks.runners.localRoot to select one.' });
+
 function runtimeCheckout(checkout, roots, alerts) {
   const name = path.basename(checkout);
-  const linked = (dir, common) => {
-    try {
-      const gitFile = path.join(dir, '.git');
-      if (!lstatSync(gitFile, { throwIfNoEntry: false })?.isFile()) return null;
-      const line = readFileSync(gitFile, 'utf8').trim();
-      if (!line.startsWith('gitdir: ')) return null;
-      const gitDir = path.resolve(dir, line.slice(8));
-      const expected = realpathSync.native(path.join(common, 'worktrees'));
-      if (path.relative(expected, realpathSync.native(path.dirname(gitDir))) !== '' || !existsSync(path.join(gitDir, 'HEAD'))) return null;
-      return realpathSync.native(dir);
-    } catch (error) {
-      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
-      throw error;
-    }
-  };
   const deployments = new Map();
   for (const root of roots) {
     const dir = path.join(root, 'skill-src', name);
@@ -109,7 +111,7 @@ function runtimeCheckout(checkout, roots, alerts) {
     if (identity && !deployments.has(identity)) deployments.set(identity, dir);
   }
   if (deployments.size > 1) {
-    alerts.push({ kind: 'ambiguous', checkouts: [...deployments.values()], message: name + ' has multiple local deployments. Set skillLinks.runners.localRoot to select one.' });
+    alerts.push(manyDeployments(name, [...deployments.values()]));
     return null;
   }
   if (deployments.size) return deployments.values().next().value;
@@ -117,11 +119,25 @@ function runtimeCheckout(checkout, roots, alerts) {
   return linked(published, path.join(checkout, '.git')) ? published : checkout;
 }
 
+// Each source this machine's runner folders hold as a worktree of the bare repository beside it, as { dir, name }, one reached through
+// two configured roots once.
+function deployments(roots) {
+  const seen = new Set();
+  return roots.flatMap((root) => {
+    let entries;
+    try { entries = readdirSync(path.join(root, 'skill-src'), { withFileTypes: true }); } catch { return []; }
+    return entries.filter((e) => e.isDirectory() && !e.name.startsWith('_')).sort(byName)
+      .map((e) => ({ dir: path.join(root, 'skill-src', e.name), name: e.name }))
+      .filter(({ dir, name }) => { const identity = linked(dir, path.join(root, name + '.git')); return identity && !seen.has(identity) && seen.add(identity); });
+  });
+}
+
 // The local half of discovery: the candidate checkout of each repository under the roots, what was skipped or excluded on the way,
 // and the alerts that need no GitHub read. It never calls GitHub, so a scope resolves from it on a machine image with no GitHub access.
 export function scan({ skillLinks = {}, home, env = process.env, publishing = false }) {
   const d = skillLinks.discover ?? {};
-  const localRoots = publishing ? [] : localRunnerRoots(skillLinks.runners);
+  const deployRoots = localRunnerRoots(skillLinks.runners);
+  const localRoots = publishing ? [] : deployRoots;
   const roots = (d.roots ?? []).map((r) => expandHome(r, home));
   const owners = new Set((d.owners ?? []).map(lower));
   const prefer = new Map(Object.entries(d.prefer ?? {}).map(([k, v]) => [lower(k), lower(v)]));
@@ -133,25 +149,61 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
   for (const [name, reason] of exclude) if (typeof reason !== 'string' || !reason.trim()) alerts.push({ kind: 'exclude-reason', repository: name, message: 'skillLinks.exclude names ' + name + ' without a reason; write why its skills stay off' });
   const excludedAs = (owner, name) => exclude.find(([k]) => lower(k) === lower(name) || lower(k) === lower(owner + '/' + name));
   const groups = new Map();
+  const shipping = (checkout) => {
+    const problems = [];
+    const found = skillFolders(checkout, (message) => problems.push(message)).map((dir) => ({ dir, skills: findSkills(dir) })).filter((f) => f.skills.length);
+    return found.length ? { sources: found.map((f) => f.dir), skills: found.flatMap((f) => f.skills), problems } : null;
+  };
+  // What each folder name under the roots is a checkout of, a checkout that ships no skill included.
+  const origins = new Map();
+  // The names whose deployments already raised an alert, so none of them is chosen further down.
+  const undecided = new Set();
   for (const root of roots) {
     let entries;
     try { entries = readdirSync(root, { withFileTypes: true }); } catch { alerts.push({ kind: 'root', message: 'the discover root ' + root + ' is not here, so nothing under it is linked' }); continue; }
     for (const e of entries.filter((x) => x.isDirectory()).sort(byName)) {
-      let checkout = path.join(root, e.name);
+      const editable = path.join(root, e.name);
+      let checkout = editable;
       if (!here(path.join(checkout, '.git'))) continue;
       if (lower(e.name).endsWith('.local')) { skipped.push({ checkout, cause: CAUSES.local }); continue; }
       const repo = gitHubRepo(originOf(checkout, env));
       if (!repo || !owners.has(lower(repo.owner))) { skipped.push({ checkout, cause: CAUSES.owner, ...(repo ? { repository: repo.owner + '/' + repo.name } : {}) }); continue; }
       const repository = repo.owner + '/' + repo.name;
+      origins.set(lower(e.name), repo);
       checkout = runtimeCheckout(checkout, localRoots, alerts);
-      if (!checkout) continue;
-      const problems = [];
-      const shipping = skillFolders(checkout, (message) => problems.push(message)).map((dir) => ({ dir, skills: findSkills(dir) })).filter((f) => f.skills.length);
-      if (!shipping.length) { skipped.push({ checkout, cause: CAUSES.none, repository }); continue; }
+      if (!checkout) { undecided.add(lower(e.name)); continue; }
+      const ships = shipping(checkout);
+      if (!ships) { skipped.push({ checkout, cause: CAUSES.none, repository }); continue; }
       const key = lower(repository);
       if (!groups.has(key)) groups.set(key, { ...repo, repository, checkouts: [] });
-      groups.get(key).checkouts.push({ checkout, folder: e.name, sources: shipping.map((f) => f.dir), skills: shipping.flatMap((f) => f.skills), problems });
+      groups.get(key).checkouts.push({ checkout, editable, folder: e.name, ...ships });
     }
+  }
+  const served = new Set([...groups.values()].flatMap((g) => g.checkouts.map((c) => lower(path.basename(c.checkout)))));
+  // A sparse deployment made before its marketplace file came along names no plugin folder; what it holds is what was published to it.
+  const holding = (dir) => {
+    const skills = findSkills(dir).filter((skill) => skill !== dir);
+    return skills.length ? { sources: [...new Set(skills.map((skill) => path.dirname(skill)))], skills, problems: [] } : null;
+  };
+  const deployed = deployments(deployRoots);
+  for (const { dir, name } of deployed) {
+    if (served.has(lower(name)) || undecided.has(lower(name))) continue;
+    if (deployed.some((d) => d.dir !== dir && lower(d.name) === lower(name))) {
+      undecided.add(lower(name));
+      alerts.push(manyDeployments(name, deployed.filter((d) => lower(d.name) === lower(name)).map((d) => d.dir)));
+      continue;
+    }
+    const ships = shipping(dir) ?? holding(dir);
+    if (!ships) continue;
+    const recorded = gitHubRepo(originOf(dir, env)), repo = recorded ?? origins.get(lower(name));
+    if (!repo || !owners.has(lower(repo.owner))) {
+      alerts.push({ kind: 'unpublished', checkout: dir, message: name + ' is deployed at ' + dir + ' and no checkout under ' + roots.join(', ') + ' publishes it, so its skills stay at the commit it holds; '
+        + (repo ? repo.owner + ' is not one of the owners' : 'record its repository with git -C "' + dir + '" remote add origin <url>, or remove the deployment') });
+      continue;
+    }
+    const repository = repo.owner + '/' + repo.name, key = lower(repository);
+    if (groups.has(key)) { skipped.push({ checkout: dir, cause: CAUSES.other, repository }); continue; }
+    groups.set(key, { ...repo, repository, checkouts: [{ checkout: dir, editable: dir, folder: name, ...ships, ...(recorded ? {} : { origin: 'https://github.com/' + repository + '.git' }) }] });
   }
   const candidates = [];
   for (const g of groups.values()) {
@@ -164,7 +216,9 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
       continue;
     }
     for (const c of g.checkouts) if (c !== chosen) skipped.push({ checkout: c.checkout, cause: CAUSES.other, repository: g.repository, servedBy: chosen.checkout });
-    candidates.push({ repository: g.repository, owner: g.owner, name: g.name, checkout: chosen.checkout, sources: chosen.sources, skills: chosen.skills, problems: chosen.problems });
+    // The other checkouts of the same repository: a link into one of them is this source's own link, made while that one served it.
+    const siblings = [...new Set(g.checkouts.flatMap((c) => [c.editable, c.checkout]))].filter((dir) => dir !== chosen.checkout);
+    candidates.push({ repository: g.repository, owner: g.owner, name: g.name, checkout: chosen.checkout, siblings, sources: chosen.sources, skills: chosen.skills, problems: chosen.problems, ...(chosen.origin ? { origin: chosen.origin } : {}) });
   }
   return { roots, candidates, excluded, skipped, alerts };
 }

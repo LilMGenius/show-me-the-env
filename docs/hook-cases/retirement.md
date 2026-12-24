@@ -1,6 +1,6 @@
 # Retirement
 
-What hook repair takes away, or refuses to bring back: a plugin version nothing can still run from. What it restores is [plugin cache recovery](./plugin-cache-recovery.md).
+What hook repair takes away, or refuses to bring back: a plugin version nothing can still run from, and a skill a plugin already ships. What it restores is [plugin cache recovery](./plugin-cache-recovery.md).
 
 ## CASE-51: a plugin version was kept a week after the last session that could run from it had ended
 - **Symptom**: old versions of a plugin pile up in the Codex cache, each one a whole copy, and every tool that reads the cache reads all of them. Measured 2026-12-24 (KST): a machine restarted at 15:58 still held 12 earlier versions of one plugin and 13 of another at 22:00, all replaced before the restart, and when an update removed them at 22:03 the watcher copied every one back over the next 75 seconds.
@@ -11,3 +11,10 @@ What hook repair takes away, or refuses to bring back: a plugin version nothing 
 - **Limit**: a path a resumed session's history holds from an earlier command still names the old version, and running it again fails. A host process that stays up for days, such as the app-server daemon, keeps every version it lived through. Claude Code's own cache folders are its to delete.
 - **Regression gate**: a version goes at the first pass after a restart and the next pass changes nothing; a worker named on a command line, a process working in the folder and an unreadable process table each keep it whole; a session started during the scan counts; the helpers alone hold nothing; a copy left by an uninstalled plugin goes too.
 - **Note**: no issue type; the log says `removed <plugin>/<version>, a retired root no running process could still use`.
+
+## CASE-52: a skill a plugin ships came back as a loose link
+- **Symptom**: a host lists one skill twice, as `<skill>` and as `<plugin>:<skill>`, and the loose one is an older copy. Removed by hand, it is back within the hour or at the next session. Measured 2026-12-24: nine names stood twice in Codex and one in Claude Code, among them `~/.agents/skills/browser`, a link the CASE-37 repair had made into `~/.claude/skills`.
+- **Root cause**: three writers of links, and none asked every host. The CASE-37 repair asked Codex's plugins and not Claude Code's. The link task and the runner task asked neither, so a source that ships a skill under a plugin's name was linked beside it, and a plugin copy linked before the plugin was installed stayed.
+- **Fix**: `scripts/plugin-skills.mjs` is the one reader of what a host's enabled plugins ship. The repair forgets a missing loose path whose name an enabled plugin of that host ships, for both hosts, and defers when the list cannot be read. The tasks link no such name for that host and retire the links they made ([One owner for each name](../SKILL-LINKS.md#one-owner-for-each-name)). The installed watcher carries the module with it (`src/commands/hook-watch-version.mjs`).
+- **Limit**: a real folder of the same name is somebody's work or another installer's, so it stays and `scripts/skill-twins.mjs` names it.
+- **Regression gate**: a loose skill an enabled Claude Code plugin ships stays gone and one a disabled plugin ships comes back (`test/hooks/run.mjs`); `test/skill-ownership.test.mjs` runs the link task over both hosts.

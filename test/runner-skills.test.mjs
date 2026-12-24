@@ -346,7 +346,8 @@ test('a refreshing publisher catches up to another publisher without changing it
   const unreachable = run(args, env);
   assert.equal(unreachable.status, 1, unreachable.stdout + unreachable.stderr);
   assert.match(unreachable.stdout, /FAIL fetch publisher/);
-  assert.match(unreachable.stdout, /end source refresh failed; no runner updated/);
+  assert.match(unreachable.stdout, /end 1 failed/);
+  assert.equal(readFileSync(path.join(linkedTo('one'), 'SKILL.md'), 'utf8'), 'new upstream skill bytes', 'the source keeps the commit and the link it has');
   assert.equal(git(path.join(root, 'publisher.git'), 'rev-parse', 'refs/skills/main').stdout.trim(), fresh);
 });
 

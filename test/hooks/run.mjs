@@ -791,6 +791,7 @@ function stageEngine(sb, host, version, { plugin = 'show-me-the-env/agenv' } = {
   const [cache, manifest] = CACHE_OF[host];
   const root = join(sb.home, cache, plugin, version);
   for (const part of ['src/hooks', 'hook-dispatch']) cpSync(join(REPO, part), join(root, part), { recursive: true });
+  cpSync(join(REPO, 'scripts/plugin-skills.mjs'), join(root, 'scripts/plugin-skills.mjs'));
   mkdirSync(join(root, manifest), { recursive: true });
   writeFileSync(join(root, manifest, 'plugin.json'), JSON.stringify({ name: plugin.split('/')[1], version }));
   return root;
@@ -1213,6 +1214,28 @@ test('CASE-37: Codex defers a missing skill repair when the plugin list could no
   sb.breakCodex();
   sb.run('heal', 'codex', '--changed-only');
   assert(!existsSync(loose), 'an unread catalogue cannot prove no plugin provides the skill');
+});
+
+// Claude Code lists a skill of an enabled plugin and a loose one of the same name as two, as Codex does (CASE-37 asked only Codex).
+test('CASE-52: an enabled Claude Code plugin prevents a retired loose skill from coming back, and a disabled one does not', (sb) => {
+  const plugin = sb.install('shScript', 'skill-owner');
+  writeSkill(join(plugin, 'skills/moved'), 'moved');
+  const loose = join(sb.home, '.claude/skills/moved');
+  writeSkill(loose, 'moved');
+  writeSkill(join(sb.home, '.agents/skills/moved'), 'moved');
+  const enable = (on) => writeFileSync(sb.settingsFile, JSON.stringify({ enabledPlugins: { 'skill-owner@test': on } }));
+  enable(true);
+  sb.run('heal', 'claude');
+  rmSync(loose, { recursive: true });
+  sb.run('heal', 'claude', '--changed-only');
+  assert(!existsSync(loose), 'the enabled plugin already ships it, so a link would list it twice');
+
+  enable(false);
+  writeSkill(loose, 'moved');
+  sb.run('heal', 'claude');
+  rmSync(loose, { recursive: true });
+  sb.run('heal', 'claude', '--changed-only');
+  assert(existsSync(join(loose, 'SKILL.md')), 'a disabled plugin lists nothing, so the session gets its skill back');
 });
 
 

@@ -17,10 +17,14 @@
 // --refresh does the same for a listed or explicit source. --dry-run uses the refs already on disk. A host
 // named local runs every step on this machine instead of over ssh (ignored-sync reads the name the same way), so a sync can be tried
 // against a folder of its own.
-// Exit 0 when every host links every expected skill, 1 when one does not, 2 on a usage error. Each run ends with an end line.
+// Each source and each skill stands alone: one that cannot be fetched, pushed, moved or linked is named with its reason, the paths of
+// the edits in its way included, and left as it is, while the rest goes on. A skill an enabled plugin of the host ships is linked by
+// nothing here, and a link of these tasks under its name is taken away. A host that does not answer is AWAY, which is no failure.
+// Exit 0 when every host that answered links every expected skill, 1 when one does not, 2 on a usage error. Each run ends with an end
+// line, and a run over the profile's own runners lists what failed where the profile's skillLinks.alarms says (scripts/task-alarms.mjs).
 //   node scripts/runner-skills.mjs --log-check <log> [--data-root <profile>]
 // reads the last run the task wrote to <log> against the profile's skillLinks.runners: it exits 0 when that run ended within two
-// hours and every runner it names has its PASS line and one for each install, as does local for each install, and 1 naming the
+// hours and every runner that answered has its PASS line and one for each install, as does local for each install, and 1 naming the
 // machine and the FAIL or missing line otherwise, so a machine whose install failed, or that no run reached, is reported where
 // verification reads it.
 import { execFile, spawnSync } from 'node:child_process';
@@ -29,7 +33,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import { runnerRoots } from './runner-roots.mjs';
+import { awayReason, runnerRoots } from './runner-roots.mjs';
+import { encodePlan, readResults } from './runner-sources.mjs';
+import { alarmId, wordsId, writeAlarms } from './task-alarms.mjs';
 
 const USAGE = 'usage: node scripts/runner-skills.mjs --host <ssh alias>... [--root <runner folder>] [--source <checkout>/skills ... | --no-sources] [--exclude <checkout>]... [--plugin <plugin>/<skill>]... [--install <source>=<script>]... [--data-root <profile>] [--refresh] [--dry-run], or --log-check <log> [--data-root <profile>]';
 let values;
@@ -68,25 +74,28 @@ function logCheck(file) {
   const timed = lines.map((l) => stamp.exec(l)).filter(Boolean).map((m) => ({ at: Date.parse(m[1].replace(' ', 'T') + '+09:00'), text: m[2] }));
   const refusal = lines.filter((l) => !stamp.test(l)).at(-1);
   const problems = [];
+  const gone = new Set();
   if (!timed.length) problems.push('the last run wrote no line of its own' + (refusal ? ': ' + refusal : ''));
   else {
     const hours = (Date.now() - timed[0].at) / 3_600_000;
     if (hours > 2) problems.push('the last run is ' + hours.toFixed(1) + ' hours old: the agenv-runner-skills task stopped');
     if (!timed.some((l) => /^end /.test(l.text))) problems.push('the last run has no end line, so it was cut off' + (refusal ? ': ' + refusal : ''));
-    if (timed.at(-1)?.text !== 'end every runner passed') problems.push('the last run did not finish successfully');
+    if (!/^end every runner( that answered)? passed/.test(timed.at(-1)?.text ?? '')) problems.push('the last run did not finish successfully');
   }
   // The machine that runs the task installs from its own checkouts in the same run and writes the host local, unless the profile
   // names local as a runner, which already reads its install lines.
   const machines = installs.length && !hosts.some(isLocal) ? [...hosts, 'local'] : hosts;
   for (const host of machines) {
     const own = timed.filter((l) => l.text.startsWith(host + ' ')).map((l) => l.text);
+    if (own.some((l) => l.startsWith(host + ' AWAY '))) { gone.add(host); continue; }
     if (!own.length && (hosts.includes(host) || !timed.length)) { if (timed.length) problems.push(host + ': no result in the last run'); continue; }
     for (const f of own.filter((l) => l.startsWith(host + ' FAIL'))) problems.push(f);
     if (hosts.includes(host) && !own.some((l) => /^\S+ (PASS|FAIL) ~\//.test(l))) problems.push(host + ': no skill folder result');
     for (const name of installs) if (!own.some((l) => new RegExp('^\\S+ (PASS|FAIL) install ' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' ').test(l))) problems.push(host + ': no install ' + name + ' result');
   }
   if (problems.length) { console.log(problems.join('\n')); return 1; }
-  console.log(hosts.length + ' runner' + (hosts.length === 1 ? '' : 's') + ' linked every expected skill' + (installs.length ? ' and passed install ' + installs.join(', ') + ', this machine included,' : '') + ' in the run of ' + new Date(timed[0].at).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }));
+  const here = hosts.length - gone.size;
+  console.log(here + ' runner' + (here === 1 ? '' : 's') + ' linked every expected skill' + (installs.length ? ' and passed install ' + installs.join(', ') + ', this machine included,' : '') + ' in the run of ' + new Date(timed[0].at).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }) + (gone.size ? '; away: ' + [...gone].join(', ') : ''));
   return 0;
 }
 if (values['log-check']) process.exit(logCheck(values['log-check']));
@@ -105,6 +114,7 @@ async function profileSources() {
   const kept = found.linked.filter((l) => !(values.exclude ?? []).some((x) => x === path.basename(l.checkout) || x.toLowerCase() === l.name.toLowerCase()));
   return {
     sources: kept.flatMap((l) => l.sources),
+    unrecorded: kept.filter((l) => l.origin).map((l) => ({ checkout: l.checkout, origin: l.origin })),
     retired: found.excluded.filter((item) => item.reason.trim()).flatMap((item) => item.checkouts.flatMap((checkout) =>
       skillFolders(checkout).map((folder) => path.relative(path.dirname(checkout), folder).replaceAll('\\', '/')))),
     discovered: true,
@@ -115,6 +125,7 @@ async function profileSources() {
   };
 }
 const git = (args, timeout = 1800000) => spawnSync('git', args, { encoding: 'utf8', windowsHide: true, timeout });
+const recordOrigin = (dir, url) => { if (url && git(['-C', dir, 'config', '--get', 'remote.origin.url']).status === 1) git(['-C', dir, 'remote', 'add', 'origin', url]); };
 const excluded = new Set(values.exclude ?? []);
 // A source's checkout is its git top level, and its path inside that checkout is what a runner checks out and links, so a source
 // deeper than <checkout>/skills (one skill folder of a nested plugin) is planned under its own repository, not its parent folder.
@@ -132,7 +143,13 @@ for (const { repo, sub } of sources) subsOf.set(repo, [...new Set([...(subsOf.ge
 const oddSub = [...subsOf.values()].flat().find((s) => !/^[\w./-]+$/.test(s) || s.split('/').includes('..'));
 if (oddSub !== undefined) { console.error('a skill folder path the runner checkout cannot take: ' + oddSub); process.exit(2); }
 const say = (...a) => console.log(new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }) + ' ' + a.join(' '));
+// What this run could not do, each said as a FAIL line where it happened, and the hosts that did not answer.
+const faults = [], away = [];
+const fault = (id, said) => { faults.push({ id: alarmId(id), summary: said.replace(' FAIL ', ': ') }); say(said); };
+// The sources no commit could be read for, by checkout name: they stay on every host at the commit they hold.
+const unpublished = new Map();
 const fresh = new Map();
+if (!values['dry-run']) for (const { checkout, origin } of fromProfile?.unrecorded ?? []) recordOrigin(checkout, origin);
 if ((fromProfile?.discovered || values.refresh) && !values['dry-run']) {
   const exec = promisify(execFile);
   const opts = { encoding: 'utf8', windowsHide: true, timeout: 30000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } };
@@ -149,26 +166,26 @@ if ((fromProfile?.discovered || values.refresh) && !values['dry-run']) {
     }
   }));
   const failures = refreshed.flatMap((result, i) => result.status === 'rejected' ? [[repos[i], result.reason]] : []);
-  for (const [repo, error] of failures) say('FAIL fetch', path.basename(repo), error.stderr?.trim().split(/\r?\n/)[0] || error.message);
-  if (failures.length) {
-    say('end source refresh failed; no runner updated');
-    process.exit(1);
-  }
+  for (const [repo, error] of failures) unpublished.set(path.basename(repo), error.stderr?.trim().split(/\r?\n/)[0] || error.message);
 }
-const plan = [...subsOf].map(([repo, subs]) => {
+const planned = [...subsOf].filter(([repo]) => !unpublished.has(path.basename(repo))).map(([repo, subs]) => {
   const name = path.basename(repo);
   const sha = fresh.get(repo) ?? git(['-C', repo, 'rev-parse', '--verify', '--quiet', 'origin/main^{commit}']).stdout.trim();
-  const skills = sha ? git(['-C', repo, 'ls-tree', '-r', '--name-only', sha, '--', ...subs]).stdout.split('\n').filter((f) => f.endsWith('/SKILL.md')).map((f) => f.split('/').at(-2)) : [];
-  return { repo, name, subs, sha, skills };
+  const files = sha ? git(['-C', repo, 'ls-tree', '-r', '--name-only', sha, '--', ...subs]).stdout.split('\n').filter((f) => f.endsWith('/SKILL.md')) : [];
+  // linked is the folders that still hold a skill at this commit; one whose last skill was deleted is checked out and links nothing.
+  return { repo, name, subs, sha, skills: files.map((f) => f.split('/').at(-2)), linked: subs.filter((sub) => files.some((f) => f.startsWith(sub + '/'))) };
 });
-const unready = plan.filter((p) => !p.sha);
-if (unready.length) { console.error('no origin/main in ' + unready.map((p) => p.repo).join(', ') + '; fetch it first'); process.exit(2); }
+const unready = planned.filter((p) => !p.sha);
+if (unready.length && !fromProfile) { console.error('no origin/main in ' + unready.map((p) => p.repo).join(', ') + '; fetch it first'); process.exit(2); }
+for (const p of unready) unpublished.set(p.name, 'no origin/main in ' + p.repo);
+const plan = planned.filter((p) => p.sha);
 const shipped = plan.flatMap((p) => p.skills);
 // Each install: a planned source by its checkout's name and a script path inside it that the planned commit holds.
 const installs = (values.install ?? []).map((spec) => {
   const [name, script, ...rest] = spec.split('=');
   const source = plan.find((p) => p.name === name);
   if (rest.length || !name || !script || !/^[\w.-]+$/.test(name) || !/^[\w./-]+\.m?js$/.test(script) || script.split('/').includes('..')) { console.error('--install takes <source>=<script>, got ' + spec + '\n' + USAGE); process.exit(2); }
+  if (unpublished.has(name)) return { name, script };
   if (!source) { console.error('--install names ' + name + ', which is no planned source\n' + USAGE); process.exit(2); }
   if (git(['-C', source.repo, 'cat-file', '-e', source.sha + ':' + script]).status !== 0) { console.error('--install: ' + name + '@' + source.sha.slice(0, 9) + ' holds no ' + script); process.exit(2); }
   return { name, script };
@@ -215,8 +232,7 @@ function selection(specs) {
   }
   const toPlugins = [...new Set(shipped.filter((n) => selected.includes(n)))].sort();
   const skip = [...new Set([...twice, ...toPlugins])].sort();
-  const sourceSkills = [...new Set(shipped.filter((n) => !skip.includes(n)))].sort();
-  return { plugins, selected, toPlugins, skip, sourceSkills, expected: [...sourceSkills, ...selected] };
+  return { plugins, toPlugins, skip, expected: [...new Set(shipped.filter((n) => !skip.includes(n))), ...selected] };
 }
 const shared = selection(values.plugin ?? []);
 const byHost = new Map(hosts.map((host) => {
@@ -258,113 +274,87 @@ const send = (host, from, to) => {
     return 0;
   } catch { return 1; }
 };
-// Only an exact profile-driven discovery run can retire mirrors. A partial --source/--no-sources run or a manually narrowed
-// --plugin selection has not declared the complete desired set, so it must leave existing runner links alone.
-const reconcilePluginLinks = (host, root, onlyNames) => {
-  if (!authoritativePluginSelection || (onlyNames && !onlyNames.length)) return true;
-  const selected = byHost.get(host).selected.map((n) => "'" + n + "'").join(',');
-  const only = onlyNames ? onlyNames.map((n) => "'" + n + "'").join(',') : '';
-  const script = [
-    "$ErrorActionPreference = 'Stop'",
-    "$selected = @(" + selected + ")",
-    "$only = @(" + only + ")",
-    "$pluginRoot = [IO.Path]::GetFullPath('" + root + "/skill-src/_plugins')",
-    "$prefix = $pluginRoot.TrimEnd([char[]]@('\\','/')) + [IO.Path]::DirectorySeparatorChar",
-    "$skillRoot = Join-Path $HOME '" + skillRoot + "'",
-    "if (Test-Path -LiteralPath $skillRoot) { foreach ($link in Get-ChildItem -LiteralPath $skillRoot -Directory -Force) {",
-    "if ($selected -contains $link.Name -or ($only.Count -and $only -notcontains $link.Name) -or $link.LinkType -ne 'Junction') { continue }",
-    "$targets = @($link.Target); if ($targets.Count -ne 1) { continue }",
-    "try { $target = [IO.Path]::GetFullPath([string]$targets[0]) } catch { continue }",
-    "if (-not $target.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { continue }",
-    "$parts = $target.Substring($prefix.Length) -split '[\\\\/]'",
-    "if ($parts.Count -ne 2 -or $parts[0] -notmatch '^[A-Za-z0-9_.-]+-\\d[\\w.+-]*$' -or $parts[1] -ine $link.Name) { continue }",
-    "[IO.Directory]::Delete($link.FullName); 'retired obsolete plugin skill junction ' + $link.Name + ' -> ' + $target",
-    "} }",
-  ].join('; ');
-  const result = ps(host, script);
-  if (result.status !== 0) {
-    say(host, 'FAIL obsolete plugin link reconciliation', clean(result.stderr || result.stdout).slice(-300));
-    return false;
-  }
-  for (const line of clean(result.stdout).split(/\r?\n/).filter(Boolean)) say(host, line);
-  return true;
+// The files each runner runs from its own bin folder, sent when their bytes differ from the ones beside this script.
+const SENT = ['link-skills.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'task-alarms.mjs'].map((name) => {
+  const from = path.join(import.meta.dirname, name);
+  return { name, from, hash: createHash('sha256').update(fs.readFileSync(from)).digest('hex').toUpperCase() };
+});
+const lines = (s) => clean(s).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+const short = (sha) => (sha ? sha.slice(0, 9) : 'nothing');
+// The skill names a host's own enabled plugins list there. A list that cannot be read is said by the link pass, which leaves what it
+// cannot judge, so nothing is dropped here.
+const pluginNames = (host, root) => {
+  try { return new Set(JSON.parse(lines(ps(host, "node '" + root + "/bin/plugin-skills.mjs' --host codex").stdout).at(-1)).names); } catch { return new Set(); }
 };
-const linker = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'link-skills.mjs');
-const linkerHash = createHash('sha256').update(fs.readFileSync(linker)).digest('hex').toUpperCase();
-let failed = 0;
+for (const [name, reason] of unpublished) fault('source-' + name, 'FAIL fetch ' + name + ' ' + reason);
 for (const [host, root] of rootsByHost) {
-  const { plugins, sourceSkills, skip, expected } = byHost.get(host);
-  say(host, 'prepare', clean(ps(host, "New-Item -ItemType Directory -Force '" + root + "/bin','" + root + "/skill-src' | Out-Null; " + plan.map((p) => "if (-not (Test-Path '" + root + '/' + p.name + ".git')) { git init --bare -q '" + root + '/' + p.name + ".git'; 'created " + p.name + "' }").join('; ')).stdout).replace(/\r?\n/g, ' | ') || 'ready');
-  const linkerState = clean(ps(host, "if ((Test-Path '" + root + "/bin/link-skills.mjs') -and (Get-FileHash -Algorithm SHA256 '" + root + "/bin/link-skills.mjs').Hash -eq '" + linkerHash + "') { 'current' } else { 'stale' }").stdout);
-  if (linkerState !== 'current' && send(host, linker, root + '/bin/link-skills.mjs') !== 0) { say(host, 'FAIL linker copy'); failed++; continue; }
-  let sent = true;
+  const { plugins, skip } = byHost.get(host);
+  const fail = (what, ...said) => fault([what, host].join('-'), host + ' FAIL ' + said.join(' '));
+  if (!isLocal(host)) {
+    const reached = ps(host, "'here'", 60000), gone = awayReason(reached);
+    if (gone) { away.push({ host, reason: gone }); say(host, 'AWAY', gone + '; nothing was tried there'); continue; }
+    if (reached.status !== 0) { fail('reach', 'reach', clean(reached.stderr || reached.error?.message || 'ssh exited ' + reached.status).slice(-300)); continue; }
+  }
+  say(host, 'prepare', lines(ps(host, "New-Item -ItemType Directory -Force '" + root + "/bin','" + root + "/skill-src' | Out-Null; " + plan.map((p) => "if (-not (Test-Path '" + root + '/' + p.name + ".git')) { git init --bare -q '" + root + '/' + p.name + ".git'; 'created " + p.name + "' }").join('; ')).stdout).join(' | ') || 'ready');
+  const held = new Set(lines(ps(host, SENT.map((f) => "if ((Test-Path '" + root + '/bin/' + f.name + "') -and (Get-FileHash -Algorithm SHA256 '" + root + '/bin/' + f.name + "').Hash -eq '" + f.hash + "') { '" + f.name + "' }").join('; ')).stdout));
+  const unsent = SENT.filter((f) => !held.has(f.name) && send(host, f.from, root + '/bin/' + f.name) !== 0);
+  if (unsent.length) { fail('scripts', 'script copy', unsent.map((f) => f.name).join(', ')); continue; }
+
+  // One source that cannot move is named and stays as it is, with the links it has. Everything after it runs for the rest.
+  const unmoved = new Map();
+  const stays = (p, what, ...said) => { unmoved.set(p.name, said.join(' ')); fail('source-' + p.name, what, p.name, ...said); };
   for (const p of plan) {
     // A stale sender cannot move an active runner back to an ancestor of its installed main.
     const pushed = git(['-C', p.repo, 'push', '-q', ...(isLocal(host) ? [] : ['--receive-pack=git receive-pack']), (isLocal(host) ? '' : host + ':') + root + '/' + p.name + '.git', p.sha + ':refs/skills/main']);
-    if (pushed.status !== 0) { say(host, 'FAIL push', p.name, clean(pushed.stderr).slice(-300)); sent = false; }
+    if (pushed.status !== 0) stays(p, 'push', clean(pushed.stderr).slice(-300));
+    // The deployment here outlives the checkout it was published from, and its own origin then says what it is (scripts/skill-sources.mjs).
+    else if (isLocal(host)) recordOrigin(root + '/' + p.name + '.git', git(['-C', p.repo, 'config', '--get', 'remote.origin.url']).stdout.trim());
   }
-  if (!sent) { failed++; continue; }
   if (retired.length) {
     const flags = retired.map((dir) => " --retire-source '" + root + "/skill-src/" + dir + "'").join('');
     const result = ps(host, "node '" + root + "/bin/link-skills.mjs'" + flags + " --target (Join-Path $HOME '" + skillRoot + "') --apply; exit $LASTEXITCODE");
-    if (result.status !== 0) { say(host, 'FAIL excluded source reconciliation', clean(result.stderr || result.stdout).slice(-300)); failed++; continue; }
-    if (clean(result.stdout)) say(host, clean(result.stdout));
+    if (result.status !== 0) fail('excluded', 'excluded source reconciliation', clean(result.stderr || result.stdout).slice(-300));
+    else for (const line of lines(result.stdout)) say(host, line);
   }
-  if (plan.length) {
-    const checkout = ps(host, plan.map(({ name, subs, sha }) => {
-      const wt = root + '/skill-src/' + name;
-      const full = installs.some((p) => p.name === name);
-      const gitAt = "git -C '" + wt + "' ";
-      // Hosts derive the namespace from the plugin owning the linked skill, including nested plugins.
-      const folders = new Set(subs);
-      for (const sub of subs) {
-        for (let dir = path.posix.dirname(sub); ; dir = path.posix.dirname(dir)) {
-          folders.add(path.posix.join(dir, '.claude-plugin'));
-          folders.add(path.posix.join(dir, '.codex-plugin'));
-          if (dir === '.') break;
-        }
-      }
-      const layout = full ? 'sparse-checkout disable' : 'sparse-checkout set --cone ' + [...folders].join(' ');
-      return [
-        "$new = -not (Test-Path '" + wt + "/.git')",
-        "if ($new) { git -c core.symlinks=true --git-dir='" + root + '/' + name + ".git' worktree add -q --detach --no-checkout '" + wt + "' " + sha + "; if ($LASTEXITCODE) { exit 1 } }",
-        "if (-not $new) { $dirty = " + gitAt + "status --porcelain --untracked-files=no; if ($LASTEXITCODE -or $dirty) { throw 'Modified skill source: " + name + "' } }",
-        gitAt + layout + "; if ($LASTEXITCODE) { exit 1 }",
-        gitAt + "checkout -q --detach " + sha + "; if ($LASTEXITCODE) { exit 1 }",
-        "$head = " + gitAt + "rev-parse HEAD; if ($head -ne '" + sha + "') { exit 1 }",
-        "'" + name + " ' + $head",
-      ].join('; ');
-    }).join('; '));
-    const checked = clean(checkout.stdout).split(/\r?\n/);
-    const stale = plan.filter(p => !checked.includes(p.name + ' ' + p.sha));
-    if (checkout.status !== 0 || stale.length) {
-      say(host, 'FAIL checkout', stale.map(p => p.name).join(','), clean(checkout.stderr).slice(-250));
-      failed++; continue;
+  const moving = plan.filter((p) => !unmoved.has(p.name));
+  if (moving.length) {
+    const update = ps(host, "node '" + root + "/bin/runner-sources.mjs' " + encodePlan({ root, sources: moving.map(({ name, subs, sha }) => ({ name, subs, sha, full: installs.some((p) => p.name === name) })) }));
+    const results = new Map(readResults(update.stdout).map((r) => [r.name, r]));
+    for (const p of moving) {
+      const r = results.get(p.name) ?? { status: 'failed', reason: clean(update.stderr || update.stdout || update.error?.message).slice(-250) || 'no result came back' };
+      if (r.status === 'blocked') stays(p, 'source', 'was edited there and origin/main lacks the edit, so it stays at ' + short(r.head) + ': ' + r.paths.join(', '));
+      else if (r.status === 'failed') stays(p, 'checkout', 'stays at ' + short(r.head) + ': ' + r.reason);
+      else if (r.paths?.length) say(host, 'edited', p.name, 'holds edits origin/main lacks, which will stop its next update: ' + r.paths.join(', '));
     }
-    say(host, 'checkout', checked.join(' | '));
-    // Let a repository source take over a name previously linked to an obsolete plugin copy.
-    if (!reconcilePluginLinks(host, root, sourceSkills)) { failed++; continue; }
-    const names = shipped.filter((n) => !skip.includes(n)).map((n) => "'" + n + "'").join(',');
-    say(host, 'aside', clean(ps(host, "$names = @(" + names + "); $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'; foreach ($n in $names) { $p = Join-Path $HOME ('" + skillRoot + "/' + $n); $i = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; if ($i -and -not $i.LinkType) { New-Item -ItemType Directory -Force '" + root + "/skill-src/_replaced' | Out-Null; $to = '" + root + "/skill-src/_replaced/' + $n + '-' + $stamp; Move-Item -LiteralPath $p -Destination $to; 'moved ' + $p + ' to ' + $to } }").stdout).replace(/\r?\n/g, ' | ') || 'nothing in the way');
-    const link = ps(host, "node '" + root + "/bin/link-skills.mjs' " + plan.flatMap((p) => p.subs.map((sub) => "--source '" + root + '/skill-src/' + p.name + '/' + sub + "'")).join(' ') + " --target (Join-Path $HOME '" + skillRoot + "')" + skip.map((n) => " --skip '" + n + "'").join('') + " --link-mode junction --prune --apply > '" + root + "/skill-src/link-skills.log' 2>&1; $code = $LASTEXITCODE; Get-Content '" + root + "/skill-src/link-skills.log' -Tail 3; exit $code");
-    if (link.status !== 0) { say(host, 'FAIL link', clean(link.stdout || link.stderr).slice(-380)); failed++; continue; }
-    say(host, 'link verified', clean(link.stdout).split(/\r?\n/).at(-1));
-    if (!reconcilePluginLinks(host, root)) { failed++; continue; }
-    for (const { name, script } of installs) {
-      const wt = root + '/skill-src/' + name;
-      const sha = plan.find((p) => p.name === name).sha;
-      const result = ps(host, "$o = @(node '" + wt + '/' + script + "' 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE; $at = git -C '" + wt + "' rev-parse HEAD; 'exit ' + $code + ' at ' + $at + ' | ' + ($o | Select-Object -Last 1); exit $code");
-      const res = clean(result.stdout);
-      const ok = result.status === 0 && res.startsWith('exit 0 at ' + sha + ' |');
-      say(host, (ok ? 'PASS' : 'FAIL') + ' install ' + name, res);
-      if (!ok) failed++;
-    }
+    say(host, 'checkout', moving.filter((p) => !unmoved.has(p.name)).map((p) => p.name + '@' + short(p.sha) + (results.get(p.name).status === 'updated' ? ' updated' : '')).join(' | ') || 'no source moved');
   }
-  if (!plan.length && !reconcilePluginLinks(host, root)) { failed++; continue; }
+
+  // What this host's own plugins list is linked by nobody here, whichever source or selection names it.
+  const listed = pluginNames(host, root), own = (name) => listed.has(name.toLowerCase());
+  const chosen = plugins.filter((p) => !own(p.skill));
+  const standing = plan.filter((p) => !unmoved.has(p.name));
+  const linking = [...new Set(standing.flatMap((p) => p.skills))].filter((n) => !skip.includes(n) && !own(n));
+  if (linking.length) say(host, 'aside', lines(ps(host, "$names = @(" + linking.map((n) => "'" + n + "'").join(',') + "); $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'; foreach ($n in $names) { $p = Join-Path $HOME ('" + skillRoot + "/' + $n); $i = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; if ($i -and -not $i.LinkType) { New-Item -ItemType Directory -Force '" + root + "/skill-src/_replaced' | Out-Null; $to = '" + root + "/skill-src/_replaced/' + $n + '-' + $stamp; Move-Item -LiteralPath $p -Destination $to; 'moved ' + $p + ' to ' + $to } }").stdout).join(' | ') || 'nothing in the way');
+  const link = ps(host, "$o = @(node '" + root + "/bin/link-skills.mjs' --runner-root '" + root + "' " + standing.flatMap((p) => p.linked.map((sub) => "--source '" + root + '/skill-src/' + p.name + '/' + sub + "'")).join(' ') + " --target (Join-Path $HOME '" + skillRoot + "')" + skip.map((n) => " --skip '" + n + "'").join('') + chosen.map((p) => " --keep '" + p.skill + "'").join('')
+    + (authoritativePluginSelection ? ' --retire-mirrors' : '') + " --prune --apply 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE; $o; exit $code");
+  const linked = lines(link.stdout), conflicts = linked.filter((l) => l.startsWith('conflict '));
+  for (const line of linked.filter((l) => !/^(conflict|PASS|FAIL) ?/.test(l))) say(host, line);
+  for (const line of conflicts) fail(wordsId('link', line), 'link', line.slice('conflict '.length));
+  if (link.status === 0) say(host, 'link verified', linked.at(-1));
+  else if (!conflicts.length) fail('link', 'link', clean(link.stderr || link.stdout || link.error?.message).slice(-380));
+  for (const { name, script } of installs) {
+    if (unmoved.has(name) || unpublished.has(name)) { fail('install-' + name, 'install ' + name, 'not run: the source did not reach this commit'); continue; }
+    const wt = root + '/skill-src/' + name;
+    const sha = plan.find((p) => p.name === name).sha;
+    const result = ps(host, "$o = @(node '" + wt + '/' + script + "' 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE; $at = git -C '" + wt + "' rev-parse HEAD; 'exit ' + $code + ' at ' + $at + ' | ' + ($o | Select-Object -Last 1); exit $code");
+    const res = clean(result.stdout);
+    if (result.status === 0 && res.startsWith('exit 0 at ' + sha + ' |')) say(host, 'PASS install ' + name, res);
+    else fail('install-' + name, 'install ' + name, res);
+  }
   // The plugin skills cost three shell calls and the copies a runner lacks, where each took three calls of its own: seventeen of them
   // took 13 to 21 s apiece on each runner from the leader on 2026-12-15, and the 03:05 run passed the task's 30 minutes. The first call
   // lists every skill folder the runner's _plugins holds, one makes the folders the copies go into, and the last links them all.
-  const usable = plugins.filter((p) => !p.missing);
+  const usable = chosen.filter((p) => !p.missing);
   if (usable.length) {
     const held = new Set(clean(ps(host, "Get-ChildItem '" + root + "/skill-src/_plugins' -Directory -ErrorAction SilentlyContinue | ForEach-Object { $v = $_.Name; Get-ChildItem -LiteralPath $_.FullName -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | ForEach-Object { $v + '/' + $_.Name } }").stdout).split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
     const need = usable.filter((p) => !held.has(p.plugin + '-' + p.version + '/' + p.skill));
@@ -372,7 +362,7 @@ for (const [host, root] of rootsByHost) {
     const copyFailed = new Set();
     for (const p of need) {
       if (send(host, p.from, root + '/skill-src/_plugins/' + p.plugin + '-' + p.version + '/') === 0) held.add(p.plugin + '-' + p.version + '/' + p.skill);
-      else { say(host, 'plugin', p.plugin + ':' + p.skill, 'COPY FAILED'); copyFailed.add(p); }
+      else { fail('plugin-' + p.skill, 'plugin copy', p.plugin + ':' + p.skill); copyFailed.add(p); }
     }
     // The runner can hold a newer version than this machine's cache (another machine's run copied it), so each link goes to the newest
     // version folder there that carries the skill, the copy just made included.
@@ -392,30 +382,37 @@ for (const [host, root] of rootsByHost) {
     for (const { p, version, want } of wants) {
       const linked = linkedTo.get(p.skill) ?? '';
       const pointsAtWanted = linked.replace(/\\$/, '').toLowerCase() === want.toLowerCase();
-      say(host, pointsAtWanted ? 'plugin' : 'FAIL plugin', p.plugin + ':' + p.skill, pointsAtWanted ? '-> ' + p.plugin + '-' + version : 'links ' + (linked || 'nothing') + ', wanted ' + want);
-      if (!pointsAtWanted) failed++;
+      if (pointsAtWanted) say(host, 'plugin', p.plugin + ':' + p.skill, '-> ' + p.plugin + '-' + version);
+      else fail('plugin-' + p.skill, 'plugin', p.plugin + ':' + p.skill, 'links ' + (linked || 'nothing') + ', wanted ' + want);
     }
   }
-  const listed = clean(ps(host, "@(Get-ChildItem (Join-Path $HOME '" + skillRoot + "') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | ForEach-Object { $_.Name }) -join ','").stdout);
-  const there = new Set(listed.split(',').filter(Boolean)), missing = expected.filter((n) => !there.has(n));
-  say(host, missing.length ? 'FAIL' : 'PASS', '~/' + skillRoot, there.size + ' skills' + (missing.length ? ', missing ' + missing.join(',') : ', every expected skill'));
-  if (missing.length) failed++;
+  const folders = clean(ps(host, "@(Get-ChildItem (Join-Path $HOME '" + skillRoot + "') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | ForEach-Object { $_.Name }) -join ','").stdout);
+  const there = new Set(folders.split(',').filter(Boolean)), missing = [...linking, ...chosen.map((p) => p.skill)].filter((n) => !there.has(n));
+  if (missing.length) fail('missing', '~/' + skillRoot, there.size + ' skills, missing ' + missing.join(','));
+  else say(host, 'PASS', '~/' + skillRoot, there.size + ' skills, every expected skill');
 }
 // This machine loads the profile and runs this task, and its sessions need each install as much as a runner's: on 2026-12-10 the
 // runners held a harness install and this machine did not, until a person ran the script by hand. The script runs in the source's
 // own checkout, which this machine's skill links point at; a profile naming local as a runner already ran it above.
 if (!hosts.some(isLocal)) for (const { name, script } of installs) {
-  const { repo, sha } = plan.find((p) => p.name === name);
+  const { repo, sha } = plan.find((p) => p.name === name) ?? {};
+  if (!repo) { fault('install-' + name + '-local', 'local FAIL install ' + name + ' not run: the source could not be read'); continue; }
   if (git(['-C', repo, 'rev-parse', 'HEAD']).stdout.trim() !== sha) {
-    say('local', 'FAIL install', name, 'source differs from the published commit', sha);
-    failed++; continue;
+    fault('install-' + name + '-local', 'local FAIL install ' + name + ' source differs from the published commit ' + sha);
+    continue;
   }
   const r = spawnSync(process.execPath, [path.join(repo, script)], { cwd: repo, encoding: 'utf8', windowsHide: true, timeout: 900000 });
   const last = clean([r.stdout, r.stderr, r.error?.message].filter(Boolean).join('\n')).split(/\r?\n/).filter((l) => l.trim()).at(-1) ?? '';
-  const ok = r.status === 0;
-  say('local', (ok ? 'PASS' : 'FAIL') + ' install ' + name, 'exit ' + r.status + ' at ' + git(['-C', repo, 'rev-parse', '--short', 'HEAD']).stdout.trim() + ' | ' + last);
-  if (!ok) failed++;
+  const said = 'install ' + name + ' exit ' + r.status + ' at ' + git(['-C', repo, 'rev-parse', '--short', 'HEAD']).stdout.trim() + ' | ' + last;
+  if (r.status === 0) say('local PASS ' + said);
+  else fault('install-' + name + '-local', 'local FAIL ' + said);
 }
-say('end', failed ? failed + ' failed' : 'every runner passed');
-process.exit(failed ? 1 : 0);
+// Only a run over the profile's own sources and runners speaks for the task; one a person narrowed leaves the list alone.
+const own = fromProfile ? readProfile() : null;
+if (own && JSON.stringify([...hosts].sort()) === JSON.stringify([...(own.skillLinks?.runners?.hosts ?? [])].sort())) {
+  try { writeAlarms({ manifest: own, home: os.homedir(), source: 'agenv-runner-skills', log: path.join(os.homedir(), '.local', 'share', 'show-me-the-env', 'runner-skills.log'), faults, away }); }
+  catch (e) { fault('alarms', 'local FAIL alarms ' + e.message); }
+}
+say('end', (faults.length ? faults.length + ' failed' : away.length ? 'every runner that answered passed' : 'every runner passed') + (away.length ? '; away: ' + away.map((a) => a.host).join(', ') : ''));
+process.exit(faults.length ? 1 : 0);
 

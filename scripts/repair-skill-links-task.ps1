@@ -30,7 +30,8 @@ $task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Err
 $links = $manifest.PSObject.Properties.Match('skillLinks') | Select-Object -ExpandProperty Value
 $discover = if ($links) { $links.PSObject.Properties.Match('discover') | Select-Object -ExpandProperty Value }
 # Each file the installed runner needs, by where it is installed, with the checkout file it must equal.
-$installs = [ordered]@{ $runner = (Join-Path $PSScriptRoot 'link-skills.mjs') }
+$installs = [ordered]@{}
+foreach ($name in 'plugin-skills.mjs', 'task-alarms.mjs') { $installs[(Join-Path (Split-Path -Parent $runner) $name)] = Join-Path $PSScriptRoot $name }
 if ($discover) {
     $installs[(Join-Path (Split-Path -Parent $runner) 'runner-roots.mjs')] = Join-Path $PSScriptRoot 'runner-roots.mjs'
     $installs[(Join-Path (Split-Path -Parent $runner) 'skill-sources.mjs')] = Join-Path $PSScriptRoot 'skill-sources.mjs'
@@ -49,6 +50,8 @@ if ($discover) {
     $passArgs = (($sources | ForEach-Object { '--source ' + (ConvertTo-PowerShellLiteral $_) }) -join ' ') + ' --link-mode junction --prune --apply'
     $what = 'manifest sources'
 }
+# Last, so a run that starts while the files are being replaced finds what it imports.
+$installs[$runner] = Join-Path $PSScriptRoot 'link-skills.mjs'
 $log = Expand-Token $spec.log $manifest
 $hostExe = Join-Path $env:WINDIR 'System32\wscript.exe'
 $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source

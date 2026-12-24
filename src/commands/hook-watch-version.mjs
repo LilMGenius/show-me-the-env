@@ -20,6 +20,8 @@ function collect(dir, parents = []) {
 
 export function watcherVersion(paths, node, hosts) {
   const files = [['hook-dispatch'], ['src', 'hooks']].flatMap((parts) => collect(join(payload, ...parts), parts));
+  // The one module src/hooks shares with the hidden tasks (src/hooks/hosts.mjs imports it).
+  files.push(['scripts/plugin-skills.mjs', readFileSync(join(payload, 'scripts', 'plugin-skills.mjs'))]);
   const packageRoot = payload;
   const { version } = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
   const source = packageRoot.split(/[\\/]/).includes('_npx') || underTemp(packageRoot) ? null : packageRoot;

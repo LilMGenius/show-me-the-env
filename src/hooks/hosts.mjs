@@ -6,9 +6,9 @@
 // sibling so the portable command keeps working on macOS and Linux. Scanning,
 // descriptor generation, and verification are identical, so they are shared.
 
-import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { claudePlugins, codexCatalog, codexPlugins, skillNames } from '../../scripts/plugin-skills.mjs';
 import { HOME, readJson, readText, toPosix } from './env.mjs';
 import { RETIRED_BACKUP_SUFFIXES, isOwnPluginId } from './retired.mjs';
 import { DISPATCH_PREFIX, opensWithQuotedPath } from './rules.mjs';
@@ -75,6 +75,7 @@ const claude = {
   // Claude runs the installPath installed_plugins.json names, so which version
   // directories exist beside it never changes what loads.
   loadsHighestVersion: false,
+  pluginSkills: () => skillNames(claudePlugins(HOME)),
   listPlugins: listClaudePlugins,
   // Claude replaces the command outright, so an already-patched hook is one
   // that already points at our dispatcher - which isIncompatible sees as a .cmd.
@@ -92,22 +93,9 @@ const claude = {
 
 // ── Codex ─────────────────────────────────────────────────────────────
 
-function listCodexCatalog() {
-  // Through cmd.exe because `codex` on Windows is a .cmd shim, which
-  // spawnSync cannot execute directly. The command is a fixed string, so
-  // there is nothing here for a shell to interpolate.
-  const r = spawnSync('cmd.exe', ['/d', '/s', '/c', 'codex plugin list --json'], {
-    encoding: 'utf8', windowsHide: true, timeout: 30000,
-  });
-  // A listing that timed out or failed is no list at all, not an empty one:
-  // read as empty it would shrink the per-prompt watch list (CASE-44).
-  let data;
-  try { data = JSON.parse(r.stdout); } catch { return null; }
-
-  return Array.isArray(data?.installed) ? data.installed.filter((p) => p?.installed && p?.enabled) : null;
-}
-
-function listCodexPlugins(catalog = listCodexCatalog()) {
+// A listing that timed out or failed is no list at all, not an empty one: read as empty it would
+// shrink the per-prompt watch list (CASE-44).
+function listCodexPlugins(catalog = codexCatalog()) {
   return catalog?.flatMap((plugin) => {
     const id = plugin.pluginId || plugin.name || 'unknown';
     const installPath = toPosix(plugin.source?.path);
@@ -120,33 +108,6 @@ function listCodexPlugins(catalog = listCodexCatalog()) {
     return [declared].flat().flatMap((rel) =>
       (typeof rel === 'string' ? target(id, installPath, toPosix(resolve(installPath, rel))) : []));
   }) ?? null;
-}
-
-function codexPluginSkills(catalog) {
-  if (!catalog) return null;
-  const names = new Set();
-  const segment = /^[a-zA-Z0-9_.+-]+$/;
-  for (const plugin of catalog) {
-    const [name, market] = String(plugin.pluginId || '').split('@');
-    const version = plugin.version;
-    const installed = [name, market, version].every((part) =>
-      typeof part === 'string' && segment.test(part) && part !== '.' && part !== '..')
-      ? join(HOME, '.codex/plugins/cache', market, name, version) : null;
-    const root = installed && existsSync(join(installed, '.codex-plugin/plugin.json'))
-      ? installed : plugin.source?.path;
-    if (typeof root !== 'string') continue;
-    const manifest = readJson(join(root, '.codex-plugin/plugin.json'));
-    if (!manifest.ok || typeof manifest.data?.skills !== 'string') continue;
-    const skills = resolve(root, manifest.data.skills);
-    const local = relative(root, skills);
-    if (isAbsolute(local) || local.startsWith('..')) continue;
-    try {
-      for (const child of readdirSync(skills)) {
-        if (existsSync(join(skills, child, 'SKILL.md'))) names.add(child.toLowerCase());
-      }
-    } catch { /* a missing skills directory advertises no callable skills */ }
-  }
-  return names;
 }
 
 // A commandWindows this tool wrote before CASE-31 opens with a quoted path,
@@ -228,8 +189,8 @@ const codex = {
   // codex-rs/core-plugin-common/src/installed.rs), so a restored root above the
   // installed version is the one it loads (CASE-36).
   loadsHighestVersion: true,
-  listCatalog: listCodexCatalog,
-  pluginSkills: codexPluginSkills,
+  listCatalog: codexCatalog,
+  pluginSkills: (catalog) => skillNames(codexPlugins(catalog, HOME)),
   listPlugins: listCodexPlugins,
   // A hook that already carries commandWindows is patched; leave the portable
   // command alone so it still runs natively on macOS and Linux.

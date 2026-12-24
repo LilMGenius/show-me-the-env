@@ -55,9 +55,8 @@ if (-not $discover) {
 }
 $command = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & $(ConvertTo-PowerShellLiteral $node) $(ConvertTo-PowerShellLiteral $runner) $($runnerArgs -join ' ') *> $(ConvertTo-PowerShellLiteral $log); exit `$LASTEXITCODE"
 $arguments = New-HiddenPowerShellArguments $command $runner -Check:$Check
-$source = Join-Path $PSScriptRoot 'runner-skills.mjs'
-$linker = Join-Path (Split-Path -Parent $runner) 'link-skills.mjs'
-$discovery = Join-Path (Split-Path -Parent $runner) 'skill-sources.mjs'
+# Every file the installed script imports or sends to a runner, installed beside it under its own name.
+$installs = @('runner-skills.mjs', 'runner-roots.mjs', 'link-skills.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'task-alarms.mjs') + @(if ($discover) { 'skill-sources.mjs' })
 
 function Test-RunnerSkillTask($Task) {
     $actions = @($Task.Actions)
@@ -67,10 +66,8 @@ function Test-RunnerSkillTask($Task) {
 
 if (-not $Check) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $runner) -Force | Out-Null
-    $null = Copy-FileIfChanged -Source (Join-Path $PSScriptRoot 'runner-roots.mjs') -Destination (Join-Path (Split-Path -Parent $runner) 'runner-roots.mjs')
-    $null = Copy-FileIfChanged -Source $source -Destination $runner
-    $null = Copy-FileIfChanged -Source (Join-Path $PSScriptRoot 'link-skills.mjs') -Destination $linker
-    if ($discover) { $null = Copy-FileIfChanged -Source (Join-Path $PSScriptRoot 'skill-sources.mjs') -Destination $discovery }
+    # The script itself goes last, so a run that starts meanwhile finds what it imports.
+    foreach ($name in $installs[1..($installs.Count - 1)] + $installs[0]) { $null = Copy-FileIfChanged -Source (Join-Path $PSScriptRoot $name) -Destination (Join-Path (Split-Path -Parent $runner) $name) }
     if (-not $task -or -not (Test-RunnerSkillTask $task)) {
         $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
         $now = Get-Date
@@ -85,10 +82,10 @@ if (-not $Check) {
 $task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
 if (-not $task) { throw 'runner skill task is not registered; run scripts/repair-runner-skills-task.ps1' }
 if (-not (Test-RunnerSkillTask $task)) { throw 'runner skill task differs from its contract (hidden, hourly at minute ' + $spec.minute + ', installed runner, the profile runners)' }
-if (-not (Test-Path -LiteralPath $runner)) { throw 'runner skill script is not installed' }
-if ((Get-FileHash -LiteralPath $runner).Hash -ne (Get-FileHash -LiteralPath $source).Hash) { throw 'installed runner skill script differs from scripts/runner-skills.mjs' }
-if ($discover -and (-not (Test-Path -LiteralPath $discovery) -or (Get-FileHash -LiteralPath $discovery).Hash -ne (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'skill-sources.mjs')).Hash)) { throw 'installed skill discovery module differs from scripts/skill-sources.mjs' }
-$runnerRoots = Join-Path (Split-Path -Parent $runner) 'runner-roots.mjs'
-if (-not (Test-Path -LiteralPath $runnerRoots -PathType Leaf) -or (Get-FileHash -LiteralPath $runnerRoots).Hash -ne (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'runner-roots.mjs')).Hash) { throw 'installed runner path resolver differs from scripts/runner-roots.mjs' }
+foreach ($name in $installs) {
+    $installed = Join-Path (Split-Path -Parent $runner) $name
+    if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) { throw ('runner skill script is not installed: ' + $installed) }
+    if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $name)).Hash) { throw ('installed runner skill script differs from scripts/' + $name + ': ' + $installed) }
+}
 Write-Output 'PASS: runner skill task, its hourly minute, the profile runners and the installed script'
 

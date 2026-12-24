@@ -16,7 +16,8 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | What a scope names for `agenv load --scope`, what it never restores, its skill copies and receipt | [`docs/SCOPES.md`](./docs/SCOPES.md) |
 | `agenv load --tool-archive`: the digest a brought file is checked against and its exit 2 cases | [`docs/TOOL-ARCHIVE.md`](./docs/TOOL-ARCHIVE.md) |
 | Repository kit, desktop launcher links, omo shims and Codex hook timing | [`docs/MAINTENANCE.md`](./docs/MAINTENANCE.md) |
-| Global package and CPA updates, npm lifecycle payload replay, skill links on this machine and on the runners | [`docs/UPDATES.md`](./docs/UPDATES.md) |
+| Global package and CPA updates, npm lifecycle payload replay | [`docs/UPDATES.md`](./docs/UPDATES.md) |
+| Skill links on this machine and on the runners, which host lists a skill from where, where a failed hourly task is read | [`docs/SKILL-LINKS.md`](./docs/SKILL-LINKS.md) |
 | Language-server configuration, recovery and live diagnostics | [`docs/LANGUAGE-SERVERS.md`](./docs/LANGUAGE-SERVERS.md) |
 | Windows hook repair: how it is built, its cases and their tests, the watcher task and what an upgrade retires | [`docs/HOOKS.md`](./docs/HOOKS.md), [`docs/HOOK-CASES.md`](./docs/HOOK-CASES.md), [`docs/hook-cases/`](./docs/hook-cases/) |
 | Runtime boundary preflight, Windows-hosted provider from WSL, complete review evidence | [`docs/RUNTIME-PREFLIGHT.md`](./docs/RUNTIME-PREFLIGHT.md) |
