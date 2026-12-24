@@ -1,6 +1,168 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.0": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "Codex plugin hooks timed out all day and read as 0 issues",
+          "breaking": false,
+          "bullets": [
+            "Codex hashes a plugin's whole folder and starts a PowerShell before every plugin hook, inside the hook's own limit; agenv hooks dispatch on has one MCP server per session run them side by side, holding each to the approval the person gave in /hooks, and dispatch off gives them back (CASE-53)",
+            "A guard that times out, crashes or answers unreadably refuses the call",
+            "Agenv hooks status and the session-start line count the hook runs that failed in the last 24 hours",
+            "The Codex session-start repair runs in the background and answers at once with the last result",
+            "Notify in the Codex settings follows the installed ChatGPT app"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a repair already running brought retired versions back",
+          "breaking": false,
+          "bullets": [
+            "A session start reads its records once and can repair for most of a minute; two that overlapped a retirement wrote 17 versions back, and one put back unmarked then passed for the newest install",
+            "Retired versions are written down before their folders go, and any record or copy of one found later goes at the next scan",
+            "Such a version counts as installed again once it is the only one there, and one that stands above the install waits for every session",
+            "The watcher deletes files beside its scans, since one large version took 30 to 90 s on a loaded disk and open sessions waited for it"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a busy machine never retired an old plugin version",
+          "breaking": false,
+          "bullets": [
+            "The process table took over five seconds on every try at full load, so the watcher gave up each time and restored nothing while it waited; it now asks beside its scans, and first a minute after it starts",
+            "An answer from before a version was replaced frees nothing, since a session may have started in between",
+            "install-watch gives each scheduler and process call a minute, after three installs in a row ran out of ten seconds"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "cli",
+          "subject": "the marketplace copy lacked the scripts the engine imports",
+          "breaking": false,
+          "bullets": [
+            "The copy the test makes carries scripts/ as a marketplace clone does"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "runners",
+          "subject": "a checkout left behind kept a moved skill off every runner",
+          "breaking": false,
+          "bullets": [
+            "A name counts as shipped by two sources only when both publish it, since a runner gets what is published and not what a checkout still holds",
+            "Each source gets 120 s to answer a fetch, after one of fourteen fetched at once passed 30 s on a loaded machine, and its line says why it failed"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "stale skill sources and duplicate links kept coming back",
+          "breaking": false,
+          "bullets": [
+            "One source edited in place stopped its whole machine; now it is named with the edited paths, keeps its commit, and every other source and the retirement of old plugin copies still run",
+            "An edit whose text is already on main blocks nothing, and a new file with other text than main has is never written over",
+            "No task and no repair links a skill an enabled plugin of that host ships, for Codex and Claude Code alike, and links the tasks made under such a name are retired",
+            "A skill one host borrows from another host's plugin follows the installed version, and copies nothing links are removed",
+            "A deployed source follows its own repository after its Desktop checkout is gone, and drops the skills the repository dropped",
+            "A runner that does not answer is away, and failures of the hourly tasks reach the folder skillLinks.alarms names"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "retired plugin versions outlived every session using them",
+          "breaking": false,
+          "bullets": [
+            "A replaced version waited seven days unseen before the process table was asked, so a restart freed nothing and each update copied every old version back",
+            "It now goes at the first full pass that finds no host process from before its replacement and no command line naming it, with no time added",
+            "Helpers that start with Windows and load no plugin no longer count as sessions",
+            "The folder is renamed aside before a file is deleted, so a version any process still has open keeps every file",
+            "A test drives the codex on PATH: a resumed session is told where the installed version keeps its skills"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ignored",
+          "subject": "a machine that is away failed every hourly sync",
+          "breaking": false,
+          "bullets": [
+            "A runner that does not answer is logged as AWAY and fails nothing, while one that refuses the key still fails",
+            "With skillLinks.alarms in the profile, a run lists what failed in a folder a board already reads, and marks it for a person on its second hour",
+            "A package update installs every module a task copy imports before the copy itself"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "update",
+          "subject": "report invalid maintenance scopes as input errors",
+          "breaking": false,
+          "bullets": [
+            "Validate the scope in its PowerShell owner before reading the profile and preserve the usage exit code in agenv"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "models",
+          "subject": "suggest replacements for missing agent models",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "feat",
+          "scope": "update",
+          "subject": "route maintenance through agenv",
+          "breaking": false,
+          "bullets": [
+            "Add a CLI and skill for auditing and applying the existing maintenance scopes, including the npmupg sequence",
+            "Share npm script policy across update and load and repair the lock-verified LazyCodex comment-checker inside its plugin cache"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "transfer",
+          "subject": "show all verbs in agenv help",
+          "breaking": false,
+          "bullets": [
+            "Use the offline transfer command table to validate arguments and print the same usage in help and errors"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "transfer",
+          "subject": "Windows Desktop restore ignored folder redirection",
+          "breaking": false,
+          "bullets": [
+            "Resolve the shell Desktop before reviewing a home restore or retirement, and bind approval to the resolved destination",
+            "Keep explicit staging and excluded paths intact, and cover redirects and stale approvals in the offline transfer tests"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "profile",
+          "subject": "Codex Desktop MCP paths traveled in snapshots",
+          "breaking": false,
+          "bullets": [
+            "Keep app-owned MCP and notifier registrations on the host that generated them",
+            "Check old snapshots on a fresh host and one with its own registration"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "retired skills returned beside Codex plugins",
+          "breaking": false,
+          "bullets": [
+            "Use the enabled plugin catalogue before relinking a missing loose skill",
+            "Keep reviewed paths retired while the plugin supplies the skill"
+          ]
+        }
+      ]
+    },
     "0.138.0": {
       "commits": [
         {

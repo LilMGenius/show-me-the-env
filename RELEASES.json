@@ -2,6 +2,112 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.139.0",
+      "tag": "v0.139.0",
+      "at": "2026-12-25T03:48:44+09:00",
+      "through": "fb560560bfd42753c8130c5485120b35a46b5c90",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "Codex plugin hooks timed out all day and read as 0 issues",
+          "breaking": false,
+          "sha": "fb560560bfd42753c8130c5485120b35a46b5c90"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a repair already running brought retired versions back",
+          "breaking": false,
+          "sha": "a9b2d484dacd7da43f397f1cb98067ee87f333cb"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a busy machine never retired an old plugin version",
+          "breaking": false,
+          "sha": "ab3fab7ed1c712b9c65e171c1679aa0cf2a92b2b"
+        },
+        {
+          "type": "fix",
+          "scope": "runners",
+          "subject": "a checkout left behind kept a moved skill off every runner",
+          "breaking": false,
+          "sha": "5be775f1ff7023c162b8926b08a5b8fd0dd9b4d4"
+        },
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "stale skill sources and duplicate links kept coming back",
+          "breaking": false,
+          "sha": "32ea24fd5b9d3800bf363df62151aa2d21b04c08"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "retired plugin versions outlived every session using them",
+          "breaking": false,
+          "sha": "ec9c68076997fc9c75195abaa1f4b0cee253d3e1"
+        },
+        {
+          "type": "fix",
+          "scope": "ignored",
+          "subject": "a machine that is away failed every hourly sync",
+          "breaking": false,
+          "sha": "490dcf8eba417a37c1083f0ca687c6ed6838313e"
+        },
+        {
+          "type": "fix",
+          "scope": "update",
+          "subject": "report invalid maintenance scopes as input errors",
+          "breaking": false,
+          "sha": "af771ffe11d0da6154e8901da7a535a9d7d0d45e"
+        },
+        {
+          "type": "feat",
+          "scope": "models",
+          "subject": "suggest replacements for missing agent models",
+          "breaking": false,
+          "sha": "2ccab0678bda290197928b3d85daa89ff225fc37"
+        },
+        {
+          "type": "feat",
+          "scope": "update",
+          "subject": "route maintenance through agenv",
+          "breaking": false,
+          "sha": "e9c0fb1daecdbff20f0713829056734705f3b527"
+        },
+        {
+          "type": "fix",
+          "scope": "transfer",
+          "subject": "show all verbs in agenv help",
+          "breaking": false,
+          "sha": "3889ed264bd6595889e7ce1bd69d7045febc66ec"
+        },
+        {
+          "type": "fix",
+          "scope": "transfer",
+          "subject": "Windows Desktop restore ignored folder redirection",
+          "breaking": false,
+          "sha": "a22dc2a7358894b69800835534e43df0a4251fc2"
+        },
+        {
+          "type": "fix",
+          "scope": "profile",
+          "subject": "Codex Desktop MCP paths traveled in snapshots",
+          "breaking": false,
+          "sha": "72289166678cbc3c5a83ba3a8abe7721aece28d2"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "retired skills returned beside Codex plugins",
+          "breaking": false,
+          "sha": "a8850acb21558d00be7ba1c7bd5118030b224468"
+        }
+      ]
+    },
+    {
       "version": "0.138.0",
       "tag": "v0.138.0",
       "at": "2026-12-22T23:11:01+09:00",
