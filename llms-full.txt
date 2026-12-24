@@ -385,7 +385,7 @@ The repository kit, desktop launcher links, omo shim repair and Codex hook diagn
 
 ### Updates, lifecycle replay and skill links
 
-[Updates and skill links](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UPDATES.md#lifecycle-replay-and-skill-links) covers replaying a failed update or rebuild, checking the executable and its consumers, and linking skill sources locally and on runners.
+[Updates](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UPDATES.md#lifecycle-replay) covers replaying a failed update or rebuild and checking the executable and its consumers, and [Skill links](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SKILL-LINKS.md) covers linking skill sources locally and on runners.
 
 ### Language servers
 
@@ -1346,7 +1346,8 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | What a scope names for `agenv load --scope`, what it never restores, its skill copies and receipt | [`docs/SCOPES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SCOPES.md) |
 | `agenv load --tool-archive`: the digest a brought file is checked against and its exit 2 cases | [`docs/TOOL-ARCHIVE.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TOOL-ARCHIVE.md) |
 | Repository kit, desktop launcher links, omo shims and Codex hook timing | [`docs/MAINTENANCE.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MAINTENANCE.md) |
-| Global package and CPA updates, npm lifecycle payload replay, skill links on this machine and on the runners | [`docs/UPDATES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UPDATES.md) |
+| Global package and CPA updates, npm lifecycle payload replay | [`docs/UPDATES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UPDATES.md) |
+| Skill links on this machine and on the runners, which host lists a skill from where, where a failed hourly task is read | [`docs/SKILL-LINKS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SKILL-LINKS.md) |
 | Language-server configuration, recovery and live diagnostics | [`docs/LANGUAGE-SERVERS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/LANGUAGE-SERVERS.md) |
 | Windows hook repair: how it is built, its cases and their tests, the watcher task and what an upgrade retires | [`docs/HOOKS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/HOOKS.md), [`docs/HOOK-CASES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/HOOK-CASES.md), [`docs/hook-cases/`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/hook-cases/) |
 | Runtime boundary preflight, Windows-hosted provider from WSL, complete review evidence | [`docs/RUNTIME-PREFLIGHT.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/RUNTIME-PREFLIGHT.md) |

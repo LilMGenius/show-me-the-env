@@ -272,7 +272,7 @@ function Get-ScheduledTask {
   }
 }
 `);
-  for (const name of ['repair-ignored-sync-task.ps1', 'ignored-sync.mjs', 'runner-roots.mjs']) copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(dir, name));
+  for (const name of ['repair-ignored-sync-task.ps1', 'ignored-sync.mjs', 'runner-roots.mjs', 'task-alarms.mjs']) copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(dir, name));
   if (log) writeFileSync(path.join(dir, 'sync.log'), log);
   return spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(dir, 'repair-ignored-sync-task.ps1'), '-Check'], { encoding: 'utf8', windowsHide: true });
 }

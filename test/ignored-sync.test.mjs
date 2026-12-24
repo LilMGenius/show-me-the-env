@@ -251,6 +251,16 @@ test('a listed file missing from the profile stops the commit and the send, so t
   assert.match(r.stdout, /FAIL kept: 1 file\(s\) ignored\/manifest\.json lists are missing, so nothing was committed or sent: alpha\/TODO\.local\.md/);
 });
 
+test('a runner that does not answer is away, which fails nothing, and the profile is still committed and pushed', (t) => {
+  const w = world(t);
+  // .invalid never resolves (RFC 2606), so no machine answers.
+  const result = w.profileSync('--host', 'agenv-no-runner.invalid', '--runner-root', 'C:/runner');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /agenv-no-runner\.invalid AWAY .*nothing was sent there/);
+  assert.doesNotMatch(result.stdout, /FAIL/);
+  assert.equal(head(w.profile), head(w.remote));
+});
+
 test('ignored sync shows independent host roots without connecting to the runners', (t) => {
   const profile = mkdtempSync(path.join(os.tmpdir(), 'agenv-ignored-roots-'));
   t.after(() => rmSync(profile, { recursive: true, force: true }));

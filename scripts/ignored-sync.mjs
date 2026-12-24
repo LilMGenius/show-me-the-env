@@ -12,13 +12,15 @@
 //                                 [--runner-root <folder>] [--agenv <bin/agenv.mjs>] [--no-collect] [--dry-run]
 // Flags left out come from the profile's ignoredSync ({ roots, classes, runners: { root, hosts } }). --host local is a folder on this
 // machine (a test's runner). --dry-run previews the collect and names the runners, writing nothing.
-// Exit 0 when every step held, 1 when one failed, 2 on a usage error.
+// Exit 0 when every step held, 1 when one failed, 2 on a usage error. A runner that does not answer is AWAY, which is no failure. A run
+// over the profile's own settings lists what failed where the profile's skillLinks.alarms says (scripts/task-alarms.mjs).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { runnerRoots } from './runner-roots.mjs';
+import { awayReason, runnerRoots } from './runner-roots.mjs';
+import { alarmId, writeAlarms } from './task-alarms.mjs';
 
 const USAGE = 'usage: node scripts/ignored-sync.mjs [--data-root <profile>] [--root <folder>]... [--class <names>] [--host <ssh alias | local>]... [--runner-root <folder>] [--agenv <bin/agenv.mjs>] [--no-collect] [--dry-run]';
 let values;
@@ -39,8 +41,8 @@ let rootsByHost;
 try { rootsByHost = runnerRoots(hosts, values['runner-root'] ?? spec.runners?.root ?? profileManifest.skillLinks?.runners?.root, { allowTilde: true, expand: token }); } catch (e) { console.error(e.message + '\n' + USAGE); process.exit(2); }
 
 const say = (...a) => console.log(new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }) + ' ' + a.join(' '));
-let failed = 0;
-const fail = (...a) => { failed++; say('FAIL', ...a); return null; };
+const faults = [], away = [];
+const fail = (what, ...a) => { faults.push({ id: alarmId(what.split(':')[0]), summary: [what, ...a].join(' ') }); say('FAIL', what, ...a); return null; };
 const run = (exe, args, opts = {}) => spawnSync(exe, args, { encoding: 'utf8', windowsHide: true, timeout: 600_000, maxBuffer: 64 << 20, ...opts });
 const git = (args, opts) => run('git', ['-C', dataRoot, ...args], opts);
 const out = (r) => (r.stdout ?? '').trim();
@@ -274,6 +276,8 @@ const VERIFY = "$m = Get-Content -Raw -Encoding UTF8 -LiteralPath \"$r/manifest.
 
 function sendTo(host, runnerRoot, commit) {
   const ready = ps(host, runnerRoot, ENSURE);
+  const gone = host === 'local' ? null : awayReason(ready);
+  if (gone) { away.push({ host, reason: gone }); return say(host, 'AWAY', gone + '; nothing was sent there'); }
   if (ready.status !== 0) return fail(host, 'could not prepare ' + runnerRoot + '/ignored:', why(ready));
   const target = host === 'local' ? runnerRoot + '/ignored' : host + ':' + runnerRoot + '/ignored';
   const push = () => git(['push', '-q', ...(host === 'local' ? [] : ['--receive-pack=git receive-pack']), target, '+' + commit + ':refs/heads/main'], { env: { ...process.env, GIT_SSH_COMMAND: '"' + sshExe.replaceAll('\\', '/') + '" -o BatchMode=yes -o ConnectTimeout=15' } });
@@ -296,7 +300,7 @@ function sendTo(host, runnerRoot, commit) {
 }
 
 if (!values['no-collect']) collect();
-if (values['dry-run']) { say('dry run: would commit the files ignored/manifest.json lists in ' + dataRoot + ' and send them to ' + ([...rootsByHost].map(([host, root]) => host + ':' + root).join(', ') || 'no runner')); process.exit(failed ? 1 : 0); }
+if (values['dry-run']) { say('dry run: would commit the files ignored/manifest.json lists in ' + dataRoot + ' and send them to ' + ([...rootsByHost].map(([host, root]) => host + ':' + root).join(', ') || 'no runner')); process.exit(faults.length ? 1 : 0); }
 const hasManifest = fs.existsSync(path.join(dataRoot, 'ignored', 'manifest.json'));
 const profile = hasManifest ? prepareProfile() : null;
 const kept = profile ? keptTree() : null;
@@ -304,6 +308,9 @@ if (kept) commitProfile(kept, profile);
 if (hosts.length && !hasManifest) fail('mirror: the profile holds no ignored/manifest.json yet');
 const commit = hosts.length && kept ? mirrorCommit(kept) : null;
 if (commit) for (const [host, root] of rootsByHost) sendTo(host, root, commit);
+if (!values.root && !values.class && !values.host && !values['no-collect']) {
+  try { writeAlarms({ manifest: profileManifest, home, source: 'agenv-ignored-sync', log: path.join(home, '.local', 'share', 'show-me-the-env', 'ignored-sync.log'), faults, away }); } catch (e) { fail('alarms:', e.message); }
+}
 // The scheduled task runs this under conhost --headless, which reports 0 whatever this returns, so the task check
 // (scripts/repair-ignored-sync-task.ps1 -Check) reads the FAIL lines of the log this run wrote.
-process.exit(failed ? 1 : 0);
+process.exit(faults.length ? 1 : 0);

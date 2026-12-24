@@ -4,9 +4,10 @@
 // run copies their repair scripts install there, so a half-edited checkout never runs; a release reached those copies only when a
 // person ran the repair again, and 0.123.1 left agenv-runner-skills on the earlier runner-skills.mjs (2026-12-12). A file there that
 // carries the name of a script in this package is that script's copy: it is rewritten when its bytes differ, through a file beside it
-// moved over it so a task starting meanwhile reads one whole version. A matching copy is left as it is, and a copy no task installed
-// is never added, since the repair scripts decide what a machine runs. A local install (a checkout's npm install, a project
-// depending on the package) changes nothing, since its scripts may be mid-edit. Exit 0, or 1 naming the copy it could not write.
+// moved over it so a task starting meanwhile reads one whole version. A matching copy is left as it is, and a script no task installed
+// is never added, since the repair scripts decide what a machine runs; a module this release's copy imports is, since the copy cannot
+// start without it. A local install (a checkout's npm install, a project depending on the package) changes nothing, since its scripts
+// may be mid-edit. Exit 0, or 1 naming the copy it could not write.
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,10 +19,19 @@ const installed = path.dirname(manifest.tasks.runnerSkills.runner.replace('{HOME
 const scripts = path.join(app, 'scripts');
 const entries = existsSync(installed) ? readdirSync(installed, { withFileTypes: true }) : [];
 const names = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
-// The resolver is needed before any importing module is replaced, including on upgrade from a release
-// whose task copies had no import for it.
-const roots = names.has('runner-skills.mjs') || names.has('ignored-sync.mjs') || names.has('skill-sources.mjs') ? ['runner-roots.mjs'] : [];
-for (const name of new Set([...roots, ...names])) {
+// What a script imports from beside it goes in before the script, on an upgrade from a release that had no such module included, and
+// so does what the runner script sends to each runner.
+const needed = new Set();
+function need(name) {
+  const source = path.join(scripts, name);
+  if (needed.has(name) || !existsSync(source)) return;
+  const text = readFileSync(source, 'utf8');
+  const sent = name === 'runner-skills.mjs' ? ['link-skills.mjs', 'runner-sources.mjs'] : [];
+  for (const module of [...text.matchAll(/^(?:import|export)\b[^'"]*['"]\.\/([\w-]+\.mjs)['"]/gm)].map((m) => m[1]).concat(sent)) need(module);
+  needed.add(name);
+}
+for (const name of names) need(name);
+for (const name of needed) {
   const source = path.join(scripts, name), copy = path.join(installed, name);
   if (!existsSync(source) || (existsSync(copy) && readFileSync(source).equals(readFileSync(copy)))) continue;
   const next = copy + '.next-' + process.pid;

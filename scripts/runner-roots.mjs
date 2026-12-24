@@ -6,6 +6,15 @@ export function localRunnerRoots({ hosts = [], root, localRoot } = {}) {
   return process.platform === 'win32' ? [...runnerRoots(hosts, root).values()] : [];
 }
 
+// Why a machine did not answer an ssh call, or null when ssh reached it. A machine that is off, being reinstalled or off the network
+// is away, which is nobody's fault to repair here; one that answers and refuses the key or shows another host key is there, and is a
+// fault. ssh exits 255 for both, so only its own words tell them apart.
+export function awayReason({ status, stderr }) {
+  if (status !== 255) return null;
+  const line = String(stderr ?? '').split(/\r?\n/).find((l) => /timed out|connection refused|no route to host|host is (down|unreachable)|network is unreachable|could not resolve hostname|connection (reset|closed)/i.test(l));
+  return line?.trim() ?? null;
+}
+
 // Both fan-out commands validate every destination before touching a runner. Only an SSH alias can supply
 // the directory name; local has no remote alias, so local runs continue to supply an explicit path.
 export function runnerRoots(hosts, configured, { allowTilde = false, expand = (value) => value } = {}) {
