@@ -2,7 +2,7 @@
 // handles. A session process older than the observed removal may still use
 // them, and so may a process whose command line names the root.
 
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { toPosix } from './env.mjs';
 
@@ -17,15 +17,37 @@ const HOST_PROCESS = {
   codex: { exe: /^codex(?!-(?:windows-sandbox|command-runner|code-mode-host)).*\.exe$/i },
 };
 
-function query(filter, fields) {
-  const powershell = join(process.env.SystemRoot || 'C:/Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
-  const script = '$ErrorActionPreference = "Stop"; [Console]::OutputEncoding = [Text.Encoding]::UTF8; '
-    + 'Get-CimInstance Win32_Process -Filter "' + filter + '" | ForEach-Object { [pscustomobject]@{ ' + fields + ' } } | ConvertTo-Json -Compress';
-  const r = spawnSync(powershell, ['-NoProfile', '-NonInteractive', '-Command', script], {
-    encoding: 'utf8', windowsHide: true, timeout: 5000,
+// One question for the whole table: the programs that can be sessions, and every process whose command line names a plugin cache.
+const QUERY = '$ErrorActionPreference = "Stop"; [Console]::OutputEncoding = [Text.Encoding]::UTF8; '
+  + 'Get-CimInstance Win32_Process -Filter "Name LIKE \'claude%.exe\' OR Name LIKE \'codex%.exe\' OR Name = \'node.exe\' OR CommandLine LIKE \'%plugins%cache%\'" '
+  + '| ForEach-Object { [pscustomobject]@{ name = $_.Name; command = $_.CommandLine; '
+  + 'born = if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString("o") } } } | ConvertTo-Json -Compress';
+const powershell = () => join(process.env.SystemRoot || 'C:/Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
+const ARGS = ['-NoProfile', '-NonInteractive', '-Command', QUERY];
+// What a pass asks before it retires anything: when the table was asked, the start of the host's oldest session in it and the command
+// lines that could name a root. null when there was no answer, which holds every root.
+function answer(host, at, stdout) {
+  let rows;
+  try { rows = stdout.trim() ? [JSON.parse(stdout)].flat() : []; } catch { return null; }
+  return { at, oldest: oldestSession(rows, host.id), commands: rows.map(({ command }) => command).filter(Boolean) };
+}
+
+// For a pass a person or a session start waits on, which does without rather than wait long.
+export function hostProcesses(host) {
+  const at = Date.now();
+  const r = spawnSync(powershell(), ARGS, { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+  return r.status === 0 ? answer(host, at, r.stdout) : null;
+}
+
+// For the watcher, which must keep putting roots back meanwhile. On a machine at full load the table took over 5 s on every try
+// (2026-12-25), so a watcher that waited on it retired nothing there and restored nothing while it waited; asked beside its work, the
+// question may take the whole minute until the next one.
+export function askHostProcesses(host) {
+  const at = Date.now();
+  return new Promise((resolve) => {
+    execFile(powershell(), ARGS, { encoding: 'utf8', windowsHide: true, timeout: 60_000, maxBuffer: 64 << 20 },
+      (error, stdout) => resolve(error ? null : answer(host, at, stdout)));
   });
-  if (r.status !== 0) return null;
-  try { return r.stdout.trim() ? [JSON.parse(r.stdout)].flat() : []; } catch { return null; }
 }
 
 // The start of the oldest of these rows that can be a session of the host: Infinity when none can.
@@ -36,13 +58,6 @@ export function oldestSession(rows, hostId) {
   return Math.min(...sessions.map(({ born }) => Date.parse(born) || -Infinity));
 }
 
-// The same from the process table, or -Infinity if we cannot tell.
-export function oldestHostProcess(host) {
-  const rows = query("Name LIKE 'claude%.exe' OR Name LIKE 'codex%.exe' OR Name = 'node.exe'", 'name = $_.Name; command = $_.CommandLine; '
-    + 'born = if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString("o") }');
-  return rows ? oldestSession(rows, host.id) : -Infinity;
-}
-
 // Does a command line name this root itself, not a version that only starts alike?
 export function namesRoot(commands, root) {
   const path = toPosix(root).toLowerCase();
@@ -51,9 +66,4 @@ export function namesRoot(commands, root) {
     for (let at = text.indexOf(path); at >= 0; at = text.indexOf(path, at + 1)) if (!/[\w.+-]/.test(text[at + path.length] ?? '')) return true;
     return false;
   });
-}
-
-// Every command line that names a plugin cache, or null if we cannot tell.
-export function cacheCommands() {
-  return query("CommandLine LIKE '%plugins%cache%'", 'command = $_.CommandLine')?.map(({ command }) => command) ?? null;
 }

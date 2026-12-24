@@ -32,7 +32,7 @@ import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readd
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { toPosix } from './env.mjs';
 import { bridgeEarlierLayouts, readCopyMark, RETIRED_PLUGINS } from './retired.mjs';
-import { cacheCommands, namesRoot, oldestHostProcess } from './processes.mjs';
+import { hostProcesses, namesRoot } from './processes.mjs';
 import { captureBundles, fillEmptyRoot, forgetBundle, isRetainedRoot, readySpare, restoreBundles, retainedBundle, stageSpare, verifyBundle } from './retention.mjs';
 
 // How long skills.json keeps a skill folder no heal has listed since (CASE-37), and how long an earlier release keeps an entry of
@@ -262,7 +262,7 @@ export function staleRoots(host) {
   return rootPlan(host).findings;
 }
 
-function rootPlan(host, { now, refresh = false, processStart = oldestHostProcess, commands = cacheCommands } = {}) {
+function rootPlan(host, { now, refresh = false, processes = hostProcesses } = {}) {
   // Read at each finding, never once for the scan: a scan can take most of a minute, and a session that started inside it could
   // still have loaded a root this scan finds gone.
   const clock = () => now ?? Date.now();
@@ -297,17 +297,14 @@ function rootPlan(host, { now, refresh = false, processStart = oldestHostProcess
   };
   const expired = new Set();
   const leftovers = [];
-  let oldest;
-  const hasProcess = (cutoff) => (oldest ??= processStart(host)) <= cutoff && oldest !== Infinity;
+  let asked;
+  const running = () => (asked ??= { answer: processes(host) }).answer;
+  const hasProcess = (cutoff) => { const table = running(); return !table || (table.oldest <= cutoff && table.oldest !== Infinity); };
   // A process resolves a plugin's root once, when it starts, so what can hold a retired root is a host process that started before
   // the root was seen replaced, or any process whose command line names it. Once neither runs the root goes, with no time added:
   // a resumed session is a new process, and Codex hands it the skill list of the versions installed then (CASE-51).
-  let named;
-  const inUse = ({ path, retired, shadowed }) => {
-    if (hasProcess(shadowed ? Infinity : retired)) return true;
-    named ??= { commands: commands() };
-    return named.commands === null || namesRoot(named.commands, path);
-  };
+  // An answer from before the root was replaced knows nothing of the sessions that started in between, so the root waits for the next.
+  const inUse = ({ path, retired, shadowed }) => hasProcess(shadowed ? Infinity : retired) || running().at < retired || namesRoot(running().commands, path);
   for (const [key, record] of records) {
     if (isInstalled(record.path, host)) continue;
     if (!Number.isFinite(record.retired)) {
@@ -488,8 +485,8 @@ const stages = (found, { started, checked, placed, confirmed }) => '; found ' + 
 // another.
 // progress, when set, is called between the longer steps of the scan, so a first scan can show it is
 // still working (CASE-49).
-export function restoreStaleRoots(host, { reap = true, now, processStart, commands, capture = false, changed = new Set(), onLine, progress } = {}) {
-  const plan = rootPlan(host, { now, refresh: true, processStart: reap ? processStart : () => -Infinity, commands });
+export function restoreStaleRoots(host, { reap = true, now, processes, capture = false, changed = new Set(), onLine, progress } = {}) {
+  const plan = rootPlan(host, { now, refresh: true, processes: reap ? processes : () => null });
   progress?.();
   const lines = [];
   const say = (line) => { lines.push(line); onLine?.(line); };

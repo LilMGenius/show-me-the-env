@@ -785,6 +785,7 @@ test('CASE-35: a version directory a live session still runs from is restored fr
 // installs it: one directory per version, the manifest directory marking it
 // as installed. Its own sessions' hooks name the root it was loaded from.
 const CACHE_OF = { codex: ['.codex/plugins/cache', '.codex-plugin'], claude: ['.claude/plugins/cache', '.claude-plugin'] };
+const running = (oldest) => ({ processes: () => (oldest === -Infinity ? null : { at: Infinity, oldest, commands: [] }) });
 const sandboxCodex = (sb) => ({ ...HOSTS.codex, cacheDir: join(sb.home, CACHE_OF.codex[0]), stateDir: join(sb.home, '.codex/agenv-hooks') });
 
 function stageEngine(sb, host, version, { plugin = 'show-me-the-env/agenv' } = {}) {
@@ -1061,7 +1062,7 @@ test('CASE-36: an aged legacy record with no host process restores nothing', (sb
   mkdirSync(join(sb.home, '.codex/agenv-hooks'), { recursive: true });
   writeFileSync(join(sb.home, '.codex/agenv-hooks/roots.json'),
     JSON.stringify({ [gone]: new Date(Date.now() - 8 * 86400000).toISOString() }));
-  restoreStaleRoots(sandboxCodex(sb), { processStart: () => Infinity });
+  restoreStaleRoots(sandboxCodex(sb), { ...running(Infinity) });
   assert(!existsSync(gone), 'an aged record with no possible holder must not be restored');
 });
 
@@ -1073,10 +1074,10 @@ test('CASE-36: a long-idle session keeps its root across another install and new
   const beforeUpgrade = now - 9 * day;
   const firstUpgrade = now - 8 * day;
   const original = stageCodexCache(sb, '1.0.0');
-  restoreStaleRoots(host, { now: beforeUpgrade, processStart: () => sessionStart });
+  restoreStaleRoots(host, { now: beforeUpgrade, ...running(sessionStart) });
   let installed = stageCodexCache(sb, '1.1.0');
   rmSync(original, { recursive: true, force: true });
-  restoreStaleRoots(host, { now: firstUpgrade, processStart: () => sessionStart });
+  restoreStaleRoots(host, { now: firstUpgrade, ...running(sessionStart) });
   assert(runFrom(original).stdout.includes('ran 1.1.0'), 'the first pass must restore the loaded root');
 
   for (const dir of [original, installed]) rmSync(dir, { recursive: true, force: true });
@@ -1084,11 +1085,11 @@ test('CASE-36: a long-idle session keeps its root across another install and new
   // A still-running older release can prune its timestamp file. It does
   // not own the retirement record written by a newer observer.
   writeFileSync(join(host.stateDir, 'roots.json'), '{}');
-  restoreStaleRoots(host, { now, processStart: () => sessionStart });
+  restoreStaleRoots(host, { now, ...running(sessionStart) });
   assert(runFrom(original).stdout.includes('ran 1.2.0'), 'the record must survive past a week while a session can still use it');
-  restoreStaleRoots(host, { now, processStart: () => -Infinity });
+  restoreStaleRoots(host, { now, ...running(-Infinity) });
   assert(existsSync(original), 'an unavailable process table must not delete a root');
-  restoreStaleRoots(host, { now, processStart: () => firstUpgrade + day });
+  restoreStaleRoots(host, { now, ...running(firstUpgrade + day) });
   assert(!existsSync(original), 'a session that started after retirement cannot pin the original root');
   assert(existsSync(installed), 'retiring the copy must leave the real install whole');
 });
@@ -1099,7 +1100,7 @@ test('CASE-45: a host\'s temporary backup of a version is never recorded, restor
   const host = sandboxCodex(sb);
   const day = 86400000;
   const now = Date.now();
-  const hostRunning = { processStart: () => now - day };
+  const hostRunning = { ...running(now - day) };
   const latest = stageCodexCache(sb, 'latest');
   restoreStaleRoots(host, { now, ...hostRunning });
   const backup = latest + '.backup-1796837804176';
@@ -1285,9 +1286,9 @@ test('CASE-36: a recorded root above the installed version is restored as a real
   // A restored root that Codex can still select might be loaded by even a
   // newer process. It only lapses once there are no possible users at all.
   const now = Date.now() + 8 * 86400000;
-  restoreStaleRoots(sandboxCodex(sb), { now, processStart: () => now - 60_000 });
+  restoreStaleRoots(sandboxCodex(sb), { now, ...running(now - 60_000) });
   assert(existsSync(newer), 'a newer Codex process might have loaded the alias');
-  restoreStaleRoots(sandboxCodex(sb), { now, processStart: () => Infinity });
+  restoreStaleRoots(sandboxCodex(sb), { now, ...running(Infinity) });
   assert(!existsSync(newer), 'a copy whose record lapsed must be removed');
   assert(existsSync(join(next, 'components/check/dist/cli.js')), 'removing it must leave the install whole');
 });

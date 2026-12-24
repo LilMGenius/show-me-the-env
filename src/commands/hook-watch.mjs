@@ -14,8 +14,10 @@ const WATCHER_COMMAND = '*\\src\\hooks\\cli.mjs* watch*';
 const WATCHER_SCRIPT = /\s+"([^"]+\\src\\hooks\\cli\.mjs)"\s+watch\s*$/i;
 const WATCHER_REVISION = /^([0-9a-f]{64})\\src\\hooks\\cli\.mjs$/i;
 
+// The scheduler and the process table answered no call within 10 s on a machine at full load (three installs in a row, 2026-12-25), and
+// a person waits on this command, so each call gets a minute.
 function run([file, ...args]) {
-  const result = spawnSync(file, args, { windowsHide: true, timeout: 10_000 });
+  const result = spawnSync(file, args, { windowsHide: true, timeout: 60_000 });
   if (result.error) throw result.error;
   const decode = (bytes) => (bytes.includes(0) ? bytes.toString('utf16le') : bytes.toString('utf8')).trim();
   return { code: result.status, out: decode(result.stdout), err: decode(result.stderr) };

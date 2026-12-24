@@ -80,19 +80,20 @@ test('CASE-51: a session resumed after its plugin version was retired reads its 
   const host = { ...HOSTS.codex, cacheDir: join(codexHome, 'plugins/cache'), stateDir: join(codexHome, 'agenv-hooks') };
   const versions = () => readdirSync(join(host.cacheDir, 'mkt/demo')).sort();
   const openedAt = Date.now();
+  const running = (oldest) => ({ processes: () => ({ at: Infinity, oldest, commands: [] }) });
 
   publish('1.0.0');
   await run('plugin', 'marketplace', 'add', market);
   await run('plugin', 'add', 'demo@mkt');
   await run('exec', '--skip-git-repo-check', 'open');
   assert.deepEqual(listedVersions(model.requests.at(-1)), ['1.0.0']);
-  restoreStaleRoots(host, { processStart: () => openedAt });
+  restoreStaleRoots(host, running(openedAt));
 
   publish('1.1.0');
   await run('plugin', 'add', 'demo@mkt');
-  restoreStaleRoots(host, { processStart: () => openedAt });
+  restoreStaleRoots(host, running(openedAt));
   assert.deepEqual(versions(), ['1.0.0', '1.1.0'], 'the open session keeps its version');
-  restoreStaleRoots(host, { processStart: () => Infinity, commands: () => [] });
+  restoreStaleRoots(host, running(Infinity));
   assert.deepEqual(versions(), ['1.1.0'], 'the session has ended, so its version is retired');
 
   await run('exec', 'resume', '--last', '--skip-git-repo-check', 'go on');

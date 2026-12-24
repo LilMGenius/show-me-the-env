@@ -4,13 +4,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { HOSTS } from '../../src/hooks/hosts.mjs';
 import * as processes from '../../src/hooks/processes.mjs';
 import { restoreStaleRoots } from '../../src/hooks/stale.mjs';
+import { watchRoots } from '../../src/hooks/watch.mjs';
 
 const MINUTE = 60_000;
 
@@ -29,7 +31,7 @@ function replaced(t) {
   };
   const updatedAt = Date.now();
   const sessionStart = updatedAt - 10 * MINUTE;
-  const pass = (now, startedAt, commands = []) => restoreStaleRoots(host, { now, processStart: () => startedAt, commands: () => commands }).lines;
+  const pass = (now, startedAt, commands = []) => restoreStaleRoots(host, { now, processes: () => ({ at: Infinity, oldest: startedAt, commands }) }).lines;
   const old = install('1.0.0');
   pass(updatedAt - MINUTE, sessionStart);
   rmSync(old, { recursive: true, force: true });
@@ -62,9 +64,7 @@ test('CASE-51: a process whose command line names the version keeps it, and one 
 
 test('CASE-51: an unreadable process table keeps every version', (t) => {
   const { host, old, updatedAt } = replaced(t);
-  restoreStaleRoots(host, { now: updatedAt + MINUTE, processStart: () => -Infinity });
-  assert.ok(existsSync(old));
-  restoreStaleRoots(host, { now: updatedAt + MINUTE, processStart: () => Infinity, commands: () => null });
+  restoreStaleRoots(host, { now: updatedAt + MINUTE, processes: () => null });
   assert.ok(existsSync(old));
 });
 
@@ -94,9 +94,33 @@ test('CASE-51: a session that started while the scan ran still counts as one tha
   let slow = true;
   // The first read of the cache takes 80 ms; the session starts 20 ms into the scan and the version is found gone after both.
   const slowHost = { ...host, get cacheDir() { if (slow) { slow = false; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 80); } return host.cacheDir; } };
-  restoreStaleRoots(slowHost, { processStart: () => scanStart + 20, commands: () => [] });
+  restoreStaleRoots(slowHost, { processes: () => ({ at: Date.now(), oldest: scanStart + 20, commands: [] }) });
   assert.ok(existsSync(old), 'that session may have resolved the version before it was removed');
   assert.ok(existsSync(current));
+});
+
+test('CASE-51: a table read before the version was replaced says nothing of the sessions that started since', (t) => {
+  const { host, old, updatedAt } = replaced(t);
+  const read = (at) => restoreStaleRoots(host, { now: updatedAt + MINUTE, processes: () => ({ at, oldest: Infinity, commands: [] }) });
+  read(updatedAt - 1);
+  assert.ok(existsSync(old));
+  read(updatedAt + 1);
+  assert.ok(!existsSync(old));
+});
+
+test('CASE-51: the watcher asks for the process table beside its scans and retires what the answer frees', { skip: process.platform !== 'win32' && 'the watcher reads the Windows process table', timeout: 180_000 }, async (t) => {
+  const { host, old, current } = replaced(t);
+  // Replaced long before any process of this machine started.
+  const file = join(host.stateDir, 'retired-roots.json'), records = JSON.parse(readFileSync(file, 'utf8'));
+  for (const record of Object.values(records)) record.retiredAt = '2020-01-01T00:00:00.000Z';
+  writeFileSync(file, JSON.stringify(records));
+  const started = Date.now(), stop = watchRoots(host, { reapMs: 1000 });
+  try {
+    assert.ok(Date.now() - started < 5000 && existsSync(old), 'the first scan does not wait for the table');
+    while (existsSync(old) && Date.now() - started < 150_000) await delay(200);
+    assert.ok(!existsSync(old), 'the version goes once the table has answered');
+    assert.ok(existsSync(current));
+  } finally { stop(); }
 });
 
 test('CASE-51: a copy left by an uninstalled plugin goes too', (t) => {

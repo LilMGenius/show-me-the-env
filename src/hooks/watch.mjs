@@ -1,6 +1,7 @@
 import { existsSync, watch } from 'node:fs';
 import { join } from 'node:path';
 import { watchPass } from './heal.mjs';
+import { askHostProcesses } from './processes.mjs';
 
 // Give the updater a quiet window after its last write, rename or deletion.
 const SETTLE_MS = 200;
@@ -11,15 +12,18 @@ const SETTLE_MS = 200;
 const MAX_WAIT_MS = 1_000;
 // Reconcile missing and emptied roots even if no notification arrives.
 export const RESCAN_MS = 5_000;
-// Retire copies less often than we check for deletions. This pass reads the process table.
+// Retire copies less often than we check for deletions: this asks for the process table, and the pass that has the answer retires.
 const REAP_MS = 60_000;
 
-export function watchRoots(host) {
+export function watchRoots(host, { reapMs = REAP_MS } = {}) {
   let watcher;
   let queued;
   let burst;
   let lastChange = 0;
-  let lastReap = 0;
+  // The first question waits its turn too: a watcher starts as sessions do, when putting their roots back needs the machine most.
+  let lastAsked = Date.now();
+  let asking = false;
+  let stopped = false;
   const changed = new Set();
   const retry = () => {
     const now = Date.now();
@@ -41,15 +45,21 @@ export function watchRoots(host) {
     current.on('error', () => current.close());
     current.on('close', () => { watcher = undefined; });
   };
-  function scan(starting = false) {
+  async function ask() {
+    asking = true;
+    lastAsked = Date.now();
+    const answer = await askHostProcesses(host);
+    asking = false;
+    if (answer && !stopped) scan(false, () => answer);
+  }
+  function scan(starting = false, processes) {
     burst = undefined;
     try { connect(); } catch (error) { console.error(host.label + ' cache watch - ' + error.message); }
     try {
       const now = Date.now();
       const quiet = now - lastChange >= SETTLE_MS;
-      const reap = quiet && now - lastReap >= REAP_MS;
-      if (reap) lastReap = now;
-      const { lines, retry } = watchPass(host, { starting, reap, changed, capture: quiet });
+      if (!asking && quiet && now - lastAsked >= reapMs) void ask();
+      const { lines, retry } = watchPass(host, { starting, processes: quiet ? processes : undefined, changed, capture: quiet });
       for (const line of lines) console.error('agenv hooks: ' + line);
       changed.clear();
       for (const root of retry) changed.add(root);
@@ -59,8 +69,9 @@ export function watchRoots(host) {
   }
   scan(true);
   console.log('agenv hooks: watching ' + host.label + ' plugin roots');
-  const periodic = setInterval(scan, RESCAN_MS);
+  const periodic = setInterval(() => scan(), RESCAN_MS);
   return () => {
+    stopped = true;
     clearInterval(periodic);
     clearTimeout(queued);
     watcher?.close();
