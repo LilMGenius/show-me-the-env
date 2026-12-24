@@ -177,7 +177,7 @@ function rootDetail(r) {
   if (r.state === 'shadowing') {
     return 'ranks above the installed ' + r.currentVersion + ', so Codex loads it and finds no plugin there';
   }
-  if (r.state === 'lapsed') return 'past the grace period with no potential session holders';
+  if (r.state === 'lapsed') return 'retired, and no running process could still use it';
   if (r.state === 'backup') return 'a copy at the name of a temporary backup the host makes while it swaps versions';
   if (r.state === 'outdated') return 'a restored copy of a version no longer installed; ' + r.currentVersion + ' is installed';
   return (r.state === 'missing' ? 'removed' : 'emptied') + ' while a session may still run from it; '

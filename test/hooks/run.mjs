@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
-  addBom, assert, assertContains, assertLacks, dispatchThrough, hookMap, read, REPO, summarize, test,
+  addBom, assert, assertContains, assertLacks, dispatchThrough, hookMap, openSessions, read, REPO, summarize, test,
   toCrlf,
 } from './harness.mjs';
 import { DISPATCHER_FILES, isDispatchable, isIncompatible, MAP_FILE, orphanHookFiles, trailingArgs, hookName } from '../../src/hooks/rules.mjs';
@@ -36,6 +36,8 @@ const writeSettings = (sb, command) => {
 
 const claude = { rootVar: 'CLAUDE_PLUGIN_ROOT', isInstalled: () => false };
 const R = '${CLAUDE_PLUGIN_ROOT}';
+
+openSessions();
 
 test('CASE-07: a .sh target is incompatible, a .cmd command is not', () => {
   assert(isIncompatible('bash ' + R + '/hooks/check.sh', claude), '.sh should be flagged');
@@ -984,6 +986,16 @@ test('CASE-49: install-watch waits for a first scan the watcher is still writing
   });
   assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
 });
+
+for (const [what, file, timeout] of [
+  ['a retired version goes once no running process could still use it', 'retired-roots.test.mjs', 120_000],
+  ['a session resumed after that reads its skills from the installed version', 'resumed-session.test.mjs', 600_000],
+]) {
+  test('CASE-51: ' + what, () => {
+    const result = spawnSync(process.execPath, ['--test', join(REPO, 'test/hooks', file)], { encoding: 'utf8', windowsHide: true, timeout });
+    assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
+  });
+}
 
 // Codex keeps no record of a hook that failed, so after the watcher has put a root back nothing but
 // its own log says a session's hooks failed in between (CASE-46).

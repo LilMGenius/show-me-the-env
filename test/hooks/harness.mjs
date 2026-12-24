@@ -5,8 +5,8 @@
 // covers, docs/hook-cases/ carries the CASEs that exist, and `summarize` compares the
 // two. Adding a CASE section without a test fails the suite.
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +19,26 @@ const SYSTEM32 = join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 
 const results = [];
 const CASE = /CASE-\d\d/g;
+
+// -- Open sessions -----------------------------------------------------
+
+// A replaced version is kept for the sessions that were open before it was replaced (CASE-51), so a suite about what those sessions
+// get back needs one of each host running before its first test. These are node under the hosts' own program names, which is all
+// the process table shows of a session; without them the tests passed only on a machine where someone had Codex open. Each ends when
+// this process does, since its input closes then.
+export function openSessions() {
+  const dir = mkdtempSync(join(tmpdir(), 'agenv-sessions-'));
+  const sessions = ['codex', 'claude'].map((host) => {
+    const exe = join(dir, host + '.exe');
+    try { linkSync(process.execPath, exe); } catch { copyFileSync(process.execPath, exe); }
+    return spawn(exe, ['-e', "process.stdin.resume(); process.stdin.on('end', () => process.exit())"], { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
+  });
+  for (const session of sessions) assert(session.pid, 'the stand-in session did not start: ' + session.spawnfile);
+  process.on('exit', () => {
+    for (const session of sessions) session.kill();
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* a scanner can hold a program that just ended; it is in the temporary folder */ }
+  });
+}
 
 // -- Running tests -----------------------------------------------------
 

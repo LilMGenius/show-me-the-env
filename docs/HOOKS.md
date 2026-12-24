@@ -66,6 +66,7 @@ src/hooks/rules.mjs    what is incompatible, hook names, descriptor shapes
 src/hooks/hosts.mjs    Claude and Codex descriptors and plugin enumeration
 src/hooks/stale.mjs    restores a plugin version an open session still runs from (CASE-35, 36, 38, 39)
 src/hooks/retention.mjs, watch.mjs, watch-install.mjs   the resident watcher (CASE-40, 41, 43)
+src/hooks/processes.mjs which processes can still run from a retired version (CASE-51)
 src/hooks/skills.mjs   links a skill folder an open session listed and lost (CASE-37)
 src/hooks/env.mjs      functional interpreter probes, encoding-safe file IO
 src/hooks/retired.mjs  the one module that names what earlier releases called things (CASE-42)
@@ -81,7 +82,7 @@ hook-dispatch/         run-hook.cmd (cmd and bash polyglot, BOM-free, CASE-01), 
 
 ### State folder
 
-`~/.claude/agenv-hooks/` (`~/.codex/agenv-hooks/` for Codex) holds `root` (the newest real agenv install, or the engine that ran the heal: CASE-11), `stamp` and `seen.json` (the `--changed-only` baseline: CASE-26), `heal.lock` and `last-heal.txt` (the one background heal a prompt starts, and its report: CASE-44), `last-run.log` (the heartbeat), `roots.json` and `retired-roots.json` (version roots seen and first observed removals, forgotten a week later and only when no host process could still load them: CASE-36), `skills.json` (skill folders the host listed, kept 7 days: CASE-37) and `retained/` (original bundles: CASE-40, each with a spare copy: CASE-43).
+`~/.claude/agenv-hooks/` (`~/.codex/agenv-hooks/` for Codex) holds `root` (the newest real agenv install, or the engine that ran the heal: CASE-11), `stamp` and `seen.json` (the `--changed-only` baseline: CASE-26), `heal.lock` and `last-heal.txt` (the one background heal a prompt starts, and its report: CASE-44), `last-run.log` (the heartbeat), `roots.json` and `retired-roots.json` (version roots seen and first observed removals, forgotten once no process could still load them: CASE-36, CASE-51), `skills.json` (skill folders the host listed, kept 7 days: CASE-37) and `retained/` (original bundles: CASE-40, each with a spare copy: CASE-43).
 
 ### Conventions
 
@@ -94,4 +95,4 @@ hook-dispatch/         run-hook.cmd (cmd and bash polyglot, BOM-free, CASE-01), 
 
 `node test/hooks/run.mjs` runs the CASE suite, and `test/hooks.test.mjs` runs it inside the repository's own test run on Windows. Coverage is derived from the catalogue: the runner reads every `CASE-NN` heading in docs/hook-cases and matches it with the CASE-NNs named in passing tests, so an uncovered CASE fails the run, and a CASE no test can exercise (CASE-14 is a work principle) needs a written waiver that goes stale when it stops being needed.
 
-`test/hooks/fixtures.mjs` holds the synthetic broken plugins as data, `test/hooks/harness.mjs` the sandbox with a private `$HOME`, and `test/hooks/run.mjs` the tests, so a run never touches a real machine's plugins. One fixture is executed, by the CASE-07 end-to-end gate; every other test reads the descriptor the repair wrote. The fake `codex` on `PATH` is the one unavoidable shim, since enumeration runs `codex plugin list --json`. There is no lane that clones real plugins: it would buy a network dependency to re-prove what a synthetic fixture proves.
+`test/hooks/fixtures.mjs` holds the synthetic broken plugins as data, `test/hooks/harness.mjs` the sandbox with a private `$HOME`, and `test/hooks/run.mjs` the tests, so a run never touches a real machine's plugins. One fixture is executed, by the CASE-07 end-to-end gate; every other test reads the descriptor the repair wrote. The fake `codex` on `PATH` is the one unavoidable shim, since enumeration runs `codex plugin list --json`. The suite also keeps a stand-in session of each host running (`openSessions`), since a replaced version comes back only for a session that was open before (CASE-51). There is no lane that clones real plugins: it would buy a network dependency to re-prove what a synthetic fixture proves.

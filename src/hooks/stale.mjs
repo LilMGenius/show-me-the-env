@@ -32,16 +32,20 @@ import { constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readd
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { toPosix } from './env.mjs';
 import { bridgeEarlierLayouts, readCopyMark, RETIRED_PLUGINS } from './retired.mjs';
-import { oldestHostProcess } from './processes.mjs';
+import { cacheCommands, namesRoot, oldestHostProcess } from './processes.mjs';
 import { captureBundles, fillEmptyRoot, forgetBundle, isRetainedRoot, readySpare, restoreBundles, retainedBundle, stageSpare, verifyBundle } from './retention.mjs';
 
-// Keep a week's grace, and never expire a root a running host could still use.
+// How long skills.json keeps a skill folder no heal has listed since (CASE-37), and how long an earlier release keeps an entry of
+// roots.json, so an installed root's entry is renewed well inside it. A retired root waits for no clock (CASE-51).
 export const RECORD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RECORDS = 'roots.json';
 const RETIRED = 'retired-roots.json';
 
 // The file that marks a restored copy and names the installed version it copies.
 const COPY_MARK = '.agenv-restored';
+
+// What a retired root is renamed to, beside its own name, before its files are deleted. The dot keeps every reader of the cache off it.
+const RETIRING = '.agenv-retired-';
 
 // Plugins the engine shipped as under an earlier name, keyed <marketplace>/<plugin>: the plugin that
 // carries it now, and the marketplace that plugin is in. A root of the earlier name is restored from
@@ -258,7 +262,10 @@ export function staleRoots(host) {
   return rootPlan(host).findings;
 }
 
-function rootPlan(host, { now = Date.now(), refresh = false, processStart = oldestHostProcess } = {}) {
+function rootPlan(host, { now, refresh = false, processStart = oldestHostProcess, commands = cacheCommands } = {}) {
+  // Read at each finding, never once for the scan: a scan can take most of a minute, and a session that started inside it could
+  // still have loaded a root this scan finds gone.
+  const clock = () => now ?? Date.now();
   const records = readRecords(host);
   const found = new Map();
   let changed = false;
@@ -272,14 +279,15 @@ function rootPlan(host, { now = Date.now(), refresh = false, processStart = olde
   }
   const remember = (root, current) => {
     const path = toPosix(resolve(root));
-    records.set(rootKey(path), { path, seen: now, retired: current ? now : NaN,
+    const at = clock();
+    records.set(rootKey(path), { path, seen: at, retired: current ? at : NaN,
       shadowed: current?.same && outranks(host, basename(path), current.version) });
     changed = true;
   };
   const installedRootsNow = refresh ? installedRoots(host) : [];
   for (const root of installedRootsNow) {
     const record = records.get(rootKey(root));
-    if (!record || Number.isFinite(record.retired) || now - record.seen >= RECORD_TTL_MS / 2) remember(root);
+    if (!record || Number.isFinite(record.retired) || clock() - record.seen >= RECORD_TTL_MS / 2) remember(root);
   }
 
   const installed = new Map();
@@ -288,12 +296,22 @@ function rootPlan(host, { now = Date.now(), refresh = false, processStart = olde
     return installed.get(place.base);
   };
   const expired = new Set();
+  const leftovers = [];
   let oldest;
   const hasProcess = (cutoff) => (oldest ??= processStart(host)) <= cutoff && oldest !== Infinity;
+  // A process resolves a plugin's root once, when it starts, so what can hold a retired root is a host process that started before
+  // the root was seen replaced, or any process whose command line names it. Once neither runs the root goes, with no time added:
+  // a resumed session is a new process, and Codex hands it the skill list of the versions installed then (CASE-51).
+  let named;
+  const inUse = ({ path, retired, shadowed }) => {
+    if (hasProcess(shadowed ? Infinity : retired)) return true;
+    named ??= { commands: commands() };
+    return named.commands === null || namesRoot(named.commands, path);
+  };
   for (const [key, record] of records) {
     if (isInstalled(record.path, host)) continue;
     if (!Number.isFinite(record.retired)) {
-      record.retired = now;
+      record.retired = clock();
       changed = true;
     }
     const place = placeOf(host, record.path);
@@ -302,7 +320,7 @@ function rootPlan(host, { now = Date.now(), refresh = false, processStart = olde
       record.shadowed = true;
       changed = true;
     }
-    if (now - record.seen >= RECORD_TTL_MS && !hasProcess(record.shadowed ? Infinity : record.retired)) expired.add(key);
+    if (!inUse(record)) expired.add(key);
   }
   const add = (root, current, state, original = false) => {
     const place = placeOf(host, root);
@@ -315,7 +333,9 @@ function rootPlan(host, { now = Date.now(), refresh = false, processStart = olde
   for (const marketplace of childNames(host.cacheDir)) {
     for (const plugin of childNames(join(host.cacheDir, marketplace))) {
       const base = join(host.cacheDir, marketplace, plugin);
-      for (const name of childNames(base).filter((n) => !n.startsWith('.'))) {
+      const names = childNames(base);
+      leftovers.push(...names.filter((n) => n.startsWith(RETIRING)).map((n) => join(base, n)));
+      for (const name of names.filter((n) => !n.startsWith('.'))) {
         const root = join(base, name);
         const current = currentFor(placeOf(host, root));
         if (isHostBackup(root)) {
@@ -324,8 +344,14 @@ function rootPlan(host, { now = Date.now(), refresh = false, processStart = olde
           }
           continue;
         }
-        if (!current) continue;
         const key = rootKey(root);
+        if (!current) {
+          // The plugin was uninstalled: what a restore left goes with the last session that could run from it.
+          if (expired.has(key) && (isEmptied(root, host) || copiedVersion(root) !== null || isRetainedRoot(host, root))) {
+            add(root, { dir: null, version: null, same: false }, 'lapsed');
+          }
+          continue;
+        }
         const isRecorded = records.has(key) && !expired.has(key);
         const exact = isRetainedRoot(host, root);
         const copied = copiedVersion(root);
@@ -355,7 +381,7 @@ function rootPlan(host, { now = Date.now(), refresh = false, processStart = olde
     const current = currentFor(placeOf(host, root));
     if (current) add(resolve(root), current, 'missing');
   }
-  return { findings: [...found.values()], records, remember, changed, installedRootsNow, expiredBundles };
+  return { findings: [...found.values()], records, remember, changed, installedRootsNow, expiredBundles, leftovers };
 }
 
 // Take away a root whatever is in it, without following a link out of it.
@@ -365,6 +391,21 @@ function clear(root) {
   if (st.isSymbolicLink()) unlinkSync(root);
   else rmSync(root, { recursive: true, force: true });
 }
+
+// Take away a root whole or not at all. Windows refuses to rename a folder while any process has a file or its working directory
+// in it, so the rename asks what no process table answers, and a refusal leaves every file in place for that process.
+function takeAway(root) {
+  if (!lstatOf(root)?.isDirectory()) { clear(root); return true; }
+  const aside = join(dirname(root), RETIRING + basename(root) + '-' + process.pid);
+  try { renameSync(root, aside); } catch (e) {
+    if (['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) return false;
+    throw e;
+  }
+  clear(aside);
+  return true;
+}
+// The roots this process has said it keeps for a holder, so a watcher says it once and not at every pass.
+const saidHeld = new Set();
 
 // A whole copy of the installed version with every link it holds followed, so
 // no reparse point is left at any depth. A missing root is built beside its
@@ -447,8 +488,8 @@ const stages = (found, { started, checked, placed, confirmed }) => '; found ' + 
 // another.
 // progress, when set, is called between the longer steps of the scan, so a first scan can show it is
 // still working (CASE-49).
-export function restoreStaleRoots(host, { reap = true, now, processStart, capture = false, changed = new Set(), onLine, progress } = {}) {
-  const plan = rootPlan(host, { now, refresh: true, processStart: reap ? processStart : () => -Infinity });
+export function restoreStaleRoots(host, { reap = true, now, processStart, commands, capture = false, changed = new Set(), onLine, progress } = {}) {
+  const plan = rootPlan(host, { now, refresh: true, processStart: reap ? processStart : () => -Infinity, commands });
   progress?.();
   const lines = [];
   const say = (line) => { lines.push(line); onLine?.(line); };
@@ -495,7 +536,11 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
       try {
         const placeholder = isEmptied(s.root, host) || (isRealDir(s.root) && copiedVersion(s.root) !== null) || isRetainedRoot(host, s.root);
         if (!placeholder) continue;
-        clear(s.root);
+        if (!takeAway(s.root)) {
+          if (!saidHeld.has(s.root)) say('kept ' + s.plugin + '/' + s.version + ' (' + s.marketplace + '), since a process still has a file or its working directory in it');
+          saidHeld.add(s.root);
+          continue;
+        }
         if (s.state !== 'shadowing') forgetBundle(host, s.root);
       } catch (e) {
         say('could not remove ' + s.plugin + '/' + s.version + ' - ' + e.message);
@@ -503,7 +548,7 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
       }
       plan.records.delete(rootKey(s.root));
       say('removed ' + s.plugin + '/' + s.version + (s.state === 'lapsed'
-        ? ', a retired root past its grace period with no potential session holders ('
+        ? ', a retired root no running process could still use ('
         : s.state === 'backup'
           ? ', a copy at the name of a temporary backup the host makes while it swaps versions ('
           : ', which ranked above the installed ' + s.currentVersion + ' so the host loaded it instead (') + s.marketplace + ')');
@@ -525,6 +570,9 @@ export function restoreStaleRoots(host, { reap = true, now, processStart, captur
     } catch (e) {
       failed(s, e.message);
     }
+  }
+  if (reap) for (const dir of plan.leftovers) {
+    try { clear(dir); } catch (e) { say('could not finish removing ' + dir + ' - ' + e.message); }
   }
   for (const root of plan.expiredBundles) {
     try { forgetBundle(host, root); } catch (e) { say('could not remove retained ' + root + ' - ' + e.message); }
