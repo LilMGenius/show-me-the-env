@@ -72,7 +72,7 @@ test('hooks patch runs from a marketplace cache without npm dependencies', async
   const cache = tmp(t, 'plugin');
   const home = tmp(t, 'patch-home');
   const root = path.dirname(path.dirname(bin));
-  for (const entry of ['bin', 'adapters', 'manifest.json', 'package.json', 'hook-dispatch', 'src']) {
+  for (const entry of ['bin', 'adapters', 'manifest.json', 'package.json', 'hook-dispatch', 'scripts', 'src']) {
     cpSync(path.join(root, entry), path.join(cache, entry), { recursive: true });
   }
   const env = { ...process.env, HOME: home, USERPROFILE: home };
