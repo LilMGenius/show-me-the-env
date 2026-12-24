@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${PLUGIN_ROOT}/hook-dispatch/run-hook.cmd\" agenv-hooks heal codex --announce",
-            "commandWindows": "cmd /c \"${PLUGIN_ROOT}\\hook-dispatch\\run-hook.cmd\" agenv-hooks heal codex --announce",
+            "command": "bash \"${PLUGIN_ROOT}/hook-dispatch/run-hook.cmd\" agenv-hooks heal codex --announce-last",
+            "commandWindows": "cmd /c \"${PLUGIN_ROOT}\\hook-dispatch\\run-hook.cmd\" agenv-hooks heal codex --announce-last",
             "timeout": 60,
             "statusMessage": "agenv hooks: checking Codex plugin hooks"
           }

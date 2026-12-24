@@ -132,6 +132,7 @@ const HOOKS_HELP = [
   "  heal           The silent repair the agenv plugin's own hooks run: --changed-only skips hosts whose plugins did not change, --announce prints one line for the session",
   "  watch          Keep restoring the plugin roots open sessions run from, until stopped; the agenv-hook-watch task runs it",
   "  install-watch  Register the hidden agenv-hook-watch task, which starts watch now and at sign-in",
+  "  dispatch       on: have one hook server run Codex's hooks side by side, after you approve it once in /hooks; off: give every hook back to Codex; status: say which",
   "",
   "macOS and Linux run plugin hooks natively, so there every verb has nothing to do.",
 ].join('\n');

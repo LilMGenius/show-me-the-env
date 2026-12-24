@@ -7,11 +7,15 @@
 //                  and runs in one hidden background worker so a prompt never
 //                  waits on it (CASE-44);
 //                  --announce speaks the result into the session (CASE-32)
+//                  --announce-last speaks the last result at once and heals in
+//                  the background worker, for a session that must not wait
 //   status [host]  report, change nothing; --slow also starts each Codex
 //                  hook's launcher with a no-op and names the hooks whose
 //                  start spends half their timeout (CASE-50)
 //   patch [host]   report, repair what is not healthy, prove the result;
 //                  --slow measures the launchers on the resulting host
+//   dispatch on|off|status  have one hook server run Codex's plugin hooks
+//                  instead of a shell per hook, or give them back
 //
 // Progress goes to stderr, never stdout: a UserPromptSubmit hook's stdout is
 // injected into the model's context. `status`, `patch`, and an announced heal
@@ -22,21 +26,23 @@
 import { fileURLToPath } from 'node:url';
 import { isWindows } from './env.mjs';
 import { HOSTS } from './hosts.mjs';
-import { adoptBackground, finishBackground, heal, healInBackground, inspect, observePluginRoots } from './heal.mjs';
+import { codexOutcomes, codexUpkeep, dispatchVerb, lastOutcomes } from './codex-upkeep.mjs';
+import { adoptBackground, finishBackground, heal, healInBackground, inspect, lastHeal, observePluginRoots } from './heal.mjs';
 import { slowHooks, slowReport } from './status.mjs';
 import { watchRoots } from './watch.mjs';
 
-const USAGE = 'usage: agenv hooks [heal|status|patch|watch] [claude|codex] [--changed-only] [--announce] [--slow]';
+const USAGE = 'usage: agenv hooks [heal|status|patch|watch] [claude|codex] [--changed-only] [--announce|--announce-last] [--slow]\n       agenv hooks dispatch on|off|status';
 // The flag the per-prompt guard starts its worker with (CASE-44).
 const BACKGROUND = '--in-background';
 
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith('--')));
 const words = args.filter((a) => !a.startsWith('--'));
+const dispatch = words[0] === 'dispatch' ? words[1] ?? 'status' : null;
 const command = ['heal', 'status', 'patch', 'watch'].includes(words[0]) ? words.shift() : 'heal';
-const hostIds = words.length ? words : Object.keys(HOSTS);
+const hostIds = words.length && !dispatch ? words : Object.keys(HOSTS);
 
-if (hostIds.some((id) => !HOSTS[id])) {
+if (hostIds.some((id) => !HOSTS[id]) || (dispatch && !['on', 'off', 'status'].includes(dispatch))) {
   console.error(USAGE);
   process.exit(2);
 }
@@ -47,12 +53,24 @@ if (!isWindows()) {
   process.exit(0);
 }
 
-if (command === 'watch') await runWatch();
-else if (command === 'heal' && flags.has('--changed-only') && !flags.has('--announce') && !flags.has(BACKGROUND)) {
+if (dispatch) {
+  try {
+    for (const line of await dispatchVerb(dispatch)) console.log('agenv hooks: ' + line);
+  } catch (error) {
+    console.error('agenv hooks: the dispatcher was left as it was - ' + error.message);
+    process.exitCode = 1;
+  }
+} else if (command === 'watch') await runWatch();
+else if (command === 'heal' && flags.has('--announce-last')) {
+  for (const id of hostIds) console.log(lastAnnouncement(id));
+  healInBackground(hostIds, fileURLToPath(import.meta.url), BACKGROUND, []);
+} else if (command === 'heal' && flags.has('--changed-only') && !flags.has('--announce') && !flags.has(BACKGROUND)) {
   healInBackground(hostIds, fileURLToPath(import.meta.url), BACKGROUND);
-} else if (command === 'heal') runHeal(flags.has('--announce'), flags.has(BACKGROUND));
+} else if (command === 'heal') await runHeal(flags.has('--announce'), flags.has(BACKGROUND));
 else {
-  console.log(hostIds.map((id) => command === 'patch' ? patchHost(id) : statusOf(id)).join('\n\n'));
+  const reports = [];
+  for (const id of hostIds) reports.push((command === 'patch' ? patchHost(id) : statusOf(id)) + (id === 'codex' ? '\n\n  ' + (await codexOutcomes()).join('\n  ') : ''));
+  console.log(reports.join('\n\n'));
   process.exit(0);
 }
 
@@ -73,15 +91,17 @@ async function runWatch() {
   });
 }
 
-function runHeal(announce, background) {
+async function runHeal(announce, background) {
   // A surviving SessionStart can restore the other host even when its own
   // hook command no longer exists or the host has not dispatched it yet.
   if (announce) for (const fix of observePluginRoots(hostIds)) console.log('agenv hooks: ' + fix);
   if (background) adoptBackground(hostIds);
   for (const id of hostIds) {
     const lines = [];
+    let checked = false;
     try {
       const result = heal(id, { changedOnly: flags.has('--changed-only') });
+      checked = Boolean(result);
       if (result) {
         lines.push(...summarize(result));
         if (announce) lines.unshift(announcement(result));
@@ -91,6 +111,14 @@ function runHeal(announce, background) {
       const line = 'agenv hooks: ' + HOSTS[id].label + ' repair failed - ' + e.message;
       if (background) lines.push(line);
       else console.error(line);
+    }
+    // Starting Codex's app server costs seconds, so a prompt that found nothing changed never does (CASE-26).
+    if (background && checked && id === 'codex') {
+      try {
+        lines.push(...(await codexUpkeep()).map((line) => 'agenv hooks: ' + line));
+      } catch (e) {
+        lines.push('agenv hooks: Codex settings were left as they were - ' + e.message);
+      }
     }
     if (background) finishBackground(HOSTS[id], lines);
     else for (const line of lines) (announce ? console.log : console.error)(line);
@@ -105,6 +133,15 @@ function announcement({ host, unread, scanned, patched, issues, fixes }) {
   if (unread) return 'agenv hooks: ' + host.label + ' - plugin list unread, no hook file checked; the next prompt tries again';
   return 'agenv hooks: ' + host.label + ' - ' + scanned + ' hook file(s) checked, '
     + patched.length + ' repaired, ' + Math.max(issues.length - fixes.length, 0) + ' issue(s) open';
+}
+
+// The same line from the last heal on record, with how its hooks actually ended: healthy hook files said "0 issues" through a
+// day of timeouts.
+function lastAnnouncement(id) {
+  const last = lastHeal(id);
+  const files = !last ? 'no check on record yet' : last.plugins === 'unread' ? 'plugin list unread at the last check'
+    : (last.plugins ?? '?') + ' hook file(s) checked ' + Math.round((Date.now() - last.at) / 60000) + ' min ago, ' + (last.issues ?? '?') + ' issue(s) in them';
+  return 'agenv hooks: ' + HOSTS[id].label + ' - ' + files + (id === 'codex' ? '; ' + lastOutcomes() : '') + '; checking again in the background';
 }
 
 function summarize({ host, patched, failed, settings, issues, fixes }) {

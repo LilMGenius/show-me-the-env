@@ -42,6 +42,10 @@ Everything runs on your machine and sends nothing anywhere. Outside the plugin c
 
 The engine used to ship as a plugin and a scheduled task of its own. `agenv load` plans the removal of that plugin's cache on each host, through the host's own uninstall and marketplace-remove commands, and `agenv hooks install-watch` replaces the earlier watcher task. State, backups and restored copies carry over under their new names (CASE-42). Sessions opened before the move keep working: a root restored for one carries a dispatcher where its hook commands look, and a reopened session runs the new layout.
 
+### Run Codex's hooks without a shell for each
+
+On Windows, Codex 0.180.0 hashes a plugin's whole folder and starts a PowerShell before every plugin hook, inside that hook's own timeout, so on a busy machine most of them time out (CASE-53). `agenv hooks dispatch on` has one server per session run them instead. Approve the hooks named "agenv: running plugin hooks" once in `/hooks`, then start a new session; until then Codex keeps running every hook itself. `agenv hooks dispatch off` gives them all back, and `agenv hooks dispatch status` says which it is.
+
 ## Work principles
 
 **Automated self-healing, not one-off fixes.** When a Windows bug is reported, never fix it on the machine: match the error, encode the detection in `src/hooks/rules.mjs` or `src/hooks/verify.mjs`, and make the repair automatic, so it reaches every user's next session unattended.
@@ -69,9 +73,11 @@ src/hooks/retention.mjs, watch.mjs, watch-install.mjs   the resident watcher (CA
 src/hooks/processes.mjs which processes can still run from a retired version (CASE-51)
 src/hooks/skills.mjs   links a skill folder an open session listed and lost (CASE-37), unless a plugin ships it (CASE-52)
 src/hooks/env.mjs      functional interpreter probes, encoding-safe file IO
+src/hooks/dispatch-*.mjs   the hook dispatcher: which hooks run, their approval, their start, their joined answer, the switch (CASE-53)
+src/hooks/codex-upkeep.mjs, outcomes.mjs, notify.mjs   what the background repair does for Codex: the switch, failed runs, notify
 src/hooks/retired.mjs  the one module that names what earlier releases called things (CASE-42)
 src/commands/hook-watch.mjs   registers the scheduled watcher task
-hook-dispatch/         run-hook.cmd (cmd and bash polyglot, BOM-free, CASE-01), run.mjs (CASE-29), hooks.map.json, the two hook manifests
+hook-dispatch/         run-hook.cmd (cmd and bash polyglot, BOM-free, CASE-01), run.mjs (CASE-29), hooks.map.json, the two hook manifests, server.mjs (built by tools/release/hook-server.mjs)
 ```
 
 `heal` is the silent hook-driven repair, `status` the read-only report, and `patch` the one a person runs: report, then repair only if unhealthy (CASE-30). `src/hooks/rules.mjs` is the one module worth reading to understand what the repair does; the rest is plumbing.

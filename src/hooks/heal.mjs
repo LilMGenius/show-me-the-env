@@ -257,6 +257,14 @@ export function inspect(hostId) {
   };
 }
 
+// The last heal on record, as its fields, or null when none ran.
+export function lastHeal(hostId) {
+  const [line] = readLog(HOSTS[hostId], 1);
+  if (!line) return null;
+  const [at, ...fields] = line.split('\t');
+  return { at: Date.parse(at + 'Z'), ...Object.fromEntries(fields.map((field) => field.split('='))) };
+}
+
 function readLog(host, lines = 5) {
   try {
     return readFileSync(stateFile(host, 'last-run.log'), 'utf8').trim().split('\n').slice(-lines);
@@ -320,12 +328,12 @@ function release(host, pid) {
   try { if (Number(readFileSync(file, 'utf8')) === pid) unlinkSync(file); } catch { /* already gone */ }
 }
 
-export function healInBackground(hostIds, cli, flag) {
+export function healInBackground(hostIds, cli, flag, flags = ['--changed-only']) {
   const claimed = hostIds.filter((id) => claim(HOSTS[id]));
   if (!claimed.length) return null;
   let child;
   try {
-    child = spawn(process.execPath, [cli, 'heal', ...claimed, '--changed-only', flag], {
+    child = spawn(process.execPath, [cli, 'heal', ...claimed, ...flags, flag], {
       detached: true, stdio: 'ignore', windowsHide: true,
     });
     child.on('error', () => {});

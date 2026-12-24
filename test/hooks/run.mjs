@@ -669,13 +669,22 @@ test('CASE-32: session start announces the run, and nothing else writes to stdou
 // the trust hash back. A tool that can trust itself is a supply-chain hole, and
 // a sentence in docs/hook-cases/plugin-discovery-and-hosts.md does not survive the
 // next session that meets the symptom - so the ban is a gate over the shipped bytes.
+// The dispatcher holds a plugin hook to the approval Codex recorded, so two modules read approvals, and neither can write
+// anything. The switch turns hooks on and off through Codex's own writer, and cannot name an approval.
+const READS_APPROVALS = ['src/hooks/dispatch-trust.mjs', 'src/hooks/dispatch-plan.mjs'];
+const SWITCHES_HOOKS = 'src/hooks/dispatch-switch.mjs';
 test('CASE-33: nothing shipped can grant hook repair its own Codex hook trust', () => {
-  const shipped = ['hook-dispatch/run.mjs', 'hook-dispatch/run-hook.cmd',
+  const every = ['hook-dispatch/run.mjs', 'hook-dispatch/run-hook.cmd',
     ...readdirSync(join(REPO, 'src/hooks')).map((f) => 'src/hooks/' + f)];
+  for (const rel of READS_APPROVALS) {
+    assert(!/write(?:File|Text|Json)|appendFile|batchWrite|rename(?:Sync)?\(|child_process/i.test(read(join(REPO, rel))), rel + ' reads approvals, so it must not be able to write');
+  }
+  assert(!/trusted_|content_hash|declarationHash|contentHash/.test(read(join(REPO, SWITCHES_HOOKS))), SWITCHES_HOOKS + ' writes hook state, so it must not name an approval');
+  const shipped = every.filter((rel) => !READS_APPROVALS.includes(rel));
   for (const rel of shipped) {
     const body = read(join(REPO, rel));
     assert(!body.includes('trusted_hash'), rel + ' must never write a Codex trust hash');
-    assert(!body.includes('hooks.state'), rel + ' must never touch Codex hook trust state');
+    assert(rel === SWITCHES_HOOKS || !body.includes('hooks.state'), rel + ' must never touch Codex hook trust state');
   }
 
   // config.toml is named in one module, as a path whose mtime is watched
@@ -998,6 +1007,13 @@ for (const [what, file, timeout] of [
     assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
   });
 }
+
+test('CASE-53: one server runs the approved hooks of every event, a guard that fails refuses, and failed runs are counted', () => {
+  const suites = readdirSync(join(REPO, 'test/hooks')).filter((f) => /^(?:dispatch-.*|outcomes)\.test\.mjs$/.test(f)).map((f) => join(REPO, 'test/hooks', f));
+  assert(suites.length === 6, 'expected the six dispatcher suites, found ' + suites.length);
+  const result = spawnSync(process.execPath, ['--test', ...suites], { encoding: 'utf8', windowsHide: true, timeout: 120_000 });
+  assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
+});
 
 // Codex keeps no record of a hook that failed, so after the watcher has put a root back nothing but
 // its own log says a session's hooks failed in between (CASE-46).
