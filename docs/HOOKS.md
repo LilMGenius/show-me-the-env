@@ -82,7 +82,7 @@ hook-dispatch/         run-hook.cmd (cmd and bash polyglot, BOM-free, CASE-01), 
 
 ### State folder
 
-`~/.claude/agenv-hooks/` (`~/.codex/agenv-hooks/` for Codex) holds `root` (the newest real agenv install, or the engine that ran the heal: CASE-11), `stamp` and `seen.json` (the `--changed-only` baseline: CASE-26), `heal.lock` and `last-heal.txt` (the one background heal a prompt starts, and its report: CASE-44), `last-run.log` (the heartbeat), `roots.json` and `retired-roots.json` (version roots seen and first observed removals, forgotten once no process could still load them: CASE-36, CASE-51), `skills.json` (skill folders the host listed, kept 7 days: CASE-37) and `retained/` (original bundles: CASE-40, each with a spare copy: CASE-43).
+`~/.claude/agenv-hooks/` (`~/.codex/agenv-hooks/` for Codex) holds `root` (the newest real agenv install, or the engine that ran the heal: CASE-11), `stamp` and `seen.json` (the `--changed-only` baseline: CASE-26), `heal.lock` and `last-heal.txt` (the one background heal a prompt starts, and its report: CASE-44), `last-run.log` (the heartbeat), `roots.json` and `retired-roots.json` (version roots seen and first observed removals, forgotten once no process could still load them: CASE-36, CASE-51), `gone-roots.json` (version roots retired for good, so a repair already running cannot bring one back: CASE-51), `skills.json` (skill folders the host listed, kept 7 days: CASE-37) and `retained/` (original bundles: CASE-40, each with a spare copy: CASE-43).
 
 ### Conventions
 

@@ -1,4 +1,5 @@
 import { existsSync, watch } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { watchPass } from './heal.mjs';
 import { askHostProcesses } from './processes.mjs';
@@ -45,6 +46,15 @@ export function watchRoots(host, { reapMs = REAP_MS } = {}) {
     current.on('error', () => current.close());
     current.on('close', () => { watcher = undefined; });
   };
+  // Files go beside the scans too: one version of a large plugin took 30 to 90 s to delete on a loaded disk (2026-12-25), and a root
+  // an update empties meanwhile must not wait for that.
+  const disposing = new Set();
+  const dispose = (dir) => {
+    if (disposing.has(dir)) return;
+    disposing.add(dir);
+    rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 })
+      .catch((error) => console.error(host.label + ' could not finish removing ' + dir + ' - ' + error.message)).finally(() => disposing.delete(dir));
+  };
   async function ask() {
     asking = true;
     lastAsked = Date.now();
@@ -59,7 +69,7 @@ export function watchRoots(host, { reapMs = REAP_MS } = {}) {
       const now = Date.now();
       const quiet = now - lastChange >= SETTLE_MS;
       if (!asking && quiet && now - lastAsked >= reapMs) void ask();
-      const { lines, retry } = watchPass(host, { starting, processes: quiet ? processes : undefined, changed, capture: quiet });
+      const { lines, retry } = watchPass(host, { starting, processes: quiet ? processes : undefined, changed, capture: quiet, dispose });
       for (const line of lines) console.error('agenv hooks: ' + line);
       changed.clear();
       for (const root of retry) changed.add(root);

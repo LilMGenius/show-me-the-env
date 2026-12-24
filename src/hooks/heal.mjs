@@ -98,7 +98,7 @@ function record(host, fields, name = 'last-run.log', keep = 50) {
 // install-watch tells a slow start from one that stopped (CASE-49).
 const STARTING_EVERY_MS = 5_000;
 
-export function watchPass(host, { starting, processes, changed, capture = true }) {
+export function watchPass(host, { starting, processes, changed, capture = true, dispose }) {
   let said = 0;
   const say = (fields) => {
     record(host, { pid: process.pid, ...fields }, WATCH_LOG, 1000);
@@ -106,7 +106,7 @@ export function watchPass(host, { starting, processes, changed, capture = true }
   };
   const progress = starting ? () => { if (Date.now() - said >= STARTING_EVERY_MS) say({ state: 'starting' }); } : undefined;
   if (starting) say({ state: 'starting' });
-  const result = maintainPluginRoots(host, { capture, reap: Boolean(processes), processes, changed, progress, onLine: (line) => say({ event: line }) });
+  const result = maintainPluginRoots(host, { capture, reap: Boolean(processes), processes, changed, progress, dispose, onLine: (line) => say({ event: line }) });
   if (starting) say({ state: 'watching' });
   return result;
 }

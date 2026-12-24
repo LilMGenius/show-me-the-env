@@ -481,8 +481,20 @@ function takeBack(host, root, bundle, placed, cause) {
   return kept;
 }
 
-export function forgetBundle(host, root) {
-  if (host.loadsHighestVersion) rmSync(retained(host, root), { recursive: true, force: true });
+// A folder on its way out is renamed first, beside its own name, and its files are deleted after: the rename is what ends its use, and
+// the deletion of a few thousand files can take a minute and may be left to the caller's own time. The dot keeps every reader off it.
+export const RETIRING = '.agenv-retired-';
+export const retiringName = (name) => RETIRING + name + '-' + process.pid + '-' + Date.now();
+export const retiring = (dir) => { try { return readdirSync(dir).filter((name) => name.startsWith(RETIRING)).map((name) => join(dir, name)); } catch { return []; } };
+// What a crash left of the bundles of one plugin that were on their way out.
+export const retiringBundles = (host, base) => (host.loadsHighestVersion ? retiring(retained(host, base)) : []);
+
+export function forgetBundle(host, root, dispose) {
+  const archive = retained(host, root);
+  if (!host.loadsHighestVersion || !existsSync(archive)) return;
+  const aside = join(dirname(archive), retiringName(basename(archive)));
+  try { renameSync(archive, aside); } catch { dispose(archive); return; } // something reads a file in it; what can go goes
+  dispose(aside);
 }
 
 // One plugin add can empty every earlier version at once (45 agenv roots on 2026-12-13), and a
