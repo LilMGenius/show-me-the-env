@@ -78,6 +78,12 @@ test('omo\'s PowerShell dispatcher is skipped for the program it names', () => {
   assert.deepEqual(directStart(line, { root, node: 'N' }), { file: 'N', args: [root + '/components/rules/dist/cli.js', 'hook', 'session-start'], direct: true });
 });
 
+test('a script in double quotes starts node itself, unless PowerShell would change what the quotes hold', () => {
+  const script = "import('file:///C:/own/hook.mjs').then((m)=>m.main()).catch((e)=>console.error('own: '+e.message))";
+  assert.deepEqual(directStart('node -e "' + script + '"', { root, node: 'N' }), { file: 'N', args: ['-e', script], direct: true });
+  for (const held of ['console.log($HOME)', 'console.log(`x`)', 'console.log(\\"x\\")']) assert.equal(directStart('node -e "' + held + '"', { root, node: 'N' }).direct, false, held);
+});
+
 test('a dispatcher target outside the plugin and any line with shell syntax keep their shell', () => {
   const outside = 'powershell.exe -File "${PLUGIN_ROOT}\\components\\bootstrap\\scripts\\node-dispatch.ps1" ..\\evil.js';
   for (const line of [outside, 'node a.js | more', 'node a.js; node b.js', 'node $env:X', 'node a.js > out', 'python x.py']) assert.equal(directStart(line, { root, node: 'N' }).direct, false, line);

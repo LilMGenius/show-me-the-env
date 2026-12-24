@@ -7,12 +7,12 @@ const program = (text) => slashes(text).split('/').pop().toLowerCase().replace(/
 // omo's dispatcher: finds node, then runs a target inside the plugin with the remaining arguments.
 const DISPATCHER = '/components/bootstrap/scripts/node-dispatch.ps1';
 
-// The words of a plain line, or null when any of it needs a shell to mean what it says.
+// The words of a plain line, or null when any of it needs a shell to mean what it says. Inside double quotes PowerShell
+// changes only `$`, a backtick and an escaped quote; outside them every operator counts.
 function plainWords(line) {
-  if (/[\r\n|&;<>$`%()]/.test(line)) return null;
-  const found = line.match(/"[^"]*"|[^\s"]+/g) ?? [];
-  const joined = found.join('').length === line.replace(/\s+(?=(?:[^"]*"[^"]*")*[^"]*$)/g, '').length;
-  return joined ? found.map((word) => word.replace(/^"|"$/g, '')) : null;
+  if (/[\r\n$`]|\\"/.test(line)) return null;
+  if (/["|&;<>%()]/.test(line.replace(/"[^"]*"/g, ''))) return null;
+  return (line.match(/(?:"[^"]*"|[^\s"])+/g) ?? []).map((word) => word.replaceAll('"', ''));
 }
 
 const inside = (target) => !isAbsolute(target) && !/^[a-z]:/i.test(target) && !slashes(target).split('/').includes('..');
