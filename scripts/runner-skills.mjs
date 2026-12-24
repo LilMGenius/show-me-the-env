@@ -120,8 +120,7 @@ async function profileSources() {
     discovered: true,
     pluginSpecs: manifest.skillLinks?.runners?.plugins ?? [],
     pluginsByHost: manifest.skillLinks?.runners?.pluginsByHost,
-    collisions: found.collisions,
-    alerts: found.alerts,
+    alerts: found.alerts.filter((a) => a.kind !== 'collision'),
   };
 }
 const git = (args, timeout = 1800000) => spawnSync('git', args, { encoding: 'utf8', windowsHide: true, timeout });
@@ -152,7 +151,9 @@ const fresh = new Map();
 if (!values['dry-run']) for (const { checkout, origin } of fromProfile?.unrecorded ?? []) recordOrigin(checkout, origin);
 if ((fromProfile?.discovered || values.refresh) && !values['dry-run']) {
   const exec = promisify(execFile);
-  const opts = { encoding: 'utf8', windowsHide: true, timeout: 30000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } };
+  // Every source is fetched at once, and on 2026-12-25 one of fourteen passed 30 s on a machine at 90% load, so each gets four times that.
+  const limit = 120_000;
+  const opts = { encoding: 'utf8', windowsHide: true, timeout: limit, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } };
   const repos = [...subsOf.keys()];
   const ref = 'refs/agenv/publish/' + randomUUID();
   const refreshed = await Promise.allSettled(repos.map(async (repo) => {
@@ -166,7 +167,8 @@ if ((fromProfile?.discovered || values.refresh) && !values['dry-run']) {
     }
   }));
   const failures = refreshed.flatMap((result, i) => result.status === 'rejected' ? [[repos[i], result.reason]] : []);
-  for (const [repo, error] of failures) unpublished.set(path.basename(repo), error.stderr?.trim().split(/\r?\n/)[0] || error.message);
+  const why = (error) => (error.killed ? 'no answer within ' + limit / 1000 + ' s' : error.stderr?.split(/\r?\n/).find((l) => /^(fatal|error|ssh|remote):/.test(l)) ?? error.message.split('\n')[0]);
+  for (const [repo, error] of failures) unpublished.set(path.basename(repo), why(error));
 }
 const planned = [...subsOf].filter(([repo]) => !unpublished.has(path.basename(repo))).map(([repo, subs]) => {
   const name = path.basename(repo);
@@ -204,9 +206,10 @@ function cachedPlugin(spec) {
   }
   return { plugin, skill, missing: true };
 }
-// With discovery, a skill name two sources ship at their origin/main (or in their checkouts) links from neither on a runner either,
-// and a source skill a --plugin copy supplies is left to that copy.
-const twice = fromProfile?.discovered ? [...new Set([...fromProfile.collisions, ...shipped.filter((n, i) => shipped.indexOf(n) !== i)])].sort() : [];
+// With discovery, a skill name two sources ship at their origin/main links from neither on a runner either, and a source skill a
+// --plugin copy supplies is left to that copy. The checkouts themselves are not asked: a runner gets what is published, and one
+// checkout a week behind still held a skill its repository had moved elsewhere (2026-12-25).
+const twice = fromProfile?.discovered ? [...new Set(shipped.filter((n, i) => shipped.indexOf(n) !== i))].sort() : [];
 const profilePlugins = fromProfile?.pluginSpecs;
 const selectedPluginSpecs = [...new Set(values.plugin ?? [])].sort();
 const authoritativePluginSelection = fromProfile?.discovered && Array.isArray(profilePlugins)

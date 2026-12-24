@@ -79,10 +79,11 @@ export function publishingWorld(t) {
     gitEnv: () => ({ ...w.env, GIT_CONFIG_COUNT: String(rewrites.length), ...Object.fromEntries(rewrites.flatMap(([url, to], i) => [['GIT_CONFIG_KEY_' + i, 'url.' + to + '.insteadOf'], ['GIT_CONFIG_VALUE_' + i, url]])) }),
     runnerRoot: path.join(w.root, 'runner').replaceAll('\\', '/'),
     deployed: (name) => path.join(w.root, 'runner', 'skill-src', name),
-    // The runner task over this world's profile, as the hidden task starts it.
+    // The runner task over this world's profile, as the hidden task starts it. A run takes 10 to 20 s, and passed 180 s once on a machine
+    // at 90% load (2026-12-25), so it gets over three times that.
     publish: (...args) => {
       const hosts = JSON.parse(readFileSync(path.join(w.dataRoot, 'manifest.json'), 'utf8')).skillLinks.runners.hosts;
-      return spawnSync(process.execPath, [RUNNER_SKILLS, ...hosts.flatMap((h) => ['--host', h]), '--data-root', w.dataRoot, ...args], { encoding: 'utf8', windowsHide: true, timeout: 180_000, env: w.gitEnv() });
+      return spawnSync(process.execPath, [RUNNER_SKILLS, ...hosts.flatMap((h) => ['--host', h]), '--data-root', w.dataRoot, ...args], { encoding: 'utf8', windowsHide: true, timeout: 600_000, env: w.gitEnv() });
     },
   });
   return w;

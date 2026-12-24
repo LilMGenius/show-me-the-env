@@ -10,7 +10,7 @@ import { awayReason } from '../scripts/runner-roots.mjs';
 import { RUNNER_SKILLS } from './fixtures/skill-discovery.mjs';
 import { publishingWorld, skillAt, skillText } from './fixtures/skill-publishing.mjs';
 
-const WINDOWS_ONLY = { skip: process.platform !== 'win32' && 'the runner task links Windows junctions through PowerShell', timeout: 600_000 };
+const WINDOWS_ONLY = { skip: process.platform !== 'win32' && 'the runner task links Windows junctions through PowerShell', timeout: 1_800_000 };
 const discover = { roots: ['{HOME}/Desktop'], owners: ['ExampleOrg'] };
 const deployedText = (w, name, skill) => readFileSync(path.join(w.deployed(name), 'skills', skill, 'SKILL.md'), 'utf8');
 
@@ -34,7 +34,7 @@ test('a source edited in place and one that cannot be fetched stay and are named
   const second = w.publish();
   assert.equal(second.status, 1, second.stdout + second.stderr);
   assert.match(second.stdout, /local FAIL source beta was edited there and origin\/main lacks the edit, so it stays at [0-9a-f]{9}: skills\/beta-skill\/SKILL\.md/);
-  assert.match(second.stdout, /FAIL fetch gamma /);
+  assert.match(second.stdout, /FAIL fetch gamma (fatal|error): /, 'the line says why');
   assert.match(second.stdout, /end 2 failed$/m);
   for (const name of ['alpha', 'omega']) assert.equal(w.git(w.deployed(name), 'rev-parse', 'HEAD'), heads[name], name + ' stands behind the edited source and moves');
   assert.equal(readFileSync(edited, 'utf8'), 'edited here');
@@ -87,6 +87,22 @@ test('a deployed source follows its repository after its checkout is gone, and d
   const unknown = w.pass(['--apply']);
   assert.equal(unknown.status, 1);
   assert.match(unknown.stdout, /alert unpublished: kept is deployed at .*remote add origin <url>/);
+});
+
+test('two sources are held to ship one name by what they publish, whatever a checkout left behind still holds', WINDOWS_ONLY, (t) => {
+  const w = publishingWorld(t);
+  w.source('new-home', ['moved']);
+  const left = w.source('old-home', ['moved', 'stayed']);
+  w.gh({ 'ExampleOrg/new-home': {}, 'ExampleOrg/old-home': {} });
+  w.profile({ discover, runners: { root: w.runnerRoot, hosts: ['local'], plugins: [] } });
+  const both = w.publish();
+  assert.match(both.stdout, /shipped by two sources: moved/);
+  assert.equal(w.resolved('moved')[0], null);
+  left.land({ 'skills/moved': null });
+  const run = w.publish();
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.doesNotMatch(run.stdout, /shipped by two sources/);
+  assert.equal(w.resolved('moved')[0], w.real(path.join(w.deployed('new-home'), 'skills', 'moved')));
 });
 
 test('a source skill a runner\'s own plugin ships is not linked there, and its earlier link goes', WINDOWS_ONLY, (t) => {
