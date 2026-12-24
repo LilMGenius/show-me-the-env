@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.139.1",
+      "tag": "v0.139.1",
+      "at": "2026-12-25T04:06:11+09:00",
+      "through": "eed85ee3aba7f360360c0fb924a52c2a3f197774",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a hook whose command quotes a script still started a PowerShell",
+          "breaking": false,
+          "sha": "eed85ee3aba7f360360c0fb924a52c2a3f197774"
+        }
+      ]
+    },
+    {
       "version": "0.139.0",
       "tag": "v0.139.0",
       "at": "2026-12-25T03:48:44+09:00",

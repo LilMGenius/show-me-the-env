@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a hook whose command quotes a script still started a PowerShell",
+          "breaking": false,
+          "bullets": [
+            "The dispatcher took any bracket or arrow in a command for shell syntax, so moatwheel's hooks in hooks.json cost each tool call about 2 s; only what stands outside double quotes, or what PowerShell would expand inside them, needs a shell now (CASE-53)"
+          ]
+        }
+      ]
+    },
     "0.139.0": {
       "commits": [
         {
