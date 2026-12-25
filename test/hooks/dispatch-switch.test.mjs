@@ -47,7 +47,7 @@ function setup(t) {
   };
   const source = join(codexHome, 'built.mjs');
   writeFileSync(source, '// server 1');
-  const options = { codexHome, source, serverFile: join(codexHome, 'stable/server.mjs'), codex, answers: async () => true };
+  const options = { codexHome, source, serverFile: join(codexHome, 'stable/server.mjs'), codex, ensure: async () => ({ port: 47600, key: 'secret' }), answers: async () => true };
   const approve = () => { for (const h of list()) if (h.handlerType === 'mcpTool') state[h.key] = { ...state[h.key], ok: true }; };
   const off = () => Object.keys(state).filter((key) => state[key].enabled === false).sort();
   return { codexHome, hooksFile, OWN, options, approve, off, state, servers, writes, source };
@@ -61,11 +61,14 @@ test('until a person approves the dispatcher nothing is switched off, and the an
   assert.deepEqual(off(), [OFF_BY_PERSON]);
 });
 
-test('the server entry names its protocol version, so Codex waits for a late start and never restarts the server for it', async (t) => {
+test('the server entry becomes the address of the server that answers, and stays as it was while none does', async (t) => {
   const { options, servers } = setup(t);
-  servers.agenv_hooks = { command: process.execPath, args: [options.serverFile, options.codexHome], startup_timeout_sec: 120 };
+  const earlier = { command: process.execPath, args: [options.serverFile, options.codexHome], startup_timeout_sec: 120 };
+  servers.agenv_hooks = earlier;
+  await syncDispatch({ ...options, ensure: async () => null });
+  assert.deepEqual(servers.agenv_hooks, earlier);
   await syncDispatch(options);
-  assert.deepEqual(servers.agenv_hooks.env, { CODEX_MCP_PROTOCOL_VERSION: '2026-07-28' });
+  assert.deepEqual(servers.agenv_hooks, { url: 'http://127.0.0.1:47600/mcp', http_headers: { 'x-agenv-key': 'secret' }, startup_timeout_sec: 120 });
 });
 
 test('once approved it takes every approved hook that is on, and never the one a person switched off', async (t) => {

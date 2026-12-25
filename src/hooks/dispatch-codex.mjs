@@ -49,18 +49,3 @@ export async function openCodex(codexHome) {
   codex.notify('initialized');
   return codex;
 }
-
-// Whether the installed hook server starts and answers a call, asked the way Codex asks it. No hook listens to this event.
-export async function serverAnswers(serverFile, codexHome) {
-  const server = connect(process.execPath, [serverFile, codexHome], { answerMs: 60_000 });
-  try {
-    await server.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'agenv', version: '1' } });
-    server.notify('notifications/initialized');
-    const result = await server.request('tools/call', { name: 'run_hooks', arguments: { hook_event_name: 'Probe', session_id: 'probe' } });
-    return !result.isError && result.content?.[0]?.text === '{}';
-  } catch {
-    return false;
-  } finally {
-    server.close();
-  }
-}

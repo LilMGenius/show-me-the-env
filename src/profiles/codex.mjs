@@ -1,4 +1,4 @@
-// Codex owns approvals and Desktop MCP registration on each machine. Apply
+// Codex owns approvals and Desktop MCP registration on each machine, and agenv the address and key of its hook server there. Apply
 // the same filter on load so an older snapshot cannot supply either.
 import { digest } from '../canonical.mjs';
 import { isGuardHook } from '../hooks/window-guard-install.mjs';
@@ -58,7 +58,7 @@ function tables(text) {
       replBase = repl?.[1] === ']';
       if (repl) hasNodeRepl = true;
       section = repl ? 'repl'
-        : /^\s*\[\s*(?:["']?projects["']?|["']?hooks["']?\s*\.\s*["']?state["']?)\s*[.\]]/.test(line)
+        : /^\s*\[\s*(?:["']?projects["']?|["']?hooks["']?\s*\.\s*["']?state["']?|["']?mcp_servers["']?\s*\.\s*["']?agenv_hooks["']?)\s*[.\]]/.test(line)
           ? 'local' : 'settings';
     } else if (syntax && replBase && desktopCommand.test(line.replace(/[\\/]+/g, '/'))) {
       isDesktop = true;

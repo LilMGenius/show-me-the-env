@@ -44,7 +44,7 @@ The engine used to ship as a plugin and a scheduled task of its own. `agenv load
 
 ### Run Codex's hooks without a shell for each
 
-On Windows, Codex 0.180.0 hashes a plugin's whole folder and starts a PowerShell before every plugin hook, inside that hook's own timeout, so on a busy machine most of them time out (CASE-53). `agenv hooks dispatch on` has one server per session run them instead. Approve the hooks named "agenv: running plugin hooks" once in `/hooks`, then start a new session; until then Codex keeps running every hook itself. `agenv hooks dispatch off` gives them all back, and `agenv hooks dispatch status` says which it is.
+On Windows, Codex 0.180.0 hashes a plugin's whole folder and starts a PowerShell before every plugin hook, inside that hook's own timeout, so on a busy machine most of them time out (CASE-53). `agenv hooks dispatch on` has one server run them instead, for every session. Approve the hooks named "agenv: running plugin hooks" once in `/hooks`, then start a new session; until then Codex keeps running every hook itself. `agenv hooks dispatch off` gives them all back, and `agenv hooks dispatch status` says which it is.
 
 ## Work principles
 

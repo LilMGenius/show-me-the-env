@@ -26,7 +26,7 @@
 import { fileURLToPath } from 'node:url';
 import { isWindows } from './env.mjs';
 import { HOSTS } from './hosts.mjs';
-import { codexOutcomes, codexUpkeep, dispatchVerb, lastOutcomes, watchCodex } from './codex-upkeep.mjs';
+import { codexOutcomes, codexUpkeep, dispatchVerb, lastOutcomes, watchCodex, watchServer } from './codex-upkeep.mjs';
 import { adoptBackground, finishBackground, heal, healInBackground, inspect, lastHeal, observePluginRoots } from './heal.mjs';
 import { slowHooks, slowReport } from './status.mjs';
 import { watchRoots } from './watch.mjs';
@@ -85,7 +85,7 @@ async function runWatch() {
     }
   }
   const close = hostIds.map((id) => watchRoots(HOSTS[id]));
-  if (hostIds.includes('codex')) close.push(watchCodex());
+  if (hostIds.includes('codex')) close.push(watchCodex(), watchServer());
   parentPort?.once('message', () => {
     for (const stop of close) stop();
     parentPort.close();

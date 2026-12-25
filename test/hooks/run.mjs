@@ -1008,9 +1008,9 @@ for (const [what, file, timeout] of [
   });
 }
 
-test('CASE-53: one server runs the approved hooks of every event, a guard that fails refuses, and failed runs are counted', () => {
+test('CASE-53, CASE-54: one server runs the approved hooks of every event, a guard that fails refuses, a server that is killed is replaced within the call, and failed runs are counted', () => {
   const suites = readdirSync(join(REPO, 'test/hooks')).filter((f) => /^(?:dispatch-.*|outcomes)\.test\.mjs$/.test(f)).map((f) => join(REPO, 'test/hooks', f));
-  assert(suites.length === 6, 'expected the six dispatcher suites, found ' + suites.length);
+  assert(suites.length === 8, 'expected the eight dispatcher suites, found ' + suites.length);
   const result = spawnSync(process.execPath, ['--test', ...suites], { encoding: 'utf8', windowsHide: true, timeout: 120_000 });
   assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
 });

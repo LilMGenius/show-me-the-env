@@ -366,3 +366,10 @@ test('Ownership conflicts identify every affected skill and preserve destination
     }
   }
 });
+
+test('the address and key of this machine\'s hook server stay out of a saved Codex profile, and a load keeps them', () => {
+  const server = '[mcp_servers.agenv_hooks]\nurl = "http://127.0.0.1:47600/mcp"\n[mcp_servers.agenv_hooks.http_headers]\nx-agenv-key = "fixture"\n';
+  const other = 'model = "m"\n[mcp_servers.other]\ncommand = "other"\n';
+  assert.equal(codexSettings(CODEX_CONFIG, other + server), other);
+  assert.equal(codexSettings(CODEX_CONFIG, 'model = "n"\n', other + server), 'model = "n"\n' + server);
+});

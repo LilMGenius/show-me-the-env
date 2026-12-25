@@ -7,7 +7,8 @@ import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HOME, readJson } from './env.mjs';
 import { HOSTS } from './hosts.mjs';
-import { openCodex, serverAnswers } from './dispatch-codex.mjs';
+import { openCodex } from './dispatch-codex.mjs';
+import { askServer, ensureServing, readServing } from './dispatch-serving.mjs';
 import { readRecord, syncDispatch, turnOffDispatch } from './dispatch-switch.mjs';
 import { failedRuns, outcomeLines, readOutcomes } from './outcomes.mjs';
 import { repairAppPaths } from './notify.mjs';
@@ -18,11 +19,12 @@ const APP_FILE = /[A-Za-z]:\\{1,2}Program Files\\{1,2}WindowsApps\\{1,2}[^'"\r\n
 
 const codexHome = normalize(join(HOME, '.codex'));
 const outcomesFile = join(codexHome, 'agenv-hooks/last-outcomes.json');
+// One path no release changes, since the server that runs is replaced by what is written there.
+const serverFile = join(HOME, '.local/share/show-me-the-env/hook-dispatch/server.mjs');
 const options = (codex) => ({
-  codexHome, codex, answers: serverAnswers,
+  codexHome, codex,
   source: fileURLToPath(new URL('../../hook-dispatch/server.mjs', import.meta.url)),
-  // One path no release changes, so the server entry and the approval outlive an agenv update.
-  serverFile: join(HOME, '.local/share/show-me-the-env/hook-dispatch/server.mjs'),
+  serverFile,
 });
 
 export async function codexUpkeep() {
@@ -95,6 +97,38 @@ export function watchCodex({ every = 60_000, retry = 3_600_000, drift = codexDri
       log('agenv hooks: Codex upkeep - ' + error.message);
     } finally {
       running = false;
+    }
+  }
+  void check();
+  const timer = setInterval(check, every);
+  return () => clearInterval(timer);
+}
+
+const isRunning = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+
+// The hook server's two processes start each other again, so this is for a start of the PC and for an end of both at once. It looks
+// for the two processes four times a second, which costs nothing, because Windows tries a refused connection for about 2 s: a call
+// that came meanwhile is still answered when the server is back within that.
+export function watchServer({ home = codexHome, file = serverFile, every = 250, askEvery = 5_000, log = console.error } = {}) {
+  let known;
+  let asked = 0;
+  let busy = false;
+  async function check() {
+    const up = known && [known.serving, known.keeping].some((pid) => pid && isRunning(pid));
+    if (busy || (up && Date.now() - asked < askEvery) || !readRecord(home) || !existsSync(file)) return;
+    busy = true;
+    try {
+      const now = up || !known ? await askServer(readServing(home)) : null;
+      // One that runs and does not answer is slow, and starting a second one would only add to that.
+      if (now || up) { known = now ?? known; return; }
+      const serving = await ensureServing({ codexHome: home, serverFile: file });
+      known = await askServer(serving);
+      log('agenv hooks: the hook server was gone and ' + (known ? 'answers again' : 'did not start'));
+    } catch (error) {
+      log('agenv hooks: hook server - ' + error.message);
+    } finally {
+      asked = Date.now();
+      busy = false;
     }
   }
   void check();

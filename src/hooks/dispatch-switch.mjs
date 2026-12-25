@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { readJson } from './env.mjs';
 import { dispatchGroups, isDispatchHook, SERVER_NAME } from './dispatch-groups.mjs';
 import { declaredHooks, readConfig } from './dispatch-plan.mjs';
+import { ensureServing, serverAnswers, serverEntry } from './dispatch-serving.mjs';
 
 const recordFile = (codexHome) => join(codexHome, 'agenv-hooks/dispatch.json');
 
@@ -65,31 +66,29 @@ const switchHooks = (codex, keys, enabled) => (keys.length
   ? write(codex, [{ keyPath: 'hooks.state', mergeStrategy: 'upsert', value: Object.fromEntries(keys.map((key) => [key, { enabled }])) }])
   : undefined);
 
-async function putServerEntry(codex, { codexHome, serverFile }) {
-  // With the version named, Codex waits the whole limit for a server that starts late. Without it, a first answer after 10 s makes
-  // Codex kill the server and start another, and a full processor does not end it within the 1 s allowed: on 2026-12-25 that left 8
-  // of 12 new sessions with no hook server, and so with every command refused.
-  const wanted = { command: process.execPath, args: [serverFile, codexHome], startup_timeout_sec: 120, env: { CODEX_MCP_PROTOCOL_VERSION: '2026-07-28' } };
+async function putServerEntry(codex, wanted) {
   const { config } = await codex.request('config/read', {});
   const current = config.mcp_servers?.[SERVER_NAME];
   if (current && Object.entries(wanted).every(([name, value]) => JSON.stringify(current[name]) === JSON.stringify(value))) return;
   await write(codex, [{ keyPath: 'mcp_servers.' + SERVER_NAME, mergeStrategy: 'replace', value: wanted }]);
 }
 
-// Brings Codex to the state the dispatcher needs, from any state. `answers` starts the installed server and asks it one call.
-export async function syncDispatch({ codexHome, source, serverFile, codex, answers }) {
+// Brings Codex to the state the dispatcher needs, from any state. `ensure` makes the installed server run and returns where it answers.
+export async function syncDispatch({ codexHome, source, serverFile, codex, ensure = ensureServing, answers = serverAnswers }) {
   const taken = readRecord(codexHome)?.switchedOff ?? [];
   const keep = (switchedOff) => replaceFile(recordFile(codexHome), JSON.stringify({ switchedOff }, null, 2) + '\n');
   putServer(source, serverFile);
   editHooksFile(codexHome, declare);
-  await putServerEntry(codex, { codexHome, serverFile });
+  // Until the server answers, the address of the last one stays: a session opened meanwhile may still reach that one.
+  const serving = await ensure({ codexHome, serverFile });
+  if (serving) await putServerEntry(codex, serverEntry(serving));
   keep(taken);
 
   const { data } = await codex.request('hooks/list', { cwds: [codexHome] });
   const hooks = data[0].hooks;
   const own = hooks.filter((hook) => hook.server === SERVER_NAME);
   const unapproved = own.filter((hook) => hook.trustStatus !== 'trusted' || !hook.enabled);
-  const ready = own.length === Object.keys(dispatchGroups()).length && !unapproved.length && await answers(serverFile, codexHome);
+  const ready = own.length === Object.keys(dispatchGroups()).length && !unapproved.length && serving && await answers(serving);
 
   const runnable = new Set([...declaredHooks(codexHome, readConfig(codexHome))].map(({ key }) => key));
   // Codex never starts a hook that no one ever approved, so that one is left as it is until it is.
