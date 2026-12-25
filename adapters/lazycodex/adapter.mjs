@@ -82,8 +82,8 @@ export async function repairInstalledChecker(ctx) {
   if (!version) return null;
   const root = path.join(cacheDir(ctx), version);
   if (!commentChecker(ctx, root).issue) return null;
-  await repairCommentChecker(ctx, root, { official: officialMarketplace(config.marketplace) });
-  return 'repaired the LazyCodex ' + version + ' comment-checker';
+  const repaired = await repairCommentChecker(ctx, root, { official: officialMarketplace(config.marketplace) });
+  return repaired ? 'repaired the LazyCodex ' + version + ' comment-checker' : null;
 }
 
 export async function detect(ctx) {
