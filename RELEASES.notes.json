@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a plugin update kept every hook server busy, and a late one refused every command",
+          "breaking": false,
+          "bullets": [
+            "The server stops watching a plugin folder that an update deleted, which Windows reports without end at up to a whole processor core for each open session",
+            "The server entry names its protocol version, so Codex waits for a server that starts late and no longer kills it and leaves the session without hooks",
+            "The server itself runs above normal priority on Windows, so a session started below normal still gets its hooks in time (CASE-53)"
+          ]
+        }
+      ]
+    },
     "0.139.3": {
       "commits": [
         {

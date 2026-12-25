@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.139.4",
+      "tag": "v0.139.4",
+      "at": "2026-12-25T17:40:38+09:00",
+      "through": "2f8e493772e4abc1a17ffa0d3944baaf45a587f9",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a plugin update kept every hook server busy, and a late one refused every command",
+          "breaking": false,
+          "sha": "2f8e493772e4abc1a17ffa0d3944baaf45a587f9"
+        }
+      ]
+    },
+    {
       "version": "0.139.3",
       "tag": "v0.139.3",
       "at": "2026-12-25T17:08:05+09:00",
