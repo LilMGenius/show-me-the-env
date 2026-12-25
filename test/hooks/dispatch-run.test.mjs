@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { constants, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { createBundles } from '../../src/hooks/dispatch-bundles.mjs';
@@ -38,6 +38,12 @@ test('hooks get the input, their plugin folders and the environment, and their a
   ]);
   const { hookSpecificOutput } = await run({ hook_event_name: 'UserPromptSubmit', prompt: 'hello' }, { env: { ...process.env, FROM_USER: 'yes' } });
   assert.equal(hookSpecificOutput.additionalContext, 'hello 1.0.0\n\ndemo-market yes');
+});
+
+test('a hook, which someone waits for, goes before the work that fills the processor', { skip: process.platform !== 'win32' && 'raising a priority needs root here' }, async (t) => {
+  const { run } = setup(t, [{ event: 'UserPromptSubmit', file: 'one', body: 'import{getPriority}from"node:os";' + say(context('UserPromptSubmit', 'String(getPriority())')) }]);
+  const { hookSpecificOutput } = await run({ hook_event_name: 'UserPromptSubmit', prompt: 'x' });
+  assert.equal(Number(hookSpecificOutput.additionalContext), constants.priority.PRIORITY_ABOVE_NORMAL);
 });
 
 const isRunning = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };

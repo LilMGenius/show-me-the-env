@@ -19,6 +19,9 @@ const ONLY_ADVISES = /(?:recommending|advising|announcing|attaching|tracking|all
 // A guard cut off at its limit refuses a call that nothing was wrong with. On 2026-12-25 a stalled machine took up to 20.6 s for
 // guards that need 0.1 s, against limits of 10 and 15 s, so a guard gets about three times that, half of what Codex gives the event.
 const GUARD_SECONDS = 60;
+// A hook that only advises loses its advice when it is cut off, and says so in the session. That day a full processor held one with a
+// 5 s limit that needs 0.1 s, and omo's rules hook needed 14.9 s for a 505 MB transcript, so the others get twice that.
+const ADVICE_SECONDS = 30;
 
 export function matches(matcher, inputs) {
   if (matcher === undefined || matcher === null || matcher === '' || matcher === '*') return true;
@@ -103,7 +106,7 @@ export function planHooks({ verify, ...wanted }) {
     if (!approval?.trusted_hash) skip('not approved yet');
     else if (approval.trusted_hash !== declarationHash(event, declared.matcher, hook)) skip('its declaration changed since it was approved');
     else if (root && approval.trusted_content_hash !== verify(root)) skip('the files of ' + id + ' changed since it was approved');
-    else run.push({ key, name, plugin: declared.name, market: declared.market, root, timeout: guard ? Math.max(limit, GUARD_SECONDS) : limit, command: hook.commandWindows ?? hook.command_windows ?? hook.command, guard });
+    else run.push({ key, name, plugin: declared.name, market: declared.market, root, timeout: Math.max(limit, guard ? GUARD_SECONDS : ADVICE_SECONDS), command: hook.commandWindows ?? hook.command_windows ?? hook.command, guard });
   }
   return { run, skipped };
 }

@@ -65,7 +65,7 @@ test('a hook a person switched off stays off, and one still on in Codex is left 
   assert.deepEqual(plan(on.codexHome), { run: [], skipped: [] });
 });
 
-test('a hook that only advises keeps the limit its plugin set', (t) => {
+test('a hook that only advises gets time to start on a full processor, and less than a guard', (t) => {
   const { codexHome, put } = home(t);
   const root = 'plugins/cache/market/demo/1.10.0/';
   const key = 'demo@market:hooks/recommending-a.json:pre_tool_use:0:0';
@@ -73,7 +73,7 @@ test('a hook that only advises keeps the limit its plugin set', (t) => {
   put(root + 'hooks/recommending-a.json', JSON.stringify({ hooks: { PreToolUse: [{ matcher: '^Bash$', hooks: [GUARD] }] } }));
   put('config.toml', '[plugins."demo@market"]\nenabled = true\n\n[hooks.state."' + key + '"]\nenabled = false\ntrusted_hash = "' + declarationHash('PreToolUse', '^Bash$', GUARD) + '"\ntrusted_content_hash = "' + contentHash(join(codexHome, root)) + '"\n');
   const { run } = plan(codexHome, { switchedOff: new Set([key]) });
-  assert.deepEqual([run[0].guard, run[0].timeout], [false, 10]);
+  assert.deepEqual([run[0].guard, run[0].timeout], [false, 30]);
 });
 
 test('a disabled plugin runs nothing', (t) => {
