@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.7": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "the count of failed hook runs at session start had stood still since 0.139.2",
+          "breaking": false,
+          "bullets": [
+            "The background repair of a session start runs from the plugin folder, which carries no npm packages. The comment-checker repair 0.139.2 added there loaded proper-lockfile, so the repair stopped before it counted, and every session was told the number of the last good run (CASE-53)",
+            "The lock package is loaded when a lock is taken",
+            "The runs are counted before anything is repaired, and a checker that could not be repaired is said by its own line instead of \"Codex settings were left as they were\""
+          ]
+        }
+      ]
+    },
     "0.139.6": {
       "commits": [
         {
