@@ -61,6 +61,13 @@ test('until a person approves the dispatcher nothing is switched off, and the an
   assert.deepEqual(off(), [OFF_BY_PERSON]);
 });
 
+test('the server entry names its protocol version, so Codex waits for a late start and never restarts the server for it', async (t) => {
+  const { options, servers } = setup(t);
+  servers.agenv_hooks = { command: process.execPath, args: [options.serverFile, options.codexHome], startup_timeout_sec: 120 };
+  await syncDispatch(options);
+  assert.deepEqual(servers.agenv_hooks.env, { CODEX_MCP_PROTOCOL_VERSION: '2026-07-28' });
+});
+
 test('once approved it takes every approved hook that is on, and never the one a person switched off', async (t) => {
   const { options, approve, off, OWN, codexHome } = setup(t);
   await syncDispatch(options);

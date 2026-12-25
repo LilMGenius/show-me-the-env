@@ -35,9 +35,9 @@ function endTree(child) {
 
 // A session waits for its hooks while renders and builds fill the processor, so a hook goes before them. On 2026-12-25 at 100% load a
 // hook that needs 0.1 s took 0.09 s this way and 0.15 s without, at the median of 96 runs each. What a hook starts is back at normal.
-function goFirst(child) {
-  if (process.platform !== 'win32' || !child.pid) return;
-  try { setPriority(child.pid, constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* it has already ended */ }
+export function goFirst(pid) {
+  if (process.platform !== 'win32' || !pid) return;
+  try { setPriority(pid, constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* it has already ended */ }
 }
 
 function runHook(hook, { input, env, codexHome, node }) {
@@ -57,7 +57,7 @@ function runHook(hook, { input, env, codexHome, node }) {
       cwd: existsSync(input.cwd ?? '') ? input.cwd : codexHome, windowsHide: true, stdio: 'pipe',
       env: hook.root ? { ...env, PLUGIN_ROOT: hook.root, CLAUDE_PLUGIN_ROOT: hook.root, PLUGIN_DATA: data, CLAUDE_PLUGIN_DATA: data } : env,
     });
-    goFirst(child);
+    goFirst(child.pid);
     child.stdout.setEncoding('utf8').on('data', (text) => { stdout += text; });
     child.stderr.setEncoding('utf8').on('data', (text) => { stderr += text; });
     child.stdin.on('error', () => { /* a hook may end without reading its input */ });

@@ -52,13 +52,21 @@ export function createBundles({ stateDir, workerUrl = new URL(import.meta.url) }
     writeFileSync(tmp, JSON.stringify(all));
     renameSync(tmp, file);
   };
+  // Which folder a path names now, so one that an update deleted and put back is told apart.
+  const identity = (root) => { try { return statSync(root, { bigint: true }).ino; } catch { return null; } };
   // A folder that cannot be watched is read again for every event: slow, and never wrong.
   const follow = (root) => {
     if (watchers.has(root)) return true;
     try {
-      const watcher = watch(root, { recursive: true }, () => current.delete(root));
+      const watched = identity(root);
+      const drop = () => { watcher.close(); watchers.delete(root); current.delete(root); };
+      const watcher = watch(root, { recursive: true }, () => {
+        current.delete(root);
+        // Windows repeats the last event of a deleted folder for ever, about 40,000 times a second, and Node reports no error.
+        if (identity(root) !== watched) drop();
+      });
       watcher.unref();
-      watcher.on('error', () => { watcher.close(); watchers.delete(root); current.delete(root); });
+      watcher.on('error', drop);
       watchers.set(root, watcher);
       return true;
     } catch {

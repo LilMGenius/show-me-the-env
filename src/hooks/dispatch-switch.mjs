@@ -66,7 +66,10 @@ const switchHooks = (codex, keys, enabled) => (keys.length
   : undefined);
 
 async function putServerEntry(codex, { codexHome, serverFile }) {
-  const wanted = { command: process.execPath, args: [serverFile, codexHome], startup_timeout_sec: 120 };
+  // With the version named, Codex waits the whole limit for a server that starts late. Without it, a first answer after 10 s makes
+  // Codex kill the server and start another, and a full processor does not end it within the 1 s allowed: on 2026-12-25 that left 8
+  // of 12 new sessions with no hook server, and so with every command refused.
+  const wanted = { command: process.execPath, args: [serverFile, codexHome], startup_timeout_sec: 120, env: { CODEX_MCP_PROTOCOL_VERSION: '2026-07-28' } };
   const { config } = await codex.request('config/read', {});
   const current = config.mcp_servers?.[SERVER_NAME];
   if (current && Object.entries(wanted).every(([name, value]) => JSON.stringify(current[name]) === JSON.stringify(value))) return;

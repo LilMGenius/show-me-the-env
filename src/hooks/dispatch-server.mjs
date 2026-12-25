@@ -9,10 +9,12 @@ import { z } from 'zod';
 import { createBundles } from './dispatch-bundles.mjs';
 import { hookEnvironment } from './dispatch-env.mjs';
 import { tidyLogs } from './dispatch-log.mjs';
-import { runEvent } from './dispatch-run.mjs';
+import { goFirst, runEvent } from './dispatch-run.mjs';
 import { readJson } from './env.mjs';
 
 function start(codexHome) {
+  // A worker's session often runs below normal, and its server would then wait behind every render before it starts a hook.
+  goFirst(process.pid);
   const stateDir = join(codexHome, 'agenv-hooks');
   const env = hookEnvironment();
   const bundles = createBundles({ stateDir });
