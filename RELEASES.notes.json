@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a lapsed approval put a plugin's hooks back on the slow path",
+          "breaking": false,
+          "bullets": [
+            "Hooks whose approval no longer matches stay off in Codex and are skipped with one line a session until they are approved again in /hooks, where giving them back made Codex read the whole plugin and fail each of them on every event (CASE-53)",
+            "The LazyCodex comment checker is installed in the Codex home, since inside the plugin it changed the approved files and voided the approval of all 22 omo hooks",
+            "A guard gets at least 60 s, so a stalled machine no longer refuses calls nothing was wrong with"
+          ]
+        }
+      ]
+    },
     "0.139.1": {
       "commits": [
         {

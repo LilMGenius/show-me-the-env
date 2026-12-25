@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.139.2",
+      "tag": "v0.139.2",
+      "at": "2026-12-25T16:14:12+09:00",
+      "through": "137e2a4f4d13e864c8f6058d151e3bf0089426c0",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a lapsed approval put a plugin's hooks back on the slow path",
+          "breaking": false,
+          "sha": "137e2a4f4d13e864c8f6058d151e3bf0089426c0"
+        }
+      ]
+    },
+    {
       "version": "0.139.1",
       "tag": "v0.139.1",
       "at": "2026-12-25T04:06:11+09:00",
