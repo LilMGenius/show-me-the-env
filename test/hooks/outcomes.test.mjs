@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { codexDrift, watchCodex } from '../../src/hooks/codex-upkeep.mjs';
@@ -106,4 +108,14 @@ test('the watcher sees a moved app path or a LazyCodex upgrade without its check
   await new Promise((done) => setTimeout(done, 40));
   stop();
   assert.equal(repairs, 1);
+});
+
+// Codex and Claude Code copy a plugin's files and install no npm package, so the session start's repair stopped at the checker and
+// the count of failed runs stayed that of 16:18 on 2026-12-25 (CASE-53).
+test('the checker repair loads from a plugin folder, which carries no npm packages', async (t) => {
+  const plugin = await home(t);
+  for (const folder of ['src', 'adapters', 'package.json']) cpSync(fileURLToPath(new URL('../../' + folder, import.meta.url)), join(plugin, folder), { recursive: true });
+  const script = 'const { repairInstalledChecker } = await import(' + JSON.stringify(pathToFileURL(join(plugin, 'adapters/lazycodex/adapter.mjs')).href) + '); console.log(typeof repairInstalledChecker);';
+  const loaded = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: plugin, encoding: 'utf8', windowsHide: true });
+  assert.equal(loaded.stdout.trim(), 'function', loaded.stderr);
 });

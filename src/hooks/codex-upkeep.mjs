@@ -28,6 +28,10 @@ const options = (codex) => ({
 });
 
 export async function codexUpkeep() {
+  // Counted before anything is repaired, so a repair that fails leaves no old count for the next session start to say.
+  const outcomes = await readOutcomes(codexHome);
+  mkdirSync(dirname(outcomesFile), { recursive: true });
+  writeFileSync(outcomesFile, JSON.stringify({ at: Date.now(), failed: failedRuns(outcomes) }));
   const lines = [];
   const codex = await openCodex(codexHome);
   try {
@@ -37,11 +41,12 @@ export async function codexUpkeep() {
   } finally {
     codex.close();
   }
-  const checker = await repairChecker();
-  if (checker) lines.push(checker);
-  const outcomes = await readOutcomes(codexHome);
-  mkdirSync(dirname(outcomesFile), { recursive: true });
-  writeFileSync(outcomesFile, JSON.stringify({ at: Date.now(), failed: failedRuns(outcomes) }));
+  try {
+    const checker = await repairChecker();
+    if (checker) lines.push(checker);
+  } catch (error) {
+    lines.push('the LazyCodex comment checker was not repaired - ' + error.message);
+  }
   return lines;
 }
 

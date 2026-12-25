@@ -6,7 +6,6 @@
 // executor treats as a reason to start no further writes.
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import lockfile from 'proper-lockfile';
 import { sha256 } from './canonical.mjs';
 
 export function lockPath(lockRoot, key) {
@@ -14,6 +13,8 @@ export function lockPath(lockRoot, key) {
 }
 
 export async function acquire(keys, { lockRoot, onCompromised = () => {}, stale = 10_000, update = 2_000, retries = { retries: 600, minTimeout: 25, maxTimeout: 250 } }) {
+  // Loaded when a lock is taken: a plugin folder carries no npm packages, and what it runs imports this module without locking.
+  const { default: lockfile } = await import('proper-lockfile');
   mkdirSync(lockRoot, { recursive: true });
   const sorted = [...new Set(keys)].sort();
   const releases = [];
