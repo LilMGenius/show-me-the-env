@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { codexDrift, watchCodex } from '../../src/hooks/codex-upkeep.mjs';
 import { movedNotify, repairAppPaths } from '../../src/hooks/notify.mjs';
 import { outcomeLines, readOutcomes } from '../../src/hooks/outcomes.mjs';
@@ -41,6 +42,19 @@ test('failures the dispatcher logged are counted beside those Codex logged', asy
   mkdirSync(join(codexHome, 'agenv-hooks/dispatch-log'), { recursive: true });
   writeFileSync(join(codexHome, 'agenv-hooks/dispatch-log/2026-12-25.jsonl'), JSON.stringify({ at: new Date(NOW - 60e3).toISOString(), event: 'Stop', hooks: [{ name: 'a', outcome: 'ok' }, { name: 'b', outcome: 'timed out after 10 s' }], skipped: [] }) + '\n');
   assert.deepEqual((await readOutcomes(codexHome, NOW)).failures, [{ hook: 'b Stop', timedOut: 1, failed: 0, last: NOW - 60e3 }]);
+});
+
+test('a line a crash damaged is skipped and said, and yesterday\'s compressed log still counts', async (t) => {
+  const codexHome = await home(t, []);
+  const dir = join(codexHome, 'agenv-hooks/dispatch-log');
+  mkdirSync(dir, { recursive: true });
+  const line = (minutesAgo, name) => JSON.stringify({ at: new Date(NOW - minutesAgo * 60e3).toISOString(), event: 'Stop', hooks: [{ name, outcome: 'timed out after 10 s' }], skipped: [] }) + '\n';
+  // What the bluescreen of 2026-12-25 left: zero bytes where lines were, and the next line right behind them.
+  writeFileSync(join(dir, '2026-12-25.jsonl'), line(3, 'before') + '\0'.repeat(40) + line(1, 'after') + line(1, 'cut').slice(0, 30));
+  writeFileSync(join(dir, '2026-12-24.jsonl.gz'), gzipSync(line(15 * 60, 'yesterday')));
+  const read = await readOutcomes(codexHome, NOW);
+  assert.deepEqual(read.failures.map((f) => f.hook), ['yesterday Stop', 'before Stop', 'after Stop']);
+  assert.match(outcomeLines(read).join('\n'), /3 hook runs failed[\s\S]*2 damaged places/);
 });
 
 test('a log that cannot be read is said to be unread, never no failure', async (t) => {
@@ -82,8 +96,9 @@ test('the watcher sees a moved app path or a LazyCodex upgrade without its check
   mkdirSync(component, { recursive: true });
   const drift = () => codexDrift({ config: join(codexHome, 'config.toml'), cache: join(codexHome, 'plugins/cache') });
   assert.deepEqual(drift(), [packaged('26.1218.5643.0'), join(codexHome, 'plugins/cache/sisyphuslabs/omo/5.1.192/components/comment-checker')]);
-  mkdirSync(join(component, 'node_modules/@code-yeongyu/comment-checker'), { recursive: true });
-  writeFileSync(join(component, 'node_modules/@code-yeongyu/comment-checker/package.json'), '{}');
+  // Where the repair keeps it: outside the plugin, whose files a person approved (CASE-53).
+  mkdirSync(join(codexHome, 'node_modules/@code-yeongyu/comment-checker'), { recursive: true });
+  writeFileSync(join(codexHome, 'node_modules/@code-yeongyu/comment-checker/package.json'), '{}');
   writeFileSync(join(codexHome, 'config.toml'), '');
   assert.deepEqual(drift(), []);
   let repairs = 0;

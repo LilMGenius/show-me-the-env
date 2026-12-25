@@ -16,6 +16,24 @@ export function writeLog(stateDir, line, now = Date.now()) {
   appendFileSync(join(logDir(stateDir), seoulDay(now) + '.jsonl'), JSON.stringify({ at: new Date(now).toISOString(), ...line }) + '\n');
 }
 
+// The lines since a moment, closed days included, and how many places are damaged. A machine that stops mid-write leaves zero bytes
+// where lines were and the next line follows them, so one such place must not hide the rest of the day (2026-12-25).
+export function readLog(stateDir, since) {
+  let names;
+  try { names = readdirSync(logDir(stateDir)); } catch { return { lines: [], damaged: 0 }; }
+  const lines = [];
+  let damaged = 0;
+  for (const name of names.filter((n) => n.slice(0, 10) >= seoulDay(since) && (n.endsWith('.jsonl') || (n.endsWith('.jsonl.gz') && !names.includes(n.slice(0, -3)))))) {
+    const bytes = readFileSync(join(logDir(stateDir), name));
+    for (const text of (name.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8').split('\n').filter(Boolean)) {
+      const zeros = text.lastIndexOf('\0') + 1;
+      if (zeros) damaged++;
+      try { lines.push(JSON.parse(text.slice(zeros))); } catch { if (!zeros) damaged++; }
+    }
+  }
+  return { lines: lines.filter((line) => Date.parse(line.at) >= since), damaged };
+}
+
 export function tidyLogs(stateDir, now = Date.now()) {
   let names;
   try { names = readdirSync(logDir(stateDir)); } catch { return; }
