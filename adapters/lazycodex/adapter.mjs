@@ -74,6 +74,18 @@ function readShims(ctx) {
   return shims;
 }
 
+// The same scoped repair after an upgrade Codex made on its own, for the session start and the resident watcher.
+export async function repairInstalledChecker(ctx) {
+  const config = readConfig(readIfPresent(() => readFileSync(path.join(codexHome(ctx), 'config.toml'), 'utf8')));
+  if (!config.enabled || !config.marketplace) return null;
+  const version = config.marketplace.ref?.replace(/^v/, '') ?? cachedVersions(ctx).sort(compareVersions).at(-1);
+  if (!version) return null;
+  const root = path.join(cacheDir(ctx), version);
+  if (!commentChecker(ctx, root).issue) return null;
+  await repairCommentChecker(ctx, root, { official: officialMarketplace(config.marketplace) });
+  return 'repaired the LazyCodex ' + version + ' comment-checker';
+}
+
 export async function detect(ctx) {
   const text = readIfPresent(() => readFileSync(path.join(codexHome(ctx), 'config.toml'), 'utf8'));
   const cfg = readConfig(text);

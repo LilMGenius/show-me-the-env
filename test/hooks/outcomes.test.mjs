@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { movedNotify, repairNotify } from '../../src/hooks/notify.mjs';
+import { codexDrift, watchCodex } from '../../src/hooks/codex-upkeep.mjs';
+import { movedNotify, repairAppPaths } from '../../src/hooks/notify.mjs';
 import { outcomeLines, readOutcomes } from '../../src/hooks/outcomes.mjs';
 
 const NOW = Date.parse('2026-12-25T03:00:00Z');
@@ -58,6 +59,36 @@ test('notify follows the installed app, and only when its own program is gone an
   assert.equal(movedNotify(['C:\\mine.exe'], installed, () => false), null);
   const writes = [];
   const codex = { request: async (method, params) => (method === 'config/read' ? { config: { notify: [packaged('26.1218.5643.0'), 'turn-ended'] } } : writes.push(params.edits[0])) };
-  assert.match(await repairNotify(codex, { packages: () => installed, exists: there }), /26\.1218\.6710\.0/);
+  assert.match(await repairAppPaths(codex, { packages: () => installed, exists: there }), /notify/);
   assert.deepEqual(writes, [{ keyPath: 'notify', mergeStrategy: 'replace', value: [packaged('26.1218.6710.0'), 'turn-ended'] }]);
+});
+
+test('node_repl follows the installed app, its command and every path it lists, and leaves other values alone', async () => {
+  const installed = ['OpenAI.Codex_26.1218.6710.0_x64__2p2nqsd0c76g0'];
+  const config = { mcp_servers: { node_repl: { command: packaged('26.1218.5643.0'), env: { CODEX_HOME: 'C:\\u\\.codex', NODE_REPL_TRUSTED_CODE_PATHS: 'C:\\u\\.codex;' + packaged('26.1218.5643.0') } } } };
+  const writes = [];
+  const codex = { request: async (method, params) => (method === 'config/read' ? { config } : writes.push(...params.edits)) };
+  await repairAppPaths(codex, { packages: () => installed, exists: (file) => file.includes('6710') || file === 'C:\\u\\.codex' });
+  assert.deepEqual(writes.map((edit) => [edit.keyPath, edit.value]), [
+    ['mcp_servers.node_repl.command', packaged('26.1218.6710.0')],
+    ['mcp_servers.node_repl.env.NODE_REPL_TRUSTED_CODE_PATHS', 'C:\\u\\.codex;' + packaged('26.1218.6710.0')],
+  ]);
+});
+
+test('the watcher sees a moved app path or a LazyCodex upgrade without its checker, and repairs one drift once', async (t) => {
+  const codexHome = await home(t);
+  writeFileSync(join(codexHome, 'config.toml'), "[mcp_servers.node_repl]\ncommand = '" + packaged('26.1218.5643.0') + "'\n");
+  const component = join(codexHome, 'plugins/cache/sisyphuslabs/omo/5.1.192/components/comment-checker');
+  mkdirSync(component, { recursive: true });
+  const drift = () => codexDrift({ config: join(codexHome, 'config.toml'), cache: join(codexHome, 'plugins/cache') });
+  assert.deepEqual(drift(), [packaged('26.1218.5643.0'), join(codexHome, 'plugins/cache/sisyphuslabs/omo/5.1.192/components/comment-checker')]);
+  mkdirSync(join(component, 'node_modules/@code-yeongyu/comment-checker'), { recursive: true });
+  writeFileSync(join(component, 'node_modules/@code-yeongyu/comment-checker/package.json'), '{}');
+  writeFileSync(join(codexHome, 'config.toml'), '');
+  assert.deepEqual(drift(), []);
+  let repairs = 0;
+  const stop = watchCodex({ every: 5, drift: () => ['moved'], repair: async () => { repairs++; return []; }, log: () => {} });
+  await new Promise((done) => setTimeout(done, 40));
+  stop();
+  assert.equal(repairs, 1);
 });
