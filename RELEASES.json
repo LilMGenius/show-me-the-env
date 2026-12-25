@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.139.5",
+      "tag": "v0.139.5",
+      "at": "2026-12-25T19:08:26+09:00",
+      "through": "b0d1c0fae6183256b45533a4ff5a392a956e0c04",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "Codex dropped its connection to the hook server, and then refused every command of the session",
+          "breaking": false,
+          "sha": "b0d1c0fae6183256b45533a4ff5a392a956e0c04"
+        }
+      ]
+    },
+    {
       "version": "0.139.4",
       "tag": "v0.139.4",
       "at": "2026-12-25T17:40:38+09:00",

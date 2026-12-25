@@ -1,6 +1,22 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.5": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "Codex dropped its connection to the hook server, and then refused every command of the session",
+          "breaking": false,
+          "bullets": [
+            "One hook server answers all sessions of a Codex home over HTTP on 127.0.0.1. Codex 0.180.0 on Windows cancels its read of a stdio server about 10 s after a session goes quiet and never starts that server again within the turn (CASE-54)",
+            "The server is two processes that hold each other's socket and running calls. A killed one is started again, and the call in progress is still answered",
+            "The watcher starts both again when they are gone, and a new release replaces them without a failed call",
+            "The address and key of the server stay out of a saved Codex profile"
+          ]
+        }
+      ]
+    },
     "0.139.4": {
       "commits": [
         {
