@@ -29,6 +29,7 @@ import { HOSTS } from './hosts.mjs';
 import { codexOutcomes, codexUpkeep, dispatchVerb, lastOutcomes, watchCodex, watchServer } from './codex-upkeep.mjs';
 import { adoptBackground, finishBackground, heal, healInBackground, inspect, lastHeal, observePluginRoots } from './heal.mjs';
 import { slowHooks, slowReport } from './status.mjs';
+import { signingReport, watchSigning } from './signing-agent.mjs';
 import { watchRoots } from './watch.mjs';
 
 const USAGE = 'usage: agenv hooks [heal|status|patch|watch] [claude|codex] [--changed-only] [--announce|--announce-last] [--slow]\n       agenv hooks dispatch on|off|status';
@@ -70,6 +71,8 @@ else if (command === 'heal' && flags.has('--announce-last')) {
 else {
   const reports = [];
   for (const id of hostIds) reports.push((command === 'patch' ? patchHost(id) : statusOf(id)) + (id === 'codex' ? '\n\n  ' + (await codexOutcomes()).join('\n  ') : ''));
+  const signing = command === 'status' ? await signingReport().catch((error) => ({ ok: false, line: 'signing: the gpg-agent could not be looked at - ' + error.message })) : null;
+  if (signing) reports.push(signing.line);
   console.log(reports.join('\n\n'));
   process.exit(0);
 }
@@ -84,7 +87,7 @@ async function runWatch() {
       return;
     }
   }
-  const close = hostIds.map((id) => watchRoots(HOSTS[id]));
+  const close = [...hostIds.map((id) => watchRoots(HOSTS[id])), watchSigning()];
   if (hostIds.includes('codex')) close.push(watchCodex(), watchServer());
   parentPort?.once('message', () => {
     for (const stop of close) stop();
