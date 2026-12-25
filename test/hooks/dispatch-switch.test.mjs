@@ -29,7 +29,7 @@ function setup(t) {
   const writes = [];
   const list = () => [...declaredHooks(codexHome, toml)].map(({ key, hook, id }) => ({
     key, handlerType: hook.type === 'mcp_tool' ? 'mcpTool' : 'command', server: hook.server, async: false, sourcePath: hooksFile, pluginId: id.includes('@') ? id : null,
-    enabled: state[key]?.enabled !== false, trustStatus: state[key]?.ok ? 'trusted' : 'untrusted',
+    enabled: state[key]?.enabled !== false, trustStatus: state[key]?.ok ? 'trusted' : state[key]?.ok === false ? 'modified' : 'untrusted',
   }));
   const codex = {
     async request(method, params) {
@@ -78,14 +78,33 @@ test('a server that does not answer takes nothing', async (t) => {
   assert.deepEqual(off(), [OFF_BY_PERSON]);
 });
 
-test('a hook whose approval lapsed goes back to Codex, and so does everything when the dispatcher loses its own', async (t) => {
-  const { options, approve, off, state, OWN, hooksFile } = setup(t);
+test('a hook whose approval lapsed stays off in Codex, where it would fail before every run, and one approved again needs no further step', async (t) => {
+  const { options, approve, off, state, OWN } = setup(t);
   await syncDispatch(options);
   approve();
   await syncDispatch(options);
   state[PLUGIN].ok = false;
+  const { state: now, lines } = await syncDispatch(options);
+  assert.equal(now, 'on');
+  assert.match(lines.join('\n'), /1 .*\/hooks/);
+  assert.deepEqual(off(), [OFF_BY_PERSON, PLUGIN, OWN].sort());
+});
+
+test('a hook Codex still runs although its approval lapsed is switched off too, and one never approved is left alone', async (t) => {
+  const { options, approve, off, state, OWN } = setup(t);
+  state[PLUGIN].ok = false;
+  delete state[OWN].ok;
   await syncDispatch(options);
-  assert.deepEqual(off(), [OFF_BY_PERSON, OWN].sort());
+  approve();
+  await syncDispatch(options);
+  assert.deepEqual(off(), [OFF_BY_PERSON, PLUGIN].sort());
+});
+
+test('everything goes back to Codex when the dispatcher loses its own approval', async (t) => {
+  const { options, approve, off, state, OWN, hooksFile } = setup(t);
+  await syncDispatch(options);
+  approve();
+  await syncDispatch(options);
   for (const key of Object.keys(state)) if (key.startsWith(hooksFile) && key !== OWN) state[key].ok = false;
   assert.equal((await syncDispatch(options)).state, 'waiting');
   assert.deepEqual(off(), [OFF_BY_PERSON]);

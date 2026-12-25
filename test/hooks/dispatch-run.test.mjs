@@ -24,7 +24,8 @@ function setup(t, hooks, { approve = true } = {}) {
   const stateDir = join(codexHome, 'agenv-hooks');
   const bundles = createBundles({ stateDir });
   t.after(() => bundles.close());
-  const run = (input, more = {}) => runEvent({ codexHome, stateDir, bundles, switchedOff: new Set(declared.map(key)), env: process.env, input: { session_id: 's1', cwd: codexHome, ...input }, ...more });
+  const told = new Set();
+  const run = (input, more = {}) => runEvent({ codexHome, stateDir, bundles, told, switchedOff: new Set(declared.map(key)), env: process.env, input: { session_id: 's1', cwd: codexHome, ...input }, ...more });
   return { codexHome, root, stateDir, run };
 }
 const say = (expression) => 'let b="";for await (const c of process.stdin) b+=c;const i=JSON.parse(b);console.log(JSON.stringify(' + expression + '))';
@@ -42,9 +43,9 @@ test('hooks get the input, their plugin folders and the environment, and their a
 const isRunning = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 test('a frozen guard refuses the call at its own limit, and its process is ended', async (t) => {
-  const { run, codexHome } = setup(t, [{ event: 'PreToolUse', file: 'guarding', timeout: 3, matcher: '^Bash$', body: 'import{writeFileSync}from"node:fs";writeFileSync("pid",String(process.pid));setInterval(() => {}, 1000)' }]);
+  const { run, codexHome } = setup(t, [{ event: 'PreToolUse', file: 'guarding', timeout: 61, matcher: '^Bash$', body: 'import{writeFileSync}from"node:fs";writeFileSync("pid",String(process.pid));setInterval(() => {}, 1000)' }]);
   const started = Date.now();
-  const answer = await run({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'x' } });
+  const answer = await run({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'x' } }, { secondsOf: () => 3 });
   assert.equal(answer.hookSpecificOutput.permissionDecision, 'deny');
   assert.match(answer.hookSpecificOutput.permissionDecisionReason, /timed out after 3 s/);
   assert.ok(Date.now() - started < 15000);
@@ -56,6 +57,15 @@ test('a frozen guard refuses the call at its own limit, and its process is ended
 test('a call no hook matches starts nothing', async (t) => {
   const { run } = setup(t, [{ event: 'PreToolUse', file: 'guarding', matcher: '^Bash$', body: 'process.exit(1)' }]);
   assert.deepEqual(await run({ hook_event_name: 'PreToolUse', tool_name: 'view_image', tool_input: {} }), {});
+});
+
+test('hooks waiting for an approval are told of in one line, once a session', async (t) => {
+  const { run } = setup(t, [{ event: 'UserPromptSubmit', file: 'one', body: '' }, { event: 'UserPromptSubmit', file: 'two', body: '' }], { approve: false });
+  const input = { hook_event_name: 'UserPromptSubmit', prompt: 'x' };
+  const first = await run(input);
+  assert.equal(first.systemMessage.split('\n').length, 1);
+  assert.match(first.systemMessage, /demo@market.*\/hooks/);
+  assert.deepEqual(await run(input), {});
 });
 
 test('an unapproved hook does not run, and the session is told what to approve', async (t) => {

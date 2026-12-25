@@ -9,6 +9,12 @@ import { runArgv } from '../../src/lifecycle.mjs';
 
 const PACKAGE = '@code-yeongyu/comment-checker';
 const componentAt = (root) => path.join(root, 'components', 'comment-checker');
+// <Codex home>/plugins/cache/<marketplace>/<plugin>/<version>. The hook's own module lookup climbs from its file to the Codex home,
+// so a checker kept there is found by every version of the plugin. Inside the plugin it would change the files a person approved,
+// and Codex then refuses all of the plugin's hooks (measured 2026-12-25, when an install at 14:52 stopped 22 of them).
+const codexHomeOf = (root) => path.resolve(root, '..', '..', '..', '..', '..');
+const shelfAt = (root) => path.join(codexHomeOf(root), 'node_modules', '@code-yeongyu');
+const lockedAt = (root) => { const file = path.join(root, 'package-lock.json'); return existsSync(file) ? readJson(file).packages?.['node_modules/' + PACKAGE]?.version : undefined; };
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
 function resolve(from, spec) {
@@ -54,6 +60,8 @@ export function commentChecker(ctx, root) {
   if (!existsSync(hook)) return issue('hook entry is missing');
   const manifest = resolve(hook, PACKAGE + '/package.json');
   if (!manifest) return issue('cannot resolve ' + PACKAGE);
+  const [kept, locked] = [readJson(manifest).version, lockedAt(root)];
+  if (locked && kept !== locked && path.dirname(manifest).startsWith(shelfAt(root))) return issue('is ' + kept + ' while this release locks ' + locked);
   const binary = executableAt(ctx, manifest);
   return binary ? { binary } : issue('native executable is missing, empty or not executable');
 }
@@ -74,7 +82,7 @@ export async function repairCommentChecker(ctx, root, { official, execute = runA
   if (!official) throw new Error(state.issue + '; scoped repair requires the official LazyCodex marketplace');
   const component = componentAt(root);
   if (!existsSync(path.join(component, 'dist', 'cli.js'))) throw new Error(state.issue + '; restore the plugin from its marketplace');
-  const parent = path.join(component, 'node_modules', '@code-yeongyu');
+  const parent = shelfAt(root);
   for (const directory of [root, path.dirname(component), component, path.dirname(parent), parent]) {
     const stat = lstatSync(directory, { throwIfNoEntry: false });
     if (stat && !stat.isDirectory()) throw new Error('LazyCodex comment-checker repair requires a real cache directory: ' + directory);
@@ -106,7 +114,7 @@ export async function repairCommentChecker(ctx, root, { official, execute = runA
   const flags = npmScriptFlags(manager);
   const modern = !flags.includes('--ignore-scripts');
   const destination = path.join(parent, 'comment-checker');
-  const stage = mkdtempSync(path.join(component, '.agenv-comment-checker-'));
+  const stage = mkdtempSync(path.join(codexHomeOf(root), '.agenv-comment-checker-'));
   const previous = path.join(stage, 'previous');
   let keepStage = false;
   try {

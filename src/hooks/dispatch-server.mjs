@@ -16,6 +16,7 @@ function start(codexHome) {
   const stateDir = join(codexHome, 'agenv-hooks');
   const env = hookEnvironment();
   const bundles = createBundles({ stateDir });
+  const told = new Set();
   try { tidyLogs(stateDir); } catch (error) { console.error('agenv hooks: old logs stay - ' + error.message); }
   serveStdio(() => {
     const server = new McpServer({ name: 'agenv_hooks', version: '1' });
@@ -27,7 +28,7 @@ function start(codexHome) {
     }, async (input, context) => {
       const record = readJson(join(stateDir, 'dispatch.json'));
       if (!record.ok) throw new Error('cannot read dispatch.json, so no hook was run');
-      const answer = await runEvent({ codexHome, stateDir, bundles, env, input, threadId: context.mcpReq?._meta?.threadId, switchedOff: new Set(record.data.switchedOff) });
+      const answer = await runEvent({ codexHome, stateDir, bundles, told, env, input, threadId: context.mcpReq?._meta?.threadId, switchedOff: new Set(record.data.switchedOff) });
       return { content: [{ type: 'text', text: JSON.stringify(answer) }] };
     });
     return server;

@@ -2,6 +2,10 @@
 // dispatcher is declared, a person approves it in /hooks, its server answers a real call, and only then are the hooks it can
 // run switched off in Codex. When any of that stops holding, the hooks go back to Codex. This module writes one thing about
 // another hook, whether it is on, and never an approval (CASE-33).
+//
+// A hook whose approval lapsed (an update, or a program that wrote over it) stays off in Codex and on this record. Codex would
+// start it, read the plugin's whole folder and then fail it, on every event; the dispatcher skips it with one line instead, and
+// runs it again as soon as a person approves it in /hooks, which approves a hook that is off as well.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readJson } from './env.mjs';
@@ -85,18 +89,21 @@ export async function syncDispatch({ codexHome, source, serverFile, codex, answe
   const ready = own.length === Object.keys(dispatchGroups()).length && !unapproved.length && await answers(serverFile, codexHome);
 
   const runnable = new Set([...declaredHooks(codexHome, readConfig(codexHome))].map(({ key }) => key));
-  const take = ready ? hooks.filter((hook) => hook.handlerType === 'command' && !hook.async && hook.trustStatus === 'trusted'
-    && runnable.has(hook.key) && (hook.enabled || taken.includes(hook.key))).map(({ key }) => key) : [];
-  const back = taken.filter((key) => !take.includes(key));
+  // Codex never starts a hook that no one ever approved, so that one is left as it is until it is.
+  const take = ready ? hooks.filter((hook) => hook.handlerType === 'command' && !hook.async && runnable.has(hook.key)
+    && (taken.includes(hook.key) || (hook.enabled && hook.trustStatus !== 'untrusted'))) : [];
+  const lapsed = take.filter((hook) => hook.trustStatus !== 'trusted').length;
+  const keys = take.map(({ key }) => key);
+  const back = taken.filter((key) => !keys.includes(key));
   const on = new Set(hooks.filter((hook) => hook.enabled).map(({ key }) => key));
 
   // The record goes first, so a run cut off here leaves hooks that are recorded and still on, which Codex runs.
-  keep([...new Set([...taken, ...take])]);
-  await switchHooks(codex, take.filter((key) => on.has(key)), false);
+  keep([...new Set([...taken, ...keys])]);
+  await switchHooks(codex, keys.filter((key) => on.has(key)), false);
   await switchHooks(codex, back, true);
-  keep(take);
+  keep(keys);
 
-  if (ready) return { state: 'on', lines: ['agenv runs ' + take.length + ' hooks for Codex' + (back.length ? '; ' + back.length + ' went back to Codex until they are approved again in /hooks' : '')] };
+  if (ready) return { state: 'on', lines: ['agenv runs ' + (keys.length - lapsed) + ' hooks for Codex' + (lapsed ? '; ' + lapsed + ' are skipped until they are approved again in /hooks (press t)' : '')] };
   return { state: 'waiting', lines: [unapproved.length || own.length === 0
     ? 'open /hooks in Codex and approve the ' + (unapproved.length || Object.keys(dispatchGroups()).length) + ' hooks named "agenv: running plugin hooks"; until then Codex runs every hook itself'
     : 'the hook server did not answer, so Codex runs every hook itself'] };

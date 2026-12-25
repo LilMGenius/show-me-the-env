@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { commentChecker, repairCommentChecker } from '../../adapters/lazycodex/comment-checker.mjs';
 import { adapters } from '../../adapters/lazycodex/adapter.mjs';
 import { applyOperation, planTools } from '../../src/lifecycle.mjs';
+import { contentHash } from '../../src/hooks/dispatch-trust.mjs';
 
 const name = '@code-yeongyu/comment-checker';
 const version = '0.8.0';
@@ -84,12 +85,34 @@ test('repair scopes npm replay to the locked leaf and probes the plugin-local ex
   assert.equal(f.calls.filter((args) => args.includes('postinstall')).length, 1);
 });
 
+test('repair leaves every byte of the plugin as it was, since Codex voids the approval of all its hooks otherwise', async (t) => {
+  const f = fixture(t);
+  const before = contentHash(f.cache);
+  const during = [];
+  const execute = async (args, options) => { during.push(contentHash(f.cache)); return f.execute(args, options); };
+  assert.equal(await repairCommentChecker(f.ctx, f.cache, { official: true, execute }), true);
+  assert.equal(contentHash(f.cache), before);
+  assert.ok(during.length > 2 && during.every((hash) => hash === before));
+  assert.ok(!commentChecker(f.ctx, f.cache).binary.startsWith(path.join(f.ctx.home, '.codex', 'plugins')));
+});
+
+test('a plugin update that locks another checker version replaces the one kept beside the cache', async (t) => {
+  const f = fixture(t);
+  await repairCommentChecker(f.ctx, f.cache, { official: true, execute: f.execute });
+  const manifest = path.join(f.ctx.home, '.codex', 'node_modules', name, 'package.json');
+  fs.writeFileSync(manifest, JSON.stringify({ ...JSON.parse(fs.readFileSync(manifest, 'utf8')), version: '0.7.0' }));
+  assert.match(commentChecker(f.ctx, f.cache).issue, /0\.7\.0.*0\.8\.0/);
+  assert.equal(await repairCommentChecker(f.ctx, f.cache, { official: true, execute: f.execute }), true);
+  assert.equal(JSON.parse(fs.readFileSync(manifest, 'utf8')).version, version);
+});
+
 test('explicit denial and a configured scoped trust list each prevent lifecycle replay', async (t) => {
   for (const options of [{ deny: true }, { policy: 'unrelated' }]) {
     const f = fixture(t, options);
     await assert.rejects(repairCommentChecker(f.ctx, f.cache, { official: true, execute: f.execute }), /npm policy|configured npm allow-scripts/);
     assert.equal(f.calls.some((args) => args.includes('postinstall')), false);
     assert.equal(fs.existsSync(path.join(f.component, 'node_modules')), false);
+    assert.equal(fs.existsSync(path.join(f.ctx.home, '.codex', 'node_modules', name)), false);
   }
 });
 

@@ -59,7 +59,15 @@ function runHook(hook, { input, env, codexHome, node }) {
   });
 }
 
-export async function runEvent({ codexHome, stateDir, bundles, switchedOff, env, input: given, threadId, node = process.execPath }) {
+// One line for each plugin whose hooks wait for an approval, once a session: `told` holds the plugins already named.
+function waiting(skipped, told) {
+  const fresh = [...new Set(skipped.map(({ id }) => id))].filter((id) => !told.has(id));
+  for (const id of fresh) told.add(id);
+  return fresh.map((id) => id + ': hooks skipped, ' + skipped.find((s) => s.id === id).reason + '. To run them again open /hooks and press t.');
+}
+
+// `told` is the session's own; `secondsOf` gives a planned hook's limit.
+export async function runEvent({ codexHome, stateDir, bundles, switchedOff, env, input: given, threadId, told, node = process.execPath, secondsOf = (hook) => hook.timeout }) {
   const started = performance.now();
   const input = withAgent(given, threadId, stateDir);
   const event = input.hook_event_name;
@@ -68,9 +76,10 @@ export async function runEvent({ codexHome, stateDir, bundles, switchedOff, env,
   const checked = performance.now();
   const { run, skipped } = planHooks({ ...wanted, verify: (root) => hashes.get(root) });
   if (!run.length && !skipped.length) return {};
-  const results = await Promise.all(run.map((hook) => runHook(hook, { input, env, codexHome, node })));
+  const results = await Promise.all(run.map((hook) => runHook({ ...hook, timeout: secondsOf(hook) }, { input, env, codexHome, node })));
   const { output, failures } = joinAnswers(event, results);
-  if (skipped.length) output.systemMessage = [output.systemMessage, ...skipped.map((s) => 'hook "' + s.name + '" did not run: ' + s.reason)].filter(Boolean).join('\n\n');
+  const lines = [output.systemMessage, ...waiting(skipped, told)].filter(Boolean);
+  if (lines.length) output.systemMessage = lines.join('\n\n');
   const failed = new Map(failures.map((f) => [f.name, f.failure]));
   writeLog(stateDir, {
     event, session: input.session_id, thread: threadId, tool: input.tool_name, ms: Math.round(performance.now() - started), trustMs: Math.round(checked - started),

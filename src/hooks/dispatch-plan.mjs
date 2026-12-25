@@ -16,6 +16,9 @@ const MATCHED_BY = {
 // Hooks of these events can refuse a call, so one that fails refuses it, unless its file says that it only advises.
 const CAN_REFUSE = new Set(['PreToolUse', 'PermissionRequest']);
 const ONLY_ADVISES = /(?:recommending|advising|announcing|attaching|tracking|allowing)/;
+// A guard cut off at its limit refuses a call that nothing was wrong with. On 2026-12-25 a stalled machine took up to 20.6 s for
+// guards that need 0.1 s, against limits of 10 and 15 s, so a guard gets about three times that, half of what Codex gives the event.
+const GUARD_SECONDS = 60;
 
 export function matches(matcher, inputs) {
   if (matcher === undefined || matcher === null || matcher === '' || matcher === '*') return true;
@@ -94,11 +97,13 @@ export function planHooks({ verify, ...wanted }) {
     const { key, id, root, hook } = declared;
     const name = root ? id + ' ' + declared.source.split('/').pop().replace(/\.json$/, '') : 'hooks.json ' + (hook.statusMessage ?? key.split(':').slice(-3).join(' '));
     const approval = approvals.get(key);
-    const skip = (reason) => skipped.push({ key, name, reason });
-    if (!approval?.trusted_hash) skip('not approved yet; approve it in /hooks');
-    else if (approval.trusted_hash !== declarationHash(event, declared.matcher, hook)) skip('its declaration changed since it was approved; approve it again in /hooks');
-    else if (root && approval.trusted_content_hash !== verify(root)) skip('the files of ' + id + ' changed since it was approved; approve it again in /hooks');
-    else run.push({ key, name, plugin: declared.name, market: declared.market, root, timeout: hookTimeout(event, hook.timeout), command: hook.commandWindows ?? hook.command_windows ?? hook.command, guard: CAN_REFUSE.has(event) && !ONLY_ADVISES.test(declared.source) });
+    const guard = CAN_REFUSE.has(event) && !ONLY_ADVISES.test(declared.source);
+    const limit = hookTimeout(event, hook.timeout);
+    const skip = (reason) => skipped.push({ key, id, name, reason });
+    if (!approval?.trusted_hash) skip('not approved yet');
+    else if (approval.trusted_hash !== declarationHash(event, declared.matcher, hook)) skip('its declaration changed since it was approved');
+    else if (root && approval.trusted_content_hash !== verify(root)) skip('the files of ' + id + ' changed since it was approved');
+    else run.push({ key, name, plugin: declared.name, market: declared.market, root, timeout: guard ? Math.max(limit, GUARD_SECONDS) : limit, command: hook.commandWindows ?? hook.command_windows ?? hook.command, guard });
   }
   return { run, skipped };
 }
