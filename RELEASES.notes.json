@@ -1,6 +1,59 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "plugin hooks still timed out on a full processor",
+          "breaking": false,
+          "bullets": [
+            "A hook that only advises gets at least 30 s, since limits of 5 and 10 s cut hooks off that a full processor had barely started",
+            "On Windows a hook runs one priority class above normal, so it goes before the work that fills the processor (CASE-53)"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "one line a crash damaged hid a whole day of failed hook runs",
+          "breaking": false,
+          "bullets": [
+            "A bluescreen left zero bytes in the dispatcher log, and the count then read nothing. It now skips the damage, counts the rest and says so",
+            "Yesterday's compressed log is part of the last 24 hours again",
+            "The watcher's test holds that a comment checker kept outside the plugin is no drift"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "the watcher logged a comment checker repair it did not make",
+          "breaking": false,
+          "bullets": [
+            "The session and watcher line appears only when the repair installed the checker"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "the watcher reported a comment checker drift the hook did not have",
+          "breaking": false,
+          "bullets": [
+            "The watcher finds the checker the way the LazyCodex hook does, parent node_modules included"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "node_repl and the comment checker stayed broken after an app or plugin update",
+          "breaking": false,
+          "bullets": [
+            "The hook watcher moves node_repl and notify to the installed ChatGPT app and restores the LazyCodex comment checker within a minute of the drift",
+            "The pinned watcher copy repairs the checker through the package that registered it"
+          ]
+        }
+      ]
+    },
     "0.139.2": {
       "commits": [
         {

@@ -2,6 +2,49 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.139.3",
+      "tag": "v0.139.3",
+      "at": "2026-12-25T17:08:05+09:00",
+      "through": "0f316d113082d8540a36b4b12ecca5bd574a8711",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "plugin hooks still timed out on a full processor",
+          "breaking": false,
+          "sha": "0f316d113082d8540a36b4b12ecca5bd574a8711"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "one line a crash damaged hid a whole day of failed hook runs",
+          "breaking": false,
+          "sha": "930d1f70131a952c02d9a9b80291fd85f981856a"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "the watcher logged a comment checker repair it did not make",
+          "breaking": false,
+          "sha": "21b7246bac5313c45c8aba5be4a099e678532848"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "the watcher reported a comment checker drift the hook did not have",
+          "breaking": false,
+          "sha": "6f9e452fde2e6d5c160da52e73a3c9a7b35f0de7"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "node_repl and the comment checker stayed broken after an app or plugin update",
+          "breaking": false,
+          "sha": "d5bda1342e7069a4c2c0688e8d3d3551e7e799b4"
+        }
+      ]
+    },
+    {
       "version": "0.139.2",
       "tag": "v0.139.2",
       "at": "2026-12-25T16:14:12+09:00",
