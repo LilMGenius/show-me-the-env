@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.6": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "the signing passphrase was lost with the session whose commit had started gpg-agent",
+          "breaking": false,
+          "bullets": [
+            "Codex 0.180.0 on Windows ends everything in the job of an MCP server when that server's connection or session closes, and an agent first started by a commit through git_bash is in that job (CASE-55)",
+            "The hook watcher starts keyboxd and gpg-agent outside every session when no agent runs for the home git signs with. It never ends one, never asks for the passphrase and never sees it",
+            "`agenv hooks status` ends with a line that says whether the agent runs outside every session, or names the process it would end with"
+          ]
+        }
+      ]
+    },
     "0.139.5": {
       "commits": [
         {

@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.139.6",
+      "tag": "v0.139.6",
+      "at": "2026-12-25T20:12:02+09:00",
+      "through": "0ee059bfecaeff9e5eba645c6cf74334c08a677d",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "the signing passphrase was lost with the session whose commit had started gpg-agent",
+          "breaking": false,
+          "sha": "0ee059bfecaeff9e5eba645c6cf74334c08a677d"
+        }
+      ]
+    },
+    {
       "version": "0.139.5",
       "tag": "v0.139.5",
       "at": "2026-12-25T19:08:26+09:00",
