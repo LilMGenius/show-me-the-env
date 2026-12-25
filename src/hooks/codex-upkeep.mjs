@@ -2,6 +2,7 @@
 // LazyCodex's comment checker after an upgrade Codex made on its own, keeps the dispatcher in step with plugin updates and approvals
 // once a person turned it on, and counts the hook runs that failed in the last day.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HOME, readJson } from './env.mjs';
@@ -62,8 +63,17 @@ export function codexDrift({ config = HOSTS.codex.registry[0], cache = HOSTS.cod
   const omo = join(cache, 'sisyphuslabs/omo');
   const latest = existsSync(omo) && readdirSync(omo).sort(compareVersions).at(-1);
   const component = latest && join(omo, latest, 'components/comment-checker');
-  if (component && existsSync(component) && ![component, join(omo, latest)].some((base) => existsSync(join(base, 'node_modules/@code-yeongyu/comment-checker/package.json')))) drift.push(component);
+  if (component && existsSync(component) && !resolvesChecker(component)) drift.push(component);
   return drift;
+}
+
+// Whether LazyCodex's hook would find the checker package, by Node's own lookup from the hook entry, parent folders included.
+function resolvesChecker(component) {
+  try { return existsSync(createRequire(join(component, 'dist/cli.js')).resolve('@code-yeongyu/comment-checker/package.json')); }
+  catch (error) {
+    if (error.code === 'MODULE_NOT_FOUND') return false;
+    throw error;
+  }
 }
 
 // Codex updates its app and plugins on its own and no agenv command runs then, so the watcher looks every minute (the interval
