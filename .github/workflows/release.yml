@@ -72,8 +72,9 @@ jobs:
           exit $failed
 
   # Every tagged version npm lacks is published, oldest first, since one tagged while this workflow was off has no later run that names it.
-  # Versions tagged before the first one npm holds predate the package. A version below latest goes up under the backfill tag, so latest
-  # never moves back, and a version npm already has is never published twice.
+  # Versions tagged before the first one npm holds predate the package, and a version npm already has is never published twice. The first
+  # failure ends the run, so no newer version goes up over a gap: a version below latest could only go up under a second dist-tag, which
+  # trusted publishing cannot remove.
   npm:
     needs: release
     runs-on: ubuntu-24.04
@@ -94,11 +95,8 @@ jobs:
         run: |
           have=$(npm view show-me-the-env versions --json)
           missing=$(HAVE="$have" node -e 'const have = new Set(JSON.parse(process.env.HAVE)); const tags = require("node:child_process").execFileSync("git", ["tag", "--list", "v*", "--sort=v:refname"], { encoding: "utf8" }).split("\n").filter(Boolean).map((t) => t.slice(1)); for (const v of tags.slice(tags.findIndex((v) => have.has(v)) + 1)) if (!have.has(v)) console.log(v);')
-          failed=0
           for version in $missing; do
             git checkout --quiet "v$version"
-            latest=$(npm view show-me-the-env dist-tags.latest)
-            tag=latest; [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n 1)" = "$latest" ] && tag=backfill
-            { test "$(node -p "require('./package.json').version")" = "$version" && npm publish --tag "$tag"; } || failed=1
+            test "$(node -p "require('./package.json').version")" = "$version"
+            npm publish
           done
-          exit $failed
