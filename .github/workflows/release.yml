@@ -8,8 +8,8 @@
 # not run the hosted check (the check workflow skips it) and a host that deploys from main skips its build (Vercel: vercel.json ignoreCommand), so no second production deploy runs migrations.
 # The job runs only while the repository variable RELEASES_ENABLED is 'true', so merging this file releases nothing until the owner turns it on.
 #
-# This repository adds one job to the canonical copy: npm publishes each version the release job tagged, as show-me-the-env, through npm trusted
-# publishing. npm trades the job's OIDC token for a one-time publish credential, so the repository holds no npm token and the package carries
+# This repository adds one job to the canonical copy: npm publishes the newest tagged version it does not yet hold, as show-me-the-env, through npm
+# trusted publishing. npm trades the job's OIDC token for a one-time publish credential, so the repository holds no npm token and the package carries
 # provenance. The trust is set on npmjs.com for release.yml in this repository, and npm accepts it only from a GitHub-hosted runner.
 
 name: release
@@ -56,11 +56,10 @@ jobs:
           GH_TOKEN: ${{ steps.ping.outputs.token }}
         run: node tools/release/publish.mjs
 
-  # publish.mjs names the version only when this run tagged one (a new release, or one an earlier run left without its tag), and a version npm
-  # already has is skipped, so a re-run of this job never publishes twice.
+  # The newest tag is published whichever run made it, since a version tagged while this workflow was off has no later run that names it, and a version
+  # npm already has is skipped, so a re-run of this job never publishes twice.
   npm:
     needs: release
-    if: needs.release.outputs.version != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -69,15 +68,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: v${{ needs.release.outputs.version }}
+          ref: main
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'
           registry-url: https://registry.npmjs.org
-      - name: publish the tagged version to npm
-        env:
-          VERSION: ${{ needs.release.outputs.version }}
+      - name: publish the newest tagged version to npm
         run: |
+          TAG=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+          VERSION=${TAG#v}
+          git checkout --quiet "$TAG"
           test "$(node -p "require('./package.json').version")" = "$VERSION"
           if npm view "show-me-the-env@$VERSION" version >/dev/null 2>&1; then
             echo "show-me-the-env@$VERSION is already on npm"
