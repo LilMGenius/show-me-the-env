@@ -8,7 +8,7 @@
 # not run the hosted check (the check workflow skips it) and a host that deploys from main skips its build (Vercel: vercel.json ignoreCommand), so no second production deploy runs migrations.
 # The job runs only while the repository variable RELEASES_ENABLED is 'true', so merging this file releases nothing until the owner turns it on.
 #
-# This repository adds one job to the canonical copy: npm publishes the newest tagged version it does not yet hold, as show-me-the-env, through npm
+# This repository adds one job to the canonical copy: npm publishes every tagged version it does not yet hold, as show-me-the-env, through npm
 # trusted publishing. npm trades the job's OIDC token for a one-time publish credential, so the repository holds no npm token and the package carries
 # provenance. The trust is set on npmjs.com for release.yml in this repository, and npm accepts it only from a GitHub-hosted runner.
 
@@ -55,9 +55,25 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.ping.outputs.token }}
         run: node tools/release/publish.mjs
+      # A version tagged by hand or while this workflow was off has no later run that names it, so every run creates the Releases still missing,
+      # oldest first, from the record at main. Only the highest version is marked Latest.
+      - name: create the Releases still missing
+        env:
+          GH_TOKEN: ${{ steps.ping.outputs.token }}
+        run: |
+          have=" $(gh release list --repo "$GITHUB_REPOSITORY" --limit 5000 --json tagName --jq '[.[].tagName] | join(" ")') "
+          top=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+          failed=0
+          for tag in $(git tag --list 'v*' --sort=v:refname); do
+            case "$have" in *" $tag "*) continue ;; esac
+            latest=false; [ "$tag" = "$top" ] && latest=true
+            { node tools/release/release.mjs --notes "${tag#v}" > "$RUNNER_TEMP/notes.md" && gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$tag" --notes-file "$RUNNER_TEMP/notes.md" --latest="$latest"; } || failed=1
+          done
+          exit $failed
 
-  # The newest tag is published whichever run made it, since a version tagged while this workflow was off has no later run that names it, and a version
-  # npm already has is skipped, so a re-run of this job never publishes twice.
+  # Every tagged version npm lacks is published, oldest first, since one tagged while this workflow was off has no later run that names it.
+  # Versions tagged before the first one npm holds predate the package. A version below latest goes up under the backfill tag, so latest
+  # never moves back, and a version npm already has is never published twice.
   npm:
     needs: release
     runs-on: ubuntu-24.04
@@ -74,14 +90,15 @@ jobs:
         with:
           node-version: '26'
           registry-url: https://registry.npmjs.org
-      - name: publish the newest tagged version to npm
+      - name: publish every tagged version npm lacks
         run: |
-          TAG=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
-          VERSION=${TAG#v}
-          git checkout --quiet "$TAG"
-          test "$(node -p "require('./package.json').version")" = "$VERSION"
-          if npm view "show-me-the-env@$VERSION" version >/dev/null 2>&1; then
-            echo "show-me-the-env@$VERSION is already on npm"
-          else
-            npm publish
-          fi
+          have=$(npm view show-me-the-env versions --json)
+          missing=$(HAVE="$have" node -e 'const have = new Set(JSON.parse(process.env.HAVE)); const tags = require("node:child_process").execFileSync("git", ["tag", "--list", "v*", "--sort=v:refname"], { encoding: "utf8" }).split("\n").filter(Boolean).map((t) => t.slice(1)); for (const v of tags.slice(tags.findIndex((v) => have.has(v)) + 1)) if (!have.has(v)) console.log(v);')
+          failed=0
+          for version in $missing; do
+            git checkout --quiet "v$version"
+            latest=$(npm view show-me-the-env dist-tags.latest)
+            tag=latest; [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n 1)" = "$latest" ] && tag=backfill
+            { test "$(node -p "require('./package.json').version")" = "$version" && npm publish --tag "$tag"; } || failed=1
+          done
+          exit $failed
