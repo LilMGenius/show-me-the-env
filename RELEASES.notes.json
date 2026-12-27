@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.8": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "release",
+          "subject": "a version tagged while Actions were off never reached npm",
+          "breaking": false,
+          "bullets": [
+            "The npm job publishes the newest tagged version npm does not hold, whichever run tagged it"
+          ]
+        }
+      ]
+    },
     "0.139.7": {
       "commits": [
         {
