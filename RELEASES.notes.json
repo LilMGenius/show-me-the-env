@@ -1,6 +1,20 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.9": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "release",
+          "subject": "versions missed while the workflow was off stayed missing",
+          "breaking": false,
+          "bullets": [
+            "Every run creates the GitHub Release of each tag that lacks one, oldest first, and marks only the highest Latest",
+            "The npm job publishes every tagged version npm lacks since the first it holds, older ones under the backfill tag"
+          ]
+        }
+      ]
+    },
     "0.139.8": {
       "commits": [
         {
