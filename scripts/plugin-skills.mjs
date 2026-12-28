@@ -108,7 +108,8 @@ export const skillRoots = (home = os.homedir()) => HOST_ROOTS.map(([host, root])
 // The host that reads a skill folder, or null for a folder no host reads.
 export const hostOf = (target, home = os.homedir()) => skillRoots(home).find(({ dir }) => path.relative(dir, path.resolve(target)) === '')?.host ?? null;
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Under node -e, argv[1] is the first argument, which need not be a file.
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const host = process.argv[3];
   if (process.argv[2] !== '--host' || !['codex', 'claude'].includes(host)) { console.error('usage: node plugin-skills.mjs --host <codex | claude>'); process.exit(2); }
   const names = skillNames(pluginsOf(host));
