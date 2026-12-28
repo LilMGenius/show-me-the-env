@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.139.13",
+      "tag": "v0.139.13",
+      "at": "2026-12-29T07:56:39+09:00",
+      "through": "233679c93efe33b6d257b62c266b1cb2ffa69b52",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "shell commands sent to a new tool opened terminal windows",
+          "breaking": false,
+          "sha": "233679c93efe33b6d257b62c266b1cb2ffa69b52"
+        }
+      ]
+    },
+    {
       "version": "0.139.12",
       "tag": "v0.139.12",
       "at": "2026-12-29T07:43:29+09:00",

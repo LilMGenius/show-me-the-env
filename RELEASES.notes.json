@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.13": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "shell commands sent to a new tool opened terminal windows",
+          "breaking": false,
+          "bullets": [
+            "The guard's matcher names tools by what they do, so mcp__git_bash__run and later shell tools reach it",
+            "A scratch script that starts a process with no console is refused, since each program that process starts opens a window",
+            "Codex asks once to approve the changed matcher"
+          ]
+        }
+      ]
+    },
     "0.139.12": {
       "commits": [
         {
