@@ -1,6 +1,38 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.12": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "codex",
+          "subject": "a restored Windows machine got EPERM from codex update",
+          "breaking": false,
+          "bullets": [
+            "A Windows load installs Codex with the official standalone installer, and npm keeps serving macOS, Linux and copies it installed",
+            "The Windows codex cells and the founder catalog entry drop to unverified until a clean-guest run of the new route"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a restore wiped fields an installer had just written",
+          "breaking": false,
+          "bullets": [
+            "A load merges the fields it keeps of a settings file when it writes it, so claude install keeps installMethod"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "scripts",
+          "subject": "plugin-skills crashed when imported under node -e",
+          "breaking": false,
+          "bullets": [
+            "Its main-module guard checks that argv[1] is a file before resolving it"
+          ]
+        }
+      ]
+    },
     "0.139.11": {
       "commits": [
         {

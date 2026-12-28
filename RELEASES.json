@@ -2,6 +2,35 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.139.12",
+      "tag": "v0.139.12",
+      "at": "2026-12-29T07:43:29+09:00",
+      "through": "42b2115e2a941646ee38c1ded5dc2a221f362f17",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "codex",
+          "subject": "a restored Windows machine got EPERM from codex update",
+          "breaking": false,
+          "sha": "42b2115e2a941646ee38c1ded5dc2a221f362f17"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a restore wiped fields an installer had just written",
+          "breaking": false,
+          "sha": "4b4078aa66962188de9455ef6fd1c4e711e7babf"
+        },
+        {
+          "type": "fix",
+          "scope": "scripts",
+          "subject": "plugin-skills crashed when imported under node -e",
+          "breaking": false,
+          "sha": "c5fc9e40f15090a86be37f6ee694f684e729bc92"
+        }
+      ]
+    },
+    {
       "version": "0.139.11",
       "tag": "v0.139.11",
       "at": "2026-12-29T04:35:32+09:00",
