@@ -1,6 +1,29 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.10": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "machine",
+          "subject": "the BrowserSkill daemon ended before Chrome connected",
+          "breaking": false,
+          "bullets": [
+            "The logon task starts the daemon with `--daemon-idle never`, so it no longer ends after ten minutes with no browser",
+            "The kit pins BrowserSkill 0.7.1, the first version that accepts the option"
+          ]
+        },
+        {
+          "type": "ci",
+          "scope": "release",
+          "subject": "a failed publish could leave a gap and a stray dist-tag",
+          "breaking": false,
+          "bullets": [
+            "The npm job stops at the first failed publish and publishes only under latest, so it never creates a backfill dist-tag"
+          ]
+        }
+      ]
+    },
     "0.139.9": {
       "commits": [
         {
