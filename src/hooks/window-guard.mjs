@@ -5,11 +5,13 @@
 // and a node one-liner that detaches a child without windowsHide gives that child a console of its own (measured
 // 2026-12-10: an agent restarted two sheet servers with a hand-typed Invoke-CimMethod and two Windows Terminal windows
 // stayed on the founder's screen). Scripts in a repository are checked by moatwheel repokit scripts/windowless.mjs and
-// scheduled tasks by scripts/verify.ps1; a command typed by hand reaches neither, so this hook reads it before it runs.
+// scheduled tasks by scripts/verify.ps1; a command typed by hand and a scratch script reach neither, so this hook reads them
+// before they run.
 // A line carrying "windowed: <reason>" is a window someone asked for and passes. When the hook cannot read its input or
 // fails on it, it still refuses raw text that names a launch and lets everything else through: refusing every command
 // on its own fault would stop the session, and allowing every one would reopen the window it exists to close.
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const WMI_CREATE = /Win32_Process\b[^\n]*\bCreate\b|\bMethodName\s+Create\b|\bwmic(?:\.exe)?\s+process\s+call\s+create/i;
@@ -26,6 +28,7 @@ const FIX = {
   wmi: 'pass a Win32_ProcessStartup with ShowWindow = [uint16]0 as ProcessStartupInformation',
   start: 'add -WindowStyle Hidden (or -NoNewWindow) to Start-Process',
   node: 'pass windowsHide: true to every child_process call that detaches',
+  scratch: "start it with Start-Process -WindowStyle Hidden, or spawn 'conhost.exe --headless <program>', so what it starts inherits a hidden console",
 };
 
 // Text inside -EncodedCommand arguments, decoded, so a wrapped command is read like a plain one.
@@ -45,6 +48,23 @@ function scripts(command) {
     try { if (existsSync(file) && statSync(file).size < 1048576) out.push(readFileSync(file, 'utf8')); } catch { /* unreadable */ }
   }
   return out;
+}
+
+// A scratch script (*.local.*) reaches no repository check, so one that detaches a child is read here. windowsHide covers that
+// child alone: it runs with no console, and each console program it starts opens a window of its own.
+function detachedScratch(command, cwd) {
+  if (/windowed:\s*\S/.test(command)) return false;
+  for (const [, double, single, bare] of command.matchAll(/\bnode(?:\.exe)?["']?\s+(?:--\S+\s+)*(?:"([^"]+)"|'([^']+)'|([^\s"';&|]+))/gi)) {
+    const name = double ?? single ?? bare;
+    if (!/\.local\.[cm]?js$/i.test(name)) continue;
+    const file = resolve(cwd ?? process.cwd(), name);
+    try {
+      if (!existsSync(file) || statSync(file).size >= 1048576) continue;
+      const code = readFileSync(file, 'utf8');
+      if (/detached:\s*true/.test(code) && !/conhost(?:\.exe)?['"][^\n]*--headless/i.test(code)) return true;
+    } catch { /* unreadable */ }
+  }
+  return false;
 }
 
 // Task Scheduler allocates the terminal for the action, before the child's flags apply.
@@ -94,19 +114,20 @@ function reasonIn(text) {
 }
 
 // The refusal reason for a shell command, or null when it shows no window.
-export function windowedReason(command) {
+export function windowedReason(command, cwd) {
   const text = Array.isArray(command) ? command.join(' ') : String(command ?? '');
   if (!text || (READS_TEXT.test(text) && !/[;&\n]|\|\s*(?:pwsh|powershell|cmd|node)\b/i.test(text))) return null;
   for (const part of [text, ...decoded(text), ...scripts(text)]) {
     const reason = reasonIn(part);
     if (reason) return reason;
   }
+  if (detachedScratch(text, cwd)) return 'a scratch script starts a process with no console, and every program that process starts opens a window: ' + FIX.scratch;
   return null;
 }
 
 export function decide(payload) {
   const input = payload?.tool_input ?? {};
-  const reason = windowedReason(input.command ?? input.cmd ?? input.script);
+  const reason = windowedReason(input.command ?? input.cmd ?? input.script, input.workdir ?? payload?.cwd);
   if (!reason) return null;
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'agenv window guard: ' + reason + ". A window that is the point carries a 'windowed: <reason>' comment." } };
 }

@@ -22,7 +22,9 @@ test('window guard install: the guard lands at a path no release changes and one
   assert.equal(groups.length, 2);
   assert.equal(groups[0].matcher, 'send_message');
   assert.match(groups[1].hooks[0].command, /^node "[^"\\]*\/\.local\/share\/show-me-the-env\/window-guard\/window-guard\.mjs"$/);
-  assert.equal(groups[1].matcher, '^(Bash|PowerShell|shell|exec_command|local_shell)$');
+  const runs = new RegExp(groups[1].matcher);
+  for (const tool of ['Bash', 'PowerShell', 'shell', 'exec_command', 'local_shell', 'mcp__git_bash__run']) assert.ok(runs.test(tool), tool);
+  for (const tool of ['apply_patch', 'Read', 'mcp__codex_apps__gmail_search_emails', 'wait']) assert.ok(!runs.test(tool), tool);
 });
 
 test('window guard install: a new guard script rewrites only the copy, never the hook Codex trusted', () => {

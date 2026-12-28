@@ -8,7 +8,9 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-export const MATCHER = '^(Bash|PowerShell|shell|exec_command|local_shell)$';
+// Named by what a tool does, since a host update can hand shell commands to a new tool: on 2026-12-29 they went to
+// mcp__git_bash__run, and a matcher that listed the older tools by name never saw them.
+export const MATCHER = '([Bb]ash|[Ss]hell|[Tt]erminal|exec_command)';
 // Any earlier copy's hook, wherever it pointed, is the one this replaces.
 const MARK = '/show-me-the-env/window-guard/window-guard.mjs';
 

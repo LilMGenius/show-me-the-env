@@ -32,6 +32,22 @@ test('window guard: a hidden launch, a process read, an ordinary one-liner and a
   assert.equal(windowedReason('git commit -m "Start-Process node now hidden"'), null);
 });
 
+test('window guard: a scratch script that starts a process with no console is refused', () => {
+  // The 2026-12-29 form: a scratch launcher detached an agent CLI with windowsHide, and the CLI's own child opened a terminal.
+  const dir = mkdtempSync(join(tmpdir(), 'window-guard-'));
+  const launcher = "spawn(process.execPath, ['agent.js'], { detached: true, windowsHide: true, stdio: 'ignore' }).unref()";
+  writeFileSync(join(dir, 'start.local.mjs'), launcher);
+  writeFileSync(join(dir, 'start.mjs'), launcher);
+  writeFileSync(join(dir, 'hidden.local.mjs'), "spawn('conhost.exe', ['--headless', process.execPath, 'agent.js'], { detached: true, windowsHide: true }).unref()");
+  writeFileSync(join(dir, 'plain.local.mjs'), "spawn('git', ['status'])");
+  assert.match(windowedReason('node start.local.mjs a=b', dir), /conhost\.exe --headless/);
+  assert.match(windowedReason('cd x; node "' + join(dir, 'start.local.mjs').replaceAll('\\', '/') + '" a=b'), /conhost\.exe --headless/);
+  assert.equal(windowedReason('node hidden.local.mjs', dir), null);
+  assert.equal(windowedReason('node plain.local.mjs', dir), null);
+  assert.equal(windowedReason('node start.mjs', dir), null, 'a repository script is judged by the repository check');
+  assert.equal(windowedReason('node start.local.mjs # windowed: he asked to watch it', dir), null);
+});
+
 test('window guard: a reading command that chains a launch is still read', () => {
   assert.match(windowedReason('Get-Content a.txt; Start-Process node -ArgumentList s.mjs'), /-WindowStyle Hidden/);
   assert.match(windowedReason('git status && Start-Process pwsh'), /-WindowStyle Hidden/);
