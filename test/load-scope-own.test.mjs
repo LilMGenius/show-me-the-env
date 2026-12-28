@@ -75,9 +75,10 @@ async function world(t, { codex = PINS.codex, platform = 'linux' } = {}) {
       put(path.join(dir, 'bin', 'npm'), { npm: true });
       return record(executable, args, 0);
     }
+    if (p.npm && args[0] === '--version') return record(executable, args, 0, '12.2.3\n');
     if (p.npm && args[0] === 'install') {
       const prefix = args[args.indexOf('--prefix') + 1];
-      const spec = args.at(-1);
+      const spec = args.find((arg) => PACKAGES[arg.slice(0, arg.lastIndexOf('@'))]);
       const at = spec.lastIndexOf('@');
       const pkg = PACKAGES[spec.slice(0, at)];
       put(path.join(prefix, 'bin', pkg.command), { prints: pkg.prints(spec.slice(at + 1)) });
@@ -151,8 +152,8 @@ test('a scoped node, codex and opencodex are agenv\'s own copies at the pins, be
   assert.deepEqual(w.calls.filter((c) => c.executable === w.tar).map((c) => c.args.slice(2)), [['-C', w.ownRoot, '--strip-components=1']]);
   assert.deepEqual(w.added, [w.ownBin]);
   // codex and opencodex were installed by the own node's npm into its prefix, its bin first on the child's PATH.
-  const npm = w.calls.filter((c) => c.executable === path.join(w.ownBin, 'npm'));
-  assert.deepEqual(npm.map((c) => c.args).sort(), [['install', '-g', '--prefix', w.ownRoot, '@bitkyc08/opencodex@' + PINS.opencodex], ['install', '-g', '--prefix', w.ownRoot, '@openai/codex@' + PINS.codex]]);
+  const npm = w.calls.filter((c) => c.executable === path.join(w.ownBin, 'npm') && c.args[0] === 'install');
+  assert.deepEqual(npm.map((c) => c.args).sort(), ['@bitkyc08/opencodex@' + PINS.opencodex, '@openai/codex@' + PINS.codex].map((spec) => ['install', '-g', '--prefix', w.ownRoot, spec, '--dangerously-allow-all-scripts=false']));
   for (const c of npm) assert.ok(c.PATH.startsWith(w.ownBin + ':'), c.PATH);
   // The vendor's copies were only asked their version, and are byte for byte as they were.
   assert.deepEqual([...new Set(w.calls.filter((c) => w.vendor.has(c.executable)).map((c) => c.args.join(' ')))], ['--version']);

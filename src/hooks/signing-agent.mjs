@@ -26,7 +26,7 @@ export function signingHome() {
   const gpgconf = named ? join(dirname(named), 'gpgconf.exe') : join(run('git', ['--exec-path']), '../../../usr/bin/gpgconf.exe');
   if (!existsSync(gpgconf)) return null;
   const home = run(gpgconf, ['--list-dirs', 'homedir']);
-  // Git's gpg names the folder as Git Bash does, /c/Users/...
+  // Git's gpg names the folder as Git Bash does, with the drive letter as its first folder.
   let common = '';
   try { common = readFileSync(join(home.replace(/^\/([a-z])\//i, '$1:/'), 'common.conf'), 'utf8'); } catch { /* a home without one uses the plain keyring */ }
   return { gpgconf, home, programs: [.../^\s*use-keyboxd\b/m.test(common) ? ['keyboxd'] : [], 'gpg-agent'] };

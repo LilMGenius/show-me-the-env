@@ -61,7 +61,8 @@ test('install runs npm at the exact pin, puts its global bin on PATH, and counts
   const out = await applyOperation(cx, 'install', m.ctx, { version: '0.166.0' }, { observation: { installed: false } });
   assert.equal(out.status, 'changed', out.summary);
   const calls = readFileSync(m.env.FAKE_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.deepEqual(calls[0], ['install', '-g', '@openai/codex@0.166.0']);
+  // npm is asked its version first, since npm 12 takes a per-package script policy and an older one only skips every script.
+  assert.deepEqual(calls.slice(0, 2), [['--version'], ['install', '-g', '@openai/codex@0.166.0', '--dangerously-allow-all-scripts=false']]);
   assert.deepEqual(m.added, [m.bin]);
   assert.deepEqual(providerRoute(m.ctx).provider, 'proxy');
   assert.equal(providerRoute(m.ctx).baseUrl, 'http://127.0.0.1:8317/v1');

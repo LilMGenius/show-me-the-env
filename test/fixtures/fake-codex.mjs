@@ -22,6 +22,7 @@ const fs = require('fs'), path = require('path');
 const a = process.argv.slice(2);
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(a) + '\n');
 const prefix = process.env.FAKE_PREFIX;
+if (a[0] === '--version') { console.log(process.env.FAKE_NPM_VERSION || '12.2.3'); process.exit(0); }
 if (a[0] === 'prefix') { console.log(prefix); process.exit(0); }
 if (a[0] === 'install') {
   const version = a[2].split('@').pop();

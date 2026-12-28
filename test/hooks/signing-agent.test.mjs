@@ -5,7 +5,7 @@ import { holdersOf, signingReport, watchSigning } from '../../src/hooks/signing-
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const windowsOnly = { skip: process.platform !== 'win32' && 'job objects are a Windows thing' };
-const signing = () => ({ gpgconf: 'gpgconf.exe', home: '/c/home/.gnupg' });
+const signing = () => ({ gpgconf: 'gpgconf.exe', home: '/c/keys/.gnupg' });
 function start(t, options = {}) {
   const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true, ...options });
   t.after(() => child.kill());
