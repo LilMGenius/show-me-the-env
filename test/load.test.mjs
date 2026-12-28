@@ -121,6 +121,24 @@ test('a load writes only the keys a settings file names and keeps the rest of th
 
 // The fields a profile leaves out (a device id, payment cards) belong to the machine: a load
 // writes the profile's values and keeps the machine's own at those paths.
+// Measured 2026-12-14: the plan merged mcpServers before claude install had written
+// ~/.claude.json, so the write after it dropped installMethod and claude upgrade reported 'unknown'.
+test('a load merges into the file an installer of the same load wrote after planning', async (t) => {
+  const w = world(t);
+  put(w.dataRoot, 'configs/claude/mcp-servers.json', JSON.stringify({ mcpServers: { pencil: { command: 'pencil' } } }, null, 2) + '\n');
+  const p = { ...profile, files: [{ repo: 'configs/claude/mcp-servers.json', live: '{HOME}/.claude.json', only: ['mcpServers'] }], dirs: [] };
+  const planned = planLoad({ dataRoot: w.dataRoot, profile: p, home: w.home, support: loadSupport(), toolPlan: [{ id: 'claude-code', operation: 'install', version: '1.0.0', after: [] }] });
+  const installer = {
+    async observe(keys) { return Object.fromEntries(keys.map((k) => [k, null])); },
+    async apply(action) { put(w.home, '.claude.json', JSON.stringify({ installMethod: 'native', autoUpdates: false })); return { status: 'changed', summary: 'installed', changedResources: action.resourceKeys, rollbackCapability: 'none' }; },
+  };
+  const r = await applyLoad({ planned, approval: planned.digest, stateRoot: w.stateRoot, journal: w.journal, adapters: { 'claude-code': installer } });
+  assert.equal(r.exitCode, 0, JSON.stringify(r.results));
+  assert.deepEqual(JSON.parse(readFileSync(path.join(w.home, '.claude.json'), 'utf8')), { installMethod: 'native', autoUpdates: false, mcpServers: { pencil: { command: 'pencil' } } });
+});
+
+// The fields a profile leaves out (a device id, payment cards) belong to the machine: a load
+// writes the profile's values and keeps the machine's own at those paths.
 test('a load keeps the machine\'s own values at the fields a settings file omits', async (t) => {
   const w = world(t);
   mkdirSync(path.join(w.dataRoot, 'configs/app'), { recursive: true });

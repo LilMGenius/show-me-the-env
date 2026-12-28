@@ -33,6 +33,8 @@ const within = (root, target) => {
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 };
 
+const liveText = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
+
 function listTree(root, rel = '') {
   const out = [];
   for (const e of readdirSync(path.join(root, rel), { withFileTypes: true })) {
@@ -173,21 +175,29 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     // A profile writes only under the home, or the CLIProxyAPI home it names; a live path that
     // climbs out or is absolute elsewhere is refused before anything is planned.
     if (![home, cliProxyApiHome].filter(Boolean).some((root) => within(root, target))) throw new LoadError('outside-home', w.repo + ' would be written to ' + target + ', outside the home this load writes to');
-    if (agent?.declared && w.repo === agent.entry.repo && w.live === agent.entry.live && existsSync(target)) {
-      w.bytes = Buffer.from(mergeAgentCache(w.bytes.toString('utf8'), readFileSync(target, 'utf8')));
-    }
     const runnerDefaults = runner && w.repo === CODEX_CONFIG;
-    if (runnerDefaults) {
-      const projected = runnerCodexDefaults(w.bytes.toString('utf8'), existsSync(target) ? readFileSync(target, 'utf8') : null);
-      if (projected === null) continue;
-      w.bytes = Buffer.from(projected);
-    } else if (w.repo === CODEX_CONFIG || w.repo === CODEX_HOOKS) {
-      w.bytes = Buffer.from(codexSettings(w.repo, w.bytes.toString('utf8'), existsSync(target) ? readFileSync(target, 'utf8') : null));
-    }
+    const agentCache = agent?.declared && w.repo === agent.entry.repo && w.live === agent.entry.live;
+    const codexMerge = w.repo === CODEX_CONFIG || w.repo === CODEX_HOOKS;
+    // What a load keeps of the live file is read again when the file is written, since an installer of the
+    // same load may write it after planning (measured 2026-12-14: claude install wrote installMethod into
+    // ~/.claude.json, and the mcpServers write planned before it dropped the field).
+    const merge = !(agentCache || codexMerge || w.only?.length || w.omit?.length) ? null : (live) => {
+      let text = w.bytes.toString('utf8');
+      if (agentCache && live !== null) text = mergeAgentCache(text, live);
+      if (runnerDefaults) text = runnerCodexDefaults(text, live);
+      else if (codexMerge) text = codexSettings(w.repo, text, live);
+      if (text === null) return null;
+      if (w.omit?.length && live !== null) text = keepPaths(text, live, w.omit);
+      if (w.only?.length && live !== null) text = putPaths(text, live, w.only);
+      return Buffer.from(text);
+    };
     // The machine's own values at the fields the profile omits are kept (adapters/profile-files.json).
     if ((w.only?.length || w.omit?.length) && existsSync(target) && sameAt(w.bytes.toString('utf8'), readFileSync(target, 'utf8'), { only: w.only ?? [], omit: w.omit ?? [] })) continue;
-    if (w.omit?.length && existsSync(target)) w.bytes = Buffer.from(keepPaths(w.bytes.toString('utf8'), readFileSync(target, 'utf8'), w.omit));
-    if (w.only?.length && existsSync(target)) w.bytes = Buffer.from(putPaths(w.bytes.toString('utf8'), readFileSync(target, 'utf8'), w.only));
+    if (merge) {
+      const merged = merge(liveText(target));
+      if (merged === null) continue;
+      w.bytes = merged;
+    }
     if (appWrites.has(w.repo) && existsSync(target) && sameWithAppWrites(w.bytes.toString('utf8'), readFileSync(target, 'utf8'), appWrites.get(w.repo))) continue;
     const want = sha256(w.bytes);
     const have = fileDigest(target);
@@ -196,7 +206,7 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     const fresh = !runnerDefaults && w.repo !== CODEX_HOOKS && !(w.repo === CODEX_CONFIG && have) && installing.has(ownerOf(w.repo));
     if (fresh) unchecked.add(key);
     observed[key] = { digest: fresh ? null : have };
-    files.set(key, { target, bytes: w.bytes });
+    files.set(key, { target, bytes: w.bytes, merge });
     // The live file is a second resource key: two profile files may name one live file, and sharing
     // it keeps the executor from running both writes at once, so the later one in plan order finds
     // the file changed and stops as a conflict whatever --jobs is (scripts/benchmark.mjs plants this).
@@ -287,8 +297,8 @@ export async function applyLoad({ planned, approval, stateRoot, journal, jobs = 
     async observe(keys) { return Object.fromEntries(keys.map((k) => [k, planned.files.has(k) && !planned.unchecked?.has(k) ? fileDigest(planned.files.get(k).target) : null])); },
     async apply(action) {
       const key = action.resourceKeys.find((k) => planned.files.has(k));
-      const { target, bytes } = planned.files.get(key);
-      const out = ownedWrite({ journal, stateRoot, runId: id, actionId: action.actionId, resourceKey: key, file: target, bytes });
+      const { target, bytes, merge } = planned.files.get(key);
+      const out = ownedWrite({ journal, stateRoot, runId: id, actionId: action.actionId, resourceKey: key, file: target, bytes: merge?.(liveText(target)) ?? bytes });
       return { status: out.status, summary: 'wrote ' + action.inputs.repo, changedResources: out.status === 'changed' ? [key] : [], rollbackCapability: 'reversible' };
     },
   };
