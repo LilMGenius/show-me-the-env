@@ -17,7 +17,7 @@
       "arch": "*",
       "operation": "install",
       "status": "unverified",
-      "reason": "npm route at the exact pin after node, config.toml kept, fresh-launch check; no clean-guest run on this OS yet",
+      "reason": "standalone installer at the exact pin, config.toml kept, fresh-launch check; no clean-guest run of this route yet",
       "revision": "6948c55a1b63"
     },
     {
@@ -26,7 +26,7 @@
       "arch": "*",
       "operation": "update",
       "status": "unverified",
-      "reason": "npm route at the exact pin after node, config.toml kept, fresh-launch check; no clean-guest run on this OS yet",
+      "reason": "standalone installer at the exact pin, config.toml kept, fresh-launch check; no clean-guest run of this route yet",
       "revision": "6948c55a1b63"
     },
     {
@@ -225,9 +225,8 @@
       "os": "windows",
       "arch": "x64",
       "operation": "install",
-      "status": "verified",
-      "reason": "npm @openai/codex 0.166.0 after winget node on clean-windows-guest, seen by a fresh desktop-session launch",
-      "evidence": "execution receipt task-23/live-windows/happy.json (tier G, clean-windows-guest e8f52f80)",
+      "status": "unverified",
+      "reason": "standalone installer at the exact pin, config.toml kept, fresh-launch check; no clean-guest run of this route yet",
       "revision": "ed539ff0568a"
     }
   ]

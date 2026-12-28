@@ -1,7 +1,8 @@
 // A stand-in Codex CLI for tests and the codex QA case: a script named codex (an npm batch shim on
 // Windows, a shebang script elsewhere) that answers --version, login status and sandbox the way
-// codex-cli does, steered by environment variables, and a stand-in npm whose install -g puts it
-// into a global prefix only a simulated fresh launch sees.
+// codex-cli does, steered by environment variables, and a stand-in of the installer each OS uses:
+// on Windows a powershell that runs the standalone installer into LOCALAPPDATA, elsewhere npm
+// install -g into a global prefix. Only a simulated fresh launch sees what it installs.
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { launchCommand, whichAll } from '../../src/adapters.mjs';
@@ -38,6 +39,18 @@ if (a[0] === 'install') {
 process.exit(9);
 `;
 
+export const POWERSHELL = String.raw`
+const fs = require('fs'), path = require('path');
+const a = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(a.filter((x) => !x.endsWith('.ps1')).concat('CODEX_NON_INTERACTIVE=' + process.env.CODEX_NON_INTERACTIVE)) + '\n');
+const version = a[a.indexOf('-Release') + 1];
+const bin = path.join(process.env.LOCALAPPDATA, 'Programs', 'OpenAI', 'Codex', 'bin');
+fs.mkdirSync(bin, { recursive: true });
+if (process.env.FAKE_TOUCH_CONFIG) fs.appendFileSync(process.env.FAKE_TOUCH_CONFIG, '\nmodel_provider = "other"\n');
+fs.writeFileSync(path.join(bin, 'codex.cjs'), fs.readFileSync(process.env.FAKE_CODEX_SRC, 'utf8').replace("process.env.FAKE_CODEX_VERSION || '0.166.0'", JSON.stringify(version)));
+fs.writeFileSync(path.join(bin, 'codex.cmd'), '@"%dp0%\\codex.cjs" %*\r\n');
+`;
+
 export function command(dir, name, code) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, name + '.cjs'), code);
@@ -45,18 +58,20 @@ export function command(dir, name, code) {
   writeFileSync(path.join(dir, name), '#!/usr/bin/env node\n' + code); chmodSync(path.join(dir, name), 0o755); return path.join(dir, name);
 }
 
-// home: a disposable directory. Codex is installed nowhere until npm installs it; the fresh
-// launch sees only npm's global bin.
+// home: a disposable directory. Codex is installed nowhere until the stand-in installer puts it in
+// bin, the only folder a fresh launch sees.
 export function machine(home, extra = {}) {
   const tools = path.join(home, 'tools');
   const prefix = path.join(home, 'npm-global');
+  const local = path.join(home, 'local');
   const src = path.join(home, 'codex-src.cjs');
   writeFileSync(src, CODEX);
   command(tools, 'npm', NPM);
+  if (win) command(tools, 'powershell', POWERSHELL);
   mkdirSync(path.join(home, '.codex'), { recursive: true });
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'));
-  const env = { ...base, PATH: tools + path.delimiter + path.dirname(process.execPath), CODEX_HOME: path.join(home, '.codex'), FAKE_LOG: path.join(home, 'npm.log'), FAKE_PREFIX: prefix, FAKE_CODEX_SRC: src, ...extra };
-  const bin = win ? prefix : path.join(prefix, 'bin');
+  const env = { ...base, PATH: tools + path.delimiter + path.dirname(process.execPath), CODEX_HOME: path.join(home, '.codex'), LOCALAPPDATA: local, FAKE_LOG: path.join(home, 'npm.log'), FAKE_PREFIX: prefix, FAKE_CODEX_SRC: src, ...extra };
+  const bin = win ? path.join(local, 'Programs', 'OpenAI', 'Codex', 'bin') : path.join(prefix, 'bin');
   const freshLaunch = async (cmd) => {
     const [file] = await whichAll(cmd, { env: { PATH: bin, PATHEXT: '.CMD;.EXE' }, platform: process.platform });
     if (!file) return { status: 'failed', reason: 'a fresh launch does not find ' + cmd };
@@ -65,7 +80,8 @@ export function machine(home, extra = {}) {
     return { status: 'satisfied', selected: file, versionText: r.stdout.text };
   };
   const added = [];
-  const ctx = { env, platform: process.platform, arch: process.arch, home, freshLaunch, addToPath: async (d) => { added.push(d); return { changed: true }; } };
+  const fetchImpl = async () => ({ ok: true, arrayBuffer: async () => Buffer.from('# installer') });
+  const ctx = { env, platform: process.platform, arch: process.arch, home, freshLaunch, fetchImpl, addToPath: async (d) => { added.push(d); return { changed: true }; } };
   return { home, env, prefix, bin, ctx, added };
 }
 

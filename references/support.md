@@ -14,7 +14,7 @@ A cell is **verified** only when a run on a clean guest restored from its base s
 
 ## Cells by adapter
 
-Verified cells: Windows 28, Linux 35, macOS 0. Experimental cells: Windows 25, Linux 13, macOS 11. The `*` row holds the cells every adapter shares, such as read-only detection.
+Verified cells: Windows 27, Linux 35, macOS 0. Experimental cells: Windows 25, Linux 13, macOS 11. The `*` row holds the cells every adapter shares, such as read-only detection.
 
 | Adapter | Windows | Linux | macOS |
 | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ Verified cells: Windows 28, Linux 35, macOS 0. Experimental cells: Windows 25, L
 | `claude-code` | verified: install (x64); experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall |
 | `claude-desktop` | experimental: detect (x64); unsupported: repair, service | verified: detect (x64), install (x64), uninstall (x64); unsupported: repair, service | unsupported: repair, service |
 | `cli-proxy-api` | verified: detect (x64), install (x64), update (x64), repair (x64), service (x64), uninstall (x64) | verified: detect (x64), install (x64), update (x64), repair (x64), service (x64), uninstall (x64) | unsupported: service |
-| `codex` | verified: install (x64); experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall |
+| `codex` | experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall | experimental: detect; unsupported: repair, uninstall |
 | `cursor-cli` | experimental: detect (x64); unsupported: repair, service, uninstall | verified: detect (x64), install (x64); unsupported: repair, service, uninstall | unsupported: repair, service, uninstall |
 | `cursor-desktop` | experimental: detect (x64); unsupported: repair, service | unsupported: repair, service | unsupported: repair, service |
 | `gajae-code` | experimental: detect (x64); unsupported: repair, service, uninstall | verified: detect (x64), install (x64); unsupported: repair, service, uninstall | unsupported: repair, service, uninstall |

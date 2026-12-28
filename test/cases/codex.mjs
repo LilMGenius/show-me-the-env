@@ -1,6 +1,6 @@
-// Task 23's Codex lifecycle as a repeatable case, offline against a stand-in codex and npm
-// (test/fixtures/fake-codex.mjs). Happy: a load plans codex after node, npm installs the exact pin,
-// its global bin goes on PATH, a fresh launch starts codex at the pin, config.toml's provider route
+// Task 23's Codex lifecycle as a repeatable case, offline against a stand-in codex and installer
+// (test/fixtures/fake-codex.mjs). Happy: a Windows load plans codex without node, the OS's installer
+// installs the exact pin, its bin goes on PATH, a fresh launch starts codex at the pin, config.toml's provider route
 // is unchanged, sign-in and the sandbox are observed separately, and inference stays unclaimed.
 // Failure plants a sandbox that refuses to start commands, a standalone copy already on PATH (the
 // wrong route for agenv to touch), and an install that rewrites config.toml: the refusal must be
@@ -48,7 +48,7 @@ const DRIVER = [
   "  const sdir = path.join(st.home, '.codex', 'packages', 'standalone', 'current'); command(sdir, 'codex', CODEX)",
   "  const stCtx = { ...st.ctx, env: { ...st.env, PATH: sdir + path.delimiter + st.env.PATH } }",
   "  const seen = await cx.detect(stCtx)",
-  "  const pf = await preflight(cx, 'update', stCtx, { version: '0.167.0' }, seen)",
+  "  const pf = await preflight(cx, 'update', { ...stCtx, platform: 'linux' }, { version: '0.167.0' }, seen)",
   "  out.standalone = { status: pf.blocked?.status ?? 'planned', code: pf.blocked?.code ?? null, npmCalls: fs.existsSync(st.env.FAKE_LOG) }",
   "  const moved = machine(home('moved'))",
   "  const cfg = path.join(moved.home, '.codex', 'config.toml'); fs.writeFileSync(cfg, config)",
@@ -66,8 +66,8 @@ async function drive(ctx, variant) {
 
 export async function happy(ctx) {
   const out = await drive(ctx, "happy")
-  ctx.check("node-planned-before-codex", JSON.stringify(out.plan) === JSON.stringify([["codex", "install", ["node"], "planned"], ["node", "install", [], "planned"]]), out.plan)
-  ctx.check("npm-install-launch-verified", out.install.status === "changed" && /codex 0\.166\.0 starts from a fresh launch|verified/.test(out.install.summary) && out.added, out.install)
+  ctx.check("windows-codex-needs-no-node", JSON.stringify(out.plan) === JSON.stringify([["codex", "install", [], "planned"]]), out.plan)
+  ctx.check("install-launch-verified", out.install.status === "changed" && /codex 0\.166\.0 starts from a fresh launch|verified/.test(out.install.summary) && out.added, out.install)
   ctx.check("provider-route-kept", out.provider.provider === "proxy" && out.provider.baseUrl === "http://127.0.0.1:8317/v1", out.provider)
   // The config routes Codex through the proxy provider, so the recovery step is that provider's.
   ctx.check("auth-observed-separately", out.auth.status === "needs-auth" && out.auth.provider === "proxy" && /proxy provider/.test(out.auth.recovery ?? ""), out.auth)
@@ -86,9 +86,9 @@ export async function failure(ctx) {
   ctx.expectFail(["sandbox-ready", "standalone-updated-by-agenv", "moved-provider-accepted"])
 }
 
-// Tier G: a clean Windows guest with neither Node nor Codex. The load plans node (winget) and
-// codex (npm at the exact pin) in that order; codex must then start from a fresh launch at the pin
-// and a second load must have nothing to do. No sign-in and no paid request happen.
+// Tier G: a clean Windows guest with neither Node nor Codex. The load installs node (winget) and
+// codex (the standalone installer at the exact pin); codex must then start from a fresh launch at the
+// pin and a second load must have nothing to do. No sign-in and no paid request happen.
 export async function live(ctx, target) {
   if (target.variant === "failure") return ctx.inconclusive("the failure variant's planted defects run at tier F")
   const { guestLoad } = await import("../fixtures/guest-load.mjs")

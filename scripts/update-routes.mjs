@@ -78,6 +78,8 @@ export function classify(adapter, observation, ctx) {
   const pkg = wingetPackage(match, ctx, observation.route?.version);
   if (pkg) return { route: 'winget', ...pkg };
   if (match.manager === 'npm' && owner === 'npm') return { route: 'npm' };
+  // The standalone installer's copy updates itself into a new version folder.
+  if (match.owner === 'standalone') return { route: 'command', steps: [{ run: [observation.route?.path ?? observation.route?.realPath ?? adapter.commands[0], 'update'], env: null }] };
   if (owner === 'codex-plugin') return { route: 'plugin' };
   if (match.pin === 'prefix') {
     let steps;

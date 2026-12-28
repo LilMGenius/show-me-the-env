@@ -16,7 +16,7 @@
         "windows-x64": {
           "claude-code": "verified",
           "cli-proxy-api": "verified",
-          "codex": "verified",
+          "codex": "unverified",
           "git": "verified",
           "hook-repair": "not-applicable",
           "lazycodex": "experimental",

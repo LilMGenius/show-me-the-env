@@ -163,7 +163,9 @@ const blocked = (status, code, reason, source = null, extra = {}) => ({ status: 
 export async function preflight(adapter, operation, ctx, inputs = {}, observation = null) {
   const where = osOf(ctx.platform);
   const routes = (adapter.operations[operation] ?? []).filter((d) => d.supported && d.kind === 'route' && d.os.includes(where));
-  if (!inputs.version || !['install', 'update'].includes(operation) || !routes.some((d) => d.offers)) return preflightRoute(adapter, operation, ctx, inputs, observation, null);
+  // An installed copy is changed by the route of the installer that owns it, whichever route comes first.
+  const owned = observation?.installed && ['update', 'repair'].includes(operation) ? routes.find((d) => d.owner && d.owner === observation.route?.manager) ?? null : null;
+  if (!inputs.version || !['install', 'update'].includes(operation) || !routes.some((d) => d.offers)) return preflightRoute(adapter, operation, ctx, inputs, observation, owned);
   const tried = [];
   const unread = [];
   for (const d of routes) {

@@ -34,35 +34,45 @@ test('each copy is attributed to its route, and a standalone copy beside an npm 
   const seen = await (await builtinRegistry()).get('codex').detect({ ...m.ctx, env: { ...m.env, PATH: [standalone, npmBin, m.env.PATH].join(path.delimiter) } });
   assert.deepEqual([seen.installed, seen.executable, seen.route.version, seen.route.manager], [true, true, '0.166.0', 'standalone']);
   assert.ok(seen.ambiguities.some((a) => a.kind === 'collision' && a.detail.join(' ').includes('(npm)')), JSON.stringify(seen.ambiguities));
-  const pf = await preflight((await builtinRegistry()).get('codex'), 'update', m.ctx, { version: '0.167.0' }, seen);
-  assert.deepEqual([pf.blocked?.status, pf.blocked?.code], ['conflict', 'foreign-install'], 'the standalone copy is left to its own updater');
+  const cx = (await builtinRegistry()).get('codex');
+  const elsewhere = await preflight(cx, 'update', { ...m.ctx, platform: 'linux' }, { version: '0.167.0' }, seen);
+  assert.deepEqual([elsewhere.blocked?.status, elsewhere.blocked?.code], ['conflict', 'foreign-install'], 'npm leaves a standalone copy alone');
+  const windows = { ...m.ctx, platform: 'win32' };
+  const own = await preflight(cx, 'update', windows, { version: '0.167.0' }, seen);
+  assert.deepEqual([own.status, own.route?.owner], ['planned', 'standalone'], 'on Windows its own installer updates it');
+  const npmCopy = await preflight(cx, 'update', windows, { version: '0.167.0' }, { installed: true, route: { manager: 'npm', realPath: npmBin } });
+  assert.deepEqual([npmCopy.status, npmCopy.route?.manager], ['planned', 'npm'], 'a copy npm installed stays with npm');
 });
 
-test('codex needs node, which brings npm: a machine without either plans node first and does not block on npm', async (t) => {
+// Measured 2026-12-29: codex update on an npm install left an EPERM warning, since npm
+// cannot delete the codex.exe that is running the update (openai/codex#21872).
+test('a restored Windows machine gets the standalone install, and npm serves the other systems', async () => {
+  const cx = (await builtinRegistry()).get('codex');
+  assert.equal(declarationFor(cx, 'install', 'win32').owner, 'standalone');
+  for (const os of ['linux', 'darwin']) assert.deepEqual([declarationFor(cx, 'install', os).manager, declarationFor(cx, 'install', os).requires], ['npm', ['node']], os);
+});
+
+test('on Windows codex installs without node, which only its npm route needs', async (t) => {
   const m = machine(t);
   const real = await builtinRegistry();
   const registry = createRegistry(['codex', 'node', 'git', 'pwsh'].map((id) => real.get(id)));
-  // winget is all node's Windows route needs; npm is absent and arrives with node. Planned as
-  // Windows on every runner, since a Windows temp path cannot be split as a POSIX PATH.
+  // Planned as Windows on every runner, since a Windows temp path cannot be split as a POSIX PATH.
   const bin = tmp(t, 'bin');
-  writeFileSync(path.join(bin, 'winget.exe'), '');
   const ctx = { ...m.ctx, env: { PATH: bin, PATHEXT: '.EXE' }, platform: 'win32', arch: 'x64' };
   const entries = await planTools({ registry, profile: { tools: [{ id: 'codex', version: '0.166.0' }] }, inventory: null, ctx });
-  assert.deepEqual(entries.map((e) => [e.id, e.operation, e.after, e.preflight?.status]), [['codex', 'install', ['node'], 'planned'], ['node', 'install', [], 'planned']]);
-  const planned = planLoad({ dataRoot: m.home, profile: { tools: [{ id: 'codex', version: '0.166.0' }] }, home: m.home, platform: 'win32', toolPlan: entries, support: loadSupport() });
-  const byId = Object.fromEntries(planned.plan.actions.map((a) => [a.action.adapterId, a]));
-  assert.deepEqual(byId.codex.dependsOn, [byId.node.action.actionId]);
+  assert.deepEqual(entries.map((e) => [e.id, e.operation, e.after, e.preflight?.status]), [['codex', 'install', [], 'planned']]);
 });
 
-test('install runs npm at the exact pin, puts its global bin on PATH, and counts only a fresh launch at the pin', async (t) => {
+test('install runs the OS installer at the exact pin, puts its bin on PATH, and counts only a fresh launch at the pin', async (t) => {
   const m = machine(t);
   const cx = (await builtinRegistry()).get('codex');
   writeFileSync(path.join(m.home, '.codex', 'config.toml'), 'model_provider = "proxy"\n[model_providers.proxy]\nbase_url = "http://127.0.0.1:8317/v1"\n');
   const out = await applyOperation(cx, 'install', m.ctx, { version: '0.166.0' }, { observation: { installed: false } });
   assert.equal(out.status, 'changed', out.summary);
   const calls = readFileSync(m.env.FAKE_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  // npm is asked its version first, since npm 12 takes a per-package script policy and an older one only skips every script.
-  assert.deepEqual(calls.slice(0, 2), [['--version'], ['install', '-g', '@openai/codex@0.166.0', '--dangerously-allow-all-scripts=false']]);
+  // Elsewhere than Windows npm is asked its version first, since npm 12 takes a per-package script policy and an older one only skips every script.
+  if (win) assert.deepEqual(calls, [['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', '-Release', '0.166.0', 'CODEX_NON_INTERACTIVE=1']]);
+  else assert.deepEqual(calls.slice(0, 2), [['--version'], ['install', '-g', '@openai/codex@0.166.0', '--dangerously-allow-all-scripts=false']]);
   assert.deepEqual(m.added, [m.bin]);
   assert.deepEqual(providerRoute(m.ctx).provider, 'proxy');
   assert.equal(providerRoute(m.ctx).baseUrl, 'http://127.0.0.1:8317/v1');

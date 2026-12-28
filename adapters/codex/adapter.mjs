@@ -1,9 +1,12 @@
 // Codex CLI (https://github.com/openai/codex). The README lists the standalone installer
 // (curl ... install.sh | sh, irm ... install.ps1 | iex), npm (@openai/codex) and the Homebrew cask.
-// agenv installs through npm, the one route that installs an exact version from a registry that
-// checks each package against its published integrity hash, after Node (which brings npm); a copy
-// the standalone installer or Homebrew owns is left to that route, since each updates itself, and
-// is never shadowed by a second copy. Installed is not ready: after a launch at the pin, agenv
+// On Windows agenv installs with the standalone installer at the exact version: it keeps each version
+// in its own folder, so codex update never replaces the codex.exe that is running it. Through npm,
+// codex update cannot delete its own running executable and ends with an EPERM cleanup warning and a
+// .codex-* folder left behind (openai/codex#21872). On macOS and Linux agenv installs through npm,
+// which checks each package against its published integrity hash, after Node (which brings npm). A
+// copy another route owns is left to that route, since each updates itself, and is never shadowed by
+// a second copy. Installed is not ready: after a launch at the pin, agenv
 // observes three things separately and never infers one from another. Signed in is read from
 // codex login status. The sandbox is read by running one harmless command inside codex sandbox, and
 // a refusal there (on Windows CreateProcessAsUserW and token errors) is a sandbox denial, never a
@@ -11,8 +14,9 @@
 // it, and agenv makes no paid request. The provider route (model_provider and its base URL in
 // config.toml) is read and kept: install and update never write config.toml, and a route whose
 // config changed underneath them is a failure.
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 import { commandAdapter, launchCommand, whichAll } from '../../src/adapters.mjs';
 import { freshLaunch, lifecycleAdapter, notApplicable, route, unsupported, userAuth, versionMatches } from '../../src/lifecycle.mjs';
@@ -133,13 +137,45 @@ async function npmApply(ctx, { version }, { runSteps, runArgv }) {
   return { records, detail: { npmBin: bin } };
 }
 
-// A fresh launch must start Codex from npm at the pin, and config.toml must be as it was.
+export const STANDALONE_INSTALLER = 'https://chatgpt.com/codex/install.ps1';
+
+// The official Windows installer, run with the exact version. It checks each archive against the
+// release's sha256 digests, puts %LOCALAPPDATA%\Programs\OpenAI\Codex\bin first on the user PATH and,
+// run non-interactively, neither starts Codex nor uninstalls another copy.
+async function standaloneApply(ctx, { version }, { runSteps, runArgv }) {
+  const before = providerRoute(ctx).digest;
+  const res = await (ctx.fetchImpl ?? fetch)(STANDALONE_INSTALLER, { signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) return { status: 'failed', summary: 'the Codex installer answered ' + res.status, records: [{ fetched: STANDALONE_INSTALLER }] };
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-codex-'));
+  let r;
+  try {
+    const script = path.join(dir, 'install.ps1');
+    writeFileSync(script, Buffer.from(await res.arrayBuffer()));
+    const env = { ...(ctx.env ?? process.env), CODEX_NON_INTERACTIVE: '1' };
+    r = await runArgv(['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-Release', version], { ...ctx, env }, { timeoutMs: 900_000 });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const records = [{ fetched: STANDALONE_INSTALLER }, { executable: 'powershell', args: ['install.ps1', '-Release', version], exit: r.exit, status: r.status }];
+  if (r.status !== 'satisfied') return { status: 'failed', summary: 'the Codex installer exited ' + (r.exit ?? r.error), records };
+  const bin = path.join((ctx.env ?? process.env).LOCALAPPDATA ?? path.join(ctx.home, 'AppData', 'Local'), 'Programs', 'OpenAI', 'Codex', 'bin');
+  records.push(...(await runSteps([{ pathAdd: bin }], ctx)));
+  if (providerRoute(ctx).digest !== before) return { status: 'failed', summary: 'config.toml changed during the install; the provider route was not preserved', records };
+  return { records };
+}
+
+// A fresh launch must start Codex at the pin, and config.toml must be as it was.
 async function launched(after, { version }, ctx) {
   const l = await freshLaunch(ctx, 'codex');
   if (l.status !== 'satisfied') return false;
   after.launch = { selected: l.selected, version: parseVersion(l.versionText) };
   return versionMatches(after.launch.version, version);
 }
+
+const standalone = route({
+  os: ['windows'], owner: 'standalone', pin: 'exact', permissions: ['network', 'path', 'write-home'],
+  installRoot: 'CODEX_HOME/packages/standalone, with %LOCALAPPDATA%\\Programs\\OpenAI\\Codex\\bin on PATH, for this user',
+  integrity: 'the official installer checks each archive against the release sha256 digests',
+  source: SOURCES.install, plan: () => [], apply: standaloneApply, verify: launched,
+});
 
 const npm = route({
   os: ['windows', 'macos', 'linux'], manager: 'npm', managerFrom: 'node', requires: ['node'], owner: 'npm', pin: 'exact', permissions: ['network', 'path'],
@@ -157,8 +193,8 @@ export const adapters = [
     sources: Object.values(SOURCES),
     defaultVersion: '0.166.0',
     operations: {
-      install: npm,
-      update: npm,
+      install: [standalone, npm],
+      update: [standalone, npm],
       configure: notApplicable('config.toml, AGENTS.md, skills and plugins are profile files load writes when selected; auth.json never is', SOURCES.config),
       repair: unsupported('agenv does not repair Codex in place; codex doctor diagnoses it and the route that installed it reinstalls it', SOURCES.install),
       auth: userAuth({ instruction: 'sign in yourself with codex login; agenv reads codex login status and stores no credential', source: SOURCES.auth }),
