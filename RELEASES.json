@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.139.11",
+      "tag": "v0.139.11",
+      "at": "2026-12-29T04:35:32+09:00",
+      "through": "904e6df4750fffe33422560e339c67c66aa3fc43",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "an approval that ended after a repair left dispatch off",
+          "breaking": false,
+          "sha": "904e6df4750fffe33422560e339c67c66aa3fc43"
+        }
+      ]
+    },
+    {
       "version": "0.139.10",
       "tag": "v0.139.10",
       "at": "2026-12-28T10:04:35+09:00",

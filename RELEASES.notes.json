@@ -1,6 +1,51 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.139.11": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "an approval that ended after a repair left dispatch off",
+          "breaking": false,
+          "bullets": [
+            "The watcher reads the approvals once a minute and takes the hooks again once all of the dispatcher's own are approved, asking Codex only then",
+            "A switch that leaves the same approvals waiting is tried again after an hour, and a new approval or a late repair that undid it at once",
+            "A heal run by hand tries the switch too, and the last report carries its time and gives way to what the newest run said"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "a busy PC ended the hook case suite at 280 s",
+          "breaking": false,
+          "bullets": [
+            "The suite's own limit only ends a hang, since each case already holds one, and is set from a 1,067 s run beside other test suites"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "update",
+          "subject": "Bun 1.5.0 needs no cleared module path to upgrade",
+          "breaking": false,
+          "bullets": [
+            "The package manager scope runs bun upgrade as it stands, since Bun now unpacks its own update without Windows PowerShell",
+            "A failed upgrade names the one step a Bun older than 1.5.0 still needs from PowerShell 7"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "verify",
+          "subject": "main failed its own repository check",
+          "breaking": false,
+          "bullets": [
+            "A comment and a test home shaped like a home path kept the package check from reading the payload",
+            "The npm stand-ins answer the version question every global install asks since maintenance moved into agenv, and the tests expect the script policy it adds",
+            "llms-full.txt carries the current publishing rule"
+          ]
+        }
+      ]
+    },
     "0.139.10": {
       "commits": [
         {
