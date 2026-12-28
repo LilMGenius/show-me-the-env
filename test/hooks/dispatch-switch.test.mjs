@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { codexDrift, watchCodex } from '../../src/hooks/codex-upkeep.mjs';
 import { declaredHooks } from '../../src/hooks/dispatch-plan.mjs';
 import { syncDispatch, turnOffDispatch } from '../../src/hooks/dispatch-switch.mjs';
 import { declarationHash } from '../../src/hooks/dispatch-trust.mjs';
@@ -27,13 +28,17 @@ function setup(t) {
   const state = { [PLUGIN]: { ok: true }, [OWN]: { ok: true }, [OFF_BY_PERSON]: { ok: true, enabled: false } };
   const servers = {};
   const writes = [];
+  const asked = { lists: 0 };
+  // The approvals as Codex keeps them in config.toml, which is all the watcher reads.
+  const save = () => writeFileSync(join(codexHome, 'config.toml'), toml + Object.entries(state).map(([key, { ok, enabled }]) => '\n[hooks.state.' + JSON.stringify(key) + ']\n'
+    + (enabled === undefined ? '' : 'enabled = ' + enabled + '\n') + (ok === undefined ? '' : 'trusted_hash = "sha256:' + (ok ? 'now' : 'earlier') + '"\n')).join(''));
   const list = () => [...declaredHooks(codexHome, toml)].map(({ key, hook, id }) => ({
     key, handlerType: hook.type === 'mcp_tool' ? 'mcpTool' : 'command', server: hook.server, async: false, sourcePath: hooksFile, pluginId: id.includes('@') ? id : null,
     enabled: state[key]?.enabled !== false, trustStatus: state[key]?.ok ? 'trusted' : state[key]?.ok === false ? 'modified' : 'untrusted',
   }));
   const codex = {
     async request(method, params) {
-      if (method === 'hooks/list') return { data: [{ hooks: list() }] };
+      if (method === 'hooks/list') { asked.lists++; return { data: [{ hooks: list() }] }; }
       if (method === 'config/read') return { config: { mcp_servers: servers } };
       assert.equal(method, 'config/batchWrite');
       for (const { keyPath, value } of params.edits) {
@@ -42,15 +47,19 @@ function setup(t) {
         else if (value === null) delete servers[keyPath.split('.')[1]];
         else servers[keyPath.split('.')[1]] = value;
       }
+      save();
       return {};
     },
   };
   const source = join(codexHome, 'built.mjs');
   writeFileSync(source, '// server 1');
   const options = { codexHome, source, serverFile: join(codexHome, 'stable/server.mjs'), codex, ensure: async () => ({ port: 47600, key: 'secret' }), answers: async () => true };
-  const approve = () => { for (const h of list()) if (h.handlerType === 'mcpTool') state[h.key] = { ...state[h.key], ok: true }; };
+  const approve = (count = Infinity) => {
+    for (const h of list().filter((hook) => hook.handlerType === 'mcpTool').slice(0, count)) state[h.key] = { ...state[h.key], ok: true };
+    save();
+  };
   const off = () => Object.keys(state).filter((key) => state[key].enabled === false).sort();
-  return { codexHome, hooksFile, OWN, options, approve, off, state, servers, writes, source };
+  return { codexHome, hooksFile, OWN, options, approve, off, state, servers, writes, source, asked };
 }
 
 test('until a person approves the dispatcher nothing is switched off, and the answer says what to approve', async (t) => {
@@ -131,6 +140,58 @@ test('a second run writes nothing, and a new server file replaces the old one wi
   assert.equal(writes.length, count);
   assert.equal(readFileSync(hooksFile, 'utf8'), declared);
   assert.equal(readFileSync(options.serverFile, 'utf8'), '// server 2');
+});
+
+// A repair that ran while a person was approving read "4 not approved" and gave every hook back, and nothing took them again (CASE-53).
+test('hooks given back in the middle of an approval are taken again once it is complete, and Codex is asked only then', async (t) => {
+  const { options, approve, off, OWN, codexHome, asked } = setup(t);
+  await syncDispatch(options);
+  approve(6);
+  assert.equal((await syncDispatch(options)).state, 'waiting');
+  const drift = () => codexDrift({ config: join(codexHome, 'config.toml'), cache: join(codexHome, 'plugins/cache') });
+  const taken = [OFF_BY_PERSON, PLUGIN, OWN].sort();
+  const pause = () => new Promise((done) => setTimeout(done, 100));
+  const takenAgain = async (when) => {
+    for (const until = Date.now() + 10_000; Date.now() < until && off().length < taken.length;) await pause();
+    assert.deepEqual(off(), taken, when);
+  };
+  const lists = asked.lists;
+  const stop = watchCodex({ every: 5, drift, repair: async () => (await syncDispatch(options)).lines, log: () => {} });
+  try {
+    await pause();
+    assert.equal(asked.lists, lists, 'in the middle of the approval');
+    assert.deepEqual(off(), [OFF_BY_PERSON]);
+
+    approve();
+    await takenAgain('right after the approval');
+    await pause();
+    assert.equal(asked.lists, lists + 1, 'read again after the approval');
+
+    // A slower repair that had read the unfinished approval writes last.
+    await syncDispatch({ ...options, answers: async () => false });
+    await takenAgain('after a late repair gave them back');
+  } finally {
+    stop();
+  }
+});
+
+test('the watcher sees nothing to take before a person turns the dispatcher on, after they turn it off, or while one of its hooks is off', async (t) => {
+  const { options, approve, state, hooksFile, OWN, codexHome } = setup(t);
+  const drift = () => codexDrift({ config: join(codexHome, 'config.toml'), cache: join(codexHome, 'plugins/cache') });
+  approve();
+  assert.deepEqual(drift(), []);
+  await syncDispatch(options);
+  approve();
+  assert.equal(drift().length, 1);
+  const dispatcher = Object.keys(state).find((key) => key.startsWith(hooksFile) && key !== OWN);
+  state[dispatcher].enabled = false;
+  approve();
+  assert.deepEqual(drift(), []);
+  state[dispatcher].enabled = true;
+  approve();
+  assert.equal(drift().length, 1);
+  await turnOffDispatch(options);
+  assert.deepEqual(drift(), []);
 });
 
 test('off puts back every hook, the hooks file and the server entry', async (t) => {

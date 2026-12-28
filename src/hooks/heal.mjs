@@ -353,7 +353,13 @@ export function adoptBackground(hostIds) {
   }
 }
 
+// What the last repair said, under its own time, and empty when it had nothing to say.
+export function recordReport(host, lines) {
+  const dated = lines.length ? ['agenv hooks: report of ' + new Date().toISOString(), ...lines] : [];
+  try { writeText(stateFile(host, 'last-heal.txt'), dated.map((l) => l + '\n').join('')); } catch { /* best effort */ }
+}
+
 export function finishBackground(host, lines) {
-  try { writeText(stateFile(host, 'last-heal.txt'), lines.map((l) => l + '\n').join('')); } catch { /* best effort */ }
+  recordReport(host, lines);
   release(host, process.pid);
 }

@@ -26,8 +26,8 @@
 import { fileURLToPath } from 'node:url';
 import { isWindows } from './env.mjs';
 import { HOSTS } from './hosts.mjs';
-import { codexOutcomes, codexUpkeep, dispatchVerb, lastOutcomes, watchCodex, watchServer } from './codex-upkeep.mjs';
-import { adoptBackground, finishBackground, heal, healInBackground, inspect, lastHeal, observePluginRoots } from './heal.mjs';
+import { codexOutcomes, codexUpkeep, dispatcherIsOn, dispatchVerb, lastOutcomes, watchCodex, watchServer } from './codex-upkeep.mjs';
+import { adoptBackground, finishBackground, heal, healInBackground, inspect, lastHeal, observePluginRoots, recordReport } from './heal.mjs';
 import { slowHooks, slowReport } from './status.mjs';
 import { signingReport, watchSigning } from './signing-agent.mjs';
 import { watchRoots } from './watch.mjs';
@@ -116,8 +116,9 @@ async function runHeal(announce, background) {
       if (background) lines.push(line);
       else console.error(line);
     }
-    // Starting Codex's app server costs seconds, so a prompt that found nothing changed never does (CASE-26).
-    if (background && checked && id === 'codex') {
+    // Starting Codex's app server costs seconds, so a prompt that found nothing changed never does (CASE-26), nor does a session
+    // start that waits for this. A heal run by hand does once the dispatcher is on, since that is what a person expects it to repair.
+    if (id === 'codex' && (background ? checked : !announce && dispatcherIsOn())) {
       try {
         lines.push(...(await codexUpkeep()).map((line) => 'agenv hooks: ' + line));
       } catch (e) {
@@ -125,7 +126,10 @@ async function runHeal(announce, background) {
       }
     }
     if (background) finishBackground(HOSTS[id], lines);
-    else for (const line of lines) (announce ? console.log : console.error)(line);
+    else {
+      for (const line of lines) (announce ? console.log : console.error)(line);
+      if (!announce) recordReport(HOSTS[id], lines);
+    }
   }
 }
 

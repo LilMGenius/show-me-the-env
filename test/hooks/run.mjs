@@ -671,7 +671,7 @@ test('CASE-32: session start announces the run, and nothing else writes to stdou
 // next session that meets the symptom - so the ban is a gate over the shipped bytes.
 // The dispatcher holds a plugin hook to the approval Codex recorded, so two modules read approvals, and neither can write
 // anything. The switch turns hooks on and off through Codex's own writer, and cannot name an approval.
-const READS_APPROVALS = ['src/hooks/dispatch-trust.mjs', 'src/hooks/dispatch-plan.mjs'];
+const READS_APPROVALS = ['src/hooks/dispatch-trust.mjs', 'src/hooks/dispatch-plan.mjs', 'src/hooks/dispatch-waiting.mjs'];
 const SWITCHES_HOOKS = 'src/hooks/dispatch-switch.mjs';
 test('CASE-33: nothing shipped can grant hook repair its own Codex hook trust', () => {
   const every = ['hook-dispatch/run.mjs', 'hook-dispatch/run-hook.cmd',
@@ -1013,6 +1013,23 @@ test('CASE-53, CASE-54: one server runs the approved hooks of every event, a gua
   assert(suites.length === 8, 'expected the eight dispatcher suites, found ' + suites.length);
   const result = spawnSync(process.execPath, ['--test', ...suites], { encoding: 'utf8', windowsHide: true, timeout: 120_000 });
   assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
+});
+
+// A repair someone ran by hand left the report of an earlier one in place, so it read as the result of this one.
+test('CASE-53: a heal run by hand tries the dispatcher again and replaces the last report', (sb) => {
+  sb.install('shScript', 'case53', 'codex');
+  sb.run('heal', 'codex');
+  const reportFile = codexStateFile(sb, 'last-heal.txt');
+  writeFileSync(codexStateFile(sb, 'dispatch.json'), JSON.stringify({ switchedOff: [] }));
+  writeFileSync(reportFile, 'agenv hooks: open /hooks in Codex and approve the 4 hooks\n');
+  const started = Date.now();
+  // The stand-in codex has no app server, so what this run says about the dispatcher is that it could not ask.
+  const { stderr } = sb.run('heal', 'codex');
+  assert(stderr.includes('Codex settings were left as they were'), 'the heal should have asked Codex, got: ' + stderr);
+  const report = read(reportFile);
+  assert(!report.includes('approve the 4 hooks'), 'the earlier report should be gone, got: ' + report);
+  assert(report.includes('Codex settings were left as they were'), 'the report should hold what this run said, got: ' + report);
+  assert(Date.parse(report.match(/report of (\S+)/)?.[1]) >= started, 'the report should carry its own time, got: ' + report);
 });
 
 test('CASE-55: an agent that a session would take along is said to run inside it, and the watcher has one started outside when none runs', () => {

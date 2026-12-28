@@ -10,6 +10,8 @@ import { HOSTS } from './hosts.mjs';
 import { openCodex } from './dispatch-codex.mjs';
 import { askServer, ensureServing, readServing } from './dispatch-serving.mjs';
 import { readRecord, syncDispatch, turnOffDispatch } from './dispatch-switch.mjs';
+import { waitingHooks } from './dispatch-waiting.mjs';
+import { recordReport } from './heal.mjs';
 import { failedRuns, outcomeLines, readOutcomes } from './outcomes.mjs';
 import { repairAppPaths } from './notify.mjs';
 import { compareVersions } from './stale.mjs';
@@ -63,14 +65,26 @@ async function repairChecker() {
   return null;
 }
 
-// The cheap read between repairs: paths in Codex's settings that an app update moved, and a LazyCodex upgrade that left no checker package.
+export const dispatcherIsOn = () => Boolean(readRecord(codexHome));
+
+// Replaces the last report, so a line about approvals does not outlive the state it describes.
+function report(lines) {
+  recordReport(HOSTS.codex, lines.map((line) => 'agenv hooks: ' + line));
+  return lines;
+}
+
+// The cheap read between repairs: paths in Codex's settings that an app update moved, a LazyCodex upgrade that left no checker
+// package, and hooks the dispatcher gave back that a person has approved since.
 export function codexDrift({ config = HOSTS.codex.registry[0], cache = HOSTS.codex.cacheDir } = {}) {
   const read = (file) => { try { return readFileSync(file, 'utf8'); } catch (error) { if (error.code === 'ENOENT') return ''; throw error; } };
-  const drift = (read(config).match(APP_FILE) ?? []).map((path) => path.replaceAll('\\\\', '\\').trim()).filter((path) => !existsSync(path));
+  const toml = read(config);
+  const drift = (toml.match(APP_FILE) ?? []).map((path) => path.replaceAll('\\\\', '\\').trim()).filter((path) => !existsSync(path));
   const omo = join(cache, 'sisyphuslabs/omo');
   const latest = existsSync(omo) && readdirSync(omo).sort(compareVersions).at(-1);
   const component = latest && join(omo, latest, 'components/comment-checker');
   if (component && existsSync(component) && !resolvesChecker(component)) drift.push(component);
+  const waiting = readRecord(dirname(config)) && waitingHooks(dirname(config), toml);
+  if (waiting) drift.push(waiting);
   return drift;
 }
 
@@ -84,8 +98,9 @@ function resolvesChecker(component) {
 }
 
 // Codex updates its app and plugins on its own and no agenv command runs then, so the watcher looks every minute (the interval
-// it already reaps on) and repairs what drifted. The same drift is tried again after an hour, since a failed repair is usually a network one.
-export function watchCodex({ every = 60_000, retry = 3_600_000, drift = codexDrift, repair = codexUpkeep, log = console.error } = {}) {
+// it already reaps on) and repairs what drifted. A drift its repair left is tried again after an hour, since a failed repair is
+// usually a network one, and one that was repaired and came back is repaired at once.
+export function watchCodex({ every = 60_000, retry = 3_600_000, drift = codexDrift, repair = async () => report(await codexUpkeep()), log = console.error } = {}) {
   let tried = '';
   let triedAt = 0;
   let running = false;
@@ -98,6 +113,7 @@ export function watchCodex({ every = 60_000, retry = 3_600_000, drift = codexDri
       tried = found;
       triedAt = Date.now();
       for (const line of await repair()) log('agenv hooks: ' + line);
+      if (!drift().length) tried = '';
     } catch (error) {
       log('agenv hooks: Codex upkeep - ' + error.message);
     } finally {
@@ -148,7 +164,7 @@ export async function dispatchVerb(verb) {
   }
   const codex = await openCodex(codexHome);
   try {
-    return (await (verb === 'on' ? syncDispatch : turnOffDispatch)(options(codex))).lines;
+    return report((await (verb === 'on' ? syncDispatch : turnOffDispatch)(options(codex))).lines);
   } finally {
     codex.close();
   }
