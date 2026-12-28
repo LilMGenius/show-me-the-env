@@ -173,6 +173,7 @@ test('the daemon task is a per-user logon task named with the product prefix, wi
   assert.match(text, /-ExecutionTimeLimit \(\[TimeSpan\]::Zero\)/);
   assert.match(text, /-MultipleInstances IgnoreNew/);
   assert.match(text, /-StartWhenAvailable/);
+  assert.match(text, /bsk daemon start --foreground --daemon-idle never;/, 'a daemon no browser has reached yet outlives its idle limit');
   assert.ok(text.includes("'" + KIT.taskName + "-'"));
   assert.ok(KIT.taskName.startsWith(JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8')).taskPrefix));
 });

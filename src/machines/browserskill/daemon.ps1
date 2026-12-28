@@ -1,11 +1,13 @@
 # Runs the BrowserSkill daemon as a scheduled task of this user, started at logon and now, so it outlives the session that set it up.
 # The task name follows the folder it serves: the first 12 hex characters of the SHA-256 of the lowercased BSK_HOME path.
+# --daemon-idle never (BrowserSkill 0.7.1): a daemon started at logon otherwise ends after ten minutes with no browser connected, and
+# nothing starts it again until the next logon.
 $ErrorActionPreference = 'Stop'
 $bskHome = Join-Path $env:USERPROFILE '.bsk'
 $sha = [System.Security.Cryptography.SHA256]::Create()
 $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($bskHome.ToLowerInvariant())) | ForEach-Object { $_.ToString('x2') })
 $name = '__TASK__-' + $hash.Substring(0, 12)
-$inner = "`$env:Path = `"`$env:USERPROFILE\.local\bin;`$env:Path`"; `$env:BSK_HOME = '" + $bskHome.Replace("'", "''") + "'; bsk daemon start --foreground; exit `$LASTEXITCODE"
+$inner = "`$env:Path = `"`$env:USERPROFILE\.local\bin;`$env:Path`"; `$env:BSK_HOME = '" + $bskHome.Replace("'", "''") + "'; bsk daemon start --foreground --daemon-idle never; exit `$LASTEXITCODE"
 $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($inner))
 $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument ('--headless powershell.exe -NoProfile -NonInteractive -EncodedCommand ' + $encoded)
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
