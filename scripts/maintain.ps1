@@ -378,11 +378,8 @@ if ($Scope -eq 'PackageManagers') {
         }
         if (Get-Command bun -ErrorAction SilentlyContinue) {
             if ($Mode -eq 'Apply') {
-                # Bun's Windows updater launches PowerShell 5.1 (oven-sh/bun#49334).
-                $modulePath = $env:PSModulePath
-                try { if ($IsWindows) { $env:PSModulePath = $null }; & bun upgrade }
-                finally { if ($IsWindows) { $env:PSModulePath = $modulePath } }
-                if ($LASTEXITCODE -ne 0) { throw 'bun upgrade failed' }
+                & bun upgrade
+                if ($LASTEXITCODE -ne 0) { throw 'bun upgrade failed; on Windows a Bun older than 1.5.0 cannot update itself from PowerShell 7 (oven-sh/bun#49334), so install 1.5.0 or later once with Bun''s own install script' }
             }
             Write-Output "bun: $(& bun --version)"
             if ($LASTEXITCODE -ne 0) { throw 'Cannot read Bun version' }
