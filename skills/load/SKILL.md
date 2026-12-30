@@ -42,6 +42,7 @@ How to read each action:
 - `requires: consent`: the action asks for more than writing in the home, typically network access, plus PATH changes, elevation or a service depending on the install route. Approving the digest grants these.
 - `requires: blocked`: the action carries `blocked.status`, `code` and `reason`, for example a missing manager, a copy another installer owns, or a version that isn't pinned or isn't offered.
 - `requires: unsupported`: the platform doesn't support the action.
+- `windowsSettings <name>`: a Windows feature, the Hyper-V boot setting, long paths or winget's tar setting. All of them that need administrator rights share one administrator prompt, which the person answers on their desktop. The list's `note` under `lists` names each setting this machine cannot take with its reason, and each one `waiting for a restart`. Tell the person both. Neither is a failure ([Windows settings](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/LISTS.md#windows-settings)).
 - `adapterId: desktop-launchers`: one of agenv's own launchers goes on this machine's Desktop. Its `target` is the Desktop path and says whether the launcher is new, replaces an earlier version (a hardlink on Windows, a copy elsewhere) or replaces a shortcut. A blocked one names a Desktop file that differs from every version agenv knows; load keeps it, and the person moves it away to get the launcher.
 - Nothing runs for a blocked or unsupported action. They still count as failures in the final exit code.
 - A profile file's action doesn't show where it lands, or whether it creates a file or replaces one. Look up the action's `repo` in the profile's `manifest.json` to find its `live` path (`{HOME}` is the home folder). Then check whether that file exists.
@@ -79,6 +80,8 @@ Go through `results` one by one:
 - `unsupported`: give the reason. For an unpinned tool, the person has to pin a version in the profile.
 - `needs-auth`: give the reason; the person has to sign in or act themselves.
 - `cancelled`: the action never started.
+
+`restartNeeded` names what this load turned on that takes effect only after a restart. Tell the person to restart Windows for those settings when it suits them. Never restart it for them.
 
 Exit codes: 0 all done, 4 conflict, 5 a step failed, 130 cancelled. Partial success is reported as partial and never as success. After a failure or cancellation, a fresh preview shows what is left, and any retry needs a new approval.
 

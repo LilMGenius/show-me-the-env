@@ -1,8 +1,8 @@
 // The lists of a profile manifest a person changes with agenv lists, and how one change is planned. Two kinds:
 // a list agenv save never adds to from the machine (DECLARED: npmGlobals, whose save only re-pins the packages
 // it already names, pathEntries, skillPackages and codexPlugins.marketplace), whose items a person adds and
-// removes one at a time; and a list save fills whole from the program that owns it (FILLED: each packageLists
-// manager, ghExtensions, vscodeExtensions), which save reads only once the manifest names it, so a person starts
+// removes one at a time; and a list save fills whole from the machine (FILLED: each packageLists manager,
+// ghExtensions, vscodeExtensions, windowsSettings), which save reads only once the manifest names it, so a person starts
 // or stops one whole and never edits its items. Every other key is refused with what keeps it (COVERAGE in
 // src/profiles/lists.mjs). A change is the manifest text with one span inserted or cut (src/json-text.mjs), shown as the
 // lines it changes, and its digest binds the bytes it was planned from, so a manifest changed since the preview
@@ -63,10 +63,10 @@ export const DECLARED = Object.freeze({
   },
 });
 
-// The lists save fills whole from their programs: one per package manager, gh extensions and VS Code extensions.
-export const FILLED = Object.freeze(LISTS.map((l) => l.key).filter((k) => k.startsWith('packageLists.') || k === 'ghExtensions' || k === 'vscodeExtensions'));
+// The lists save fills whole from the machine: one per package manager, gh extensions, VS Code extensions and Windows settings.
+export const FILLED = Object.freeze(LISTS.map((l) => l.key).filter((k) => k.startsWith('packageLists.') || ['ghExtensions', 'vscodeExtensions', 'windowsSettings'].includes(k)));
 
-export const TAKES = 'agenv lists takes add or remove, a list key and an item for ' + Object.keys(DECLARED).join(', ') + ', or a list agenv save fills (packageLists.<manager>, ghExtensions, vscodeExtensions) and no item to start or stop it';
+export const TAKES = 'agenv lists takes add or remove, a list key and an item for ' + Object.keys(DECLARED).join(', ') + ', or a list agenv save fills (packageLists.<manager>, ghExtensions, vscodeExtensions, windowsSettings) and no item to start or stop it';
 
 function refusal(key) {
   const top = key.split('.')[0];

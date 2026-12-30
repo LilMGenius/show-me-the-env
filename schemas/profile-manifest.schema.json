@@ -114,6 +114,23 @@
         }
       }
     },
+    "windowsSettings": {
+      "$comment": "The Windows settings agenv save finds on and agenv load turns on (docs/LISTS.md, Windows settings; src/list-windows-settings.mjs).",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "Microsoft-Windows-Subsystem-Linux",
+          "VirtualMachinePlatform",
+          "Microsoft-Hyper-V-All",
+          "Containers-DisposableClientVM",
+          "Containers",
+          "hypervisor-at-boot",
+          "long-paths",
+          "winget-tar"
+        ]
+      }
+    },
     "snapshotTags": {
       "$comment": "The v<YY>.<MMDD>.<HHMMSS> tags the profile repository's push puts on every commit through agenv tags sync (docs/TAGS.md): keep is how many of the newest are kept, default 30; timeZone the IANA zone the names are written in, which naming requires (log days fall back to the machine's zone).",
       "type": "object",

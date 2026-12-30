@@ -1,6 +1,6 @@
 // agenv lists: a person adds an item to, or takes one out of, a list of the profile manifest agenv save does not
 // fill from the machine (npmGlobals, pathEntries, skillPackages, codexPlugins.marketplace), and starts or stops a
-// list save fills whole (packageLists.<manager>, ghExtensions, vscodeExtensions). Each change is a preview with a
+// list save fills whole (packageLists.<manager>, ghExtensions, vscodeExtensions, windowsSettings). Each change is a preview with a
 // digest, and --approve <digest> writes only that change, every other byte of manifest.json as it was. Every data
 // root here is a temporary folder holding an invented manifest; no real profile is read or written.
 import { test } from 'node:test';
@@ -223,6 +223,18 @@ test('a list agenv save fills is started and stopped whole, never item by item',
   const bare = world(t, JSON.stringify({ files: [], dirs: [] }, null, 2) + '\n');
   await bare.approve('lists', 'add', 'packageLists.bunGlobals');
   assert.equal(bare.bytes(), '{\n  "files": [],\n  "dirs": [],\n  "packageLists": {\n    "bunGlobals": []\n  }\n}\n');
+});
+
+test('windowsSettings is started and stopped whole, since save fills it from Windows', async (t) => {
+  const w = world(t);
+  const before = w.bytes();
+  const item = await w.cli('lists', 'add', 'windowsSettings', 'long-paths');
+  assert.equal(item.exit, 2, item.text);
+  assert.match(item.text, /agenv save fills windowsSettings/);
+  await w.approve('lists', 'add', 'windowsSettings');
+  assert.deepEqual(JSON.parse(w.bytes()).windowsSettings, []);
+  await w.approve('lists', 'remove', 'windowsSettings');
+  assert.equal(w.bytes(), before);
 });
 
 test('agenv --help names the lists command', async () => {

@@ -1,12 +1,12 @@
 # Profile lists
 
-A profile manifest's lists name what a load installs or sets one item at a time: npm and uv packages, PATH folders, skill sources, plugins, extensions. [`src/profiles/lists.mjs`](../src/profiles/lists.mjs) holds one reader and one installer per list, and its `COVERAGE` says for every top-level section what save and load do with it. This page owns who writes each list, the `agenv lists` command, how each package list spells its items, and how load adds a Codex plugin from a marketplace; the [contract](CONTRACT.md#snapshot-boundary) points here.
+A profile manifest's lists name what a load installs or sets one item at a time: npm and uv packages, PATH folders, skill sources, plugins, extensions. [`src/profiles/lists.mjs`](../src/profiles/lists.mjs) holds one reader and one installer per list, and its `COVERAGE` says for every top-level section what save and load do with it. This page owns who writes each list, the `agenv lists` command, how each package list spells its items, the Windows settings, and how load adds a Codex plugin from a marketplace; the [contract](CONTRACT.md#snapshot-boundary) points here.
 
 ## Who writes a list
 
 | Lists | Written by | How an item joins or leaves |
 | --- | --- | --- |
-| Each `packageLists.<manager>`, `ghExtensions`, `vscodeExtensions`, the plugin, MCP, connector and Chrome extension lists | `agenv save` | Save reads the list from the program or file that owns it and writes it whole, once the manifest names the list. |
+| Each `packageLists.<manager>`, `ghExtensions`, `vscodeExtensions`, `windowsSettings`, the plugin, MCP, connector and Chrome extension lists | `agenv save` | Save reads the list from the program or file that owns it and writes it whole, once the manifest names the list. |
 | `npmGlobals`, `pathEntries`, `skillPackages`, `codexPlugins.marketplace` | the person, through `agenv lists` | Save never adds to them. It re-pins an `npmGlobals` item to the version npm reports and drops one npm no longer lists; the other three it leaves as written. |
 
 ## agenv lists
@@ -30,6 +30,39 @@ When machines share a profile but install different packages, `agenv save --pres
 `packageLists.goTools` holds one item per binary `go install` put in `GOBIN`, or in the `bin` folder of the first `GOPATH` entry, as `<package path>@<module version>` (`golang.org/x/tools/gopls@v0.16.2`). Save reads that folder with `go version -m`, which reports only Go binaries. The package path is the main package's, since a module's own path names no command when the command sits below it (`github.com/golangci/golangci-lint/cmd/golangci-lint@v1.61.0`), and the version is its module's. A binary built from a local checkout reports `(devel)`, which `go install` cannot fetch, and is left out with a `list packageLists.goTools:` line. Load runs `go install <package path>@<version>` for each one missing or at another version ([`test/go-tools.test.mjs`](../test/go-tools.test.mjs)). That folder reaches a new terminal only through PATH, so a profile that keeps go tools keeps it in `pathEntries` too (`agenv lists add pathEntries '{HOME}/go/bin'`). `maintain.ps1 -Scope Packages` installs each again at `@latest`, and the next save pins what it installed.
 
 `agenv save` keeps the source of each uv tool installed from git or a URL, read from uv's receipt (`<uv tool dir>/<name>/uv-receipt.toml`), as `<name> from=<source> python=X.Y`; a tool from PyPI keeps `<name> python=X.Y`, so an unchanged machine saves an unchanged profile. The extras the receipt's own requirement names join the first word as `<name>[a,b]`, each normalized as PEP 685 does (lowercase, every run of `-`, `_` and `.` one `-`), sorted and joined with commas; a tool installed without extras saves as before. The receipt's other requirements, what `--with` added, are not saved, so a load installs the tool without them. A receipt save cannot read keeps the tool's earlier spelling, and one naming a path on this machine keeps its extras without that path, each with a `list packageLists.uvTools:` line saying so.
+
+## Windows settings
+
+`windowsSettings` holds the names of the Windows settings below that are on. Start it with `agenv lists add windowsSettings`, which takes no item, and approve the preview. Every later save fills it from this machine. Until the profile names the list, a save reads none of these settings and changes nothing. When machines that share a profile hold different settings, `agenv save --preserve-list windowsSettings` keeps the names already there.
+
+| Name | What load turns on | When it reads as on |
+| --- | --- | --- |
+| `Microsoft-Windows-Subsystem-Linux`, `VirtualMachinePlatform`, `Microsoft-Hyper-V-All`, `Containers-DisposableClientVM` (Windows Sandbox), `Containers` | The Windows optional feature of that name and the features it needs | `Win32_OptionalFeature` gives it `InstallState` 1 |
+| `hypervisor-at-boot` | `bcdedit /set hypervisorlaunchtype auto` | The options Windows started with (`SystemStartOptions`) say `HYPERVISORLAUNCHTYPE=AUTO` and `Win32_ComputerSystem.HypervisorPresent` is true |
+| `long-paths` | `LongPathsEnabled` = 1 under `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem` | The value is 1 |
+| `winget-tar` | `installBehavior.archiveExtractionMethod` = `tar` in the current user's winget `settings.json`, with every other key and comment kept | The key is `tar` |
+
+Reading them needs no administrator rights. When one of the readings cannot be made, save leaves the whole list with `list windowsSettings left as it is: <reason>`, and load reports the list as unreadable with that reason.
+
+Load plans each missing setting as its own change, so `--pick "windowsSettings long-paths"` and `--defer "windowsSettings hypervisor-at-boot"` work as for any list. The first one that needs administrator rights starts one elevated process with every such setting this load approved ([`src/platform/windows-settings.ps1`](../src/platform/windows-settings.ps1)), so the list shows one administrator prompt at most. `winget-tar` needs none. An approval given with another account is refused. A declined prompt fails those settings for this load, and the next load offers them again. When a load is cancelled while the elevated process runs, settings already handed to it can still be turned on, and the next preview shows which are.
+
+Load never restarts Windows. Its last line names the settings that take effect after a restart. Each of them is kept under the registry key `HKLM\SOFTWARE\agenv-restart-pending`, which lives in memory only, so Windows drops it when it restarts. While a setting is named there, load and save count it as on and load's list line says `waiting for a restart`. A program started before `long-paths` was turned on may not see it.
+
+A setting this machine cannot take is no change and no failure. The list line says `not possible here` with the reason:
+
+- The Windows edition does not have the feature, or Windows reports the feature as absent.
+- No hypervisor is running and virtualization is turned off in the firmware. This holds back `VirtualMachinePlatform`, `Microsoft-Hyper-V-All`, `Containers-DisposableClientVM` and `hypervisor-at-boot`.
+- The shell property `System.Volume.BitLockerProtection` of the system drive is anything but 2 (off). This holds back `hypervisor-at-boot` alone. Some machines answer 0, which has no documented meaning and counts as unreadable.
+- winget has no settings folder for this user, which holds back `winget-tar`.
+
+On macOS and Linux the list does nothing and a save keeps it as written. Developer Mode is not part of it.
+
+[`test/windows-settings.test.mjs`](../test/windows-settings.test.mjs) checks these rules against a stand-in for Windows. The readings were also run on one Windows 11 Pro machine, build 26200, where every setting was already on. These points are unconfirmed:
+
+- No load has turned these settings on through a real administrator prompt yet.
+- Whether a shutdown with Fast Startup clears the pending restarts. Use Restart.
+- How BitLocker reacts to the boot change, which is why load makes it only when BitLocker reads as off.
+- The winget settings location, `%LOCALAPPDATA%\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\settings.json`, is the one found on that machine and was not checked against winget's documentation.
 
 ## Chrome extensions
 

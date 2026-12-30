@@ -21,6 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { digest } from '../canonical.mjs';
 import { runArgv, runSteps } from '../lifecycle.mjs';
 import { createKeepRunningList } from '../list-keep-running.mjs';
+import { createWindowsSettingsList } from '../list-windows-settings.mjs';
 import { isOwnHome } from '../platform/own-user.mjs';
 import { expandTokens, run } from '../runtime.mjs';
 import { locateManagedCommand, pathKey, runManagedCommand } from '../managed-command.mjs';
@@ -54,6 +55,7 @@ export const COVERAGE = Object.freeze({
   ghExtensions: { save: handled('lists: gh extension list'), load: handled('lists: gh extension install') },
   packageLists: { save: handled('lists: one reader per package manager'), load: handled('lists: one installer per package manager') },
   vscodeExtensions: { save: handled('lists: code --list-extensions'), load: handled('lists: code --install-extension') },
+  windowsSettings: { save: handled('lists: the Windows features, boot, long path and winget settings that are on (src/list-windows-settings.mjs)'), load: handled('lists: one elevated process for every approved one that needs administrator rights') },
   desktopApps: { save: excluded('a detection list: each app installs through its tool adapter and its settings return as files'), load: excluded('bootstrap.ps1 only printed whether each was found; the tools section installs them') },
   cliProxyApi: { save: excluded('settings the cli-proxy-api adapter and its service task read; the release is pinned under tools'), load: excluded('settings the cli-proxy-api adapter and its service task read; the release is pinned under tools') },
   opencodex: { save: excluded('settings the opencodex adapter reads; the package is pinned under tools'), load: excluded('settings the opencodex adapter reads; the package is pinned under tools') },
@@ -970,6 +972,7 @@ export const LISTS = [
     save: (ctx, { have }) => have,
   },
   keepRunning,
+  createWindowsSettingsList({ item }),
 ];
 
 function skillArgv(profile, source) {
@@ -1065,6 +1068,8 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
     }
     for (const e of entries) {
       if (r.ok && !e.block && (spec.present(e, r) || (await spec.confirm?.(ctx, e)))) { row.present++; continue; }
+      // What this machine cannot take is no action: the list's note names it with its reason.
+      if (r.ok && r.cannot?.[e.item]) { row.cannot = (row.cannot ?? 0) + 1; continue; }
       row.missing++;
       const key = spec.resource(e.item);
       if (taken.has(key)) continue;
@@ -1072,7 +1077,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       const problem = r.ok ? spec.problem?.(e, r) : null;
       const failure = typeof problem === 'string' ? { status: 'failed', code: 'list-unreadable', reason: problem } : problem;
       const block = e.block ?? failure ?? (e.person ? { status: 'needs-consent', code: 'person-step', reason: e.person + (r.note ? ' ' + r.note : '') } : null);
-      desired.push({ id: actionId(spec.key, e.item), adapterId: 'lists', operation: spec.operation, ...(spec.owner ? { owner: spec.owner } : {}), inputs: { list: spec.key, item: e.item, ...(e.version ? { version: e.version } : {}), ...e.inputs }, writes: [key], afterLists: [...(e.after ?? []), ...(spec.owner ? ownerEntries(profile, spec.owner) : [])], permissions: spec.permissions ?? ['network', 'write-home'], ...(block ? { block } : {}) });
+      desired.push({ id: actionId(spec.key, e.item), adapterId: 'lists', operation: spec.operation, ...(spec.owner ? { owner: spec.owner } : {}), inputs: { list: spec.key, item: e.item, ...(e.version ? { version: e.version } : {}), ...e.inputs }, writes: [key], afterLists: [...(e.after ?? []), ...(spec.owner ? ownerEntries(profile, spec.owner) : [])], permissions: e.permissions ?? spec.permissions ?? ['network', 'write-home'], ...(block ? { block } : {}) });
     }
     report.push(row);
   }
@@ -1100,7 +1105,9 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
 // archives: the files --tool-archive brought for list items, placed where this run reads them, by list
 // and item (placeListArchives in src/tool-archive.mjs); an action whose plan names one gets it as its
 // entry's archive.
-export function listAdapter({ profile, ctx, archives = new Map() }) {
+// planned: the run's own plan entries. A list that applies several items in one step gets the ones this run
+// approved, as entry.approved, so what --pick or --defer left out never runs with them.
+export function listAdapter({ profile, ctx, archives = new Map(), planned = [] }) {
   return {
     idempotent: {},
     async observe(keys) { return Object.fromEntries(keys.map((k) => [k, null])); },
@@ -1118,7 +1125,8 @@ export function listAdapter({ profile, ctx, archives = new Map() }) {
       if (!spec?.apply || !entry) return { status: 'failed', summary: 'no list entry ' + action.inputs.list + ' ' + action.inputs.item + ' in this profile' };
       const archive = action.inputs.archive ? archives.get(action.inputs.list + '\n' + entry.item) : null;
       if (action.inputs.archive && !archive) return { status: 'failed', summary: action.inputs.list + ' ' + entry.item + ': the plan installs it from an archive this run was not given' };
-      const out = await spec.apply(ctx, { ...entry, profile, ...(archive ? { archive } : {}) });
+      const approved = planned.filter((a) => !a.blocked && a.action.inputs.list === spec.key).map((a) => a.action.inputs.item);
+      const out = await spec.apply(ctx, { ...entry, profile, approved, ...(archive ? { archive } : {}) });
       if (out.gap) return { status: 'unsupported', summary: out.gap };
       if (out.status !== 'satisfied') return { status: 'failed', summary: action.inputs.list + ' ' + entry.item + ': ' + out.reason };
       const after = await spec.read(ctx, profile, [entry]);
@@ -1133,7 +1141,7 @@ export function listAdapter({ profile, ctx, archives = new Map() }) {
         there = await spec.confirm(ctx, entry);
       }
       if (!there) return { status: 'failed', summary: action.inputs.list + ' ' + entry.item + ' ran, but reading the list again does not show it' + (after.ok ? '' : ': ' + after.reason) };
-      return { status: 'changed', summary: 'added ' + entry.item + ' to ' + action.inputs.list, changedResources: action.resourceKeys };
+      return { status: 'changed', summary: 'added ' + entry.item + ' to ' + action.inputs.list + (out.note ? '; ' + out.note : ''), changedResources: action.resourceKeys };
     },
   };
 }

@@ -40,7 +40,8 @@ const writesCodexConfig = (id) => id === 'opencodex' || id === 'lazycodex';
 // compared with the profile, and only a missing entry is planned.
 async function loadContext(whole, dataRoot, m) {
   const registry = m.registry ?? (await builtinRegistry());
-  const ctx = { ...m.ctx, env: m.env, platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot, ...m.toolCtx };
+  // restartNeeded collects what this load turned on that Windows starts only after a restart.
+  const ctx = { ...m.ctx, env: m.env, platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot, restartNeeded: new Set(), ...m.toolCtx };
   const cpaHome = cliProxyApiHome(whole, m.home, m.platform);
   const listCtx = { ...ctx, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, ownedPackages: toolOwnedPackages(whole, registry, ctx) };
   return { registry, ctx, cpaHome, listCtx };
@@ -182,7 +183,7 @@ export async function load(values, m) {
   try {
     const adapters = Object.fromEntries(tools.ids().filter((id) => tools.get(id).lifecycle).map((id) => [id, executorAdapter(tools.get(id), ctx)]));
     if (signing) adapters['signing-keys'] = signingAdapter({ dataRoot, gpg: signing.gpg, configuredGpg: m.platform === 'win32' ? profile.git?.gpgProgram?.windows : null, env: m.env, platform: m.platform });
-    adapters.lists = listAdapter({ profile: listed, ctx: itemCtx, archives: placed });
+    adapters.lists = listAdapter({ profile: listed, ctx: itemCtx, archives: placed, planned: planned.plan.actions });
     adapters['retired-plugins'] = retiredPluginsAdapter(ctx);
     const run = await applyLoad({ planned: approvedPlan, approval: values.approve, stateRoot: m.stateRoot, journal: m.journal(), jobs: parallel, adapters, signal: m.signal, timeZone, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });
     const results = run.results.map((r) => ({ actionId: r.actionId, operation: r.operation, status: r.status, summary: r.evidence[0]?.summary, ...(r.evidence.length > 1 ? { steps: r.evidence.slice(1).map((e) => e.summary) } : {}) }));
@@ -193,7 +194,8 @@ export async function load(values, m) {
     const launched = own ? new Map((await launchesOf(own, after.filter((c) => c.status === 'changed'), ctx)).map((c) => [c.id, c])) : new Map();
     const owned = after.map((c) => launched.get(c.id) ?? c);
     const warnings = owned.filter((c) => c.warning).map((c) => 'warning: ' + c.warning);
-    const restored = { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, results, lines: [...agentLines, ...results.map((r) => r.status + ' ' + r.summary), ...(deferred.length ? [deferred.length + ' not applied yet; agenv load shows them again'] : []), ...warnings] };
+    const restart = [...ctx.restartNeeded];
+    const restored = { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, ...(restart.length ? { restartNeeded: restart } : {}), ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, results, lines: [...agentLines, ...results.map((r) => r.status + ' ' + r.summary), ...(deferred.length ? [deferred.length + ' not applied yet; agenv load shows them again'] : []), ...(restart.length ? ['restart Windows to finish ' + restart.join(', ') + '; agenv does not restart it'] : []), ...warnings] };
     if (!recovery || run.exitCode !== EXIT.ok) return restored;
     const loginRecovery = recovery.length ? await recoverProviders(recovery, ctx, m.signal) : [];
     if (agents.length && !m.signal?.aborted) loginRecovery.push(...await checkAgentAccounts(agents, m));

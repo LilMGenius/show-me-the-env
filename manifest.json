@@ -238,7 +238,8 @@
       "packageLists.rustupToolchains",
       "packageLists.uvTools",
       "skillPackages",
-      "vscodeExtensions"
+      "vscodeExtensions",
+      "windowsSettings"
     ],
     "scopes": {
       "repo": "scopes",
