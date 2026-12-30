@@ -5,7 +5,9 @@
 #   -Mode write -Scope User|Machine -Value  store Path as REG_EXPAND_SZ and announce the change
 #   -Mode launch -Command NAME              resolve NAME from a process the Task Scheduler starts
 #                                           with an environment built from the registry, so the
-#                                           caller's own (possibly repaired) PATH is not inherited
+#                                           caller's own (possibly repaired) PATH is not inherited;
+#                                           where Windows refuses this account a task, cmd.exe
+#                                           started with the registry's Path instead
 param(
   [Parameter(Mandatory)][ValidateSet('read', 'write', 'launch')][string]$Mode,
   [ValidateSet('User', 'Machine')][string]$Scope = 'User',
@@ -64,10 +66,20 @@ function Invoke-Launch([string]$name) {
   if (-not $desktop.Count) { return @{ task = $null; logonType = 'none'; finished = $false; reason = "$user has no signed-in desktop session"; matches = @(); version = $null } }
   $logon = 'Interactive'
   $action = New-ScheduledTaskAction -Execute "$env:windir\System32\conhost.exe" -Argument ('--headless "' + $env:windir + '\System32\cmd.exe" /d /s /c "' + $line + '"') -WorkingDirectory $env:SystemDrive\
-  Register-ScheduledTask -TaskName $task -Action $action -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited) -Settings $settings | Out-Null
   $started = Get-Date
   try {
-    Start-ScheduledTask -TaskName $task
+    # The ScheduledTasks functions follow their module's error preference, so each call names Stop.
+    # Without it a refused registration passed unseen, and a command that starts was reported missing
+    # after the full timeout (measured 2026-12-31, an account Windows refuses new tasks).
+    $refused = $false
+    try { Register-ScheduledTask -TaskName $task -Action $action -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited) -Settings $settings -ErrorAction Stop | Out-Null }
+    catch { if ($_.FullyQualifiedErrorId -notlike 'HRESULT 0x80070005*') { throw }; $refused = $true }
+    if ($refused) {
+      # The Path a new terminal gets, in place of the one this process inherited.
+      $logon = 'Direct'
+      $env:Path = [Environment]::ExpandEnvironmentVariables((@('Machine', 'User' | ForEach-Object { (Read-Scope $_).value } | Where-Object { $_ }) -join ';'))
+      Start-Process -FilePath "$env:windir\System32\cmd.exe" -ArgumentList ('/d /s /c "' + $line + '"') -WorkingDirectory "$env:SystemDrive\" -WindowStyle Hidden -Wait
+    } else { Start-ScheduledTask -TaskName $task -ErrorAction Stop }
     $deadline = $started.AddSeconds($TimeoutSeconds)
     while (-not (Test-Path -LiteralPath $done) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
     $finished = Test-Path -LiteralPath $done
