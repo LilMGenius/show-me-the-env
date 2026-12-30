@@ -219,6 +219,10 @@ export async function main(argv, env = process.env, { interrupts = false } = {})
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // PowerShell 7 exports its own module path, and Windows PowerShell started with it cannot load its
+  // modules (measured 2026-12-31: Aside's installer lost Get-AuthenticodeSignature). Either one builds
+  // its own path when it inherits none.
+  if (process.platform === 'win32') delete process.env.PSModulePath;
   const { exitCode, text } = await main(process.argv.slice(2), process.env, { interrupts: true });
   // The process ends once its answer is written: a step that outlived its deadline may still hold a
   // handle, and it must not keep a finished command running.
