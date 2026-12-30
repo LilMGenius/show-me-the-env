@@ -17,7 +17,7 @@
       "arch": "*",
       "operation": "install",
       "status": "unverified",
-      "reason": "only the person can take this step; agenv reports needs-consent: run wsl --install yourself from an administrator terminal and restart; it enables the Virtual Machine Platform feature, which agenv never does",
+      "reason": "an approved load runs wsl --install --no-distribution through one administrator prompt; no receipt on windows yet",
       "source": "https://learn.microsoft.com/en-us/windows/wsl/install",
       "revision": "93cc7cba48d1"
     },
@@ -37,7 +37,7 @@
       "arch": "*",
       "operation": "update",
       "status": "unverified",
-      "reason": "only the person can take this step; agenv reports needs-consent: run wsl --update yourself from an administrator terminal",
+      "reason": "an approved load runs wsl --update through one administrator prompt; no receipt on windows yet",
       "source": "https://learn.microsoft.com/en-us/windows/wsl/install",
       "revision": "93cc7cba48d1"
     },

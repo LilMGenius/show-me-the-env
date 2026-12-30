@@ -61,15 +61,15 @@ test('tmux installs from the platform packages, and on Windows names WSL instead
   assert.equal(tmuxVersion('tmux next-3.5'), '3.5');
 });
 
-test('the session role on Windows points at WSL and says when turning it on is the person\'s step', async (t) => {
+test('the session role on Windows points at WSL and says who installs WSL and its distribution', async (t) => {
   const registry = await builtinRegistry();
   const missing = await recommend({ roles: ['session', 'terminal'], registry, ctx: ctxFor(t, 'win32', { wsl: { present: false, distributions: [] } }) });
   assert.equal(missing[0].recommend, null);
   assert.equal(missing[0].via, 'wsl');
-  assert.match(missing[0].next, /WSL is not installed.*wsl --install/);
+  assert.match(missing[0].next, /WSL is not installed.*agenv load installs it \(wsl --install --no-distribution\).*distribution is your step/);
   assert.equal(missing[1].recommend, null, 'no terminal is installed on Windows in place of the choice');
   const empty = await recommend({ roles: ['session'], registry, ctx: ctxFor(t, 'win32', { wsl: { present: true, distributions: [] } }) });
-  assert.match(empty[0].next, /has no distribution/);
+  assert.match(empty[0].next, /has no distribution; installing a distribution is your step/);
   const ready = await recommend({ roles: ['session'], registry, ctx: ctxFor(t, 'win32', { wsl: { present: true, distributions: ['Ubuntu'] } }) });
   assert.equal(ready[0].next, undefined);
   const mac = await recommend({ roles: ['terminal', 'session'], registry, ctx: ctxFor(t, 'darwin') });

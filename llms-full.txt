@@ -579,7 +579,7 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | Docker Desktop | 👀 Detected | installed; contexts and settings not saved yet |
 | GitHub CLI | ✅ Full | config.yml with aliases and the extension list; login stays account state |
 | SSH | 🗓️ Planned | no ~/.ssh/config here; keys would go under secrets |
-| WSL | 🟡 Partial | .wslconfig; host networking stays a manual step |
+| WSL | 🟡 Partial | .wslconfig; the package installs and updates through its tool pin, while distributions and host networking stay manual steps |
 | kubectl | 👀 Detected | installed; kubeconfig holds credentials, so it would go under secrets |
 | Terraform | 🗓️ Planned | not installed here |
 | rhwp | 👀 Detected | installed; version detected and release installation available |
@@ -897,6 +897,7 @@ How to read each action:
 - `requires: blocked`: the action carries `blocked.status`, `code` and `reason`, for example a missing manager, a copy another installer owns, or a version that isn't pinned or isn't offered.
 - `requires: unsupported`: the platform doesn't support the action.
 - `windowsSettings <name>`: a Windows feature, the Hyper-V boot setting, long paths or winget's tar setting. All of them that need administrator rights share one administrator prompt, which the person answers on their desktop. The list's `note` under `lists` names each setting this machine cannot take with its reason, and each one `waiting for a restart`. Tell the person both. Neither is a failure ([Windows settings](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/LISTS.md#windows-settings)).
+- `wsl <version>`: installs WSL without a distribution, or updates it when it is older than the pin, through an administrator prompt of its own. It brings Microsoft's newest WSL, so the result can be newer than the pin. Before an update, tell the person to save work in running distributions, since whether it stops them is unconfirmed. A distribution stays theirs to install.
 - `adapterId: desktop-launchers`: one of agenv's own launchers goes on this machine's Desktop. Its `target` is the Desktop path and says whether the launcher is new, replaces an earlier version (a hardlink on Windows, a copy elsewhere) or replaces a shortcut. A blocked one names a Desktop file that differs from every version agenv knows; load keeps it, and the person moves it away to get the launcher.
 - Nothing runs for a blocked or unsupported action. They still count as failures in the final exit code.
 - A profile file's action doesn't show where it lands, or whether it creates a file or replaces one. Look up the action's `repo` in the profile's `manifest.json` to find its `live` path (`{HOME}` is the home folder). Then check whether that file exists.

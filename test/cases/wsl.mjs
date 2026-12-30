@@ -1,5 +1,6 @@
 // Task 45 adapter wsl: wsl --version read from its UTF-16 output, ~/.wslconfig captured by digest,
-// and installing, updating or removing WSL left to the person (needs-consent), never run. Failure
+// installing and updating it through one elevated change each, and removing it left to the person
+// (needs-consent). The elevated change is a stand-in that reports what it was asked for. Failure
 // plants the inbox wsl.exe that answers --version with a usage error, which must not read as WSL.
 import { checkSettings, mod, plantFiles } from "../adapters/settings-case.mjs"
 
@@ -12,11 +13,18 @@ async function run(ctx, { inbox }) {
   const a = A.adapters[0]
   const extra = plantFiles(ctx, A.FILES, ctx.home)
   const text = Buffer.from("WSL version: 2.7.13.0\r\nKernel version: 6.18.33.2-2\r\n", "utf16le").toString("latin1")
-  const c = { platform: "win32", home: ctx.home, env: { ...ctx.env(), ...extra }, wslVersion: async () => (inbox ? { exit: 1, stdout: { text: "Usage: wsl.exe [Argument]" } } : { exit: 0, stdout: { text } }) }
+  const asked = []
+  const windowsHost = { apply: async (names) => { asked.push(...names); return Object.fromEntries(names.map((n) => [n, { reason: null, restart: false }])) } }
+  const c = { windowsHost, platform: "win32", home: ctx.home, env: { ...ctx.env(), ...extra }, wslVersion: async () => (inbox ? { exit: 1, stdout: { text: "Usage: wsl.exe [Argument]" } } : { exit: 0, stdout: { text } }) }
   const d = await a.detect(c)
   ctx.check("wsl-detected", d.installed === true && d.route?.version === "2.7.13.0", d.route)
   checkSettings(ctx, d, A.FILES)
-  for (const op of ["install", "update", "uninstall"]) ctx.check(op + "-is-persons-step", (await L.applyOperation(a, op, c)).status === "needs-consent", null)
+  for (const op of ["install", "update"]) {
+    const r = await L.applyOperation(a, op, c, { version: "2.7.13.0" })
+    ctx.check(op + "-is-one-elevated-change", asked.join() === "wsl-" + op && r.status === (inbox ? "failed" : "changed"), { asked: [...asked], r })
+    asked.length = 0
+  }
+  ctx.check("uninstall-is-persons-step", (await L.applyOperation(a, "uninstall", c)).status === "needs-consent", null)
   ctx.check("service-never-run", L.planOperation(a, "service", c).status === "unsupported", null)
   await ctx.run(process.execPath, ["-e", "process.exit(0)"])
 }
@@ -30,5 +38,7 @@ export async function failure(ctx) {
 
 export async function live(ctx, target) {
   const { liveCase } = await import("../adapters/settings-case.mjs")
-  await liveCase(ctx, target, "wsl", { version: "2.7.14", needNode: false, installs: false })
+  // wsl --install takes no version, so there is no unpublished one to refuse.
+  if (target.variant === "failure") return ctx.inconclusive("wsl --install always brings the newest WSL")
+  await liveCase(ctx, target, "wsl", { version: "2.7.14", needNode: false, newest: true })
 }

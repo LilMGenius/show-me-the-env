@@ -1,13 +1,15 @@
 // The Windows Subsystem for Linux itself (https://learn.microsoft.com/windows/wsl/install), Windows
-// only, distinct from any distribution inside it (hermes-wsl reads those). Installing WSL enables
-// Windows features and needs an administrator and a restart, so it is the person's step
-// (wsl --install), never run by agenv; updating the WSL package is wsl --update, which also needs
-// elevation and is theirs too. agenv reads wsl --version and the global ~/.wslconfig
+// only, distinct from any distribution inside it (hermes-wsl reads those). An approved load installs it
+// with wsl --install --no-distribution and updates it with wsl --update, each through one administrator
+// prompt (src/platform/windows-settings.ps1). Both bring Microsoft's newest WSL and take no version, so
+// a pin is the version to reach and a newer WSL meets it. A distribution stays the person's to install,
+// and agenv never removes WSL. agenv reads wsl --version and the global ~/.wslconfig
 // (https://learn.microsoft.com/windows/wsl/wsl-config), which the profile restores; a changed
 // .wslconfig takes effect after wsl --shutdown, which stops every running distribution, so agenv
 // never runs it.
 import path from 'node:path';
-import { lifecycleAdapter, notApplicable, runArgv, unsupported, userAction } from '../../src/lifecycle.mjs';
+import { lifecycleAdapter, notApplicable, route, runArgv, unsupported, userAction } from '../../src/lifecycle.mjs';
+import { windowsHost } from '../../src/platform/windows-settings.mjs';
 import { probeExists, probeFailed } from '../probes.mjs';
 import { settingsFiles } from '../settings-files.mjs';
 
@@ -39,6 +41,27 @@ export async function detect(ctx) {
   return obs;
 }
 
+// Whether a WSL version is the pinned one or newer, compared field by field; a pin may name fewer fields.
+function reaches(version, pin) {
+  const [have, want] = [version, pin].map((v) => String(v ?? '').split('.').map(Number));
+  for (let i = 0; i < want.length; i++) if ((have[i] || 0) !== (want[i] || 0)) return (have[i] || 0) > (want[i] || 0);
+  return true;
+}
+
+// step names the change in windows-settings.ps1, which runs wsl.exe with these args. The version WSL reports
+// afterwards decides, since what wsl.exe exits with before a restart is unconfirmed.
+const elevated = (step, args) => route({
+  os: ['windows'], permissions: ['network', 'elevate'], source: SOURCES.install, plan: (ctx) => [{ run: [wslExe(ctx), ...args] }],
+  async apply(ctx, { version }) {
+    const { reason, restart } = (await windowsHost(ctx).apply([step]))[step];
+    if (restart) ctx.restartNeeded?.add('wsl');
+    const after = await detect(ctx);
+    const said = 'wsl ' + args.join(' ') + ' ran, and ' + (after.installed ? 'WSL is at ' + after.route.version : 'WSL does not answer wsl --version');
+    if (!after.installed || !reaches(after.route.version, version)) return { status: 'failed', code: 'postcondition', summary: said + ', where the profile pins ' + version + (reason ? ': ' + reason : '') + (restart ? '; restart Windows and load again' : '') };
+    return { status: 'changed', summary: said + (restart ? '; it takes effect after a restart' : '') };
+  },
+});
+
 export const adapters = [
   lifecycleAdapter({
     id: 'wsl',
@@ -46,9 +69,10 @@ export const adapters = [
     commands: ['wsl'],
     detect,
     sources: Object.values(SOURCES),
+    satisfies: reaches,
     operations: {
-      install: [userAction({ os: ['windows'], instruction: 'run wsl --install yourself from an administrator terminal and restart; it enables the Virtual Machine Platform feature, which agenv never does', source: SOURCES.install }), unsupported('WSL exists only on Windows', SOURCES.install)],
-      update: [userAction({ os: ['windows'], instruction: 'run wsl --update yourself from an administrator terminal', source: SOURCES.install }), unsupported('WSL exists only on Windows', SOURCES.install)],
+      install: [elevated('wsl-install', ['--install', '--no-distribution']), unsupported('WSL exists only on Windows', SOURCES.install)],
+      update: [elevated('wsl-update', ['--update']), unsupported('WSL exists only on Windows', SOURCES.install)],
       configure: notApplicable('%UserProfile%\\.wslconfig is a profile file, which load restores; it applies after wsl --shutdown, which you run', SOURCES.config),
       repair: unsupported('WSL repair belongs to Windows; agenv never restarts or repairs WSL', SOURCES.install),
       auth: notApplicable('WSL holds no account', SOURCES.install),

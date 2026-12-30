@@ -2,7 +2,7 @@
 // adapters/recommendations.json, and the explanation for a chosen tool agenv cannot install here.
 // Both are read-only: a suggestion never replaces what the person chose, and an unsupported choice
 // is explained before any plan runs. A Windows role answered inside WSL reports whether WSL and a
-// distribution are present, since enabling WSL is the person's step.
+// distribution are present: a load installs WSL, and a distribution is the person's step.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +36,7 @@ export async function recommend({ roles, registry, ctx, catalog = loadRecommenda
       const wsl = await wslState(ctx);
       item.via = 'wsl';
       item.wsl = wsl;
-      if (!wsl.present || !wsl.distributions.length) item.next = 'WSL ' + (wsl.present ? 'has no distribution' : 'is not installed') + '; turning it on is your step (wsl --install, then a restart), after which agenv can manage the distribution as Linux';
+      if (!wsl.present || !wsl.distributions.length) item.next = 'WSL ' + (wsl.present ? 'has no distribution' : 'is not installed; pin wsl under tools in the profile and agenv load installs it (wsl --install --no-distribution)') + '; installing a distribution is your step (wsl --install <distribution>), after which agenv can manage it as Linux';
     }
     out.push(item);
   }

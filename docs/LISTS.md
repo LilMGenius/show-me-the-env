@@ -55,12 +55,15 @@ A setting this machine cannot take is no change and no failure. The list line sa
 - The shell property `System.Volume.BitLockerProtection` of the system drive is anything but 2 (off). This holds back `hypervisor-at-boot` alone. Some machines answer 0, which has no documented meaning and counts as unreadable.
 - winget has no settings folder for this user, which holds back `winget-tar`.
 
+The WSL package belongs to the `wsl` pin under `tools`. An approved load installs a missing WSL with `wsl --install --no-distribution` and updates one older than the pin with `wsl --update`. Each runs in an elevated process of its own, so it can show a prompt beside the list's. Neither command takes a version, so the pin is the version to reach and a newer WSL meets it. agenv installs no distribution, never runs `wsl --shutdown` and never removes WSL ([`test/wsl.test.mjs`](../test/wsl.test.mjs)).
+
 On macOS and Linux the list does nothing and a save keeps it as written. Developer Mode is not part of it.
 
 [`test/windows-settings.test.mjs`](../test/windows-settings.test.mjs) checks these rules against a stand-in for Windows. The readings were also run on one Windows 11 Pro machine, build 26200, where every setting was already on. These points are unconfirmed:
 
 - No load has turned these settings on through a real administrator prompt yet.
 - Whether a shutdown with Fast Startup clears the pending restarts. Use Restart.
+- What `wsl.exe` exits with when it needs a restart, so the version WSL reports afterwards decides whether the step worked. Whether `wsl --update` stops running distributions is also unconfirmed. Save work in them first.
 - How BitLocker reacts to the boot change, which is why load makes it only when BitLocker reads as off.
 - The winget settings location, `%LOCALAPPDATA%\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\settings.json`, is the one found on that machine and was not checked against winget's documentation.
 

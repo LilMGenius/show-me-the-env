@@ -986,7 +986,7 @@
       "name": "WSL",
       "category": "Tooling",
       "level": "partial",
-      "what": ".wslconfig; host networking stays a manual step",
+      "what": ".wslconfig; the package installs and updates through its tool pin, while distributions and host networking stay manual steps",
       "captures": [
         "files:configs/wsl/.wslconfig"
       ]

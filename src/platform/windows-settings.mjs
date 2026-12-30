@@ -1,5 +1,5 @@
 // Runs windows-settings.ps1: what this Windows machine holds of the windowsSettings list, read without
-// administrator rights, and changes made in one elevated process. ctx.windowsHost stands in for the machine in
+// administrator rights, and changes made in one elevated process, the WSL adapter's among them. ctx.windowsHost stands in for the machine in
 // tests: read(features) answers the raw readings and apply(names) one { reason, restart } per change.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

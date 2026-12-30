@@ -61,9 +61,9 @@ export const LIVE_DRIVER = [
   'console.log(JSON.stringify(out))',
 ].join("\n")
 
-// expect: { version, needNode, installs, badVersion } where installs=false means install is the
-// person's step and badVersion is one no route publishes (gemini-cli really published 0.0.1).
-export async function liveCase(ctx, target, id, { version, needNode = false, installs = true, badVersion = "0.0.1" }) {
+// expect: { version, needNode, installs, newest, badVersion } where installs=false means install is the
+// person's step, newest=true that the installer takes no version and brings its newest, and badVersion is one no route publishes (gemini-cli really published 0.0.1).
+export async function liveCase(ctx, target, id, { version, needNode = false, installs = true, newest = false, badVersion = "0.0.1" }) {
   const { pickGuest } = await import("../helpers/lab.mjs")
   const { stage } = await import("./guest-run.mjs")
   const { lockGuestWait } = await import("./guest-run.mjs")
@@ -81,7 +81,7 @@ export async function liveCase(ctx, target, id, { version, needNode = false, ins
     // Node comes first in both variants, so a failure's refusal is the version pin and never a missing npm.
     if (needNode) ctx.check("node-prerequisite", out.node?.status === "changed" || out.node?.status === "satisfied", out.node)
     if (target.variant === "happy") {
-      if (installs) ctx.check("installed-pinned-version", ["changed", "satisfied"].includes(out.install?.status) && out.after?.installed === true && (id === "windows-terminal" || out.after?.version === version), { install: out.install, after: out.after })
+      if (installs) ctx.check("installed-pinned-version", ["changed", "satisfied"].includes(out.install?.status) && out.after?.installed === true && (id === "windows-terminal" || newest || out.after?.version === version), { install: out.install, after: out.after })
       else ctx.check("install-is-persons-step", out.install?.status === "needs-consent" && out.after?.installed === out.before?.installed, { install: out.install, before: out.before, after: out.after })
       if (out.uninstall) ctx.check("uninstall-removes", out.uninstall.status === "changed" && out.removed?.installed === false, { uninstall: out.uninstall, removed: out.removed })
     } else {

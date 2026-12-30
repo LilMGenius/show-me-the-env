@@ -1,6 +1,7 @@
 # The Windows side of a profile's windowsSettings list (src/list-windows-settings.mjs), run by src/platform/windows-settings.mjs
 # under Windows PowerShell. -Mode read reads without administrator rights, -Names being the features to look up. -Mode apply
-# makes every change -Names lists in one elevated process, so a load shows one administrator prompt for all of them.
+# makes every change -Names lists in one elevated process, so a load shows one administrator prompt for all of them. The WSL
+# adapter (adapters/wsl/adapter.mjs) runs wsl-install and wsl-update through it in a process of their own.
 # Elevation follows scripts/winget-operation.ps1: the elevated command is passed whole, no user-writable file supplies it, only
 # data crosses, and another account's approval is refused. An elevated process gives its starter no output, so it answers
 # through a named pipe: per change, why it failed and whether Windows has to restart for it.
@@ -43,6 +44,7 @@ function Invoke-Elevated {
         $ErrorActionPreference = 'Stop'
         $ProgressPreference = 'SilentlyContinue'
         $env:PSModulePath = "$PSHOME\Modules"
+        [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
         $request = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('PAYLOAD')) | ConvertFrom-Json
         $pipe = New-Object IO.Pipes.NamedPipeClientStream('.', $request.pipe, [IO.Pipes.PipeDirection]::Out)
         $pipe.Connect(30000)
@@ -53,6 +55,7 @@ function Invoke-Elevated {
             foreach ($name in $request.names) {
                 $reason = $null
                 $restart = $false
+                $waits = $name
                 try {
                     switch ($name) {
                         'long-paths' {
@@ -63,6 +66,17 @@ function Invoke-Elevated {
                             if ($LASTEXITCODE) { throw "bcdedit exited $LASTEXITCODE. $said" }
                             $restart = $true
                         }
+                        { $_ -in 'wsl-install', 'wsl-update' } {
+                            $env:WSL_UTF8 = '1'
+                            $arguments = @(if ($name -eq 'wsl-install') { '--install', '--no-distribution' } else { '--update' })
+                            $said = (& "$system\wsl.exe" @arguments) -join ' ' -replace "`0", ''
+                            if ($LASTEXITCODE) { $reason = "wsl.exe exited $LASTEXITCODE. $said" }
+                            if ($name -eq 'wsl-install') {
+                                # wsl --install turns this feature on itself.
+                                $waits = 'VirtualMachinePlatform'
+                                $restart = (Get-WindowsOptionalFeature -Online -FeatureName $waits).State -eq 'EnablePending'
+                            }
+                        }
                         default {
                             $restart = [bool](Enable-WindowsOptionalFeature -Online -FeatureName $name -All -NoRestart -WarningAction SilentlyContinue).RestartNeeded
                         }
@@ -70,7 +84,7 @@ function Invoke-Elevated {
                     if ($restart) {
                         # A volatile key lives in memory only, so Windows drops it when it restarts.
                         $key = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\agenv-restart-pending', [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, [Microsoft.Win32.RegistryOptions]::Volatile)
-                        $key.SetValue($name, 1)
+                        $key.SetValue($waits, 1)
                         $key.Close()
                     }
                 } catch { $reason = $_.Exception.Message }

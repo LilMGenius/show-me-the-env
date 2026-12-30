@@ -175,7 +175,7 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | Docker Desktop | 👀 Detected | installed; contexts and settings not saved yet |
 | GitHub CLI | ✅ Full | config.yml with aliases and the extension list; login stays account state |
 | SSH | 🗓️ Planned | no ~/.ssh/config here; keys would go under secrets |
-| WSL | 🟡 Partial | .wslconfig; host networking stays a manual step |
+| WSL | 🟡 Partial | .wslconfig; the package installs and updates through its tool pin, while distributions and host networking stay manual steps |
 | kubectl | 👀 Detected | installed; kubeconfig holds credentials, so it would go under secrets |
 | Terraform | 🗓️ Planned | not installed here |
 | rhwp | 👀 Detected | installed; version detected and release installation available |

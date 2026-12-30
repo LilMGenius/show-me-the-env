@@ -238,16 +238,24 @@ test('the elevated process answers for each change over its pipe', { skip: proce
   const start = "$env:PSModulePath = \"$PSHOME\\Modules\"";
   assert.equal(shipped.split(start).length, 2);
   assert.equal(shipped.split(' -Verb RunAs').length, 2);
+  // bcdedit and wsl.exe are started by path, so each path becomes a stand-in that reports what it was given.
+  const tools = ['& "$system\\bcdedit.exe"', '& "$system\\wsl.exe"'];
+  for (const tool of tools) assert.equal(shipped.split(tool).length, 2);
   const fakes = start + "\nfunction Enable-WindowsOptionalFeature { [CmdletBinding()] param($FeatureName, [switch]$Online, [switch]$All, [switch]$NoRestart) if ($FeatureName -eq 'Containers') { throw 'no payload' }; [pscustomobject]@{ RestartNeeded = $false } }"
-    + '\nfunction New-ItemProperty { [CmdletBinding()] param($LiteralPath, $Name, $Value, $PropertyType, [switch]$Force) }';
+    + '\nfunction New-ItemProperty { [CmdletBinding()] param($LiteralPath, $Name, $Value, $PropertyType, [switch]$Force) }'
+    + "\nfunction Get-WindowsOptionalFeature { [CmdletBinding()] param($FeatureName, [switch]$Online) [pscustomobject]@{ State = 'Enabled' } }"
+    + '\nfunction Use-StandIn { "got $args"; $global:LASTEXITCODE = 3 }';
   const file = path.join(dir, 'windows-settings.ps1');
-  writeFileSync(file, shipped.replace(start, () => fakes).replace(' -Verb RunAs', ''));
+  writeFileSync(file, tools.reduce((text, tool) => text.replace(tool, 'Use-StandIn'), shipped.replace(start, () => fakes).replace(' -Verb RunAs', '')));
   const powershell = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const r = await run({ executable: powershell, args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file, '-Mode', 'apply', '-Names', 'VirtualMachinePlatform,Containers,long-paths'], timeoutMs: 60_000 });
+  const r = await run({ executable: powershell, args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file, '-Mode', 'apply', '-Names', 'VirtualMachinePlatform,Containers,long-paths,hypervisor-at-boot,wsl-install,wsl-update'], timeoutMs: 60_000 });
   assert.equal(r.exit, 0, r.stderr.text);
   assert.deepEqual(JSON.parse(r.stdout.text), {
     VirtualMachinePlatform: { reason: null, restart: false },
     Containers: { reason: 'no payload', restart: false },
     'long-paths': { reason: null, restart: false },
+    'hypervisor-at-boot': { reason: 'bcdedit exited 3. got /set hypervisorlaunchtype auto', restart: false },
+    'wsl-install': { reason: 'wsl.exe exited 3. got --install --no-distribution', restart: false },
+    'wsl-update': { reason: 'wsl.exe exited 3. got --update', restart: false },
   });
 });
