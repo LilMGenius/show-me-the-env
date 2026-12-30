@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { copyFileSync, linkSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -75,6 +76,27 @@ test('code.cmd is started as the editor binary on its CLI script, never through 
   const seen = await (await builtinRegistry()).get('vscode-cli').detect({ env: { PATH: path.join(dir, 'bin'), PATHEXT: '.CMD' }, platform: 'win32', home: dir });
   assert.deepEqual([seen.installed, seen.executable, seen.route.version], [true, true, '1.144.1']);
   assert.ok(!seen.ambiguities.some((a) => a.kind === 'batch-shim'), JSON.stringify(seen.ambiguities));
+});
+
+test('the editor unpacked from Microsoft\'s archive puts its code command on PATH', { skip: !win }, async (t) => {
+  const installRoot = tmp(t, 'tools');
+  const bytes = Buffer.from('an archive');
+  const added = [];
+  const ctx = {
+    env: { PATH: installRoot, PATHEXT: '.EXE', SystemRoot: process.env.SystemRoot }, platform: 'win32', arch: 'x64', home: installRoot, installRoot, cacheDir: tmp(t, 'cache'),
+    addToPath: async (dir) => { added.push(dir); return { changed: true }; },
+    fetchImpl: async (url) => (url.includes('/api/versions/') ? Response.json({ productVersion: '1.145.0', sha256hash: createHash('sha256').update(bytes).digest('hex'), url: 'https://example.invalid/code.zip' }) : new Response(bytes)),
+    run: async ({ args }) => {
+      const app = path.join(args.at(-1), 'resources', 'app');
+      mkdirSync(app, { recursive: true });
+      writeFileSync(path.join(app, 'package.json'), JSON.stringify({ version: '1.145.0' }));
+      const none = { text: '', sha256: '' };
+      return { exit: 0, status: 'satisfied', stdout: none, stderr: none };
+    },
+  };
+  const r = await applyOperation((await builtinRegistry()).get('vscode'), 'install', ctx, { version: '1.145.0' });
+  assert.equal(r.status, 'changed', r.summary);
+  assert.deepEqual(added, [path.join(installRoot, 'vscode', 'v1.145.0', 'bin')]);
 });
 
 test('every vscode and vscode-cli cell is explicit and agrees with what each adapter declares', async () => {
