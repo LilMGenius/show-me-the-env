@@ -1,6 +1,8 @@
 // agenv load: bring this machine to the profile. Without --approve it prints the plan and its
 // digest and changes nothing; with that digest it applies only the planned differences.
 // --scope <name> limits both to what the profile's scopes/<name>.json names (src/scope.mjs).
+// --pick <item> applies only the named changes and --defer <item> leaves the named ones for a later
+// load (src/load-selection.mjs).
 // On Linux and macOS a scoped node and its npm tools are agenv's own copies, and the scope's npmGlobals
 // items go into that node's prefix (src/own-copy.mjs).
 import { existsSync } from 'node:fs';
@@ -16,6 +18,7 @@ import { executorAdapter, planTools } from '../lifecycle.mjs';
 import { listAdapter, planLists, toolOwnedPackages } from '../profiles/lists.mjs';
 import { localMachineRole } from '../machines/register.mjs';
 import { EXIT } from '../schema.mjs';
+import { selectPlan } from '../load-selection.mjs';
 import { launchesOf, ownCopies, ownGlobals, readCopies } from '../own-copy.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
 import { tagSettings } from '../profile-tags.mjs';
@@ -120,10 +123,12 @@ export async function load(values, m) {
   const checkedLists = await checkListArchives(archives.filter((a) => a.kind !== 'tool'), { desired: lists.desired, profile: listed, ctx: itemCtx, only: scopedLists });
   for (const c of checkedLists) if (!c.unused) { const d = lists.desired.find((x) => x.id === c.id); d.inputs = { ...d.inputs, archive: c.inputs }; }
   const documents = await profileDocuments(profile, m);
-  const planned = planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, documents, includeSecrets, runner, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired: scope ? [] : findRetiredPlugins(ctx), launchers, skills, scope });
+  const retired = scope ? [] : findRetiredPlugins(ctx);
+  const plan = (leftOut) => planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, documents, includeSecrets, runner, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired, launchers, skills, scope, leftOut });
+  const { planned, deferred, neededBy } = selectPlan({ pick: values.pick, defer: values.defer, plan, target: (a) => targetOf(a, m), home: m.home });
   const actions = planned.plan.actions.map((a) => {
     const archive = archiveFor(checked, a.action) ?? listArchiveFor(checkedLists, a.action.inputs, m.home);
-    return { actionId: a.action.actionId, adapterId: a.action.adapterId, operation: a.action.operation, target: targetOf(a.action, m), requires: a.requires, ...(a.blocked ? { blocked: a.blocked } : {}), ...(archive ? { archive } : {}) };
+    return { actionId: a.action.actionId, adapterId: a.action.adapterId, operation: a.action.operation, target: targetOf(a.action, m), requires: a.requires, ...(neededBy.has(a.action.actionId) ? { neededBy: neededBy.get(a.action.actionId) } : {}), ...(a.blocked ? { blocked: a.blocked } : {}), ...(archive ? { archive } : {}) };
   });
   // Each skill of the scope with its receipt: set, name, source commit, files, bytes and folder sha256.
   const skillAction = new Map(planned.plan.actions.filter((a) => a.action.adapterId === 'skill-copies').map((a) => [a.action.inputs.set + '/' + a.action.inputs.skill, a]));
@@ -148,7 +153,7 @@ export async function load(values, m) {
   const approvedPlan = requested ? { ...planned, digest: digest({ plan: planned.digest, recovery, agents, browsers }) } : planned;
   const login = requested ? { recoverLogin: [...recovery.map((check) => check.at(-1)), ...agents] } : {};
   const review = browsers.length ? { browserRecovery: { status: browserPlan.status, browsers } } : {};
-  const report = { plan: { digest: approvedPlan.digest, actions, ...login }, ...(coverage ? { coverage } : {}), lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}), ...scopeReport(planStatus), ...checks, ...review };
+  const report = { plan: { digest: approvedPlan.digest, actions, ...login }, ...(deferred.length ? { deferred } : {}), ...(coverage ? { coverage } : {}), lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}), ...scopeReport(planStatus), ...checks, ...review };
   const agent = scope ? null : signingAgent(profile);
   if (agent && (!agent.declared || !existsSync(path.join(dataRoot, agent.entry.repo)))) {
     report.warnings = [agent.collision && !agent.declared
@@ -166,8 +171,8 @@ export async function load(values, m) {
   if (agents.length) listLines.push('Check sign-in status without model requests: ' + agents.join(', '));
   if (browsers.length) listLines.push(...browserPlan.lines);
   if (!actions.length && !recovery) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, agentLines.length ? 'nothing else to load' : 'nothing to load; this machine already matches the ' + (scope ? 'scope ' + scope.name : 'profile')] };
-  const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.archive ? describeArchive(a.archive) : '') + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : ''))];
-  const next = approveCommand('load', { ...values, 'data-root': dataRoot, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'include-secrets', 'jobs', 'tool-archive', 'recover-login'], approvedPlan.digest);
+  const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.archive ? describeArchive(a.archive) : '') + (a.neededBy ? ' (needed by ' + a.neededBy + ')' : '') + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : '')), ...deferred.map((d) => 'not applied yet: ' + d.operation + ' ' + d.target + (d.waitsFor ? ' (waits for ' + d.waitsFor + ')' : ''))];
+  const next = approveCommand('load', { ...values, 'data-root': dataRoot, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'pick', 'defer', 'include-secrets', 'jobs', 'tool-archive', 'recover-login'], approvedPlan.digest);
   if (!values.approve) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [...lines, 'to apply this plan run: ' + next.line] };
   // A refused approval is answered before the journal opens, since opening it creates the state
   // root, and a stale or forged request must leave the machine as it was.
@@ -188,7 +193,7 @@ export async function load(values, m) {
     const launched = own ? new Map((await launchesOf(own, after.filter((c) => c.status === 'changed'), ctx)).map((c) => [c.id, c])) : new Map();
     const owned = after.map((c) => launched.get(c.id) ?? c);
     const warnings = owned.filter((c) => c.warning).map((c) => 'warning: ' + c.warning);
-    const restored = { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, results, lines: [...agentLines, ...results.map((r) => r.status + ' ' + r.summary), ...warnings] };
+    const restored = { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, results, lines: [...agentLines, ...results.map((r) => r.status + ' ' + r.summary), ...(deferred.length ? [deferred.length + ' not applied yet; agenv load shows them again'] : []), ...warnings] };
     if (!recovery || run.exitCode !== EXIT.ok) return restored;
     const loginRecovery = recovery.length ? await recoverProviders(recovery, ctx, m.signal) : [];
     if (agents.length && !m.signal?.aborted) loginRecovery.push(...await checkAgentAccounts(agents, m));

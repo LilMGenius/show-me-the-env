@@ -139,7 +139,9 @@ function wanted({ dataRoot, profile, home, platform, includeSecrets, runner, ski
 // product's desktop launchers, each judged against the Desktop entry and the product file as found.
 // skills and scope come only with a load scope: skills is what planSkills (src/scope.mjs) found of the
 // skills it names, and scope ({ name, sha256 }) goes into the plan, so its digest names the scope.
-export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, documents, includeSecrets = false, runner = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [], launchers = [], skills = [], scope = null }) {
+// leftOut holds the tools whose install this load defers (src/load-selection.mjs): their settings files
+// keep the drift check.
+export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, documents, includeSecrets = false, runner = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [], launchers = [], skills = [], scope = null, leftOut = new Set() }) {
   const os = { win32: 'windows', darwin: 'macos', linux: 'linux' }[platform];
   const expand = (live) => expandTokens(live, { home, cliProxyApiHome, windows: platform === 'win32' });
   const files = new Map();
@@ -203,7 +205,7 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     const have = fileDigest(target);
     if (want === have) continue;
     const key = 'config:' + w.repo;
-    const fresh = !runnerDefaults && w.repo !== CODEX_HOOKS && !(w.repo === CODEX_CONFIG && have) && installing.has(ownerOf(w.repo));
+    const fresh = !runnerDefaults && w.repo !== CODEX_HOOKS && !(w.repo === CODEX_CONFIG && have) && installing.has(ownerOf(w.repo)) && !leftOut.has(ownerOf(w.repo));
     if (fresh) unchecked.add(key);
     observed[key] = { digest: fresh ? null : have };
     files.set(key, { target, bytes: w.bytes, merge });

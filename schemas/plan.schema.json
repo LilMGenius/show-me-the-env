@@ -71,6 +71,33 @@
         }
       }
     },
+    "selection": {
+      "$comment": "What agenv load --pick and --defer named (src/load-selection.mjs). A plan of the whole load has no selection key.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pick",
+        "defer"
+      ],
+      "properties": {
+        "pick": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "defer": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
     "platform": {
       "type": "object",
       "additionalProperties": false,
