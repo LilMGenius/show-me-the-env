@@ -1,6 +1,57 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.140.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a load had no way to apply only some of its changes",
+          "breaking": false,
+          "bullets": [
+            "Apply only the named changes and what they need with --pick, and leave named ones for a later load with --defer",
+            "Bind the choice into the plan digest and list what is not applied yet",
+            "Fail with the reason when an item belongs to a list its program could not read"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a refused task was reported as a missing program",
+          "breaking": false,
+          "bullets": [
+            "Check a command with the registry's Path when Windows refuses this account a scheduled task, instead of waiting out the timeout and failing an install that worked"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "cli",
+          "subject": "a PowerShell 7 module path broke Windows PowerShell steps",
+          "breaking": false,
+          "bullets": [
+            "Start every child without the inherited PSModulePath, so Windows PowerShell loads its own modules and an installer keeps its signature check"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a .NET runtime alone counted as the SDK a profile lists",
+          "breaking": false,
+          "bullets": [
+            "Count the SDK as present only when dotnet --version answers, which a runtime without an SDK does not"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "vscode",
+          "subject": "an archive install left the code command off PATH",
+          "breaking": false,
+          "bullets": [
+            "Put the unpacked editor's bin folder on the user PATH, so the extensions of the same load find code"
+          ]
+        }
+      ]
+    },
     "0.139.13": {
       "commits": [
         {

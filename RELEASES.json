@@ -2,6 +2,49 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.140.0",
+      "tag": "v0.140.0",
+      "at": "2026-12-31T07:30:04+09:00",
+      "through": "ffef1bfff2a28126e9d30bded8b188ece221bbc5",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a load had no way to apply only some of its changes",
+          "breaking": false,
+          "sha": "ffef1bfff2a28126e9d30bded8b188ece221bbc5"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a refused task was reported as a missing program",
+          "breaking": false,
+          "sha": "bc0696867a4fc0fcdc3d154dc479d2a9ff7f05d8"
+        },
+        {
+          "type": "fix",
+          "scope": "cli",
+          "subject": "a PowerShell 7 module path broke Windows PowerShell steps",
+          "breaking": false,
+          "sha": "d00d679b6ef39a6a4b6943c72238621391c6c108"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a .NET runtime alone counted as the SDK a profile lists",
+          "breaking": false,
+          "sha": "e06c67e764c2464ec9eeb97de825dc92646d7c79"
+        },
+        {
+          "type": "fix",
+          "scope": "vscode",
+          "subject": "an archive install left the code command off PATH",
+          "breaking": false,
+          "sha": "84d4e812b4b3682904f98800cbd9cace30d302e5"
+        }
+      ]
+    },
+    {
       "version": "0.139.13",
       "tag": "v0.139.13",
       "at": "2026-12-29T07:56:39+09:00",
