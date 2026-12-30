@@ -295,7 +295,11 @@ async function wingetHas(ctx, p) {
   // A list manager's package counts as there when its program already runs here, however it was
   // installed (see managerEntries), so the source machine never gets a second copy from winget.
   const exe = Object.values(PACKAGE_LISTS).map((m) => m.exe).find((x) => x !== 'winget' && ownsId(x, id));
-  if (exe && (await locateManagedCommand(ctx, exe, true))) return true;
+  // The .NET runtime brings the same dotnet program without an SDK, and dotnet --version answers only with
+  // one (measured 2026-12-31: a desktop runtime from the same load hid the SDK the profile lists).
+  if (exe === 'dotnet') {
+    if ((await runManagedCommand(ctx, ['dotnet', '--version'], { fresh: true })).status === 'satisfied') return true;
+  } else if (exe && (await locateManagedCommand(ctx, exe, true))) return true;
   const r = await runManagedCommand(ctx, ['winget', 'list', '--id', id, '--exact', '--source', source, '--accept-source-agreements', '--disable-interactivity'], { fresh: true, timeoutMs: 120_000 });
   return r.status === 'satisfied' && norm(r.text).includes(norm(id));
 }

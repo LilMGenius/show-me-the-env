@@ -35,7 +35,7 @@ else if (name === 'rustup' && cmd === 'toolchain list') out(have.map((x, i) => x
 else if (name === 'rustup' && args[1] === 'install') have.push(args[2]);
 else if (name === 'choco' && args[0] === 'list') out(['chocolatey|2.4.0', ...have.map((x) => x + '|1.0.0')].join('\n') + '\n');
 else if (name === 'choco' && args[0] === 'install') have.push(args[2]);
-else if (name === 'dotnet' && cmd === '--version') out('10.0.401\n');
+else if (name === 'dotnet' && cmd === '--version') { if (st.have.dotnetRuntimeOnly) process.exit(145); out('10.0.401\n'); }
 else if (name === 'dotnet' && cmd === 'tool list -g') out('Package Id      Version      Commands\n-------------------------------------\n' + have.map((x) => x + '      1.0.0      ' + x).join('\n') + '\n');
 else if (name === 'dotnet' && args[1] === 'install') have.push(args[3]);
 else if (name === 'gh' && cmd === 'extension list') out(have.map((x) => 'gh ' + x.split('/')[1] + '\t' + x + '\tv1.0.0').join('\n') + '\n');
@@ -159,6 +159,12 @@ test('save adds the winget package of a list manager installed some other way, a
   assert.deepEqual(lists.values['packageLists.wingetPackages'], ['Example.Tool', 'astral-sh.uv', 'Microsoft.DotNet.SDK.10']);
   const again = { packageLists: { ...declared.packageLists, wingetPackages: lists.values['packageLists.wingetPackages'] } };
   assert.deepEqual((await planLists({ profile: again, ctx: m.ctx })).desired, [], 'a manager this machine already runs is not installed a second time');
+});
+
+test('the .NET SDK is still installed on a machine whose dotnet program came with a runtime alone', async (t) => {
+  const m = machine(t, { dotnetRuntimeOnly: true });
+  const p = { packageLists: { wingetPackages: ['Microsoft.DotNet.SDK.11'] } };
+  assert.deepEqual((await planLists({ profile: p, ctx: m.ctx })).desired.map((d) => d.inputs.item), ['Microsoft.DotNet.SDK.11']);
 });
 
 // Measured 2026-11-06 on the clean Windows guest: uv tool install graphifyy and rembg picked a Python with no
