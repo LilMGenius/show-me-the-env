@@ -12,7 +12,8 @@ import { openJournal } from '../src/journal.mjs';
 import { planLists, readLists } from '../src/profiles/lists.mjs';
 import { validate } from '../src/schema.mjs';
 import { cloneRoot } from '../scripts/checkouts.mjs';
-import { checkout, discoveryWorld, github, hub } from './fixtures/skill-discovery.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { checkout, discoveryWorld, github, hub, LINKER } from './fixtures/skill-discovery.mjs';
 
 const KEY = 'skillLinks.repositories';
 const discover = { roots: ['{HOME}/elsewhere', '{HOME}/Desktop'], owners: ['ExampleOrg'] };
@@ -214,6 +215,44 @@ test('an excluded repository and one of another owner are left out by name, and 
   const plan = async (installing) => (await planLists({ profile, ctx, installing })).desired.filter((d) => d.inputs.list === KEY).map((d) => [d.inputs.item, d.block?.code]);
   assert.deepEqual(await plan(new Set()), [[undefined, 'missing-manager']]);
   assert.deepEqual(await plan(new Set(['git'])), [['ExampleOrg/atlas', undefined]]);
+});
+
+test('the hourly pass raises an alert naming a recorded repository with no checkout here until it is cloned', async (t) => {
+  const w = world(t, { skillLinks: { repositories: [...BOTH, 'ExampleOrg/off'], exclude: { off: 'its plugin ships them' }, alarms: '{CHECKOUT:atlas}/.state/alarms' } });
+  const atlas = checkout(w.desktop, 'atlas', { origin: github('ExampleOrg', 'atlas'), skills: ['atlas-make'] });
+  mkdirSync(path.join(atlas, '.state'));
+  const check = () => { const r = spawnSync(process.execPath, [LINKER, '--status-check', w.statusFile], { encoding: 'utf8', windowsHide: true, env: w.env }); return [r.status, r.stdout.trim()]; };
+  const pass = w.pass(['--apply']);
+  assert.equal(pass.status, 1, pass.stdout + pass.stderr);
+  assert.deepEqual(w.status().alerts.map((a) => [a.kind, a.repository]), [['uncloned', 'ExampleOrg/kit']], 'an excluded repository raises none');
+  assert.ok(w.resolved('atlas-make')[0], 'every other skill still links');
+  assert.deepEqual(JSON.parse(readFileSync(path.join(atlas, '.state', 'alarms', 'agenv-skill-links.json'), 'utf8')).open.map((a) => a.id), ['uncloned-ExampleOrg-kit']);
+  const [code, line] = check();
+  assert.equal(code, 1);
+  assert.match(line, /^ExampleOrg\/kit is recorded in skillLinks\.repositories and has no checkout .*agenv load clones it \(1 alert\)$/);
+  const pick = [KEY];
+  assert.equal((await w.load({ pick, approve: (await w.load({ pick })).plan.digest })).exitCode, 0);
+  assert.equal(w.pass(['--apply']).status, 0);
+  assert.deepEqual(check(), [0, '2 repositories linked (3 skills), 0 excluded']);
+  // A root that is there and cannot be read may hold it, so the pass names the root alone.
+  writeFileSync(path.join(w.home, 'a-file'), '');
+  w.profile({ discover: { ...discover, roots: ['{HOME}/a-file', '{HOME}/Desktop'] }, repositories: ['ExampleOrg/elsewhere'] });
+  assert.equal(w.pass(['--apply']).status, 1);
+  assert.deepEqual(w.status().alerts.map((a) => a.kind), ['root']);
+});
+
+test('a repository a runner folder here serves needs no checkout: the hourly pass raises nothing and load clones nothing', async (t) => {
+  const w = world(t, { skillLinks: { repositories: ['ExampleOrg/kit'] } });
+  const root = path.join(w.root, 'runner');
+  const bare = path.join(root, 'kit.git');
+  const git = (...args) => execFileSync('git', args, { stdio: 'ignore', windowsHide: true, env: w.env });
+  git('clone', '-q', '--bare', path.join(w.root, 'hub', 'ExampleOrg', 'kit.git'), bare);
+  git('--git-dir', bare, 'remote', 'set-url', 'origin', github('ExampleOrg', 'kit'));
+  git('--git-dir', bare, 'worktree', 'add', '-q', '--detach', path.join(root, 'skill-src', 'kit'), 'HEAD');
+  w.profile({ discover, repositories: ['ExampleOrg/kit'], runners: { localRoot: root } });
+  const pass = w.pass(['--apply']);
+  assert.equal(pass.status, 0, 'the hourly pass: ' + pass.stdout + pass.stderr);
+  assert.deepEqual(clones(await w.load()), []);
 });
 
 test('the profile schema takes owner/name and nothing that leaves the root it is cloned into', () => {

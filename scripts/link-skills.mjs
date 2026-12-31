@@ -6,7 +6,7 @@
 // --data-root <profile> is the skill link task's pass: scripts/skill-sources.mjs says which checkouts are sources (the profile's
 // skillLinks.discover, or the sources it still lists), and they are junctioned into ~/.agents/skills and ~/.claude/skills, dangling
 // links into a source, a target or a discover root are pruned, and --status <file> records the run. A skill name two sources ship,
-// a checkout GitHub would not describe and a skill that could not link are alerts, and every other skill still links; the pass
+// a checkout GitHub would not describe, a repository the profile records with no checkout here and a skill that could not link are alerts, and every other skill still links; the pass
 // exits 1 on an alert or, without --apply, on a skill that has no link yet. --status-check <file> reads such a status in one line.
 //
 // Both passes link no skill an enabled plugin of the folder's own host already ships (scripts/plugin-skills.mjs), and take away a link
@@ -575,6 +575,7 @@ async function profilePass(dataRoot) {
   try { manifest = JSON.parse(readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8').replace(/^\uFEFF/, '')); } catch (e) { console.error(`Cannot read the profile manifest in ${dataRoot}: ${e.message}`); return 2; }
   const found = await discover({ skillLinks: manifest.skillLinks ?? {}, home: os.homedir() });
   const alerts = [...found.alerts];
+  for (const repository of found.missing) alerts.push({ kind: 'uncloned', repository, message: `${repository} is recorded in skillLinks.repositories and has no checkout under ${found.roots.join(', ')}, so its skills are missing here; agenv load clones it` });
   const pruneRoots = await Promise.all(found.roots.map(r => fs.realpath(r).catch(() => r)));
   const excludedSkills = new Set(found.excluded.filter(x => x.reason.trim()).flatMap(x =>
     x.checkouts.flatMap(checkout => skillFolders(checkout).flatMap(findSkills))).map(linkKey));
