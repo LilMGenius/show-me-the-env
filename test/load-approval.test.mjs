@@ -9,7 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { load } from '../src/commands/load.mjs';
 import { openJournal } from '../src/journal.mjs';
-import { checkKeepRunning, listAdapter, planLists } from '../src/profiles/lists.mjs';
+import { checkKeepRunning } from '../src/list-keep-running.mjs';
+import { listAdapter, planLists } from '../src/profiles/lists.mjs';
 
 const SECRET = 'example-private-value';
 const base = {

@@ -6,7 +6,8 @@
 // in-memory host whose register reads the very XML agenv hands schtasks.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkKeepRunning, listAdapter, planLists, readLists } from '../src/profiles/lists.mjs';
+import { checkKeepRunning } from '../src/list-keep-running.mjs';
+import { listAdapter, planLists, readLists } from '../src/profiles/lists.mjs';
 import { commandLine, desiredTask, launcherPath, MARK, POLICY, readEntry, realHost, seconds, splitCommandLine, taskXml } from '../src/platform/keep-running.mjs';
 import { run } from '../src/runtime.mjs';
 import { commitSave, preview } from '../src/profiles/save.mjs';

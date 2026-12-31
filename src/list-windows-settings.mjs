@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { appendMember, at, spans, style } from './json-text.mjs';
+import { item } from './list-program.mjs';
 import { APPLY_TIMEOUT_MS, windowsHost } from './platform/windows-settings.mjs';
 import { writeAtomic } from './rollback.mjs';
 
@@ -74,7 +75,7 @@ async function read(ctx, profile, entries = []) {
   return { ok: true, have, cannot, waiting, ...(note ? { note } : {}) };
 }
 
-export const createWindowsSettingsList = ({ item }) => ({
+export const windowsSettingsList = {
   key: 'windowsSettings',
   items: (p, ctx) => (ctx.platform !== 'win32' ? [] : (p.windowsSettings ?? []).map((n) => item('windowsSettings', n, { permissions: [n === TAR ? 'write-home' : 'elevate'] }))),
   read,
@@ -91,4 +92,4 @@ export const createWindowsSettingsList = ({ item }) => ({
   },
   // Elsewhere the list stays as the profile holds it.
   save: (ctx, { declared, have }) => (ctx.platform === 'win32' ? have : declared),
-});
+};

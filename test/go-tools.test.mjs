@@ -8,7 +8,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listAdapter, planLists, readLists, uncovered } from '../src/profiles/lists.mjs';
+import { listAdapter, planLists, readLists } from '../src/profiles/lists.mjs';
+import { uncovered } from '../src/profiles/sections.mjs';
 import { applyLoad, planLoad } from '../src/profiles/load.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { loadSupport } from '../src/inventory.mjs';

@@ -6,6 +6,8 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { cloneRoot, here } from '../scripts/checkouts.mjs';
 import { recorded, scan } from '../scripts/skill-sources.mjs';
+import { item } from './list-program.mjs';
+import { discovered, linkSkills } from './list-skill-links.mjs';
 import { locateManagedCommand, managedEnv, runManagedCommand } from './managed-command.mjs';
 
 const KEY = 'skillLinks.repositories';
@@ -27,8 +29,7 @@ const refusal = (repository, r) => (SIGN_IN.test(r.err ?? '')
 const blocked = (e) => (!e.to ? { status: 'unsupported', code: 'no-root', reason: 'no folder of skillLinks.discover.roots is on this machine or can be made here, so ' + e.item + ' has nowhere to go' }
   : here(e.to) ? { status: 'conflict', code: 'folder-in-the-way', reason: e.to + ' is there and is no checkout of ' + e.item + ', so it is left as it is; move it and load again' } : null);
 
-// discovered and linkSkills are the skillLinks list's own (src/profiles/lists.mjs).
-export const createSkillRepositoriesList = ({ item, discovered, linkSkills }) => ({
+export const skillRepositoriesList = {
   key: KEY,
   owner: 'git',
   items(p, ctx) {
@@ -88,4 +89,4 @@ export const createSkillRepositoriesList = ({ item, discovered, linkSkills }) =>
   },
   // GitHub reads a repository's name in any case, so a checkout whose origin is spelled another way changes nothing.
   save: (ctx, { declared, have }) => have.map((r) => declared.find((d) => same(d, r)) ?? r),
-});
+};

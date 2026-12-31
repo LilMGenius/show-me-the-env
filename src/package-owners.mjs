@@ -1,6 +1,7 @@
 // Which of a profile's declarations installs a program it names twice, as a pinned tool and as a package. The
 // ids come from the adapters (packages and suppliedBy in src/lifecycle.mjs); docs/LISTS.md, One program, one
 // install, owns the rules.
+import { npmName } from './list-npm-globals.mjs';
 
 const key = (id) => id.toLowerCase();
 
@@ -24,4 +25,26 @@ export function settlePackages({ profile, registry, toolPlan, winget }) {
   }).map((t) => t.id));
   const owned = new Map([...toolPackages(profile, registry, 'winget')].filter(([, id]) => !given.has(id)).map(([name, id]) => [key(name), id]));
   return { toolPlan: toolPlan.filter((t) => !given.has(t.id)).map((t) => ({ ...t, after: t.after.filter((a) => !given.has(a)) })), owned };
+}
+
+// Check declarations, not installed versions, paths or activation pointers. Equal versions still
+// have two owners, so report both manifest locations rather than picking a winner.
+export function pinConflicts(profile, ownedPackages) {
+  const conflicts = [];
+  const tools = new Map();
+  for (const [i, { id }] of (profile.tools ?? []).entries()) {
+    if (tools.has(id)) conflicts.push(`tools[${i}] repeats ${id} from tools[${tools.get(id)}]; keep one entry`);
+    else tools.set(id, i);
+  }
+  const packages = new Map();
+  if (Array.isArray(profile.npmGlobals)) for (const [i, spec] of profile.npmGlobals.entries()) {
+    if (typeof spec !== 'string') continue;
+    const name = npmName(spec);
+    if (packages.has(name)) conflicts.push(`npmGlobals[${i}] repeats ${name} from npmGlobals[${packages.get(name)}]; keep one entry`);
+    else packages.set(name, i);
+    const id = ownedPackages.get(name);
+    if (id) conflicts.push(`npmGlobals[${i}] declares ${name}, owned by tools[${tools.get(id)}] (${id}); keep its version only in tools`);
+  }
+  if (Object.hasOwn(profile.cliProxyApi ?? {}, 'release')) conflicts.push('cliProxyApi.release is obsolete; keep the release only in tools under cli-proxy-api');
+  return conflicts;
 }

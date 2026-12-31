@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runManagedCommand } from '../src/managed-command.mjs';
-import { LISTS, pep503, pnpmEnv, uvItem } from '../src/profiles/lists.mjs';
+import { pnpmEnv } from '../src/list-package-managers.mjs';
+import { pep503, uvItem } from '../src/list-uv-tools.mjs';
+import { LISTS } from '../src/profiles/lists.mjs';
 
 const [mode, dataRoot, only] = process.argv.slice(2);
 if (!dataRoot || !['Audit', 'Apply'].includes(mode)) throw new Error('expected Audit or Apply and a profile root');

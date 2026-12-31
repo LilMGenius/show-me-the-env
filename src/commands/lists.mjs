@@ -41,10 +41,10 @@ export async function lists(values, m) {
   return { status: 'changed', exitCode: EXIT.ok, ...base, written: ['manifest.json'], lines: ['wrote ' + file + ': ' + done] };
 }
 
-// A package a pinned tool installs keeps its version in that pin alone (pinConflicts in src/profiles/lists.mjs), which
+// A package a pinned tool installs keeps its version in that pin alone (pinConflicts in src/package-owners.mjs), which
 // save refuses to run past, so an npmGlobals item that would add such a conflict is refused here.
 async function mustNotBePinned(before, after) {
-  const [{ builtinRegistry }, { pinConflicts }, { toolPackages }] = await Promise.all([import('../inventory.mjs'), import('../profiles/lists.mjs'), import('../package-owners.mjs')]);
+  const [{ builtinRegistry }, { pinConflicts, toolPackages }] = await Promise.all([import('../inventory.mjs'), import('../package-owners.mjs')]);
   const registry = await builtinRegistry();
   const had = new Set(pinConflicts(before, toolPackages(before, registry, 'npm')));
   const added = pinConflicts(after, toolPackages(after, registry, 'npm')).filter((c) => !had.has(c));

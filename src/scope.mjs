@@ -11,8 +11,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { whichAll } from './adapters.mjs';
 import { sha256 } from './canonical.mjs';
-import { LISTS, npmGlobalRoot, npmName, npmPin, pep503, uvExtras, uvFirst, uvItem } from './profiles/lists.mjs';
+import { npmGlobalRoot, npmName, npmPin } from './list-npm-globals.mjs';
+import { pep503, uvExtras, uvFirst, uvItem } from './list-uv-tools.mjs';
 import { expandTokens } from './portable.mjs';
+import { LISTS } from './profiles/lists.mjs';
 import { run } from './runtime.mjs';
 import { EXIT, validate } from './schema.mjs';
 import { findSkills, scan } from '../scripts/skill-sources.mjs';
@@ -279,7 +281,7 @@ export async function planSkills({ scope, profile, ctx, lists = new Map() }) {
 }
 
 // Each skill of an npm:<package> set: the folder <package>/skills/<name> in the folder npm installs
-// global packages into (npmGlobalRoot in src/profiles/lists.mjs), at the version the scope's npmGlobals item pins.
+// global packages into (npmGlobalRoot in src/list-npm-globals.mjs), at the version the scope's npmGlobals item pins.
 // The package may arrive with this same load, so the copy waits for that item's action (after) and finds
 // the folder again when it runs; a skill the installed package lacks fails that step with its path. A
 // package already here at its pin is judged now: a matching copy is satisfied, a missing skill blocked.

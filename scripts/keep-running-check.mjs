@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { checkKeepRunning } from '../src/profiles/lists.mjs';
+import { checkKeepRunning } from '../src/list-keep-running.mjs';
 
 const { values } = parseArgs({ options: { 'data-root': { type: 'string' } } });
 const root = values['data-root'] ?? process.env.AGENV_DATA_ROOT;

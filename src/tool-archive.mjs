@@ -21,7 +21,9 @@ import { portable, sha256 as sha } from './canonical.mjs';
 import { hashFile } from './download.mjs';
 import { EXIT } from './exit-codes.mjs';
 import { downloadCache } from './lifecycle-apply.mjs';
-import { LISTS, pep503, sourceKey, uvItem } from './profiles/lists.mjs';
+import { sourceKey } from './list-skill-packages.mjs';
+import { pep503, uvItem } from './list-uv-tools.mjs';
+import { LISTS } from './profiles/lists.mjs';
 import { skillFolders } from './skill-archive.mjs';
 import { readArchive } from './unpack.mjs';
 

@@ -4,13 +4,16 @@
 // removes one at a time; and a list save fills whole from the machine (FILLED: each packageLists manager,
 // ghExtensions, vscodeExtensions, windowsSettings, skillLinks.repositories), which save reads only once the manifest names it, so a person starts
 // or stops one whole and never edits its items. Every other key is refused with what keeps it (COVERAGE in
-// src/profiles/lists.mjs). A change is the manifest text with one span inserted or cut (src/json-text.mjs), shown as the
+// src/profiles/sections.mjs). A change is the manifest text with one span inserted or cut (src/json-text.mjs), shown as the
 // lines it changes, and its digest binds the bytes it was planned from, so a manifest changed since the preview
 // writes nothing.
 import path from 'node:path';
 import { digest, sha256 } from '../canonical.mjs';
 import { appendItem, appendMember, at, removeItem, removeMember, spans, style } from '../json-text.mjs';
-import { COVERAGE, LISTS, npmName, npmPin, sourceKey } from './lists.mjs';
+import { npmName, npmPin } from '../list-npm-globals.mjs';
+import { sourceKey } from '../list-skill-packages.mjs';
+import { LISTS } from './lists.mjs';
+import { COVERAGE } from './sections.mjs';
 import { SUPERSEDABLE } from '../superseded.mjs';
 
 export class ListChangeError extends Error {}
@@ -20,7 +23,7 @@ const slashes = (p) => String(p).replaceAll('\\', '/').replace(/\/+$/, '');
 // Per list: the value the manifest stores for an item a person types, the identity two values share when
 // they name one entry, what a preview shows of a stored value, and a refusal for an item the list cannot take.
 export const DECLARED = Object.freeze({
-  // Only the declared packages are tracked (src/profiles/lists.mjs), and save re-pins each to the version npm
+  // Only the declared packages are tracked (src/list-npm-globals.mjs), and save re-pins each to the version npm
   // reports, so an item names the exact version load installs; a name alone never reads back as installed.
   npmGlobals: {
     stored: (item) => item,
@@ -54,7 +57,7 @@ export const DECLARED = Object.freeze({
     matches: (v, item) => sourceKey(v?.source ?? '') === sourceKey(item),
     refuse: (item) => (/\s/.test(item) ? 'a skillPackages source is one address with no spaces: ' + item : null),
   },
-  // A Codex plugin load adds from the marketplace codexPlugins.marketplaces gives an address (src/profiles/lists.mjs).
+  // A Codex plugin load adds from the marketplace codexPlugins.marketplaces gives an address (src/list-codex.mjs).
   'codexPlugins.marketplace': {
     stored: (item) => item,
     id: (v) => String(v),
