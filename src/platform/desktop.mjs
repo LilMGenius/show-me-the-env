@@ -4,10 +4,12 @@ import { run } from '../runtime.mjs';
 import { isOwnHome } from './own-user.mjs';
 
 // Windows PowerShell reads the shell's known folders and shortcuts. Set UTF-8 so paths survive the process boundary.
-export async function windowsPowerShell(env, script, vars = {}) {
+export async function windowsPowerShell(env, script, vars = {}, options = {}) {
   const exe = path.join(env.SystemRoot ?? env.SYSTEMROOT ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const r = await run({ executable: exe, args: ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false; ' + script], env: { ...env, ...vars }, timeoutMs: 60_000 });
-  if (r.status !== 'satisfied') throw new Error('Windows PowerShell ' + (r.timedOut ? 'gave no answer within 60 s' : 'exited ' + (r.exit ?? r.error)) + ': ' + (r.stderr.text || r.stdout.text).trim().slice(-300));
+  const timeoutMs = options.timeoutMs ?? 60_000;
+  const r = await run({ executable: exe, args: ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false; ' + script], env: { ...env, ...vars }, ...options, timeoutMs });
+  if (r.status !== 'satisfied') throw new Error('Windows PowerShell ' + (r.timedOut ? 'gave no answer within ' + timeoutMs / 1000 + ' s' : 'exited ' + (r.exit ?? r.error)) + ': ' + (r.stderr.text || r.stdout.text).trim().slice(-300));
+  if (r.stdout.truncated) throw new Error('Windows PowerShell answered with ' + r.stdout.bytes + ' bytes, more than this step reads');
   return r.stdout.text.trim();
 }
 

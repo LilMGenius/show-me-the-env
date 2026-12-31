@@ -1,13 +1,15 @@
 ---
 name: backup
-description: "Build and verify an offline SMTE bundle containing selected files and, when requested, coding-agent session history for a machine move or reinstall."
+description: "Copy or move whole folders to another drive with FastCopy on Windows, or build and verify an offline SMTE bundle of selected files and coding-agent session history, for a machine move or reinstall."
 ---
 
 # Backup
 
-Start with [route selection and the pack plan](../../references/offline-transfer.md#choose-the-route-before-copying) for the selected home-relative roots. Ask for a physical handoff when the plan shows it is the faster available route and only the user can make it. Inventory requested data outside the home separately. For capturing settings into an environment profile, use the save skill.
+When both drives are attached to one Windows PC, use the [bulk copy or move](../../references/offline-transfer.md#copy-or-move-whole-folders-on-windows). Preview `agenv machine transfer copy <destination> --root <folder>` for each folder that matters, or `move` when the source should be emptied. Go through the newer files it would replace, the folders left out and the entries not read with the person, then repeat the command with the printed `--approve` value. An `incomplete` result is not a backup yet. Report each file it names, and run it again once that file can be read. When FastCopy is missing, show the person its [licence terms](../../references/offline-transfer.md#fastcopy-and-its-licence) before installing it.
 
-Follow [what can be had again](../../references/offline-transfer.md#what-can-be-had-again) for the plan and any manual transfer. Pack the selected files and give the receiver the inventory digest, exclusion counts by reason and any unresolved paths. Keep required Git history separate from ordinary file payloads.
+For a bundle that travels or holds only selected personal files, start with [route selection and the pack plan](../../references/offline-transfer.md#choose-the-route-before-copying) for the selected home-relative roots. Ask for a physical handoff when the plan shows it is the faster available route and only the user can make it. Inventory requested data outside the home separately. For capturing settings into an environment profile, use the save skill.
+
+Both routes leave out [what can be had again](../../references/offline-transfer.md#what-can-be-had-again) and report it by reason. Pack the selected files and give the receiver the inventory digest, exclusion counts by reason and any unresolved paths. Keep required Git history separate from ordinary file payloads.
 
 For session history, inventory the agent stores by their configured paths and native formats. For Codex this covers active and archived JSONL and Zstandard rollouts, plus consistent SQLite backups of state and history. For Claude Code inventory project transcripts, child transcripts, and any legacy store found. For other agents use their store reader. Use the session reader documented by `mw:goal2goal` to verify known IDs. Keep session payloads and database snapshots private and record their format, counts and dates. Run `agenv machine transfer pack-sessions <separate-bundle> --root codex --root claude` with only the stores requested. It selects supported history files and uses a SQLite backup for versioned Codex state and history databases. Verify this bundle with the same `machine transfer verify` command. Codex SQLite snapshots require Node 22.16 or later. For custom store locations and other agents, follow their reader or export procedure and record the resolved roots separately.
 

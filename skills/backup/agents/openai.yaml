@@ -1,5 +1,5 @@
 interface:
   display_name: "Backup Files and Sessions"
-  short_description: "Verify an offline file and session backup"
+  short_description: "Copy folders to a drive or verify an offline backup"
 
-  default_prompt: "Use $backup to pack and verify selected files or session history."
+  default_prompt: "Use $backup to copy whole folders to another drive, or to pack and verify selected files or session history."

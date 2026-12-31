@@ -5,11 +5,14 @@ import { pack, planPack } from '../machines/transfer/pack.mjs';
 import { checkBundle } from '../machines/transfer/restore.mjs';
 import { desktopFolder } from '../platform/desktop.mjs';
 import { UsageError } from './context.mjs';
+import { transferBulk } from './transfer-bulk.mjs';
 import { transferUsage, transferVerbs } from './transfer-usage.mjs';
 
 const byReason = (counts, verb) => Object.entries(counts ?? {}).map(([reason, count]) => count + ' ' + verb + ': ' + reason);
 
-export async function transfer(values, { home, env }, [verb, folder, ...extra]) {
+export async function transfer(values, m, [verb, folder, ...extra]) {
+  const { home, env } = m;
+  const bulk = verb === 'copy' || verb === 'move';
   const command = Object.hasOwn(transferVerbs, verb) ? transferVerbs[verb] : undefined;
   if (!folder || extra.length || !command
     || Object.keys(values).some(k => k !== 'json' && !command.options.includes(k))
@@ -19,6 +22,7 @@ export async function transfer(values, { home, env }, [verb, folder, ...extra]) 
   const physicalDesktop = command.requiresOut && process.platform === 'win32' ? path.resolve(home, 'Desktop') : undefined;
   let result;
   try {
+    if (bulk) return await transferBulk(verb, values, m, folder);
     if (verb === 'plan') {
       const plan = planPack(home, folder, values.root, { env });
       const lines = [
@@ -38,6 +42,7 @@ export async function transfer(values, { home, env }, [verb, folder, ...extra]) 
       });
   } catch (e) {
     if (e instanceof TransferError) throw new UsageError(e.message, e.exitCode);
+    if (bulk) throw new UsageError('The ' + verb + ' stopped: ' + e.message, EXIT.failure);
     throw new UsageError('Offline transfer failed. Check the source and inventory (' + (e.code ?? 'integrity check') + ').', EXIT.failure);
   }
   const review = (verb === 'restore' && result.missing > 0) || (verb === 'retire' && result.remaining > 0);

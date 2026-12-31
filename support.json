@@ -1416,6 +1416,13 @@
       "captures": []
     },
     {
+      "name": "FastCopy",
+      "category": "Desktop utility",
+      "level": "detect",
+      "what": "runs the bulk copy and move on Windows; its settings are not saved",
+      "captures": []
+    },
+    {
       "name": "OBS Studio",
       "category": "Desktop utility",
       "level": "planned",

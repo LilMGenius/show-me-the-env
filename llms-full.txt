@@ -107,8 +107,8 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 | [`agenv:save`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/save/SKILL.md) | Preview and save this machine's environment. |
 | [`agenv:load`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/load/SKILL.md) | Preview and restore an existing profile. |
 | [`agenv:update`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/update/SKILL.md) | Audit and update installed tools through profile maintenance. |
-| [`agenv:backup`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/backup/SKILL.md) | Verify an offline backup of files and selected session history. |
-| [`agenv:restore`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/restore/SKILL.md) | Restore verified files and session history into their destination layout. |
+| [`agenv:backup`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/backup/SKILL.md) | Copy or move whole folders to another drive, or verify an offline backup of files and selected session history. |
+| [`agenv:restore`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/restore/SKILL.md) | Bring whole folders back from another drive, or restore verified files and session history into their destination layout. |
 | [`agenv:attach`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/attach/SKILL.md) | Attach a spare computer to take jobs, without restoring a profile to it. |
 | [`agenv:patch`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/patch/SKILL.md) | Diagnose and repair [Windows plugin hooks](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md#plugin-hooks-on-windows). |
 | [`agenv:contribute`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/contribute/SKILL.md) | Triage a product gap and draft an issue or pull request for review. |
@@ -164,7 +164,7 @@ These counts describe what the profile can capture, not which platform operation
 | [API and database client](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#api-and-database-client) |  |  |  | 7 |
 | [Browser](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#browser) |  |  | 4 | 6 |
 | [Collaboration](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#collaboration) |  | 2 | 1 | 2 |
-| [Desktop utility](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#desktop-utility) |  |  | 1 | 5 |
+| [Desktop utility](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#desktop-utility) |  |  | 2 | 5 |
 | [Creative tool](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#creative-tool) |  | 1 | 2 | 2 |
 | [Game engine](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md#game-engine) |  |  | 5 | 1 |
 
@@ -669,6 +669,7 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | Wispr Flow | 🗓️ Planned | voice dictation into agents |
 | Superwhisper | 🗓️ Planned | voice dictation, macOS |
 | Mouse Wheel Accelerator | 👀 Detected | installed; settings not saved yet |
+| FastCopy | 👀 Detected | runs the bulk copy and move on Windows; its settings are not saved |
 | OBS Studio | 🗓️ Planned | profiles and scenes; stream keys are secret |
 
 ### Creative tool
@@ -1212,7 +1213,7 @@ Each job is weighed from the lightest rung up, and the verdict names what the ru
 | `agenv machine browser-skill` | Sets up the pinned BrowserSkill CLI, per-user `agenv-bsk-daemon-<hash>` task and store shortcut; checks the daemon and the extension in each configured agent Chrome profile. `--print` shows the steps and runs nothing | shipped |
 | `agenv machine fetch` | Brings a write session's branch home by the full commit id it reported, into `refs/agenv/handback/<12 hex>`; checks out, merges and signs nothing, and keeps nothing when the branch has moved past that id | shipped |
 | `agenv machine detach` | Stops the temporary server, removes the firewall rule it opened with --open-firewall and reads back that both are gone | shipped |
-| `agenv machine transfer` | [Copy, verify and restore selected folders offline](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md) without a profile or a runner | shipped |
+| `agenv machine transfer` | [Copy, verify and restore selected folders offline, or copy and move whole folders between drives on Windows](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md), without a profile or a runner | shipped |
 
 ## Owners
 
@@ -1373,7 +1374,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 Start at the entry point, then follow the implementation, packaging and checks:
 
 - `bin/agenv.mjs` dispatches CLI commands to `src/commands/`. `src/profiles/` owns profile capture, reconciliation, manifest edits, account checks and snapshot publication. `adapters/profile-files.json` owns live path mappings.
-- `src/machines/transfer/` owns the offline bundle format, pack and destination reconciliation. `src/commands/transfer.mjs` maps CLI options and results to that engine. The [offline transfer reference](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md) owns the operator contract. `src/rebuildable.mjs` holds the one list of what a machine can download or build again, which the transfer and `src/ignored/` leave out. No other module names such folders for a backup.
+- `src/machines/transfer/` owns the offline bundle format, pack and destination reconciliation, and the bulk copy and move that run FastCopy on Windows (`bulk.mjs`, `fastcopy.mjs`). `src/commands/transfer.mjs` maps CLI options and results to that engine. The [offline transfer reference](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md) owns the operator contract. `src/rebuildable.mjs` holds the one list of what a machine can download or build again, which the transfer and `src/ignored/` leave out. No other module names such folders for a backup.
 - `adapters/` owns tool discovery and per-tool behavior; `schemas/` validates profile and engine inputs. `ui/` and `desktop/` host the local interface.
 - `skills/<skill>/` is the shared skill tree, with `agenv` as its entry. Register each skill in the Claude manifest and README table; the Codex manifest discovers the same tree. The marketplace name is `show-me-the-env`; the installed plugin ID is `agenv@show-me-the-env`. Keep it distinct from the npm package name `show-me-the-env` and command `agenv`; the [plugin migration record](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/hook-cases/plugin-cache-recovery.md#case-38-the-plugin-moved-to-another-name-and-sessions-opened-under-the-earlier-one-lost-their-hooks) explains why. `src/hooks/` with `hook-dispatch/` owns Windows hook repair, and no folder, plugin, command or task carries another name for it. `src/hooks/window-guard.mjs` refuses a shell command an agent types that would open a console window (a WMI `Create` without `ShowWindow` 0, a `Start-Process` without `-WindowStyle Hidden`, a node one-liner that detaches a child without `windowsHide`), since repository checks never see a command typed by hand; Claude runs it as this plugin's PreToolUse hook, and Codex as a user hook in `~/.codex/hooks.json` that heal writes pointing at a copy under `~/.local/share/show-me-the-env/window-guard/` (`src/hooks/window-guard-install.mjs`), since Codex voids a plugin hook's approval with every release and keeps a user hook's for as long as its declaration is unchanged.
 - `packaging/` owns the distributable payload, `tools/release/` its versioning and publication, `test/` the engine tests and QA cases, and `lab/` fresh-machine verification.

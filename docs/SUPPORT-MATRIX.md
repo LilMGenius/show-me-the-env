@@ -265,6 +265,7 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | Wispr Flow | 🗓️ Planned | voice dictation into agents |
 | Superwhisper | 🗓️ Planned | voice dictation, macOS |
 | Mouse Wheel Accelerator | 👀 Detected | installed; settings not saved yet |
+| FastCopy | 👀 Detected | runs the bulk copy and move on Windows; its settings are not saved |
 | OBS Studio | 🗓️ Planned | profiles and scenes; stream keys are secret |
 
 ### Creative tool

@@ -99,8 +99,8 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 | [`agenv:save`](skills/save/SKILL.md) | Preview and save this machine's environment. |
 | [`agenv:load`](skills/load/SKILL.md) | Preview and restore an existing profile. |
 | [`agenv:update`](skills/update/SKILL.md) | Audit and update installed tools through profile maintenance. |
-| [`agenv:backup`](skills/backup/SKILL.md) | Verify an offline backup of files and selected session history. |
-| [`agenv:restore`](skills/restore/SKILL.md) | Restore verified files and session history into their destination layout. |
+| [`agenv:backup`](skills/backup/SKILL.md) | Copy or move whole folders to another drive, or verify an offline backup of files and selected session history. |
+| [`agenv:restore`](skills/restore/SKILL.md) | Bring whole folders back from another drive, or restore verified files and session history into their destination layout. |
 | [`agenv:attach`](skills/attach/SKILL.md) | Attach a spare computer to take jobs, without restoring a profile to it. |
 | [`agenv:patch`](skills/patch/SKILL.md) | Diagnose and repair [Windows plugin hooks](#plugin-hooks-on-windows). |
 | [`agenv:contribute`](skills/contribute/SKILL.md) | Triage a product gap and draft an issue or pull request for review. |
@@ -156,7 +156,7 @@ These counts describe what the profile can capture, not which platform operation
 | [API and database client](docs/SUPPORT-MATRIX.md#api-and-database-client) |  |  |  | 7 |
 | [Browser](docs/SUPPORT-MATRIX.md#browser) |  |  | 4 | 6 |
 | [Collaboration](docs/SUPPORT-MATRIX.md#collaboration) |  | 2 | 1 | 2 |
-| [Desktop utility](docs/SUPPORT-MATRIX.md#desktop-utility) |  |  | 1 | 5 |
+| [Desktop utility](docs/SUPPORT-MATRIX.md#desktop-utility) |  |  | 2 | 5 |
 | [Creative tool](docs/SUPPORT-MATRIX.md#creative-tool) |  | 1 | 2 | 2 |
 | [Game engine](docs/SUPPORT-MATRIX.md#game-engine) |  |  | 5 | 1 |
 

@@ -1,5 +1,5 @@
 interface:
   display_name: "Restore Files and Sessions"
-  short_description: "Restore verified files and session history"
+  short_description: "Bring folders back or restore a verified bundle"
 
-  default_prompt: "Use $restore to verify the bundle and preview the original destination paths."
+  default_prompt: "Use $restore to bring whole folders back from a drive, or to verify a bundle and preview the original destination paths."
