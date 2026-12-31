@@ -2,14 +2,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRegistry } from '../src/adapters.mjs';
+import { builtinRegistry } from '../src/inventory.mjs';
 import { lifecycleAdapter, notApplicable, route, unsupported, userAction } from '../src/lifecycle.mjs';
 import { brew, winget } from '../src/managers.mjs';
 import { installRoot, updateRoutes } from '../scripts/update-routes.mjs';
 
 const SRC = 'https://example.net/docs';
 const na = notApplicable('fixture', SRC);
-function tool(id, { update, install = unsupported('fixture', SRC), observation }) {
-  return lifecycleAdapter({ id, commands: [id], sources: [SRC], detect: async () => observation, operations: { install, update, configure: na, repair: na, auth: na, service: na, uninstall: na } });
+function tool(id, { update, install = unsupported('fixture', SRC), observation, winget = [], suppliedBy = [] }) {
+  return lifecycleAdapter({ id, packages: { winget }, suppliedBy: { winget: suppliedBy }, commands: [id], sources: [SRC], detect: async () => observation, operations: { install, update, configure: na, repair: na, auth: na, service: na, uninstall: na } });
 }
 const copy = (manager, realPath, version = '1.0.0') => ({ installed: true, route: { manager, realPath, version } });
 const absent = { installed: false, route: null };
@@ -21,7 +22,7 @@ const ROW_KEYS = ['id', 'pin', 'version', 'path', 'owner', 'route', 'package', '
 
 test('a pinned tool is updated by the route whose owner installed its copy, or named with the reason none does', async () => {
   const registry = createRegistry([
-    tool('vendor-tool', { update: [wingetRoute('upgrade', 'Example.Tool')], observation: copy('vendor-installer', 'C:\\Program Files\\Example\\bin\\tool.exe', '2.0.0') }),
+    tool('vendor-tool', { winget: ['Example.Tool'], update: [wingetRoute('upgrade', 'Example.Tool')], observation: copy('vendor-installer', 'C:\\Program Files\\Example\\bin\\tool.exe', '2.0.0') }),
     tool('foreign-tool', { update: [npmRoute], observation: copy('standalone', 'C:\\Profiles\\example\\.tool\\bin\\tool.exe') }),
     tool('npm-tool', { update: [npmRoute], observation: copy('npm', 'C:\\Profiles\\example\\AppData\\Roaming\\npm\\node_modules\\example-tool\\tool.js') }),
     tool('archive-tool', { update: [tableRoute], observation: copy('agenv', 'C:\\Profiles\\example\\.local\\share\\agenv\\tools\\archive-tool\\v1\\tool.exe') }),
@@ -47,11 +48,29 @@ test('a pinned tool is updated by the route whose owner installed its copy, or n
 
 test('every winget package an adapter names carries the folder its detected copy lives in', async () => {
   const registry = createRegistry([
-    tool('install-only', { update: unsupported('fixture', SRC), install: [wingetRoute('install', 'Example.Other')], observation: copy('vendor-installer', 'C:\\Program Files\\Other\\cmd\\other.exe') }),
-    tool('not-here', { update: [wingetRoute('upgrade', 'Example.Gone')], observation: absent }),
+    tool('install-only', { winget: ['Example.Small', 'Example.Small.LTS'], suppliedBy: ['Example.Other'], update: unsupported('fixture', SRC), install: [wingetRoute('install', 'Example.Other')], observation: copy('vendor-installer', 'C:\\Program Files\\Other\\cmd\\other.exe') }),
+    tool('not-here', { winget: ['Example.Gone'], update: [wingetRoute('upgrade', 'Example.Gone')], observation: absent }),
+    tool('npm-only', { winget: ['Example.Elsewhere'], update: [npmRoute], observation: copy('npm', 'C:\\Profiles\\example\\npm\\tool.js') }),
   ]);
   const out = await updateRoutes({ registry, profile: { tools: [] }, ctx: win });
-  assert.deepEqual(out.packages, [{ package: 'Example.Other', source: 'winget', adapter: 'install-only', version: '1.0.0', root: 'C:\\Program Files\\Other' }]);
+  assert.deepEqual(out.packages, ['Example.Other', 'Example.Small', 'Example.Small.LTS'].map((name) => ({ package: name, source: 'winget', adapter: 'install-only', version: '1.0.0', root: 'C:\\Program Files\\Other' })));
+});
+
+// The Winget scope updates the package the declaration names first, so it has to be the one the adapter's own routes install.
+test('the first winget package a shipped adapter declares is the one its winget routes install', async () => {
+  const registry = await builtinRegistry();
+  const checked = [];
+  for (const adapter of registry.ids().map((id) => registry.get(id)).filter((a) => a.lifecycle)) {
+    const observation = copy('vendor-installer', 'C:\\Program Files\\Example\\tool.exe');
+    for (const decl of [...adapter.operations.install, ...adapter.operations.update].filter((d) => d.supported && d.manager === 'winget' && d.os.includes('windows'))) {
+      const [{ run }] = decl.plan(win, { version: '1.2.3' });
+      const twin = createRegistry([lifecycleAdapter({ ...adapter, detect: async () => ({ ...observation, route: { ...observation.route, manager: decl.owner } }) })]);
+      const out = await updateRoutes({ registry: twin, profile: { tools: [{ id: adapter.id, version: '1.2.3' }] }, ctx: win });
+      assert.deepEqual([out.tools[0].package, out.tools[0].source], [run[run.indexOf('--id') + 1], run[run.indexOf('--source') + 1]], adapter.id);
+      checked.push(adapter.id);
+    }
+  }
+  assert.ok(new Set(checked).size > 3, checked.join(', '));
 });
 
 test('a manager that updates in place gets the steps its route plans', async () => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // What the cli-proxy-api adapter says about the service on this machine and does for it, for the
-// PowerShell scripts that maintain, repair and verify it (Invoke-CpaService in common.ps1), so one owner
+// PowerShell scripts that maintain, repair and verify it (Invoke-CpaService in cli-proxy-service.ps1), so one owner
 // decides which program the startup entry runs.
 //   state     who the entry belongs to and what would keep the next sign-in from starting it
 //   repair    set the adapter's own entry right, starting and stopping nothing

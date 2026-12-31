@@ -44,17 +44,9 @@ export function installRoot(realPath, { env = process.env, platform = process.pl
   return p.dirname(full);
 }
 
-// The winget package a route installs, read from the argument array its plan builds (src/managers.mjs).
-function wingetPackage(decl, ctx, version) {
-  let steps;
-  try { steps = decl.plan(ctx, { version: version ?? '0.0.0' }); } catch { return null; }
-  for (const argv of steps.map((s) => s.run ?? [])) {
-    if (argv[0] !== 'winget' || !argv.includes('--id')) continue;
-    const at = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : null);
-    return { package: at('--id'), source: at('--source') ?? 'winget' };
-  }
-  return null;
-}
+// The winget packages an adapter declares (src/lifecycle.mjs), the one its winget routes install first: a package that brings the
+// tool inside a larger program (Git for Windows), then the tool's own. src/managers.mjs installs each from the winget source.
+const wingetIds = (adapter) => [...(adapter.suppliedBy?.winget ?? []), ...(adapter.packages?.winget ?? [])];
 
 const plural = (n, one, many) => (n === 1 ? one : many);
 
@@ -75,8 +67,7 @@ function classify(adapter, observation, ctx) {
     const owners = [...new Set(routes.map((d) => d.owner))];
     return { route: 'none', reason: (owner ?? 'an installer agenv does not recognise') + ' owns this copy, and the ' + adapter.id + ' update ' + plural(routes.length, 'route', 'routes') + ' on ' + where + ' ' + plural(routes.length, 'changes', 'change') + ' only a copy ' + owners.join(' or ') + ' installed' };
   }
-  const pkg = wingetPackage(match, ctx, observation.route?.version);
-  if (pkg) return { route: 'winget', ...pkg };
+  if (match.manager === 'winget') return { route: 'winget', package: wingetIds(adapter)[0], source: 'winget' };
   if (match.manager === 'npm' && owner === 'npm') return { route: 'npm' };
   // The standalone installer's copy updates itself into a new version folder.
   if (match.owner === 'standalone') return { route: 'command', steps: [{ run: [observation.route?.path ?? observation.route?.realPath ?? adapter.commands[0], 'update'], env: null }] };
@@ -89,18 +80,11 @@ function classify(adapter, observation, ctx) {
   return { route: 'none', reason: 'its ' + (match.name ?? match.manager ?? match.owner ?? 'update') + ' route installs a version agenv names (' + match.pin + ' pin), and agenv reads no newer version of ' + adapter.id + ' to name' };
 }
 
-// Every winget package an adapter's install and update routes name on this OS.
-function wingetPackagesOf(adapter, ctx) {
+// Whether winget installs or updates the tool on this OS. A package of any other adapter is no row, since the copy detection finds
+// for it can be another installer's, and its folder then says nothing about what the package replaces.
+function usesWinget(adapter, ctx) {
   const where = osOf(ctx.platform);
-  const found = new Map();
-  for (const op of ['update', 'install']) {
-    for (const d of adapter.operations?.[op] ?? []) {
-      if (!d.supported || d.kind !== 'route' || !d.os.includes(where)) continue;
-      const pkg = wingetPackage(d, ctx);
-      if (pkg) found.set(pkg.package.toLowerCase(), pkg);
-    }
-  }
-  return [...found.values()];
+  return ['update', 'install'].some((op) => (adapter.operations?.[op] ?? []).some((d) => d.supported && d.manager === 'winget' && d.os.includes(where)));
 }
 
 // Every row carries every key, null where it does not apply, so a strict reader needs no guard.
@@ -128,11 +112,10 @@ export async function updateRoutes({ registry, profile, ctx, covered = [] }) {
   for (const id of registry.ids()) {
     const adapter = registry.get(id);
     if (!adapter.lifecycle) continue;
-    const pkgs = wingetPackagesOf(adapter, ctx);
-    if (!pkgs.length) continue;
+    if (!usesWinget(adapter, ctx)) continue;
     const observation = await detect(adapter);
     if (!observation?.installed) continue;
-    for (const pkg of pkgs) packages.push({ ...pkg, adapter: id, version: observation.route?.version ?? null, root: installRoot(observation.route?.realPath, ctx) });
+    for (const name of wingetIds(adapter)) packages.push({ package: name, source: 'winget', adapter: id, version: observation.route?.version ?? null, root: installRoot(observation.route?.realPath, ctx) });
   }
   const npmPackages = [...toolPackages(profile, registry, 'npm')].map(([packageName, tool]) => ({ package: packageName, tool }));
   return { platform: ctx.platform, tools, packages, npmPackages, failures };
