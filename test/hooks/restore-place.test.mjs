@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { watchPass } from '../../src/hooks/heal.mjs';
-import { readySpare, restoreBundles, retainedBundle } from '../../src/hooks/retention.mjs';
+import { readySpare, retainedBundle } from '../../src/hooks/retention.mjs';
+import { restoreBundles } from '../../src/hooks/restore-bundles.mjs';
 
 // On the leader's first update after CASE-48 a restore started at once, yet placing one agenv root
 // took 1.9 to 9.0 s, against 34 to 459 ms on a runner (CASE-49). An agenv version holds about 1,500

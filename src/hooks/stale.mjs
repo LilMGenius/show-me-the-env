@@ -33,7 +33,10 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { toPosix } from './env.mjs';
 import { bridgeEarlierLayouts, readCopyMark, RETIRED_PLUGINS } from './retired.mjs';
 import { hostProcesses, namesRoot } from './processes.mjs';
-import { captureBundles, fillEmptyRoot, forgetBundle, isRetainedRoot, readySpare, restoreBundles, retainedBundle, retiring, retiringBundles, retiringName, stageSpare, verifyBundle } from './retention.mjs';
+import { captureBundles, forgetBundle, isRetainedRoot, readySpare, retainedBundle, retiring, retiringBundles, retiringName, stageSpare } from './retention.mjs';
+import { fillEmptyRoot } from './root-placement.mjs';
+import { restoreBundles } from './restore-bundles.mjs';
+import { verifyBundle } from './bundle-tree.mjs';
 
 // How long skills.json keeps a skill folder no heal has listed since (CASE-37), and how long an earlier release keeps an entry of
 // roots.json, so an installed root's entry is renewed well inside it. A retired root waits for no clock (CASE-51).

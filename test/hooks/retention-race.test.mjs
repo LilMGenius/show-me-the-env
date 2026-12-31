@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { watchPass } from '../../src/hooks/heal.mjs';
-import { fillEmptyRoot, retainedBundle } from '../../src/hooks/retention.mjs';
+import { fillEmptyRoot } from '../../src/hooks/root-placement.mjs';
+import { retainedBundle } from '../../src/hooks/retention.mjs';
 
 test('an interrupted restore leaves a held root eligible for the next scan', (t) => {
   const home = fs.mkdtempSync(join(tmpdir(), 'agenv-hooks-restore-'));
