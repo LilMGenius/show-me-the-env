@@ -1,6 +1,6 @@
 {
   "name": "agenv",
-  "version": "0.147.0",
+  "version": "0.147.1",
   "description": "Adopt a published AI work environment and keep it current, and back up your own, from a plan you approve first.",
   "keywords": [
     "claude",

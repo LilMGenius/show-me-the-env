@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.147.1",
+      "tag": "v0.147.1",
+      "at": "2026-12-31T22:03:39+09:00",
+      "through": "adb7602043d6c6aa4602c9f6a5874abc40728344",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a missing task was named inside PowerShell's error frame",
+          "breaking": false,
+          "sha": "adb7602043d6c6aa4602c9f6a5874abc40728344"
+        }
+      ]
+    },
+    {
       "version": "0.147.0",
       "tag": "v0.147.0",
       "at": "2026-12-31T21:30:25+09:00",

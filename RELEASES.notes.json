@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.147.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a missing task was named inside PowerShell's error frame",
+          "breaking": false,
+          "bullets": [
+            "A terminal that takes colours made pwsh colour its answer, so load printed the frame, the line number and broken characters around the one sentence a person needs"
+          ]
+        }
+      ]
+    },
     "0.147.0": {
       "commits": [
         {
