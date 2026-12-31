@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { checkLines, restartLines } from '../load-check.mjs';
 import { signingAgent } from '../profiles/files.mjs';
-import { skillReceipt } from '../scope.mjs';
+import { skillReceipt } from '../skill-copies.mjs';
 import { archiveFor, describeArchive, listArchiveFor, unusedLines } from '../tool-archive.mjs';
 import { targetOf } from './load-plan.mjs';
 

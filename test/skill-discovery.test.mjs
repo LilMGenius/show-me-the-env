@@ -312,7 +312,8 @@ test("a scope's skill set names the folder that serves a discovered repository a
   checkout(w.desktop, 'kit', { origin: github('example-person', 'kit'), skills: ['kit-skill'] });
   const dev = checkout(w.desktop, 'kit-dev', { origin: github('example-person', 'kit'), skills: ['kit-skill', 'kit-extra'] });
   const log = path.join(w.root, 'gh.log');
-  const { checkScope, planSkills } = await import('../src/scope.mjs');
+  const { checkScope } = await import('../src/scope.mjs');
+  const { planSkills } = await import('../src/skill-copies.mjs');
   const profile = { skillLinks: { discover: { roots, owners: ['example-person'], prefer: { kit: 'kit-dev' } } } };
   const ctx = { home: w.home, platform: process.platform, env: { ...w.env, FAKE_GH_FAIL: '1', FAKE_GH_LOG: log } };
   const scope = { file: 'scopes/image.json', tools: [], skills: { 'kit-dev': ['kit-skill'] }, files: [], lists: {} };
@@ -358,7 +359,8 @@ test("a scope's skill set reaches every skill its repository ships, its exported
   const w = discoveryWorld(t);
   const both = checkout(w.desktop, 'both-kit', { origin: github('ExampleOrg', 'both-kit'), skills: ['both-root'], plugins: [{ at: 'plugins/extra', skills: ['both-extra'] }] });
   const flow = checkout(w.desktop, 'flow-kit', { origin: github('ExampleOrg', 'flow-kit'), plugins: [{ at: 'plugins/flow-kit', skills: ['flow-run'] }] });
-  const { checkScope, planSkills } = await import('../src/scope.mjs');
+  const { checkScope } = await import('../src/scope.mjs');
+  const { planSkills } = await import('../src/skill-copies.mjs');
   const profile = { skillLinks: { discover: { roots, owners: ['ExampleOrg'] } } };
   const ctx = { home: w.home, platform: process.platform, env: { ...w.env, FAKE_GH_FAIL: '1' } };
   const scope = { file: 'scopes/image.json', tools: [], skills: { 'both-kit': ['both-root', 'both-extra'], 'flow-kit': ['flow-run'] }, files: [], lists: {} };

@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRegistry } from '../src/adapters.mjs';
@@ -98,6 +98,11 @@ test('a skill package given its folders as a .tar.gz installs them with no npx a
   // A copy an earlier install left is replaced whole.
   mkdirSync(path.join(w.skills, 'brush'), { recursive: true });
   writeFileSync(path.join(w.skills, 'brush', 'stale.md'), 'left by an earlier install\n');
+  // A link an earlier skill-link run left is replaced, and the checkout it points at keeps its files.
+  const linked = path.join(w.root, 'checkout', 'easel');
+  mkdirSync(linked, { recursive: true });
+  writeFileSync(path.join(linked, 'SKILL.md'), 'the checkout copy\n');
+  symlinkSync(linked, path.join(w.skills, 'easel'), 'junction');
   const applied = await w.agenv(valuesOf(preview.next));
   assert.equal(applied.exitCode, 0, applied.lines.join('\n'));
   assert.deepEqual(applied.results.map((r) => r.status), ['changed']);
@@ -105,6 +110,8 @@ test('a skill package given its folders as a .tar.gz installs them with no npx a
   assert.deepEqual(w.requests, [], 'no request left the machine');
   for (const name of ['brush', 'easel']) assert.deepEqual(tree(path.join(w.skills, name)), inFolder(FOLDERS, name), name + ' byte for byte');
   assert.deepEqual(readdirSync(w.skills).sort(), ['brush', 'easel']);
+  assert.equal(lstatSync(path.join(w.skills, 'easel')).isSymbolicLink(), false);
+  assert.equal(readFileSync(path.join(linked, 'SKILL.md'), 'utf8'), 'the checkout copy\n');
   assert.deepEqual(JSON.parse(JSON.stringify(applied)).plan.actions.map((a) => a.archive), [{ file: archive, sha256: sha(bytes), skills }]);
   const again = await w.agenv();
   assert.deepEqual([again.exitCode, again.plan.actions.length], [0, 0], 'the source is in the skills lock now: ' + again.lines.join('\n'));

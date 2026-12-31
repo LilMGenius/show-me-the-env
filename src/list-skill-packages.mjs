@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { item, manager, norm, readJson } from './list-program.mjs';
+import { installSkillArchive } from './skill-archive.mjs';
 
 export const sourceKey = (s) => norm(String(s).replace(/\.git$/i, '').replace(/\/+$/, ''));
 
@@ -16,11 +17,7 @@ function skillArgv(profile, source) {
 // (--tool-archive skills:<source>=<file>, entry.archive) is installed from that file instead, with no npx
 // and no request (src/skill-archive.mjs).
 const skillsCli = manager('skills', (e) => e.argv, { owner: 'node', resource: (id) => 'config:skills/' + sourceKey(id) });
-async function addSkillPackage(ctx, entry) {
-  if (!entry.archive) return skillsCli.apply(ctx, entry);
-  const { installSkillArchive } = await import('./skill-archive.mjs');
-  return installSkillArchive(ctx, entry);
-}
+const addSkillPackage = (ctx, entry) => (entry.archive ? installSkillArchive(ctx, entry) : skillsCli.apply(ctx, entry));
 
 export const skillPackagesList = {
   key: 'skillPackages',

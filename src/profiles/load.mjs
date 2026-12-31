@@ -21,7 +21,7 @@ import { neverSaved } from './save-policy.mjs';
 import { fileDigest, ownedWrite } from '../rollback.mjs';
 import { dayIn } from '../profile-tags.mjs';
 import { CLAUDE_SETTINGS, retireKey, withoutRetiredPlugins } from '../retired-plugins.mjs';
-import { skillCopiesAdapter, skillKey } from '../scope.mjs';
+import { skillCopiesAdapter, skillKey } from '../skill-copies.mjs';
 
 export class LoadError extends Error {
   constructor(code, message) { super(message); this.code = code; this.exitCode = 2; }
@@ -147,7 +147,7 @@ function wanted({ dataRoot, profile, home, platform, includeSecrets, runner, ski
 // that owns the list (npm with node, claude with claude-code).
 // launchers is what planDesktopLaunchers (src/desktop-launchers.mjs) found the Desktop lacks of the
 // product's desktop launchers, each judged against the Desktop entry and the product file as found.
-// skills and scope come only with a load scope: skills is what planSkills (src/scope.mjs) found of the
+// skills and scope come only with a load scope: skills is what planSkills (src/skill-copies.mjs) found of the
 // skills it names, and scope ({ name, sha256 }) goes into the plan, so its digest names the scope.
 // leftOut holds the tools whose install this load defers (src/load-selection.mjs): their settings files
 // keep the drift check.

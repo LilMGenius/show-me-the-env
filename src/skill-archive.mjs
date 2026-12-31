@@ -2,14 +2,14 @@
 // skills:<source>=<file>, src/tool-archive.mjs), for a machine that cannot reach the source the skills CLI
 // clones: the folders that CLI would write for the source into the global skills folder, as a .tar.gz or
 // .zip whose top level holds them, each with SKILL.md. They are written to <home>/.agents/skills as a
-// scoped skill copy is (src/scope.mjs): staged beside the folder, checked against the folder sha256 the plan
+// scoped skill copy is (src/skill-copies.mjs): staged beside the folder, checked against the folder sha256 the plan
 // holds and renamed into place over what was there, as the skills CLI overwrites it. The source then joins
 // the skills lock that list reads to tell the package is there, so neither npx nor the network is used.
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { sha256 } from './canonical.mjs';
-import { digestOf, folderDigest } from './scope.mjs';
+import { digestOf, folderDigest, removeLink } from './skill-folder.mjs';
 import { readArchive } from './unpack.mjs';
 
 const FOLDER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -46,8 +46,8 @@ export function skillFolders(bytes) {
 function clear(target) {
   let st;
   try { st = lstatSync(target); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
-  if (!st.isSymbolicLink()) { rmSync(target, { recursive: true, force: true }); return; }
-  try { rmSync(target); } catch (e) { if (['EISDIR', 'EPERM', 'ERR_FS_EISDIR'].includes(e.code)) rmdirSync(target); else throw e; }
+  if (st.isSymbolicLink()) removeLink(target);
+  else rmSync(target, { recursive: true, force: true });
 }
 
 // The source as the skills lock records it, under each folder's name, replacing what an earlier install
