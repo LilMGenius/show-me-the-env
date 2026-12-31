@@ -2,6 +2,49 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.148.0",
+      "tag": "v0.148.0",
+      "at": "2026-12-31T22:11:01+09:00",
+      "through": "7a80275fed54d0c4960bd81f7aa87b98853cfaa7",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "secret",
+          "subject": "a valid passphrase could miss the keyboard warning",
+          "breaking": false,
+          "sha": "7a80275fed54d0c4960bd81f7aa87b98853cfaa7"
+        },
+        {
+          "type": "fix",
+          "scope": "secret",
+          "subject": "an input error could repeat part of the passphrase",
+          "breaking": false,
+          "sha": "eaeabbc520440dd90795624276bae5bd337d40bb"
+        },
+        {
+          "type": "fix",
+          "scope": "secret",
+          "subject": "a custom state root let locked records into a profile",
+          "breaking": false,
+          "sha": "30f864b27d9bcd8ea2cfa0b9085c99eb7eb11027"
+        },
+        {
+          "type": "fix",
+          "scope": "secret",
+          "subject": "a store could repeat the password in an error",
+          "breaking": false,
+          "sha": "5c819073607dbf1e25d2cfec232cf8df124aba13"
+        },
+        {
+          "type": "feat",
+          "scope": "secret",
+          "subject": "passwords for automation were typed again every restart",
+          "breaking": false,
+          "sha": "260909641ab1d2fd67ac9d679acb1c6b9c9751ee"
+        }
+      ]
+    },
+    {
       "version": "0.147.1",
       "tag": "v0.147.1",
       "at": "2026-12-31T22:03:39+09:00",

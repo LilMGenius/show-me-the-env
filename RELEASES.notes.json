@@ -1,6 +1,136 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.148.0": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "secret",
+          "subject": "a valid passphrase could miss the keyboard warning",
+          "breaking": false,
+          "bullets": [
+            "Give the macOS and Linux dialogs a chance to warn after submitting characters outside ASCII",
+            "Leave the verified Windows entry alone because the box already warned during input",
+            "Test the decision with a valid signature and document when each dialog warns"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "secret",
+          "subject": "an input error could repeat part of the passphrase",
+          "breaking": false,
+          "bullets": [
+            "Keep raw window and gpg diagnostics out of errors and the next window's arguments",
+            "Refuse a second line or a null byte before gpg can accept only the first part",
+            "Cover both failures with invented input and a diagnostic that repeats a fragment"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "secret",
+          "subject": "an example home failed the repository path check",
+          "breaking": false,
+          "bullets": [
+            "Exercise both separators with relative profile roots and no account name"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "secret",
+          "subject": "a keyring unlock request did not prove it opened",
+          "breaking": false,
+          "bullets": [
+            "Record that the headless session still reported a locked login collection and that a fresh agent signed on an unlocked bus",
+            "Name the Linux secret tests and the remaining graphical sign-in check"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "test discovery ran the watcher probe without its fixture",
+          "breaking": false,
+          "bullets": [
+            "Leave the standalone helper idle when node --test finds it without the disposable home",
+            "The hook suite still invokes the probe with its own home"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "secret",
+          "subject": "the Linux window check included zenity option syntax",
+          "breaking": false,
+          "bullets": [
+            "Read the value of --text like zenity does before comparing the refusal with the prompt",
+            "The same signing test now passes in a disposable Ubuntu session"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "secret",
+          "subject": "a custom state root let locked records into a profile",
+          "breaking": false,
+          "bullets": [
+            "Recognize the digest file under secrets even outside the default state directory, including the file being written",
+            "Cover an explicit key material mapping and keep unrelated files eligible"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "secret",
+          "subject": "a store could repeat the password in an error",
+          "breaking": false,
+          "bullets": [
+            "Report a known diagnosis or the exit code instead of copying store output",
+            "Make each store echo the input on failure and check what reaches the user"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "secret",
+          "subject": "automatic test discovery ran the window helper alone",
+          "breaking": false,
+          "bullets": [
+            "Stop before accessing the desktop when node --test supplies no result file",
+            "The private desktop check still runs before any window can open"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "secret",
+          "subject": "the Linux row said nothing had run on a real system",
+          "breaking": false,
+          "bullets": [
+            "The row now names what ran on Ubuntu 24.04: a real Secret Service, the zenity window, the signing key and the registration of the unit",
+            "It says that the unit did not open the key after the one restart tried and that the cause is unknown"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "secret",
+          "subject": "passwords for automation were typed again every restart",
+          "breaking": false,
+          "bullets": [
+            "Agenv secret set asks a person once in a window and keeps the value in the store the system locks to the account: Windows data protection, the macOS keychain or the Linux Secret Service; a computer without its store keeps nothing and says what is missing",
+            "The window states who asks, whose password it is, why and where it is kept, and none opens when the caller leaves one of the first three out; it names letters outside ASCII while they are typed, returns with the reason after a refused entry and closes when its agenv ends",
+            "Agenv secret run hands a value to a program on standard input, alone or inside the JSON it reads, and takes it out of what the program prints; no argument, variable, record or message carries it",
+            "The signing key is tried with gpg --dry-run --passwd before it signs, since an agent that holds the key signs whatever passphrase comes with the request",
+            "Agenv secret unlock opens the key with nobody typing and install-unlock runs it at each sign-in, through the hidden launcher the keepRunning tasks use on Windows, a systemd user unit on Linux and a launchd agent on macOS",
+            "Agenv save refuses the locked records and fills the sealedSecrets list with their names, so load on another computer asks a person for each one it lacks",
+            "The macOS route follows zalando/go-keyring (MIT) and the DPAPI files follow Git Credential Manager (MIT); docs/SECRETS.md says what was taken, what was left out and what ran on which system"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "signing",
+          "subject": "the gpg lookup had only met a fake Git for Windows",
+          "breaking": false,
+          "bullets": [
+            "The lookup now also runs against the Git installed here, with no gpg.program set and no gpg on PATH, and takes the gpg that Git ships",
+            "A program git names in gpg.program still comes first"
+          ]
+        }
+      ]
+    },
     "0.147.1": {
       "commits": [
         {
