@@ -187,6 +187,7 @@ const npm = route({
 export const adapters = [
   lifecycleAdapter({
     id: 'codex',
+    packages: { winget: ['OpenAI.Codex'] },
     commands: ['codex'],
     parseVersion,
     detect,

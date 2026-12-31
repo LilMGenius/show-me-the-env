@@ -87,6 +87,8 @@ const ocx = (args, { allowFailure = false } = {}) => ({ run: ['ocx', ...args], a
 export const adapters = [
   lifecycleAdapter({
     id: 'opencodex',
+    // The desktop app ships ocx.exe and puts its folder on PATH.
+    suppliedBy: { winget: ['lidge-jun.OpenCodex'] },
     surface: 'service',
     commands: ['ocx'],
     detect,

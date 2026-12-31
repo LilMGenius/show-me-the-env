@@ -104,13 +104,17 @@ const asList = (decl) => (Array.isArray(decl) ? decl : [decl]);
 
 // satisfies(version, pin) says whether an installed version meets a profile's pin, for a tool whose installer takes no
 // version (WSL); every other tool matches its pin.
-export function lifecycleAdapter({ id, detect, commands, versionArgs = ['--version'], parseVersion = null, operations, sources, capabilities = [], surface = 'cli', exclusive = [], defaultVersion = null, satisfies = versionMatches }) {
+// packages names the packages that are this same program, by manager (npm, winget), whichever route agenv takes; an npm
+// route's own package joins by itself. An edition made to run beside it (a preview, another major version) is not one.
+// suppliedBy names the ones that bring this program inside a larger one. src/package-owners.mjs reads both.
+export function lifecycleAdapter({ packages = {}, suppliedBy = {}, id, detect, commands, versionArgs = ['--version'], parseVersion = null, operations, sources, capabilities = [], surface = 'cli', exclusive = [], defaultVersion = null, satisfies = versionMatches }) {
   for (const op of OPERATIONS) if (op !== 'detect' && !operations[op]) throw new Error(id + ' leaves ' + op + ' undeclared; declare a route or unsupported');
   for (const op of Object.keys(operations)) if (!OPERATIONS.includes(op) || op === 'detect') throw new Error(id + ' declares unknown operation ' + op);
   if (!Array.isArray(commands) || !commands.length) throw new Error(id + ' names no command a fresh launch must find');
   const ops = Object.fromEntries(Object.entries(operations).map(([k, v]) => [k, Object.freeze(asList(v))]));
   const base = defineAdapter({ id, detect, capabilities });
-  return Object.freeze({ ...base, lifecycle: true, commands: [...commands], versionArgs: [...versionArgs], parseVersion, surface, sources: [...sources], operations: Object.freeze(ops), exclusive: [...exclusive], defaultVersion, satisfies });
+  const npm = Object.values(ops).flat().map((d) => d.npmPackage).filter(Boolean);
+  return Object.freeze({ ...base, packages: { winget: packages.winget ?? [], npm: [...new Set([...(packages.npm ?? []), ...npm])] }, suppliedBy, lifecycle: true, commands: [...commands], versionArgs: [...versionArgs], parseVersion, surface, sources: [...sources], operations: Object.freeze(ops), exclusive: [...exclusive], defaultVersion, satisfies });
 }
 
 // The declaration that applies on this OS: the first route naming it, else the reason none does.
@@ -130,6 +134,14 @@ export function declarationFor(adapter, operation, platform) {
 export function versionMatches(version, pin) {
   if (!version || !pin) return false;
   return version === pin || version.startsWith(pin + '.') || version.startsWith(pin + '-');
+}
+
+// Whether dotted numeric version a is newer than b, field by field; a version with any other field never counts as newer.
+export function newerVersion(a, b) {
+  const x = String(a).split('.'), y = String(b).split('.');
+  if (![...x, ...y].every((f) => /^\d+$/.test(f))) return false;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = Number(x[i] ?? 0) - Number(y[i] ?? 0); if (d) return d > 0; }
+  return false;
 }
 
 // What an operation would do on this platform, without doing it or reading anything.
@@ -526,9 +538,10 @@ export async function planTools({ registry, profile, inventory, ctx, scope = nul
       return entry;
     }
     // A prerequisite present at any version satisfies the tool that needs it; only a version the
-    // profile itself pins turns a present copy into an update.
+    // profile itself pins turns a present copy into an update, and only upward: whichever installer keeps the copy
+    // current may have taken it past the pin, which the next save moves (docs/LISTS.md, What a pin means).
     if (!seen?.installed) entry.operation = 'install';
-    else if (pins.has(id) && version && !adapter.satisfies(seen.route?.version, version)) entry.operation = 'update';
+    else if (pins.has(id) && version && !adapter.satisfies(seen.route?.version, version) && !newerVersion(seen.route?.version, version)) entry.operation = 'update';
     if (!entry.operation && seen?.installIssue && (!scope || scope.has(id))) {
       entry.operation = 'repair';
       entry.version = seen.route.version;

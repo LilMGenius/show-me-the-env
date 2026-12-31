@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { whichAll } from '../adapters.mjs';
 import { sha256 } from '../canonical.mjs';
-import { builtinRegistry, inspect } from '../inventory.mjs';
+import { builtinRegistry, inspect, toolEnv } from '../inventory.mjs';
 import { pinConflicts, readLists, toolOwnedPackages } from '../profiles/lists.mjs';
 import { profileDocuments, signingAgent } from '../profiles/files.mjs';
 import { expandTokens, run } from '../runtime.mjs';
@@ -105,14 +105,15 @@ export async function save(values, m) {
   }
 }
 
-// The version each pinned tool runs here, read the way doctor reads it: only a tool whose binary ran
-// and reported a version counts, so one installed but not run keeps its pin.
+// The version each pinned tool has here, read the way doctor reads it, on the PATH a new terminal gets. An app
+// whose version is read from its own files or package record counts as well as one that ran and said it; one that
+// was started and failed keeps its pin.
 async function runningVersions(profile, m, registry) {
   const ids = (profile.tools ?? []).filter((t) => t.version).map((t) => t.id);
   if (!ids.length) return {};
   const known = ids.filter((id) => registry.get(id));
-  const inventory = await inspect({ registry, select: known, ctx: { env: m.env, platform: m.platform, home: m.home } });
-  return Object.fromEntries(inventory.tools.filter((t) => t.installed && t.executable === true && t.route?.version).map((t) => [t.id, t.route.version]));
+  const inventory = await inspect({ registry, select: known, ctx: { ...m.ctx, env: await toolEnv(m), platform: m.platform, arch: m.arch, home: m.home } });
+  return Object.fromEntries(inventory.tools.filter((t) => t.installed && t.executable !== false && t.route?.version).map((t) => [t.id, t.route.version]));
 }
 
 // Two kinds of secret a live file cannot carry. held names records the person keeps in the data

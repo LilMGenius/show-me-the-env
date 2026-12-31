@@ -1,6 +1,6 @@
 # Profile lists
 
-A profile manifest's lists name what a load installs or sets one item at a time: npm and uv packages, PATH folders, skill sources, plugins, extensions. [`src/profiles/lists.mjs`](../src/profiles/lists.mjs) holds one reader and one installer per list, and its `COVERAGE` says for every top-level section what save and load do with it. This page owns who writes each list, the `agenv lists` command, what an approval covers, how each package list spells its items, the Windows settings, the repositories skills come from, the plugins load never installs, the items their makers replaced, and how load adds a Codex plugin from a marketplace; the [contract](CONTRACT.md#snapshot-boundary) points here.
+A profile manifest's lists name what a load installs or sets one item at a time: npm and uv packages, PATH folders, skill sources, plugins, extensions. [`src/profiles/lists.mjs`](../src/profiles/lists.mjs) holds one reader and one installer per list, and its `COVERAGE` says for every top-level section what save and load do with it. This page owns who writes each list, the `agenv lists` command, what an approval covers, how each package list spells its items, the Windows settings, the repositories skills come from, the plugins load never installs, the items their makers replaced, which of two declarations installs a program, what a tool's pin means, and how load adds a Codex plugin from a marketplace; the [contract](CONTRACT.md#snapshot-boundary) points here.
 
 ## Who writes a list
 
@@ -93,6 +93,26 @@ Load plans one change for each recorded repository with no checkout under any ro
 ## Chrome extensions
 
 Set `chromeExtensions.account` in a private profile to select the same Chrome account on save and load even if the profile display name changes. It matches the signed-in email address without regard to case. An explicit account must match exactly one profile, and the address is omitted from plan output. With no account specified, save reads the profile named by `chromeExtensions.profile`. Load prefers the same name and can use one signed-in profile when that name is absent. Duplicate matches, no eligible profile and missing preferences leave the list unread. Extensions match by store ID and missing extensions have store links in the plan.
+
+## One program, one install
+
+A profile can name one program twice, as a pinned entry of `tools` and as a winget package that save read from the machine. Each [adapter](../adapters/) declares the packages that are its program (`packages`) and the ones that bring it inside a larger one (`suppliedBy`), and [`src/package-owners.mjs`](../src/package-owners.mjs) settles which declaration installs it:
+
+| On the new machine | What load does |
+| --- | --- |
+| The program is already here, from any installer | The missing winget package is left out after `left out:`, with the tool that is the same program. |
+| agenv can install the pinned version | The tool installs it, and the package is left out. |
+| agenv cannot install the pinned version, or only a person can | winget installs the package, and the tool is not planned. |
+| The package brings the program with more (`Git.Git` with gpg, the `lidge-jun.OpenCodex` app with `ocx`) | winget installs the package, and the tool is not planned. The tool's settings follow in the next load. |
+| Another tool of the same load waits for the program | Both stay, since packages are installed after every tool. |
+
+An edition made to run beside the program, such as `Microsoft.VisualStudioCode.Insiders` or `OpenJS.NodeJS.22`, is not declared and is installed as listed. Save keeps the package in its list either way, because the next machine may need it. A pinned tool's npm package stays out of `npmGlobals` altogether ([`test/package-owners.test.mjs`](../test/package-owners.test.mjs)).
+
+## What a pin means
+
+A pin under `tools` is the version load installs where the program is missing, and the lowest version it accepts where the program is here. A newer copy meets the pin, whichever installer keeps it current, and load never plans a step to a lower version. An older copy is updated when the installer that owns it is the one agenv's route uses. Otherwise the change is blocked and names that installer.
+
+Save moves each pin forward to the version this machine has and never back. The version comes from the program itself, or from its package record or files for an app agenv does not start. Load and save look programs up on the PATH a new terminal gets, so a shell opened before an install does not hide it.
 
 ## Superseded items
 

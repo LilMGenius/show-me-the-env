@@ -163,7 +163,9 @@ export async function launchCommand(file, args, ctx = {}) {
 
 // launcher(file, args, ctx) lets an adapter start a launcher file it knows better than the generic
 // rules (VS Code's code.cmd runs Code.exe as Node); it returns { executable, args, env } or null.
-export function commandAdapter({ id, commands, versionArgs = ['--version'], versionPattern = /(\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]+)?)/, parseVersion = null, launcher = null, capabilities = [], timeoutMs = 15_000 }) {
+// storeAlias says a Windows Store package may hold the command, whose alias refuses every read and still starts, so
+// only its architecture stays unknown.
+export function commandAdapter({ storeAlias = false, id, commands, versionArgs = ['--version'], versionPattern = /(\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]+)?)/, parseVersion = null, launcher = null, capabilities = [], timeoutMs = 15_000 }) {
   return defineAdapter({
     id,
     capabilities,
@@ -195,9 +197,11 @@ export function commandAdapter({ id, commands, versionArgs = ['--version'], vers
         await fs.access(route.realPath, ctx.platform === 'win32' ? constants.R_OK : constants.X_OK);
         route.architecture = architectureOf(await readHeader(route.realPath));
       } catch (e) {
-        observation.executable = false;
-        observation.ambiguities.push({ kind: 'inaccessible', detail: e.code ?? e.message });
-        return observation;
+        if (!(storeAlias && route.manager === 'msix' && e.code === 'EACCES')) {
+          observation.executable = false;
+          observation.ambiguities.push({ kind: 'inaccessible', detail: e.code ?? e.message });
+          return observation;
+        }
       }
       const launch = (launcher && (await launcher(route.realPath, versionArgs, { ...ctx, env }))) || (await launchCommand(route.realPath, versionArgs, { ...ctx, env }));
       if (launch.ambiguity) { observation.ambiguities.push(launch.ambiguity); return observation; }

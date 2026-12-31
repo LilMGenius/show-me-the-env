@@ -45,6 +45,7 @@ const winRoute = (verb) => route({ os: ['windows'], absentReason: 'Windows Termi
 export const adapters = [
   lifecycleAdapter({
     id: 'windows-terminal',
+    packages: { winget: [PACKAGE] },
     surface: 'app',
     commands: ['wt'],
     detect,

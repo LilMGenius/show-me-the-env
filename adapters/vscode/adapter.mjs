@@ -131,6 +131,7 @@ const command = route({ os: ['windows', 'macos', 'linux'], requires: ['vscode'],
 export const adapters = [
   lifecycleAdapter({
     id: 'vscode',
+    packages: { winget: ['Microsoft.VisualStudioCode'] },
     commands: ['code'],
     surface: 'app',
     detect: detectApp,

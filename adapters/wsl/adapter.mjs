@@ -65,6 +65,7 @@ const elevated = (step, args) => route({
 export const adapters = [
   lifecycleAdapter({
     id: 'wsl',
+    packages: { winget: ['Microsoft.WSL'] },
     surface: 'environment',
     commands: ['wsl'],
     detect,

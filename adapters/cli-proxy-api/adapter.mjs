@@ -386,6 +386,7 @@ const ownedPlatforms = ['windows', 'macos', 'linux'];
 
 export const adapter = lifecycleAdapter({
   id: ID,
+  packages: { winget: ['LuisPater.CLIProxyAPI'] },
   surface: 'service',
   commands: ['cli-proxy-api'],
   sources: Object.values(SOURCES),

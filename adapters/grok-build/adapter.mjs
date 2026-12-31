@@ -50,6 +50,7 @@ const ALL = ['windows', 'macos', 'linux'];
 export const adapters = [
   lifecycleAdapter({
     id: 'grok-build',
+    packages: { winget: ['xAI.GrokBuild'] },
     commands: ['grok'],
     parseVersion,
     detect,

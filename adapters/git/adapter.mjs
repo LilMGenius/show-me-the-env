@@ -50,6 +50,9 @@ const linux = (upgrade) => route({ os: ['linux'], manager: 'apt-get', managerHin
 export const adapters = [
   lifecycleAdapter({
     id: 'git',
+    packages: { winget: ['Git.MinGit'] },
+    // Git for Windows brings gpg and Git Bash too, which agenv's own MinGit lacks.
+    suppliedBy: { winget: ['Git.Git'] },
     commands: ['git'],
     parseVersion,
     detect: commandAdapter({ id: 'git', commands: ['git'], parseVersion }).detect,

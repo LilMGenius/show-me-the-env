@@ -15,6 +15,7 @@ import path from 'node:path';
 import { digest, sha256 } from '../canonical.mjs';
 import { collectRecords } from '../collect.mjs';
 import { TEXT_EXTENSIONS, toPortable } from '../portable.mjs';
+import { newerVersion } from '../lifecycle.mjs';
 import { pickPaths, profileLivePath, signingAgent, stripPaths } from './files.mjs';
 import { CODEX_CONFIG, CODEX_HOOKS, codexSettings } from './codex.mjs';
 import { CPA_CONFIG, cpaOutputCapViolations } from './cpa-output-cap.mjs';
@@ -154,14 +155,6 @@ async function withRecords(prepared) {
   return preview(prepared);
 }
 
-// Dotted numeric versions compare field by field; a version with any other field never counts as newer.
-function newer(a, b) {
-  const x = a.split('.'), y = b.split('.');
-  if (![...x, ...y].every((f) => /^\d+$/.test(f))) return false;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = Number(x[i] ?? 0) - Number(y[i] ?? 0); if (d) return d > 0; }
-  return false;
-}
-
 function currentManifest(dataRoot) {
   return JSON.parse(readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8'));
 }
@@ -211,11 +204,11 @@ export function preview(prepared) {
   }
   // A tool pin is the version load installs, so a pinned tool this machine runs at a newer version
   // moves its pin there. A tool not pinned here, not seen running, or seen at an older version keeps
-  // its pin: a shell started before an update still resolves the old binary on its inherited PATH.
+  // its pin, the lowest version a load accepts (docs/LISTS.md, What a pin means).
   const pinChanges = [];
   for (const t of manifest.tools ?? []) {
     const to = prepared.pins?.[t.id];
-    if (t.version && to && newer(to, t.version)) pinChanges.push({ id: t.id, from: t.version, to });
+    if (t.version && to && newerVersion(to, t.version)) pinChanges.push({ id: t.id, from: t.version, to });
   }
   const blocked = prepared.conflicts.length + prepared.refused.length + prepared.failures.length > 0;
   const body = { changes: changes.sort((a, b) => a.path.localeCompare(b.path)), listChanges, ...(pinChanges.length ? { pinChanges } : {}), authRequirements: prepared.authRequirements, blocked };

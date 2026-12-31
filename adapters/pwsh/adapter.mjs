@@ -22,8 +22,9 @@ const linux = unsupported('Microsoft installs PowerShell on Linux from its own p
 export const adapters = [
   lifecycleAdapter({
     id: 'pwsh',
+    packages: { winget: ['Microsoft.PowerShell'] },
     commands: ['pwsh'],
-    detect: commandAdapter({ id: 'pwsh', commands: ['pwsh'] }).detect,
+    detect: commandAdapter({ id: 'pwsh', commands: ['pwsh'], storeAlias: true }).detect,
     sources: SOURCES,
     defaultVersion: null,
     operations: {

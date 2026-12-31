@@ -43,6 +43,7 @@ const upgrade = route({ os: ['windows'], name: 'winget Amazon.Kiro', manager: 'w
 export const adapters = [
   lifecycleAdapter({
     id: 'kiro',
+    packages: { winget: ['Amazon.Kiro'] },
     surface: 'app',
     commands: ['kiro'],
     detect,

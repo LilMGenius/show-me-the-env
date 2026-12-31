@@ -186,11 +186,11 @@ test('a scoped node, codex and opencodex are agenv\'s own copies at the pins, be
 });
 
 test('a vendor codex at another version is left as found, and the own copy is planned the same way', async (t) => {
-  const w = await world(t, { codex: '0.502.0' });
+  const w = await world(t, { codex: '0.500.0' });
   const preview = await w.agenv({ scope: 'image' });
   const codex = toolActions(preview).codex;
   assert.deepEqual([codex.operation, codex.blocked ?? null], ['install', null], JSON.stringify(codex));
-  assert.deepEqual(receipt(preview).codex.others, [{ path: VENDOR_CODEX, version: '0.502.0' }]);
+  assert.deepEqual(receipt(preview).codex.others, [{ path: VENDOR_CODEX, version: '0.500.0' }]);
   // Unscoped, the vendor's codex is an update agenv refuses, as before.
   const whole = await w.agenv();
   assert.deepEqual([toolActions(whole).codex?.operation, toolActions(whole).codex?.blocked?.code], ['update', 'foreign-install']);
@@ -212,7 +212,7 @@ test('a scope naming an npm tool and not node exits 2 before anything is planned
 });
 
 test('on Windows a scope plans as before: no own copy, and an npm tool needs no node in the scope', async (t) => {
-  const w = await world(t, { codex: '0.502.0', platform: 'win32' });
+  const w = await world(t, { codex: '0.500.0', platform: 'win32' });
   const r = await w.agenv({ scope: 'codex-only' });
   assert.deepEqual(r.plan.actions.map((a) => [a.adapterId, a.operation, a.target, a.blocked?.code]), [['codex', 'update', 'codex ' + PINS.codex, 'foreign-install']]);
   assert.equal('tools' in r.scope, false);

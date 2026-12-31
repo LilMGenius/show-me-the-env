@@ -99,6 +99,7 @@ export const adapters = [
   }),
   lifecycleAdapter({
     id: 'cursor-desktop',
+    packages: { winget: ['Anysphere.Cursor'] },
     surface: 'app',
     commands: ['cursor'],
     detect: detectDesktop,

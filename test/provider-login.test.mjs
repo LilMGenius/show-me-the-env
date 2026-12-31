@@ -96,7 +96,7 @@ test('load binds login to approval and verifies the caller after a successful re
   assert.equal(done.exitCode, 0);
   assert.equal(done.loginRecovery[0].ssh, 'signed-in');
   assert.equal(attempts, 2);
-  writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ tools: [{ id: 'gh', version: '0.0.1' }] }));
+  writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ tools: [{ id: 'gh', version: '99.0.0' }] }));
   const blocked = await load(opt, m);
   assert.ok(blocked.plan.actions.some((a) => a.blocked));
   const failed = await load({ ...opt, approve: blocked.plan.digest }, m);

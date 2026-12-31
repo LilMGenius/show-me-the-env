@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { listAdapter, planLists, readLists } from '../src/profiles/lists.mjs';
 import { applyLoad, planLoad } from '../src/profiles/load.mjs';
 import { openJournal } from '../src/journal.mjs';
-import { loadSupport } from '../src/inventory.mjs';
+import { builtinRegistry, loadSupport } from '../src/inventory.mjs';
 import { preview } from '../src/profiles/save.mjs';
 import { fakeCommand } from './fixtures/fake-manager.mjs';
 
@@ -193,7 +193,7 @@ test('a uv tool is saved with the Python minor it runs on and installed on it', 
 test('a list waits for the winget entry of the same load that installs its program', async (t) => {
   const m = machine(t, {});
   const p = { vscodeExtensions: ['example.theme'], ghExtensions: ['example/gh-dash'], packageLists: { wingetPackages: ['Microsoft.VisualStudioCode', 'Example.Other'] } };
-  const lists = await planLists({ profile: p, ctx: m.ctx });
+  const lists = await planLists({ profile: p, ctx: { ...m.ctx, registry: await builtinRegistry() } });
   const after = Object.fromEntries(lists.desired.map((d) => [d.inputs.item, d.after]));
   assert.deepEqual(after['example.theme'], ['list:packageLists.wingetPackages:Microsoft.VisualStudioCode']);
   assert.deepEqual(after['example/gh-dash'], []);

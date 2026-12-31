@@ -16,6 +16,7 @@ import { applyLoad, LoadError, missingSources, planLoad, profileCoverage } from 
 import { builtinRegistry, inspect, loadSupport, toolEnv } from '../inventory.mjs';
 import { checkLines, compare, endedBy, idle, notRead, restartLines } from '../load-check.mjs';
 import { executorAdapter, planTools } from '../lifecycle.mjs';
+import { settlePackages } from '../package-owners.mjs';
 import { listAdapter, planLists, toolOwnedPackages } from '../profiles/lists.mjs';
 import { localMachineRole } from '../machines/register.mjs';
 import { locateManagedCommand, managedEnv } from '../managed-command.mjs';
@@ -43,9 +44,11 @@ const writesCodexConfig = (id) => id === 'opencodex' || id === 'lazycodex';
 async function loadContext(whole, dataRoot, m) {
   const registry = m.registry ?? (await builtinRegistry());
   // restartNeeded collects what this load turned on that Windows starts only after a restart.
-  const ctx = { ...m.ctx, env: m.env, platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot, restartNeeded: new Set(), ...m.toolCtx };
+  // Tools are looked up on the PATH a new terminal gets, as doctor does: a shell opened before a program was installed
+  // does not have it, and a second copy was planned beside it.
+  const ctx = { ...m.ctx, env: await toolEnv(m), platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot, restartNeeded: new Set(), ...m.toolCtx };
   const cpaHome = cliProxyApiHome(whole, m.home, m.platform);
-  const listCtx = { ...ctx, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, ownedPackages: toolOwnedPackages(whole, registry, ctx) };
+  const listCtx = { ...ctx, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, registry, ownedPackages: toolOwnedPackages(whole, registry, ctx) };
   return { registry, ctx, cpaHome, listCtx };
 }
 
@@ -95,7 +98,10 @@ async function survey({ whole, dataRoot, includeSecrets, runner }, { ctx, cpaHom
   const listed = scope ? listProfile(whole, scopedLists) : whole;
   const select = (profile.tools ?? []).map((t) => t.id).filter((id) => tools.get(id));
   const inventory = select.length ? await inspect({ registry: tools, select, ctx }) : null;
-  const toolPlan = (profile.tools ?? []).length ? await planTools({ registry: tools, profile, inventory, ctx, ...(scope ? { scope: new Set(scope.tools) } : {}) }) : [];
+  const wantedTools = (profile.tools ?? []).length ? await planTools({ registry: tools, profile, inventory, ctx, ...(scope ? { scope: new Set(scope.tools) } : {}) }) : [];
+  const winget = m.platform === 'win32' ? (whole.packageLists?.wingetPackages ?? []).filter((x) => !scopedLists || scopedLists.get('packageLists.wingetPackages')?.has(x)) : [];
+  const { toolPlan, owned: ownedApps } = settlePackages({ profile, registry: itemCtx.registry, toolPlan: wantedTools, winget });
+  itemCtx.ownedApps = ownedApps;
   // An own copy's install or update holds that copy's path, so the digest binds where it goes.
   for (const t of toolPlan) if (own?.tools.has(t.id) && t.operation !== 'configure') t.inputs = { ...t.inputs, own: own.tools.get(t.id).path };
   // Each --tool-archive file is checked against the digest its planned download carries before anything is written.

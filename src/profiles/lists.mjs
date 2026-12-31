@@ -1079,11 +1079,13 @@ async function fingerprint(spec, ctx, { list, item: said, name, version, inputs,
 // same load, since the program reaches a new terminal's PATH only once that installer ran (measured
 // 2026-11-06 on the clean guest: VS Code's bin folder joined the user PATH with the winget entry,
 // after 26 extension installs had already found no code).
-// A package list's owner is its manager's command (rustup, uv, ...); an id ending in * matches any
+// A list owned by a tool finds that tool's packages in its adapter (ctx.registry). A package list's owner is its
+// manager's command (rustup, uv, ...), which has no adapter; an id ending in * matches any
 // version suffix (the .NET SDK is one winget package per major version).
-const WINGET_OWNERS = { vscode: ['Microsoft.VisualStudioCode'], gh: ['GitHub.cli'], git: ['Git.Git'], 'claude-code': ['Anthropic.ClaudeCode'], node: ['OpenJS.NodeJS', 'OpenJS.NodeJS.LTS'], rustup: ['Rustlang.Rustup'], go: ['GoLang.Go'], uv: ['astral-sh.uv'], bun: ['Oven-sh.Bun'], dotnet: ['Microsoft.DotNet.SDK.*'], pnpm: ['pnpm.pnpm'], choco: ['Chocolatey.Chocolatey'], conda: ['Anaconda.Miniconda3', 'Anaconda.Anaconda3'] };
+const WINGET_OWNERS = { rustup: ['Rustlang.Rustup'], go: ['GoLang.Go'], uv: ['astral-sh.uv'], bun: ['Oven-sh.Bun'], dotnet: ['Microsoft.DotNet.SDK.*'], pnpm: ['pnpm.pnpm'], choco: ['Chocolatey.Chocolatey'], conda: ['Anaconda.Miniconda3', 'Anaconda.Anaconda3'] };
 const ownsId = (owner, id) => (WINGET_OWNERS[owner] ?? []).some((o) => (o.endsWith('*') ? norm(id).startsWith(norm(o.slice(0, -1))) : norm(id) === norm(o)));
-const ownerEntries = (profile, owner) => (profile.packageLists?.wingetPackages ?? []).filter((x) => ownsId(owner, x.replace(/^winget:/, ''))).map((x) => 'packageLists.wingetPackages:' + x);
+const isOwner = (ctx, owner, id) => { const a = ctx.registry?.get(owner); return ownsId(owner, id) || [...(a?.packages?.winget ?? []), ...(a?.suppliedBy?.winget ?? [])].some((x) => norm(x) === norm(id)); };
+const ownerEntries = (ctx, profile, owner) => (profile.packageLists?.wingetPackages ?? []).filter((x) => isOwner(ctx, owner, x.replace(/^winget:/, ''))).map((x) => 'packageLists.wingetPackages:' + x);
 
 // The load actions for every list the profile declares, and one report row per list. installing
 // names the tools this same load installs or updates: a list whose program is missing now but
@@ -1120,7 +1122,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
     const r = reads.get(spec.key);
     if (r.note) row.note = r.note;
     if (r.chromeProfileMatch) row.chromeProfileMatch = r.chromeProfileMatch;
-    if (!r.ok && !(r.missing && spec.owner && (installing.has(spec.owner) || ownerEntries(profile, spec.owner).length))) {
+    if (!r.ok && !(r.missing && spec.owner && (installing.has(spec.owner) || ownerEntries(ctx, profile, spec.owner).length))) {
       row.missing = entries.length;
       row.note = 'not read: ' + r.reason;
       desired.push({ id: 'list:' + spec.key, adapterId: 'lists', operation: 'configure', inputs: { list: spec.key }, writes: ['config:list/' + spec.key], permissions: [], block: { status: 'unsupported', code: r.missing ? 'missing-manager' : 'list-unreadable', reason: spec.key + ' (' + entries.length + ' listed) cannot be read: ' + r.reason } });
@@ -1136,10 +1138,14 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       if (there) { row.present++; continue; }
       // What this machine cannot take is no action, and it is not there either: it is named with its reason.
       if (r.ok && r.cannot?.[e.item]) { row.cannot = (row.cannot ?? 0) + 1; unsupported.push({ target: spec.key + ' ' + e.item, reason: r.cannot[e.item] }); continue; }
+      const tool = spec.key === 'packageLists.wingetPackages' ? ctx.ownedApps?.get(norm(wingetId(e.item)[1])) : null;
+      if (tool) { skipped.push(e.item + ' is the ' + tool + ' tool, which its pin installs'); row.declared--; continue; }
       absent.push(unread ? { ...e, block: unread } : e);
     }
     const { replaced, unread: unasked } = await supersededItems({ list: spec.key, items: absent.filter((e) => !e.block).map((e) => e.item), profile, ctx });
-    if (replaced.size) { row.skipped = [...skipped, ...replaced.values()]; row.declared -= replaced.size; }
+    skipped.push(...replaced.values());
+    row.declared -= replaced.size;
+    if (skipped.length) row.skipped = skipped;
     if (unasked) row.note = [row.note, unasked].filter(Boolean).join('; ');
     for (const e of absent) {
       if (replaced.has(e.item)) continue;
@@ -1150,7 +1156,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       const problem = r.ok ? spec.problem?.(e, r) : null;
       const failure = typeof problem === 'string' ? { status: 'failed', code: 'list-unreadable', reason: problem } : problem;
       const block = e.block ?? failure ?? (e.person ? { status: 'needs-consent', code: 'person-step', reason: e.person + (r.note ? ' ' + r.note : '') } : null);
-      desired.push({ id: actionId(spec.key, e.item), adapterId: 'lists', operation: spec.operation, ...(spec.owner ? { owner: spec.owner } : {}), inputs: { list: spec.key, item: e.item, ...(e.version ? { version: e.version } : {}), ...e.inputs, ...(block ? {} : await fingerprint(spec, ctx, e)) }, writes: [key], afterLists: [...(e.after ?? []), ...(spec.owner ? ownerEntries(profile, spec.owner) : [])], permissions: e.permissions ?? spec.permissions ?? ['network', 'write-home'], ...(block ? { block } : {}) });
+      desired.push({ id: actionId(spec.key, e.item), adapterId: 'lists', operation: spec.operation, ...(spec.owner ? { owner: spec.owner } : {}), inputs: { list: spec.key, item: e.item, ...(e.version ? { version: e.version } : {}), ...e.inputs, ...(block ? {} : await fingerprint(spec, ctx, e)) }, writes: [key], afterLists: [...(e.after ?? []), ...(spec.owner ? ownerEntries(ctx, profile, spec.owner) : [])], permissions: e.permissions ?? spec.permissions ?? ['network', 'write-home'], ...(block ? { block } : {}) });
     }
     report.push(row);
   }
@@ -1165,7 +1171,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
     const read = reads.get(d.inputs.list);
     if (!d.block && d.owner && read?.missing) {
       if (installing.has(d.owner)) d.needsOwner = true;
-      else if (!ownerEntries(profile, d.owner).some((a) => ids.has('list:' + a))) {
+      else if (!ownerEntries(ctx, profile, d.owner).some((a) => ids.has('list:' + a))) {
         d.block = { status: 'unsupported', code: 'missing-manager', reason: read.reason };
       }
     }

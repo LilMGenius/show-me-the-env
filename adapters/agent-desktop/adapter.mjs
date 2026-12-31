@@ -115,6 +115,7 @@ function claudeAptSteps(ctx, { version }) {
 export const adapters = [
   lifecycleAdapter({
     id: 'claude-desktop',
+    packages: { winget: ['Anthropic.Claude'] },
     surface: 'app',
     commands: ['claude-desktop'],
     detect: (ctx) => detectApp('claude-desktop', ctx),
@@ -141,6 +142,7 @@ export const adapters = [
   }),
   lifecycleAdapter({
     id: 'chatgpt-desktop',
+    packages: { winget: ['OpenAI.ChatGPT'] },
     surface: 'app',
     commands: ['chatgpt-desktop'],
     detect: (ctx) => detectApp('chatgpt-desktop', ctx),

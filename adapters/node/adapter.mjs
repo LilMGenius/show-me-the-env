@@ -69,6 +69,8 @@ const tarball = route({ os: ['macos', 'linux'], manager: 'tar', owner: 'agenv', 
 export const adapters = [
   lifecycleAdapter({
     id: 'node',
+    // One MSI product line, so either replaces the other; OpenJS.NodeJS.<major> is chosen by version and not declared.
+    packages: { winget: ['OpenJS.NodeJS.LTS', 'OpenJS.NodeJS'] },
     commands: ['node'],
     detect: commandAdapter({ id: 'node', commands: ['node'] }).detect,
     sources: SOURCES,

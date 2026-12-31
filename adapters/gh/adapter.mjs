@@ -71,6 +71,7 @@ export async function authStatus(ctx, executable, execute = run) {
 export const adapters = [
   lifecycleAdapter({
     id: 'gh',
+    packages: { winget: ['GitHub.cli'] },
     commands: ['gh'],
     detect: commandAdapter({ id: 'gh', commands: ['gh'] }).detect,
     sources: SOURCES,
