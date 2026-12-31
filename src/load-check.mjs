@@ -1,5 +1,5 @@
 // How far a machine is from the chosen part of its profile, from one plan of it: the plan a preview shows, or the one made
-// again after an apply. src/commands/load.mjs reads the machine; this only sorts what it found, so the preview, the result,
+// again after an apply. src/commands/load-plan.mjs reads the machine; this only sorts what it found, so the preview, the result,
 // the CLI's text and the window say one thing. docs/LOAD-RESULT.md owns what each part means and how it ends the command.
 import { EXIT, exitOf, worstExit } from './schema.mjs';
 
