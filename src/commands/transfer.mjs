@@ -7,7 +7,9 @@ import { desktopFolder } from '../platform/desktop.mjs';
 import { UsageError } from './context.mjs';
 import { transferUsage, transferVerbs } from './transfer-usage.mjs';
 
-export async function transfer(values, home, [verb, folder, ...extra]) {
+const byReason = (counts, verb) => Object.entries(counts ?? {}).map(([reason, count]) => count + ' ' + verb + ': ' + reason);
+
+export async function transfer(values, { home, env }, [verb, folder, ...extra]) {
   const command = Object.hasOwn(transferVerbs, verb) ? transferVerbs[verb] : undefined;
   if (!folder || extra.length || !command
     || Object.keys(values).some(k => k !== 'json' && !command.options.includes(k))
@@ -18,11 +20,11 @@ export async function transfer(values, home, [verb, folder, ...extra]) {
   let result;
   try {
     if (verb === 'plan') {
-      const plan = planPack(home, folder, values.root);
+      const plan = planPack(home, folder, values.root, { env });
       const lines = [
         'plan: ' + plan.files + ' candidate files, ' + plan.bytes + ' main-stream bytes, ' + plan.excluded + ' excluded before reading contents',
         'Destination: ' + plan.folder + ' (' + plan.availableBytes + ' bytes available; largest candidate ' + plan.largestFileBytes + ' bytes)',
-        ...Object.entries(plan.excludedByReason).map(([reason, count]) => count + ' excluded: ' + reason),
+        ...byReason(plan.excludedByReason, 'excluded'),
       ];
       if (plan.repositories || plan.linkedWorktrees) lines.push(plan.repositories + ' Git directories and ' + plan.linkedWorktrees + ' Git pointer files excluded. Preserve repository history separately from checked-out files.');
       if (plan.bytes > plan.availableBytes) lines.push('The estimate exceeds available space. Review the selection or choose another drive before packing.');
@@ -30,9 +32,9 @@ export async function transfer(values, home, [verb, folder, ...extra]) {
       return { status: 'planned', exitCode: EXIT.ok, ...plan, lines };
     }
     result = verb === 'pack' || verb === 'pack-sessions'
-      ? await pack(home, folder, values.root, verb === 'pack-sessions') : await checkBundle({
-        folder, out: values.out, approve: values.approve, retire: verb === 'retire', physicalDesktop,
-        resolveDesktop: physicalDesktop ? () => desktopFolder({ home, platform: process.platform, env: process.env }) : undefined,
+      ? await pack(home, folder, values.root, { sessions: verb === 'pack-sessions', env }) : await checkBundle({
+        folder, out: values.out, approve: values.approve, retire: verb === 'retire', physicalDesktop, home, env,
+        resolveDesktop: physicalDesktop ? () => desktopFolder({ home, platform: process.platform, env }) : undefined,
       });
   } catch (e) {
     if (e instanceof TransferError) throw new UsageError(e.message, e.exitCode);
@@ -41,6 +43,8 @@ export async function transfer(values, home, [verb, folder, ...extra]) {
   const review = (verb === 'restore' && result.missing > 0) || (verb === 'retire' && result.remaining > 0);
   const lines = [
     verb + ': ' + result.files + ' files, ' + result.bytes + ' bytes, ' + result.excluded + ' excluded',
+    ...byReason(result.excludedByReason, 'excluded'),
+    ...byReason(result.leftOutByReason, 'left in the bundle'),
     'Inventory SHA-256 ' + result.digest,
   ];
   if (result.streamVerification === 'unverified') {

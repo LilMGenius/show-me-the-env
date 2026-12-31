@@ -34,7 +34,7 @@ A class is a name and a list of file patterns. A pattern without a slash matches
 
 ## What the ordinary scan never copies
 
-Dependency and build folders (`node_modules`, `dist`, `build`, `target` and the like); a file named, placed or written like a secret (a key file, `.env` or any other environment file such as `.envrc` or `prod.env`, a folder or file whose name holds `secret` or `credential`, a token in its text); a file that is not text; a file over 2 MiB, a size chosen because a ledger or note is far smaller and a larger text file is nearly always a dump; a path whose `<repository>/<file>` passes 200 characters, since the copy sits under the profile's and a runner's `ignored/` folder, about 30 characters each, and a Windows tool held to the 260-character limit (git without `core.longpaths`) fails past it. The preview says how many of each were left out.
+[What can be had again](../references/offline-transfer.md#what-can-be-had-again), such as `node_modules` or a `dist` beside its `package.json`, counted by reason; a file named, placed or written like a secret (a key file, `.env` or any other environment file such as `.envrc` or `prod.env`, a folder or file whose name holds `secret` or `credential`, a token in its text); a file that is not text; a file over 2 MiB, a size chosen because a ledger or note is far smaller and a larger text file is nearly always a dump; a path whose `<repository>/<file>` passes 200 characters, since the copy sits under the profile's and a runner's `ignored/` folder, about 30 characters each, and a Windows tool held to the 260-character limit (git without `core.longpaths`) fails past it. The preview says how many of each were left out.
 
 ## How much one repository keeps
 

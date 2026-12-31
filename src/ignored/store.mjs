@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, sta
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { digest } from '../canonical.mjs';
+import { rebuildableBelow } from '../rebuildable.mjs';
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export const storeDir = (dataRoot) => path.join(dataRoot, 'ignored');
@@ -88,8 +89,9 @@ function repoDir(roots, repo) {
   return null;
 }
 
-// What putting the profile's copies back would do: restore what is missing, keep a file that differs, skip what is the same.
-export function planRestore({ dataRoot, roots }) {
+// What putting the profile's copies back would do: restore what is missing, keep a file that differs, skip what is the same and leave
+// out a copy an earlier version made of what can be had again (again: src/rebuildable.mjs).
+export function planRestore({ dataRoot, roots, again }) {
   const actions = [];
   const kept = [];
   let same = 0;
@@ -105,6 +107,8 @@ export function planRestore({ dataRoot, roots }) {
       if (dir && (cut === 0 || existsSync(path.join(dir, '.git')))) { target = dir; inside = parts.slice(cut).join('/'); }
     }
     if (!target) { elsewhere++; continue; }
+    const reason = rebuildableBelow(target, again)(inside);
+    if (reason) { kept.push({ path: e.path, why: 'left out, ' + reason }); continue; }
     const bytes = existsSync(stored(dataRoot, e.path)) ? readFileSync(stored(dataRoot, e.path)) : null;
     if (!bytes || sha(bytes) !== e.sha256) { kept.push({ path: e.path, why: 'the profile copy is missing or damaged' }); continue; }
     const there = path.join(target, ...inside.split('/'));

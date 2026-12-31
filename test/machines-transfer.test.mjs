@@ -84,15 +84,20 @@ test('preflight counts transferable candidates without opening payloads or creat
   fs.mkdirSync(path.join(source, 'app', 'node_modules'), { recursive: true });
   fs.writeFileSync(path.join(source, 'app', 'node_modules', 'dependency.js'), 'exclude before inventory');
   fs.writeFileSync(path.join(source, 'app', 'node_modules.md'), 'keep');
+  fs.mkdirSync(path.join(source, 'app', 'build'));
+  fs.writeFileSync(path.join(source, 'app', 'build', 'out.js'), 'made from the project');
+  fs.writeFileSync(path.join(source, 'app', 'package.json'), '{}');
+  fs.mkdirSync(path.join(source, 'build'));
+  fs.writeFileSync(path.join(source, 'build', 'plan.txt'), 'mine');
   fs.mkdirSync(path.join(source, 'repo', '.git'), { recursive: true });
   fs.mkdirSync(path.join(source, 'worktree'));
   fs.writeFileSync(path.join(source, 'worktree', '.git'), 'gitdir: elsewhere');
   const plan = run(0, 'plan', folder, '--root', 'Photos');
   assert.equal(plan.status, 'planned');
-  assert.equal(plan.files, 2);
-  assert.equal(plan.bytes, 11);
+  assert.equal(plan.files, 4);
+  assert.equal(plan.bytes, 17);
   assert.equal(plan.largestFileBytes, 7);
-  assert.equal(plan.excludedByReason.rebuild, 1);
+  assert.deepEqual(plan.excludedByReason, { 'dependencies a package manager installs again': 1, 'build output the project makes again': 1, private: 2 });
   assert.equal(plan.repositories, 1);
   assert.equal(plan.linkedWorktrees, 1);
   assert.equal(fs.existsSync(folder), false);
@@ -120,7 +125,8 @@ test('packing prunes installed dependencies before enumeration and keeps project
   assert.equal(packed.excluded, installed.length);
   assert.equal(packed.files, kept.length + 1);
   const records = fs.readFileSync(path.join(folder, '02-Reports', 'records.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
-  assert.deepEqual(records.filter(row => row.skip), installed.map(() => ({ skip: 'rebuild' })));
+  assert.deepEqual(records.filter(row => row.skip), installed.map(() => ({ skip: 'dependencies a package manager installs again' })));
+  assert.deepEqual(packed.excludedByReason, { 'dependencies a package manager installs again': installed.length });
   assert.equal(run(0, 'verify', folder).digest, packed.digest);
   const restore = ['restore', folder, '--out', target];
   const preview = run(3, ...restore);
@@ -341,7 +347,7 @@ test('a replacement receipt cannot authorize traversal or an excluded destinatio
   const receipt = JSON.parse(fs.readFileSync(end, 'utf8'));
   fs.appendFileSync(log, ' ');
   run(5, 'verify', folder);
-  for (const rel of ['../outside', 'Photos/.ssh/item', 'Photos/OneDrive/item', 'Photos/app/node_modules/pkg/index.js']) {
+  for (const rel of ['../outside', 'Photos/.ssh/item', 'Photos/OneDrive/item']) {
     const text = JSON.stringify({ ...row, rel }) + '\n';
     fs.writeFileSync(log, text);
     receipt.digest = createHash('sha256').update(text).digest('hex');
@@ -349,6 +355,32 @@ test('a replacement receipt cannot authorize traversal or an excluded destinatio
     run(2, 'restore', folder, '--out', target, '--approve', receipt.digest);
     assert.deepEqual(fs.readdirSync(target), []);
   }
+});
+
+test('restore leaves in the bundle what an earlier version packed and this one can have again', (t) => {
+  const { source, folder, target, run } = fixture(t);
+  fs.mkdirSync(path.join(source, 'app', 'output'), { recursive: true });
+  fs.writeFileSync(path.join(source, 'app', 'package.json'), '{}');
+  fs.writeFileSync(path.join(source, 'app', 'output', 'out.js'), 'made from the project');
+  run(0, 'pack', folder, '--root', 'Photos');
+  const log = path.join(folder, '02-Reports', 'records.jsonl');
+  const end = path.join(folder, '02-Reports', 'receipt.json');
+  const payload = path.join(folder, '01-Files', 'Photos', 'app');
+  fs.renameSync(path.join(payload, 'output'), path.join(payload, 'dist'));
+  const text = fs.readFileSync(log, 'utf8').replace('app/output/', 'app/dist/');
+  fs.writeFileSync(log, text);
+  const receipt = JSON.parse(fs.readFileSync(end, 'utf8'));
+  receipt.digest = createHash('sha256').update(text).digest('hex');
+  fs.writeFileSync(end, JSON.stringify(receipt));
+  const restore = ['restore', folder, '--out', target];
+  const preview = run(3, ...restore);
+  assert.deepEqual(preview.leftOutByReason, { 'build output the project makes again': 1 });
+  assert.equal(preview.missing, 2);
+  run(0, ...restore, '--approve', preview.approval);
+  assert.deepEqual(fs.readdirSync(path.join(target, 'Photos', 'app')), ['package.json']);
+  const retire = ['retire', folder, '--out', target];
+  run(0, ...retire, '--approve', run(3, ...retire).approval);
+  assert.deepEqual(fs.readdirSync(path.join(payload, 'dist')), ['out.js']);
 });
 
 test('session backup carries SQLite WAL state and transcripts while leaving auth and config behind', async (t) => {

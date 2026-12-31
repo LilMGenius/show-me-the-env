@@ -23,13 +23,25 @@ agenv machine transfer verify ./trip
 
 Each `--root` selects a folder below your home. Use forward slashes. Packing writes immediately to a new folder whose parent already exists. The transfer cannot be inside the selection. Keep the printed inventory SHA-256 separately. Carry the entire folder, including `01-Files` and `02-Reports`.
 
-The inventory counts exclusions. The command skips links, multiply linked files, special files, OneDrive folders, common build caches, profile and credential paths and files containing recognized secret patterns. This filter cannot identify every secret or a network mount presented as a local disk. Use only local, unsynced paths. Close applications that might edit the files while you copy them.
+The inventory counts exclusions by reason. The command skips links, multiply linked files, special files, OneDrive folders, [what can be had again](#what-can-be-had-again), profile and credential paths and files containing recognized secret patterns. This filter cannot identify every secret or a network mount presented as a local disk. Use only local, unsynced paths. Close applications that might edit the files while you copy them.
 
 On Windows, ordinary file transfers use Windows PowerShell to enumerate file streams. They keep the exact bytes of `Zone.Identifier` on a drive that supports named streams. A file with any other named stream or a recognized secret in the zone data is excluded as a whole. Review the exclusion count and keep the originals. The byte count covers the main file contents. The inventory records a separate SHA-256 for the zone data or its explicit absence.
 
-## Project dependencies
+## What can be had again
 
-Packing skips installed dependencies such as `node_modules` at every depth before reading their contents. The inventory records one `rebuild` exclusion per skipped directory and omits its path. The exclusion count includes other reasons too. An explicit root inside an excluded directory is rejected.
+A backup keeps what cannot be had again. Packing, restoring and [`agenv ignored`](../docs/IGNORED.md) leave out the folders in this table and report each reason with its count. [`src/rebuildable.mjs`](../src/rebuildable.mjs) holds the list they all read.
+
+| Left out | Folders | What proves it |
+| --- | --- | --- |
+| Installed dependencies | `node_modules`, `bower_components`, `vendor` | The name at any depth. `vendor` needs a `composer.json` beside it |
+| Virtual environments | `.venv`, `venv`, `env`, `virtualenv` | The name for `.venv`. The others need `pyvenv.cfg` inside |
+| Tool caches | `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.nox`, `.next`, `.nuxt`, `.svelte-kit`, `.turbo`, `.parcel-cache`, `.cache`, any folder with a [cache tag](https://bford.info/cachedir/) | The name at any depth. `.cache` needs a `package.json` beside it, and a tagged folder the signature in its `CACHEDIR.TAG` |
+| Build output | `build`, `dist`, `out`, `coverage`, `target`, `bin`, `obj`, `.gradle`, Unity's `Library` and `Temp` | The manifest of the tool that writes that folder, beside it (`package.json`, `Cargo.toml`, `pom.xml`, `build.gradle`, `pyproject.toml`, `setup.py`, a .NET project file or `ProjectSettings`). A CMake folder needs `CMakeCache.txt` inside |
+| Package manager downloads | The caches and stores of npm, pnpm, Yarn, Bun, pip, uv, NuGet, Cargo, Go, Gradle and Maven | The folder the tool's own variable or settings file names, or its default below any home folder, including one from an earlier Windows on another drive |
+
+A folder that only looks alike is kept, such as `build` with no manifest beside it. `build` also stays when `package.json` names electron-builder, which reads icons and installer files from there. Other hand-written files in a folder named like build output beside a manifest are left out, so check such folders before you erase the original.
+
+Each folder is skipped before its contents are read. The inventory records one exclusion per folder with its reason and omits its path. An explicit root inside one is rejected. A restore also leaves out such folders when an earlier version packed them. They stay in the bundle.
 
 Apply the same exclusions to extra roots, manual inventories, comparisons, archives and USB copies. Prune the directory before enumerating, hashing or transferring its contents. Preserve source files, package manifests, lockfiles and similarly named user files such as `node_modules.md`. Plan to reinstall from those inputs on the destination using the project's package manager, for example `npm ci` for a trusted npm project with a matching lockfile. Restore does not run that command.
 

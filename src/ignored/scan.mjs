@@ -1,5 +1,5 @@
 // Finds git repositories under the roots a person names and lists the ignored files in them that belong to a chosen class, leaving out
-// what must not be copied: dependency and build output, anything shaped like a secret by name, place or text, files that are not text,
+// what must not be copied: what can be had again (src/rebuildable.mjs), anything shaped like a secret by name, place or text, files that are not text,
 // files below a repository's root larger than MAX_BYTES and paths longer than MAX_PATH. Below a repository's root it keeps at most CAP,
 // so a folder of thousands of run logs is neither read whole nor copied whole. A file at the root (a ledger) is kept up to
 // LEDGER_MAX_BYTES and named as refused past it, never left out unseen. Nothing is read from a place the person did not name, and
@@ -7,6 +7,7 @@
 import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { findGit, gitIn } from '../git.mjs';
+import { rebuildable, rebuildableBelow } from '../rebuildable.mjs';
 import { looksSecret, secretNamed, secretPlaced } from '../redact.mjs';
 import { classOf, pathspecsOf } from './classes.mjs';
 
@@ -27,7 +28,6 @@ export const MAX_PATH = 200;
 export const CAP = Object.freeze({ files: 1000, bytes: 16 * 1024 * 1024 });
 // How deep under a root a repository is looked for (a root, a group of projects, a project, and one level more).
 const MAX_DEPTH = 4;
-const DEPENDENCY_OR_BUILD = new Set(['node_modules', 'dist', 'build', 'out', 'target', '.next', '.nuxt', '.cache', '.venv', 'venv', '__pycache__', 'coverage', '.gradle', '.git']);
 // A folder whose name holds .local is this machine's own (a scratch clone, a landing copy): the names a profile's ignore file keeps out.
 const MACHINE_OWN = /\.local/i;
 
@@ -44,7 +44,7 @@ function onBranch(dir) {
 
 // A main checkout or a worktree on a branch is kept, and the search stops there: a repository's folders are its own files, and a
 // repository cloned inside it is not the person's checkout.
-function findRepos(root, depth, out, left) {
+function findRepos(root, depth, out, left, again) {
   let entries;
   try { entries = readdirSync(root, { withFileTypes: true }); } catch { return; }
   const dotGit = entries.find((e) => e.name === '.git');
@@ -53,17 +53,18 @@ function findRepos(root, depth, out, left) {
     return;
   }
   if (depth >= MAX_DEPTH) return;
-  for (const e of entries) if (e.isDirectory() && !DEPENDENCY_OR_BUILD.has(e.name) && !MACHINE_OWN.test(e.name)) findRepos(path.join(root, e.name), depth + 1, out, left);
+  for (const e of entries) if (e.isDirectory() && !MACHINE_OWN.test(e.name) && !again(path.join(root, e.name))) findRepos(path.join(root, e.name), depth + 1, out, left, again);
 }
 
 const depthOf = (rel) => rel.split('/').length;
 const mib = (bytes) => (bytes / 1048576).toFixed(2) + ' MiB';
+const countAgain = (left, reason) => { left.rebuildable[reason] = (left.rebuildable[reason] ?? 0) + 1; };
 
 // The class files under the folders git collapsed (an ignored folder is listed whole), read a level at a time from the shallowest.
 // The cap ranks shallower files first, so once the class files known down to one level reach it, no deeper file could be kept and the
-// folders at that level are left unread; counted holds the class files known per depth and grows as the walk finds more. A dependency
-// or build folder, a link and a folder holding a repository of its own (a clone the parent ignores) are never entered.
-function walk(repo, folders, classes, limit, counted) {
+// folders at that level are left unread; counted holds the class files known per depth and grows as the walk finds more. A folder that
+// can be had again, a link and a folder holding a repository of its own (a clone the parent ignores) are never entered.
+function walk(repo, folders, classes, limit, counted, left, reasonFor) {
   const found = [];
   let pending = folders;
   while (pending.length) {
@@ -82,7 +83,10 @@ function walk(repo, folders, classes, limit, counted) {
       if (entries.some((e) => e.name === '.git')) continue;
       for (const e of entries) {
         const rel = folder + '/' + e.name;
-        if (e.isDirectory()) { if (!DEPENDENCY_OR_BUILD.has(e.name)) next.push(rel); } else if (e.isFile() && classOf(rel, classes)) {
+        if (e.isDirectory()) {
+          const reason = reasonFor(rel, true);
+          if (reason) countAgain(left, reason); else next.push(rel);
+        } else if (e.isFile() && classOf(rel, classes)) {
           found.push(rel);
           counted.set(depth + 1, (counted.get(depth + 1) ?? 0) + 1);
         }
@@ -126,17 +130,19 @@ function readable(abs, left) {
 // those come to more than cap.bytes the largest goes, so what is left out is named largest first. A file that changed after
 // settledBefore keeps its place unread and comes back as held: the profile keeps whatever copy of it it has until a later scan, so a
 // file being written is neither copied half-written nor dropped, and its place is not given to another file for one run.
-function keepIn(repo, id, names, classes, cap, settledBefore, left, ledgerMax, refused) {
+function keepIn(repo, id, names, classes, cap, settledBefore, left, ledgerMax, refused, again) {
   const listed = [];
   const folders = [];
+  const reasonFor = rebuildableBelow(repo, again);
   for (const name of names) {
     const bare = name.replace(/\/$/, '');
-    if (bare.split('/').some((s) => DEPENDENCY_OR_BUILD.has(s))) { left.dependencyOrBuild++; continue; }
+    const reason = reasonFor(bare, name.endsWith('/'));
+    if (reason) { countAgain(left, reason); continue; }
     if (name.endsWith('/')) folders.push(bare); else if (classOf(bare, classes)) listed.push(bare);
   }
   const counted = new Map();
   for (const rel of listed) counted.set(depthOf(rel), (counted.get(depthOf(rel)) ?? 0) + 1);
-  const walked = walk(repo, folders, classes, cap.files, counted);
+  const walked = walk(repo, folders, classes, cap.files, counted, left, reasonFor);
   const ranked = [];
   for (const file of [...listed, ...walked.found]) {
     if (secretNamed(file) || secretPlaced(file)) { left.secretShaped++; continue; }
@@ -198,23 +204,24 @@ function keepIn(repo, id, names, classes, cap, settledBefore, left, ledgerMax, r
 // files that last changed after settledBefore (milliseconds since 1970): one may still be being written, and a preview and its
 // approval each scan, so they agree only on files that stood still between them. refused names each file at a root past ledgerMax,
 // { repo, file, bytes, line }, which no copy holds.
-export async function scanRoots({ roots, classes, env = process.env, cap = CAP, settledBefore = Infinity, ledgerMax = LEDGER_MAX_BYTES }) {
+export async function scanRoots({ roots, classes, env = process.env, home, cap = CAP, settledBefore = Infinity, ledgerMax = LEDGER_MAX_BYTES }) {
   const git = await findGit(env);
+  const again = rebuildable({ home, env });
   const specs = pathspecsOf(classes);
   const files = [];
   const repos = [];
   const capped = [];
   const held = [];
   const refused = [];
-  const left = { dependencyOrBuild: 0, secretShaped: 0, notText: 0, tooLarge: 0, pathTooLong: 0, unsettled: 0, overCap: 0, notOnBranch: 0 };
+  const left = { rebuildable: {}, secretShaped: 0, notText: 0, tooLarge: 0, pathTooLong: 0, unsettled: 0, overCap: 0, notOnBranch: 0 };
   for (const root of roots) {
     const found = [];
-    findRepos(root, 0, found, left);
+    findRepos(root, 0, found, left, again);
     for (const repo of found) {
       const id = posix(path.relative(root, repo)) || '_root';
       if (repos.includes(id)) throw new Error('Roots ' + roots.join(' and ') + ' both hold ' + id + '; name roots whose repositories have distinct paths.');
       repos.push(id);
-      const { kept, held: waiting, cut } = keepIn(repo, id, await ignoredIn(git, repo, specs, env), classes, cap, settledBefore, left, ledgerMax, refused);
+      const { kept, held: waiting, cut } = keepIn(repo, id, await ignoredIn(git, repo, specs, env), classes, cap, settledBefore, left, ledgerMax, refused, again);
       files.push(...kept);
       held.push(...waiting);
       if (cut) capped.push(cut);

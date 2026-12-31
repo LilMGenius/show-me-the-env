@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { rebuildable, rebuildableBelow } from '../../rebuildable.mjs';
 import { FORMAT_VERSION, SESSION_FORMAT, PAYLOAD, RECORDS, RECEIPT, REPORTS, TransferError, checksum, contains, fileStreams, localFolder, nodeAt, place, sessionRoots, sessionSkip, skip, under } from './bundle.mjs';
 
 async function sqliteSources(home, roots) {
@@ -27,7 +28,7 @@ async function sqliteSources(home, roots) {
   }
 }
 
-function selectFolders(home, folder, roots, sessions) {
+function selectFolders(home, folder, roots, { sessions, again }) {
   home = localFolder(home);
   const dir = localFolder(folder, true);
   if (!roots?.length) throw new TransferError('Select at least one folder with --root.');
@@ -35,8 +36,10 @@ function selectFolders(home, folder, roots, sessions) {
     if (!Object.hasOwn(sessionRoots, kind)) throw new TransferError('Select codex or claude with --root.');
     return sessionRoots[kind];
   });
+  const againBelow = rebuildableBelow(home, again);
   const selected = roots.map(rel => {
-    if (!sessions && skip(rel)) throw new TransferError('This folder is excluded from offline transfers.');
+    const reason = sessions ? null : skip(rel) ?? againBelow(rel, true);
+    if (reason) throw new TransferError('This folder is excluded from offline transfers (' + reason + ').');
     const src = under(home, rel);
     if (!nodeAt(src)?.isDirectory() || contains(src, dir)) throw new TransferError('Select an existing folder separate from the transfer.');
     return src;
@@ -45,19 +48,19 @@ function selectFolders(home, folder, roots, sessions) {
   return { home, dir, roots };
 }
 
-function* entries(home, rel, sessions) {
+function* entries(home, rel, { sessions, again }) {
   const src = path.join(home, rel);
-  const st = sessions ? fs.lstatSync(src) : null;
-  const reason = sessions ? sessionSkip(rel, st.isDirectory()) : skip(rel);
+  const source = fs.lstatSync(src);
+  const directory = source.isDirectory();
+  const reason = sessions ? sessionSkip(rel, directory) : (directory ? again(src) : null) ?? skip(rel);
   if (reason) {
     yield { rel, src, reason };
     return;
   }
-  const source = st ?? fs.lstatSync(src);
-  if (source.isDirectory()) {
+  if (directory) {
     const children = fs.readdirSync(src).sort();
     if (!children.length) yield { rel, directory: true };
-    for (const child of children) yield* entries(home, rel + '/' + child, sessions);
+    for (const child of children) yield* entries(home, rel + '/' + child, { sessions, again });
   } else if (source.isFile() && source.nlink === 1) {
     yield { rel, src, source };
   } else {
@@ -65,13 +68,14 @@ function* entries(home, rel, sessions) {
   }
 }
 
-export function planPack(home, folder, roots) {
-  const selection = selectFolders(home, folder, roots, false);
+export function planPack(home, folder, roots, { env } = {}) {
+  const again = rebuildable({ home, env });
+  const selection = selectFolders(home, folder, roots, { again });
   const { bavail, bsize } = fs.statfsSync(path.dirname(selection.dir));
   const result = { roots: selection.roots, folder: selection.dir, availableBytes: bavail * bsize, files: 0, bytes: 0, largestFileBytes: 0,
     emptyDirectories: 0, excluded: 0, excludedByReason: {}, repositories: 0, linkedWorktrees: 0 };
   for (const root of selection.roots) {
-    for (const row of entries(selection.home, root, false)) {
+    for (const row of entries(selection.home, root, { again })) {
       if (row.reason) {
         result.excluded++;
         result.excludedByReason[row.reason] = (result.excludedByReason[row.reason] ?? 0) + 1;
@@ -92,8 +96,9 @@ export function planPack(home, folder, roots) {
   return result;
 }
 
-export async function pack(home, folder, roots, sessions = false) {
-  const selected = selectFolders(home, folder, roots, sessions);
+export async function pack(home, folder, roots, { sessions = false, env } = {}) {
+  const again = rebuildable({ home, env });
+  const selected = selectFolders(home, folder, roots, { sessions, again });
   const { dir } = selected;
   fs.mkdirSync(dir, { mode: 0o700 });
   const data = path.join(dir, PAYLOAD);
@@ -102,11 +107,12 @@ export async function pack(home, folder, roots, sessions = false) {
   fs.mkdirSync(reports);
   const log = path.join(reports, RECORDS);
   const fd = fs.openSync(log, 'wx');
-  const result = { format: sessions ? SESSION_FORMAT : FORMAT_VERSION, ...(sessions ? { kind: 'sessions' } : {}), files: 0, bytes: 0, copied: 0, same: 0, excluded: 0, errors: 0, conflicts: 0 };
+  const result = { format: sessions ? SESSION_FORMAT : FORMAT_VERSION, ...(sessions ? { kind: 'sessions' } : {}), files: 0, bytes: 0, copied: 0, same: 0, excluded: 0, excludedByReason: {}, errors: 0, conflicts: 0 };
   const streams = fileStreams(sessions);
   const record = row => fs.writeSync(fd, JSON.stringify(row) + '\n');
   function exclude(reason) {
     result.excluded++;
+    result.excludedByReason[reason] = (result.excludedByReason[reason] ?? 0) + 1;
     record({ skip: reason });
   }
   const readers = new Map();
@@ -146,7 +152,7 @@ export async function pack(home, folder, roots, sessions = false) {
       for (const [rel, reader] of await sqliteSources(selected.home, selected.roots)) readers.set(rel, reader);
     }
     for (const rel of selected.roots) {
-      for (const row of entries(selected.home, rel, sessions)) await copy(row);
+      for (const row of entries(selected.home, rel, { sessions, again })) await copy(row);
     }
     for (const { db, version } of readers.values()) {
       if (db.prepare('PRAGMA data_version').get().data_version !== version) throw new Error('Session database changed during transfer.');

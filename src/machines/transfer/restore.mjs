@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { EXIT } from '../../exit-codes.mjs';
+import { rebuildable, rebuildableBelow } from '../../rebuildable.mjs';
 import { TransferError, checksum, contains, fileStreams, localFolder, nodeAt, openBundle, place, under, verifiedRecords } from './bundle.mjs';
 
-export async function checkBundle({ folder, out, approve, retire = false, physicalDesktop, resolveDesktop }) {
+export async function checkBundle({ folder, out, approve, retire = false, physicalDesktop, resolveDesktop, home, env }) {
   const dir = localFolder(folder);
   const target = out && localFolder(out);
   if (target && (contains(dir, target) || contains(target, dir))) throw new TransferError('Restore outside the transfer folder.');
@@ -12,16 +13,19 @@ export async function checkBundle({ folder, out, approve, retire = false, physic
   if (retire && bundle.legacy) throw new TransferError('Keep this transfer. Its inventory cannot verify the original file streams for retirement.');
   const streams = fileStreams(bundle.receipt.kind === 'sessions');
   try {
-    return await inspect(bundle, streams, { dir, target, approve, retire, physicalDesktop, resolveDesktop });
+    // Read against the payload, which holds the manifests that prove a build folder.
+    const again = rebuildableBelow(bundle.data, rebuildable({ home, env }));
+    return await inspect(bundle, streams, { dir, target, approve, retire, physicalDesktop, resolveDesktop, again });
   } finally { streams.close(); }
 }
 
-async function inspect(bundle, streams, { dir, target, approve, retire, physicalDesktop, resolveDesktop }) {
+async function inspect(bundle, streams, { dir, target, approve, retire, physicalDesktop, resolveDesktop, again }) {
   const { receipt, data } = bundle;
   const sessions = receipt.kind === 'sessions';
   if (retire && sessions) throw new TransferError('Keep session bundles until the destination app and its history have been verified.');
   const { files, bytes, excluded, digest } = receipt;
   const result = { ...(sessions ? { kind: receipt.kind } : {}), files, bytes, same: 0, missing: 0, copied: 0, conflicts: 0, excluded, digest };
+  if (target) result.leftOutByReason = {};
   if (target && !retire) Object.assign(result, { sameBytes: 0, missingBytes: 0, copiedBytes: 0 });
   if (bundle.legacy) result.streamVerification = 'unverified';
   const pending = [];
@@ -41,6 +45,12 @@ async function inspect(bundle, streams, { dir, target, approve, retire, physical
   for await (const { row, payloadPresent } of verifiedRecords(bundle, { allowMissingPayload: retire, streams })) {
     if (!target) continue;
     const { rel, sha, size, directory } = row;
+    // An earlier version packed folders this one leaves out. They stay in the bundle.
+    const reason = sessions ? null : again(rel, directory === true);
+    if (reason) {
+      result.leftOutByReason[reason] = (result.leftOutByReason[reason] ?? 0) + 1;
+      continue;
+    }
     if (!shownDesktop && !sessions && restoreToHome && resolveDesktop && desktopRow(rel)) {
       const shown = await resolveDesktop();
       if (!shown || !path.isAbsolute(shown)) throw new TransferError('Windows did not return a local Desktop folder.');

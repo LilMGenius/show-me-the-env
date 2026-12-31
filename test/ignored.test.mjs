@@ -33,6 +33,7 @@ async function world(t) {
   await git(alpha, 'init', '--quiet');
   put(alpha, '.gitignore', 'TODO*.md\nevidence/\nnotes/\nnode_modules/\ndist/\n.env\n');
   put(alpha, 'README.md', 'tracked\n');
+  put(alpha, 'package.json', '{}\n');
   put(alpha, 'TODO.mine.md', 'ledger one\n');
   put(alpha, 'evidence/run1/log.txt', 'evidence one\n');
   put(alpha, 'notes/ideas.md', 'note one\n');
@@ -125,9 +126,12 @@ test('a repository git cannot read fails the scan with its name instead of passi
 
 test('the scan lists only ignored files of a chosen class, and says why it left the others out', async (t) => {
   const w = await world(t);
+  put(w.beta, '.gitignore', 'TODO*.md\ndist/\n');
+  put(w.beta, 'dist/NOTES.md', 'a folder of notes that no manifest claims\n');
   const found = await scanRoots({ roots: [w.root], classes: DEFAULT_CLASSES });
-  assert.deepEqual(found.files.map((f) => f.repo + ':' + f.file + ':' + f.class), ['alpha:TODO.mine.md:ledger', 'alpha:evidence/run1/log.txt:evidence', 'alpha:notes/ideas.md:notes', 'group/beta:TODO.b.md:ledger'].sort((a, b) => a.localeCompare(b)));
-  assert.deepEqual(found.left, { dependencyOrBuild: 2, secretShaped: 2, notText: 1, tooLarge: 1, pathTooLong: 0, unsettled: 0, overCap: 0, notOnBranch: 0 });
+  assert.deepEqual(found.files.map((f) => f.repo + ':' + f.file + ':' + f.class), ['alpha:TODO.mine.md:ledger', 'alpha:evidence/run1/log.txt:evidence', 'alpha:notes/ideas.md:notes', 'group/beta:TODO.b.md:ledger', 'group/beta:dist/NOTES.md:notes'].sort((a, b) => a.localeCompare(b)));
+  assert.deepEqual(found.left, { rebuildable: { 'dependencies a package manager installs again': 1, 'build output the project makes again': 1 }, secretShaped: 2, notText: 1, tooLarge: 1, pathTooLong: 0, unsettled: 0, overCap: 0, notOnBranch: 0 });
+  assert.match((await w.go({})).lines.join('\n'), /left out: .*1 build output the project makes again/);
   assert.deepEqual(found.repos, ['alpha', 'group/beta']);
   assert.equal((await scanRoots({ roots: [w.root], classes: { ledger: DEFAULT_CLASSES.ledger } })).files.length, 2);
 });
@@ -171,7 +175,7 @@ test('the work class keeps the text under .omo and .re0 at a checkout root, and 
   put(alpha, '.omo/runs/today/blob.txt', 'a\0b');
   const found = await scanRoots({ roots: [root], classes: { ledger: DEFAULT_CLASSES.ledger, work: DEFAULT_CLASSES.work } });
   assert.deepEqual(found.files.map((f) => f.file + ':' + f.class).sort(), ['TODO.local.md:ledger', ...kept.map((rel) => rel + ':work')].sort());
-  assert.deepEqual(found.left, { dependencyOrBuild: 0, secretShaped: 4, notText: 1, tooLarge: 1, pathTooLong: 0, unsettled: 0, overCap: 0, notOnBranch: 0 });
+  assert.deepEqual(found.left, { rebuildable: { 'dependencies a package manager installs again': 1 }, secretShaped: 4, notText: 1, tooLarge: 1, pathTooLong: 0, unsettled: 0, overCap: 0, notOnBranch: 0 });
   assert.deepEqual(found.capped, []);
 });
 
@@ -320,6 +324,21 @@ test('restore puts back what is missing, leaves a differing file alone and repor
   assert.equal(readFileSync(path.join(w.alpha, 'TODO.mine.md'), 'utf8'), 'ledger one\n');
   assert.equal(readFileSync(path.join(w.alpha, 'evidence', 'run1', 'log.txt'), 'utf8'), 'evidence one\n');
   assert.equal(readFileSync(path.join(w.beta, 'TODO.b.md'), 'utf8'), 'a newer ledger two\n');
+});
+
+test('restore leaves out a copy an earlier version kept of what can be had again', async (t) => {
+  const w = await world(t);
+  const first = await w.go({});
+  await w.go({ approve: first.preview.digest });
+  const file = path.join(w.profile, 'ignored', 'manifest.json');
+  const manifest = JSON.parse(readFileSync(file, 'utf8'));
+  const text = 'cache readme\n';
+  put(path.join(w.profile, 'ignored'), 'alpha/evidence/.pytest_cache/README.md', text);
+  manifest.files.push({ path: 'alpha/evidence/.pytest_cache/README.md', class: 'evidence', bytes: text.length, sha256: sha(text) });
+  writeFileSync(file, JSON.stringify(manifest));
+  const plan = await w.go({ restore: true });
+  assert.deepEqual(plan.preview.actions, []);
+  assert.match(plan.lines.join('\n'), /keep alpha\/evidence\/\.pytest_cache\/README\.md: left out, caches/);
 });
 
 test('--class narrows the classes, and a long plan shows its first lines and a count per class while the digest covers all of it', async (t) => {

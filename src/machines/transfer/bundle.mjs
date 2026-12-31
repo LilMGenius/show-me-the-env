@@ -107,9 +107,8 @@ export function skip(rel, { knownDesktop = false } = {}) {
   const names = parts(rel);
   if (!knownDesktop && names.some(n => /^onedrive/i.test(n))) return 'cloud';
   if (names.some(n => secretNamed(n) || secretPlaced(n)
-    || /^(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.git|\.agenv|\.cli-proxy-api|\.opencodex|\.codex|\.claude|\.config|\.local|appdata|keychains|user data|\.mozilla|private-keys-v1\.d|\.pypirc|\.dockerconfigjson|local state|cookies(?:-journal)?|login data(?:-journal)?|web data|.*\.(?:kdbx|ppk|gpg|asc|pub|p8|jwk|keytab))$/i.test(n)
+    || /^(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.git|\.gradle|\.agenv|\.cli-proxy-api|\.opencodex|\.codex|\.claude|\.config|\.local|appdata|keychains|user data|\.mozilla|private-keys-v1\.d|\.pypirc|\.dockerconfigjson|local state|cookies(?:-journal)?|login data(?:-journal)?|web data|.*\.(?:kdbx|ppk|gpg|asc|pub|p8|jwk|keytab))$/i.test(n)
     || /(?:^|[-_. ])(?:auth(?:entication|orization)?|oauth2?|logins?|passwords?|tokens?|(?:api|private|public)?keys?|keyrings?)(?:$|[-_. ])/i.test(n))) return 'private';
-  if (names.some(n => /^(?:node_modules|\.venv|__pycache__|\.pytest_cache|\.next|\.turbo|\.parcel-cache|\.gradle)$/i.test(n))) return 'rebuild';
   return null;
 }
 

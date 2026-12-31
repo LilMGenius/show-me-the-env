@@ -221,7 +221,7 @@ export async function machineCommand(values, m) {
   if (sub === 'skills') return skills(values, m, extra);
   if (sub === 'transfer') {
     const { transfer } = await import('./transfer.mjs');
-    return transfer(values, m.home, extra);
+    return transfer(values, m, extra);
   }
   if (extra.length) throw new UsageError('unexpected argument: ' + extra[0] + '\n' + USAGE);
   if (sub === 'bootstrap') return bootstrap(values);
