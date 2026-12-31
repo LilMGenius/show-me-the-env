@@ -160,7 +160,7 @@ async function hooks(args, env) {
   if (args[0] === 'status' && r.status === 0 && process.platform === 'win32') {
     const { isOwnHome } = await import('../src/platform/own-user.mjs');
     if (isOwnHome(env.HOME || env.USERPROFILE)) {
-      const { watchStatus } = await import('../src/commands/hook-watch.mjs');
+      const { watchStatus } = await import('../src/commands/hook-watch-state.mjs');
       const status = watchStatus(node);
       const state = status.running ? (status.current ? 'running' : 'running with a stale installation') : 'absent or not ready';
       const pending = status.retired ? '; previous watcher registration or process remains' : '';

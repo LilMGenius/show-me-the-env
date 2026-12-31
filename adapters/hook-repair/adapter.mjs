@@ -19,7 +19,8 @@ import { lifecycleAdapter, notApplicable, route, unsupported } from '../../src/l
 import { CURRENT_PLUGIN } from '../../src/hooks/retired.mjs';
 import { probe, run } from '../../src/runtime.mjs';
 import { isOwnHome } from '../../src/platform/own-user.mjs';
-import { installWatch, watchCurrent } from '../../src/commands/hook-watch.mjs';
+import { installWatch } from '../../src/commands/hook-watch.mjs';
+import { watchCurrent } from '../../src/commands/hook-watch-state.mjs';
 
 export const REPO = 'LilMGenius/show-me-the-env';
 // Hook repair ships inside agenv's own plugin, agenv@show-me-the-env, so one plugin carries every agenv

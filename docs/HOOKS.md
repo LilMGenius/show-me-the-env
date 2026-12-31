@@ -88,7 +88,8 @@ src/hooks/env.mjs      functional interpreter probes, encoding-safe file IO
 src/hooks/dispatch-*.mjs   the hook dispatcher: which hooks run, their approval, their start, their joined answer, the switch (CASE-53)
 src/hooks/codex-upkeep.mjs, outcomes.mjs, notify.mjs   what the background repair does for Codex: the switch, failed runs, notify
 src/hooks/retired.mjs  the one module that names what earlier releases called things (CASE-42)
-src/commands/hook-watch.mjs   registers the scheduled watcher task
+src/commands/hook-watch.mjs   registers, replaces and retires the scheduled watcher task
+src/commands/hook-watch-state.mjs   reads that task, its processes and its log (CASE-56)
 hook-dispatch/         run-hook.cmd (cmd and bash polyglot, BOM-free, CASE-01), run.mjs (CASE-29), hooks.map.json, the two hook manifests, server.mjs (built by tools/release/hook-server.mjs)
 ```
 

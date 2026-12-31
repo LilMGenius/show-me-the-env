@@ -3,7 +3,8 @@
 // handed in, so the steps run against a stand-in machine and never touch a real scheduler.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hiddenWatcher, retireEarlierWatcher, watchHealth, watchResult } from '../src/commands/hook-watch.mjs';
+import { hiddenWatcher, watchHealth } from '../src/commands/hook-watch-state.mjs';
+import { retireEarlierWatcher, watchResult } from '../src/commands/hook-watch.mjs';
 import { RETIRED_TASK_NAME } from '../src/hooks/retired.mjs';
 
 test('a task needs its current watcher and receipt, with no previous task left behind', () => {
