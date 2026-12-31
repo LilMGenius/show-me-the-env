@@ -71,8 +71,10 @@ A sealed value opens on no other computer, so `agenv save` refuses the records w
 | System | Run | Not run |
 | --- | --- | --- |
 | Windows 11 | Keeping, opening and deleting through data protection; the window, on a private desktop; a wrong and a right passphrase with gpg 2.4.9; `unlock` started by Task Scheduler against a locked key | An unlock after a real sign-out and sign-in |
-| Linux | The commands agenv gives `secret-tool`, against a store played in memory; the text of the systemd unit | A real Secret Service, the window, the unit |
+| Ubuntu 24.04 | Keeping, opening and deleting through a real Secret Service (gnome-keyring 46.1); the zenity window; a wrong and a right passphrase with gpg 2.4.4; registering the systemd unit | The test suite; kdialog |
 | macOS | The commands agenv gives `security` and `osascript`, against a store played in memory; the text of the launchd agent | A real keychain, the window, the agent |
+
+On Ubuntu the unit did not open the key after the one restart tried: it ran four times and ended with exit 5, though the keyring had been unlocked by command. The cause is not known yet, so on Linux run `agenv secret unlock` after signing in and read what it says.
 
 ## Prior art
 
