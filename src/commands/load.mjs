@@ -30,7 +30,8 @@ import { snapshotDefaults } from '../profiles/snapshot.mjs';
 import { checkScope, describeSkill, listProfile, listScopes, planSkills, readScope, scopedProfile, skillReceipt } from '../scope.mjs';
 import { heldKeys, signingAdapter } from '../signing.mjs';
 import { archiveFor, archiveValues, checkListArchives, checkToolArchives, describeArchive, listArchiveFor, parseToolArchives, placeListArchives, placeToolArchives, unusedLines } from '../tool-archive.mjs';
-import { APPLICATION_ROOT, approveCommand, cliProxyApiHome, jobs, knownTools, profileRoot, UsageError } from './context.mjs';
+import { APPLICATION_ROOT } from '../roots.mjs';
+import { approveCommand, cliProxyApiHome, jobs, knownTools, profileRoot, UsageError } from './context.mjs';
 
 // These tools can change the Codex provider or plugin settings when installed.
 const writesCodexConfig = (id) => id === 'opencodex' || id === 'lazycodex';

@@ -1,5 +1,5 @@
 // Task 3's runtime boundary as a repeatable case. A driver process imports src/runtime.mjs and
-// reports what the shipped module did. Happy runs a real executable through an application root
+// src/roots.mjs and reports what the shipped modules did. Happy runs a real executable through an application root
 // whose path has spaces, from two different working directories and homes. Failure starts a
 // missing executable, a process that outlives its deadline, a process whose JSON output is not
 // JSON, and arguments full of shell metacharacters; the first three must fail as results and the
@@ -14,7 +14,8 @@ export const tier = "F"
 
 const DRIVER = [
   "const [mod, scenario, dir] = process.argv.slice(1)",
-  "const { createRuntime, run } = await import(mod)",
+  "const { run } = await import(mod)",
+  "const { createRuntime } = await import(new URL('roots.mjs', mod))",
   "const path = await import('node:path')",
   "const node = process.execPath",
   "const out = {}",

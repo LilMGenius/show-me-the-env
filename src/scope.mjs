@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { whichAll } from './adapters.mjs';
 import { sha256 } from './canonical.mjs';
 import { LISTS, npmGlobalRoot, npmName, npmPin, pep503, uvExtras, uvFirst, uvItem } from './profiles/lists.mjs';
-import { expandTokens, run } from './runtime.mjs';
+import { expandTokens } from './portable.mjs';
+import { run } from './runtime.mjs';
 import { EXIT, validate } from './schema.mjs';
 import { findSkills, scan } from '../scripts/skill-sources.mjs';
 

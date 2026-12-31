@@ -14,14 +14,13 @@ import { sha256 } from '../canonical.mjs';
 import { desktopLaunchersAdapter, launcherKey } from '../desktop-launchers.mjs';
 import { execute } from '../executor.mjs';
 import { compilePlan } from '../planner.mjs';
-import { fromPortable, TEXT_EXTENSIONS } from '../portable.mjs';
+import { expandTokens, fromPortable, TEXT_EXTENSIONS } from '../portable.mjs';
 import { CODEX_CONFIG, CODEX_HOOKS, codexSettings, runnerCodexDefaults } from './codex.mjs';
 import { keepPaths, mergeAgentCache, profileLivePath, putPaths, readProfileFiles, sameAt, sameWithAppWrites, signingAgent } from './files.mjs';
 import { neverSaved } from './save-policy.mjs';
 import { fileDigest, ownedWrite } from '../rollback.mjs';
 import { dayIn } from '../profile-tags.mjs';
 import { CLAUDE_SETTINGS, retireKey, withoutRetiredPlugins } from '../retired-plugins.mjs';
-import { expandTokens } from '../runtime.mjs';
 import { skillCopiesAdapter, skillKey } from '../scope.mjs';
 
 export class LoadError extends Error {

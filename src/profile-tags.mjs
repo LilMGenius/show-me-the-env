@@ -9,7 +9,7 @@
 // not name is the product manifest's snapshotDefaults.tagKeep.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { APPLICATION_ROOT } from './commands/context.mjs';
+import { APPLICATION_ROOT } from './roots.mjs';
 import { findGit, gitIn } from './git.mjs';
 
 export const KEEP = JSON.parse(readFileSync(path.join(APPLICATION_ROOT, 'manifest.json'), 'utf8')).snapshotDefaults?.tagKeep;

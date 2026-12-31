@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { EXIT } from '../schema.mjs';
-import { APPLICATION_ROOT } from './context.mjs';
+import { APPLICATION_ROOT } from '../roots.mjs';
 import { DIST, serveUi } from '../ui/command.mjs';
 
 const NAME = process.platform === 'win32' ? 'agenv-desktop.exe' : 'agenv-desktop';

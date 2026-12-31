@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { builtinRegistry, inspect, toolEnv } from '../inventory.mjs';
-import { APPLICATION_ROOT, run } from '../runtime.mjs';
+import { APPLICATION_ROOT } from '../roots.mjs';
+import { run } from '../runtime.mjs';
 
 export const requiredCLIs = [['gh', 'GitHub'], ['vercel', 'Vercel']];
 export const includesVercel = (packages) => [...(packages ?? [])].some((pkg) => /^vercel(?:@|$)/.test(pkg));

@@ -8,7 +8,8 @@ import path from 'node:path';
 import { launchCommand, whichAll } from '../adapters.mjs';
 import { builtinRegistry, inspect } from '../inventory.mjs';
 import { readProfileFiles } from './files.mjs';
-import { APPLICATION_ROOT, run } from '../runtime.mjs';
+import { APPLICATION_ROOT } from '../roots.mjs';
+import { run } from '../runtime.mjs';
 import { writeProfile } from './manifest.mjs';
 
 export class SnapshotError extends Error {

@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { EXIT } from '../exit-codes.mjs';
-import { APPLICATION_ROOT, profileRoot, UsageError } from './context.mjs';
+import { APPLICATION_ROOT } from '../roots.mjs';
+import { profileRoot, UsageError } from './context.mjs';
 
 export async function update(values, { env, live }) {
   if (values.approve !== undefined) throw new UsageError('update applies with --apply');

@@ -5,10 +5,8 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { defaultStateRoot } from '../collect.mjs';
 import { openJournal } from '../journal.mjs';
-import { selectDataRoot } from '../runtime.mjs';
+import { selectDataRoot } from '../roots.mjs';
 import { EXIT, validate } from '../schema.mjs';
-
-export { APPLICATION_ROOT } from '../runtime.mjs';
 
 export class UsageError extends Error {
   constructor(message, exitCode = EXIT.invalidInput) { super(message); this.exitCode = exitCode; }

@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digest } from '../canonical.mjs';
 import { isOwnHome } from '../platform/own-user.mjs';
-import { expandTokens, run } from '../runtime.mjs';
+import { expandTokens } from '../portable.mjs';
+import { run } from '../runtime.mjs';
 
 const powershellProfile = '{HOME}/Documents/PowerShell/Microsoft.PowerShell_profile.ps1';
 const powershellRepo = 'configs/shell/powershell-profile.ps1';
