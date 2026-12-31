@@ -211,7 +211,7 @@ test('{CHECKOUT:<repository>} in a kept program, a git value and the alarm folde
   const items = (key, profile) => LISTS.find((l) => l.key === key).items(profile, ctx);
   const script = '{CHECKOUT:board}/watch.mjs';
   const profile = { skillLinks, keepRunning: [{ id: 'watch', start: ['node', script] }], git: { config: { 'board.list': '{CHECKOUT:board}/LIST.md', 'board.plain': '~/LIST.md' } } };
-  assert.deepEqual(items('keepRunning', profile)[0].start, ['node', path.join(board, 'watch.mjs')]);
+  assert.deepEqual(items('keepRunning', profile)[0].start, ['node', path.win32.join(board, 'watch.mjs')]);
   assert.deepEqual(items('git', profile).map((e) => e.value), [board.replaceAll('\\', '/') + '/LIST.md', '~/LIST.md']);
   const gone = JSON.parse(JSON.stringify(profile).replaceAll('CHECKOUT:board', 'CHECKOUT:lost'));
   assert.match(items('keepRunning', gone)[0].block.reason, /no checkout of lost is under/);

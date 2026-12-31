@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { machine, put } from './helpers/restore.mjs';
 
 function signingPlan(t, options = {}) {
-  const { home } = machine(t);
+  const { home, platform } = machine(t);
   const dataRoot = path.join(home, 'profile');
   const windows = path.join(home, 'bin', 'gpg.exe');
   const signingKeys = { repo: 'secrets/gpg', keys: ['0123456789ABCDEF0123456789ABCDEF01234567'] };
@@ -19,11 +19,13 @@ function signingPlan(t, options = {}) {
   if (options.configured) put(windows, 'fixture');
   const lists = options.configured ? [{ id: 'list:git:gpg.program=' + windows, adapterId: 'lists', inputs: { list: 'git', item: 'gpg.program=' + windows }, operation: 'configure', writes: ['config:git/gpg.program'] }] : [];
   const toolPlan = options.tool ? [{ operation: 'install', version: '1.0.0', after: [], state: null, ...options.tool }] : [];
-  const plan = planLoad({ home, dataRoot, profile, lists, toolPlan, platform: 'win32', includeSecrets: true, signing: { gpg: null, held: [] } }).plan;
+  // Windows can use the configured executable. Elsewhere this fixture supplies the executable discovery found.
+  const gpg = options.configured && platform !== 'win32' ? windows : null;
+  const plan = planLoad({ home, dataRoot, profile, lists, toolPlan, platform, includeSecrets: true, signing: { gpg, held: [] } }).plan;
   return { actions: plan.actions, signing: plan.actions.find((a) => a.action.adapterId === 'signing-keys') };
 }
 
-test('GPG signing can use an existing configured executable off PATH and depends on key writes and git configuration', (t) => {
+test('GPG signing can use an existing executable off PATH and depends on key writes and git configuration', (t) => {
   const { actions, signing } = signingPlan(t, { configured: true });
   assert.equal(signing.blocked, undefined);
   assert.deepEqual(signing.dependsOn, actions.filter((a) => a !== signing).map((a) => a.action.actionId).sort());

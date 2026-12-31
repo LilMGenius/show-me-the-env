@@ -3,7 +3,7 @@
 // for a restart are named, in the same words for the CLI's JSON, its text and the window's engine.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRegistry, whichAll } from '../src/adapters.mjs';
@@ -11,6 +11,7 @@ import { load } from '../src/commands/load.mjs';
 import { checkLines, compare, idle } from '../src/load-check.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { lifecycleAdapter, notApplicable, route } from '../src/lifecycle.mjs';
+import { applyPlan as applyPosixPath, planPosixPath } from '../src/platform/posix-path.mjs';
 import { createEngine } from '../src/ui/engine.mjs';
 import { checkout, discoveryWorld, github } from './fixtures/skill-discovery.mjs';
 
@@ -19,9 +20,11 @@ const file = (name, extra = {}) => ({ repo: 'configs/' + name, live: '{HOME}/' +
 const EMPTY = { differs: [], unread: [], missing: [], unsupported: [], separate: [], restart: [], leftOut: [] };
 const only = (part) => ({ matches: false, ...EMPTY, ...part });
 const FEATURES = ['Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform', 'Microsoft-Hyper-V-All', 'Containers-DisposableClientVM', 'Containers'];
+const win = process.platform === 'win32';
+const appliedList = win ? { env: { EXAMPLE: 'on' } } : { pathEntries: ['{HOME}/fixture-bin'] };
 
-// A machine whose user environment and Windows settings are stand-ins; set runs when a load writes a variable.
-function machine(t, profile, { set = () => {}, signal, registry, ctx = () => ({}) } = {}) {
+// Windows user settings are stand-ins; POSIX tests write their PATH to the disposable home.
+function machine(t, profile, { set = () => {}, signal, registry, ctx = () => ({}), platform = process.platform } = {}) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-check-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const [home, dataRoot, stateRoot] = ['home', 'data', 'state'].map((d) => path.join(root, d));
@@ -34,8 +37,16 @@ function machine(t, profile, { set = () => {}, signal, registry, ctx = () => ({}
     async apply(names) { windows.pending.push(...names); return Object.fromEntries(names.map((n) => [n, { reason: null, restart: true }])); },
   };
   const m = {
-    home, stateRoot, platform: 'win32', arch: 'x64', env: { PATH: '', HOME: home, USERPROFILE: home }, signal, registry,
-    ctx: { ...ctx(home), windowsHost, userEnv: { get: (n) => variables.get(n), set: (n, v) => { variables.set(n, v); set({ home, windows }); } } },
+    home, stateRoot, platform, arch: 'x64', env: { PATH: '', HOME: home, USERPROFILE: home }, signal, registry,
+    ctx: {
+      ...ctx(home), windowsHost,
+      userEnv: { get: (n) => variables.get(n), set: (n, v) => { variables.set(n, v); set({ home, windows }); } },
+      addToPath: (dir) => {
+        const result = applyPosixPath(planPosixPath({ platform, home, dir }));
+        set({ home, windows });
+        return result;
+      },
+    },
     journal: () => openJournal({ stateRoot, home }),
   };
   const values = { 'data-root': dataRoot };
@@ -69,17 +80,17 @@ test('an apply still restores what is there and ends unfinished while a required
 });
 
 test('an apply that leaves the machine as the profile wants says so from a second read, and names its log', async (t) => {
-  const m = machine(t, { files: [file('a.json')], env: { EXAMPLE: 'on' } });
+  const m = machine(t, { files: [file('a.json')], ...appliedList });
   put(m.dataRoot, 'configs/a.json', 'a');
   const done = await applied(m);
   assert.deepEqual([done.status, done.exitCode, done.check], ['changed', 0, { matches: true, ...EMPTY }]);
-  assert.deepEqual(done.lists, [{ key: 'env', declared: 1, present: 1, missing: 0 }], 'the lists are counted after the apply');
+  assert.deepEqual(done.lists, [{ key: win ? 'env' : 'pathEntries', declared: 1, present: 1, missing: 0 }], 'the lists are counted after the apply');
   assert.ok(readFileSync(done.log, 'utf8').includes(done.runId));
   assert.ok(done.lines.some((l) => l.includes(done.log)));
 });
 
 test('a step that undoes what already matched leaves the load unfinished and names the file', async (t) => {
-  const m = machine(t, { files: [file('a.json')], env: { EXAMPLE: 'on' } }, { set: ({ home }) => put(home, 'a.json', 'rewritten by an installer') });
+  const m = machine(t, { files: [file('a.json')], ...appliedList }, { set: ({ home }) => put(home, 'a.json', 'rewritten by an installer') });
   put(m.dataRoot, 'configs/a.json', 'a');
   put(m.home, 'a.json', 'a');
   const done = await applied(m);
@@ -89,7 +100,7 @@ test('a step that undoes what already matched leaves the load unfinished and nam
 });
 
 test('a list that cannot be read after the apply is named as unread', async (t) => {
-  const m = machine(t, { windowsSettings: ['long-paths'], env: { EXAMPLE: 'on' } }, { set: ({ windows }) => { windows.error = 'Access denied'; } });
+  const m = machine(t, { windowsSettings: ['long-paths'], env: { EXAMPLE: 'on' } }, { platform: 'win32', set: ({ windows }) => { windows.error = 'Access denied'; } });
   m.windows.longPaths = 1;
   const done = await applied(m);
   assert.equal(done.exitCode, 5);
@@ -128,7 +139,7 @@ test('a picked change ends well whatever else the profile still wants', async (t
 });
 
 test('a setting turned on by the load waits for a restart instead of matching', async (t) => {
-  const done = await applied(machine(t, { windowsSettings: ['Containers'] }));
+  const done = await applied(machine(t, { windowsSettings: ['Containers'] }, { platform: 'win32' }));
   assert.deepEqual([done.status, done.exitCode, done.check], ['changed', 0, only({ restart: ['Containers'] })]);
 });
 
@@ -146,15 +157,20 @@ test('a section another procedure applies is named with its command, keeps a mac
 // A tool whose installer puts its folder on the PATH a new terminal gets, never on this process's.
 const SOURCE = 'https://example.invalid/sampletool';
 const none = notApplicable('the sample has none', SOURCE);
+const installedTool = win ? 'installed/sampletool.exe' : 'installed/sampletool';
 const sampletool = (detect) => createRegistry([lifecycleAdapter({
   id: 'sampletool', surface: 'cli', commands: ['sampletool'], sources: [SOURCE], detect,
-  operations: { install: route({ os: ['windows'], source: SOURCE, plan: () => [], apply: async (ctx) => { put(ctx.home, 'installed/sampletool.exe', ''); return { status: 'changed', summary: 'installed' }; }, verify: () => true }), update: none, configure: none, repair: none, auth: none, service: none, uninstall: none },
+  operations: { install: route({ os: ['windows', 'linux', 'macos'], source: SOURCE, plan: () => [], apply: async (ctx) => {
+    put(ctx.home, installedTool, '');
+    if (!win) chmodSync(path.join(ctx.home, installedTool), 0o755);
+    return { status: 'changed', summary: 'installed' };
+  }, verify: () => true }), update: none, configure: none, repair: none, auth: none, service: none, uninstall: none },
 })]);
 const seen = (file) => ({ id: 'sampletool', installed: Boolean(file), executable: file ? true : null, reachable: null, authenticated: null, inferenceVerified: null, route: file ? { path: file, realPath: file, version: '1.0.0', manager: null } : null, candidates: [], ambiguities: [] });
 
 test('a tool only a new terminal finds after its install counts as there', async (t) => {
   const registry = sampletool(async (ctx) => seen((await whichAll('sampletool', { env: ctx.env, platform: ctx.platform }))[0]));
-  const m = machine(t, { tools: [{ id: 'sampletool', version: '1.0.0' }] }, { registry, ctx: (home) => ({ freshWhich: async () => path.join(home, 'installed', 'sampletool.exe') }) });
+  const m = machine(t, { tools: [{ id: 'sampletool', version: '1.0.0' }] }, { registry, ctx: (home) => ({ freshWhich: async () => path.join(home, installedTool) }) });
   const done = await applied(m);
   assert.deepEqual([done.exitCode, done.check], [0, { matches: true, ...EMPTY }], done.lines.join('\n'));
 });
@@ -168,7 +184,7 @@ test('a tool whose version could not be read is unread, not different', async (t
 
 test('a cancelled load says the machine was not read again', async (t) => {
   const controller = new AbortController();
-  const m = machine(t, { env: { EXAMPLE: 'on', OTHER: 'on' } }, { set: () => controller.abort(), signal: controller.signal });
+  const m = machine(t, { env: { EXAMPLE: 'on', OTHER: 'on' } }, { platform: 'win32', set: () => controller.abort(), signal: controller.signal });
   const done = await applied(m);
   assert.equal(done.exitCode, 130);
   assert.match(done.check.unread[0].reason, /cancelled/);
