@@ -36,7 +36,7 @@ function machine(t, profile) {
     register: wrote('register'), start: wrote('start'), stop: wrote('stop'), unregister: wrote('unregister'),
   };
   const userEnv = { get: () => null, set: (name) => writes.push(['env', name]) };
-  const env = { PATH: '', HOME: home, USERPROFILE: home };
+  const env = { PATH: '', HOME: home, USERPROFILE: home, SystemRoot: 'C:\\Windows' };
   const ctx = { keepRunningHost, userEnv, keepRunningPollMs: 1, keepRunningWaitMs: 1 };
   const m = { home, stateRoot, platform: 'win32', arch: 'x64', env, ctx, journal: () => openJournal({ stateRoot, home }) };
   const write = (p) => writeFileSync(path.join(dataRoot, 'manifest.json'), JSON.stringify(p));

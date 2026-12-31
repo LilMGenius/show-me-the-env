@@ -722,8 +722,9 @@ export const LISTS = [
     entryFor: (ctx, p, id) => {
       const [, kind, at] = (declaredGpg(p, ctx) && id.match(/^(gpg\.program=|PATH )(.+)$/)) || [];
       if (!kind) return null;
-      const file = expandTokens(at, { home: ctx.home, windows: true });
-      return kind === 'PATH ' ? gpgEntries(path.win32.join(file, 'gpg.exe'))[1] : gpgEntries(file)[0];
+      // Spelled as refine spells it, since the approval covers the entry's path to the letter.
+      const file = expandTokens(at, { home: ctx.home, windows: true }).replaceAll('\\', '/');
+      return kind === 'PATH ' ? gpgEntries(file + '/gpg.exe')[1] : gpgEntries(file)[0];
     },
     read: async (ctx, p) => {
       const r = await runManagedCommand(ctx, ['git', 'config', '--global', '-z', '--get-regexp', '.'], { fresh: true });
