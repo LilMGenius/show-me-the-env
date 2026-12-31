@@ -51,6 +51,22 @@ export function brokenLinks(files, read, exists) {
   return broken;
 }
 
+// The rules of references/architecture.md that name no module, or neither a test nor the person who reads for them.
+export function unheldRules(text) {
+  const table = text.split(/^## /m).find((part) => part.startsWith('Rules every feature keeps')).split(/\r?\n/).filter((line) => line.startsWith('| ')).slice(2);
+  return table.filter((line) => {
+    const [, owner, held] = line.slice(2, -2).split(' | ');
+    return !/\]\([^)]+\)/.test(owner) || !(/\]\([^)]+\.test\.mjs\)/.test(held) || held === 'read by a person');
+  }).map((line) => line.slice(2).split(' | ')[0]);
+}
+
+test('every rule of the architecture page names its module and the test that holds it', () => {
+  const page = readFileSync(path.join(ROOT, 'references/architecture.md'), 'utf8');
+  assert.deepEqual(unheldRules(page), []);
+  const planted = page.replace('| Rule | Held by | Test |\n| --- | --- | --- |', '$&\n| No test | [a](../src/roots.mjs) | see the docs |\n| No module | everyone | [a](../test/roots.test.mjs) |\n| By eye | [a](../src/roots.mjs) | read by a person |');
+  assert.deepEqual(unheldRules(planted), ['No test', 'No module']);
+});
+
 test('every tracked document fits its size budget', () => {
   assert.deepEqual(markdownBudget(ROOT).notes, []);
 });

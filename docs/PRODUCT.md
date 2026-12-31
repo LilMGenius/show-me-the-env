@@ -25,7 +25,7 @@ PATH checks tell apart the stored user and system values, what a process inherit
 
 ## Actions and distribution
 
-Every entry point calls the same inspect, plan, apply and verify. The same profile and the same relevant machine state give the same plan. A latest upstream version is pinned by version and digest before it is applied. No skill, npx route, native install or desktop button owns an install method of its own.
+Every entry point calls the same inspect, plan, apply and verify. The same profile and the same relevant machine state give the same plan. A latest upstream version is pinned by version and digest before it is applied. No skill, npx route, native install or desktop button owns an install method of its own. [The rules every feature keeps](../references/architecture.md#rules-every-feature-keeps) names the module and the test behind each rule that has one.
 
 From what it is built with, to how it ships, to what it never does:
 

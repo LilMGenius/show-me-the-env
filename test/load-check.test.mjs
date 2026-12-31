@@ -3,7 +3,7 @@
 // for a restart are named, in the same words for the CLI's JSON, its text and the window's engine.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRegistry, whichAll } from '../src/adapters.mjs';
@@ -193,4 +193,14 @@ test('the window reads the same answer the CLI prints, before and after an apply
   const done = await m.engine.loadApply({ digest: cli.plan.digest });
   assert.deepEqual([done.exitCode, done.check], [5, only({ missing: ['configs/gone.json'] })]);
   assert.deepEqual((await m.load()).check, done.check);
+});
+
+test('the window saves only the preview its digest names', async (t) => {
+  const m = machine(t, { files: [file('a.json')] });
+  put(m.home, 'a.json', '{"kept":true}');
+  const { preview } = await m.engine.savePreview();
+  assert.notEqual((await m.engine.saveApply({ digest: 'f'.repeat(64) })).status, 'changed');
+  assert.equal(existsSync(path.join(m.dataRoot, 'configs/a.json')), false);
+  assert.equal((await m.engine.saveApply({ digest: preview.digest })).status, 'changed');
+  assert.equal(readFileSync(path.join(m.dataRoot, 'configs/a.json'), 'utf8'), '{"kept":true}');
 });

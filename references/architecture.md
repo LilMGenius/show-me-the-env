@@ -1,6 +1,40 @@
-# Architecture decisions
+# Architecture
 
-This file states the reasons behind agenv's language, window and bulk copy choices. The measurements live in [packaging/architecture-decision.json](../packaging/architecture-decision.json) and [packaging/benchmark-decision.json](../packaging/benchmark-decision.json), each naming the clean guests, snapshots and report digests it came from. Rerun them with `node scripts/qa.mjs --case architecture-evidence --variant happy --live <guest>` and `--case performance`.
+How agenv is put together, the rules every feature keeps, and why its language, window and outside programs were chosen. Read it before adding a command, a manifest list, a way to carry files or an outside program. [Product direction](../docs/PRODUCT.md) owns who the product serves and the bar it must meet, and the [repository map](../AGENTS.md#repository-map) says which folder holds what.
+
+## How one request runs
+
+| Step | Where | What it leaves for the next step |
+| --- | --- | --- |
+| 1. Take the request | [bin/agenv.mjs](../bin/agenv.mjs) hands it to a function in `src/commands/`. The window calls the same functions through [src/ui/engine.mjs](../src/ui/engine.mjs), and a skill calls the CLI | the command, its options and the roots it acts on |
+| 2. Read the profile and the machine | `src/profiles/` reads the profile, `adapters/` each tool, and one `src/list-*.mjs` module each list | what is wanted, what is there and what could not be read |
+| 3. Plan | [src/planner.mjs](../src/planner.mjs) | the difference as actions with a digest that depends on nothing else |
+| 4. Show it and wait | the command prints the plan, and `--approve <digest>` names it | a person's yes to exactly that plan |
+| 5. Apply | [src/executor.mjs](../src/executor.mjs) reads each target again and holds its lock, and [src/runtime.mjs](../src/runtime.mjs) starts every process | a result per action and a copy of what was replaced |
+| 6. Read again | [src/load-check.mjs](../src/load-check.mjs) compares the machine with the profile once more | what matches, what is left and what was never read |
+
+## Rules every feature keeps
+
+A rule here holds for each new command, list, route and platform, whoever adds it. The test beside it fails when the rule is broken. When a defect shows a missing rule, or a rule that only one route kept, the change that repairs it adds the row or the test, and looks for the same gap in every other route that does the same job.
+
+| Rule | Held by | Test |
+| --- | --- | --- |
+| The CLI and the window give one plan, one digest and one result, and neither installs anything on its own | [src/ui/engine.mjs](../src/ui/engine.mjs) | [load check](../test/load-check.test.mjs), [window routes](../test/ui-server.test.mjs) |
+| Nothing is written before its preview was approved, and a change in what was approved needs a new preview | [src/commands/load-plan.mjs](../src/commands/load-plan.mjs), [src/profiles/save.mjs](../src/profiles/save.mjs) | [load approval](../test/load-approval.test.mjs), [save](../test/save.test.mjs) |
+| Whatever a profile can hold is both saved and loaded, or says why it is not | [src/profiles/sections.mjs](../src/profiles/sections.mjs) | [coverage gate](../test/lists.test.mjs) |
+| What a machine can download or build again is never carried, by a save, a bundle, a bulk copy or the ignored-file store | [src/rebuildable.mjs](../src/rebuildable.mjs) | [save](../test/save.test.mjs), [bundle](../test/machines-transfer.test.mjs), [bulk copy](../test/machines-transfer-bulk.test.mjs), [ignored files](../test/ignored-scan.test.mjs) |
+| A new machine starts with nothing, so a load brings the program or repository an item needs first, or names the step a person takes | [src/profiles/load.mjs](../src/profiles/load.mjs), [src/list-skill-repositories.mjs](../src/list-skill-repositories.mjs) | [prerequisites](../test/load-prerequisites.test.mjs), [skill repositories](../test/skill-repositories.test.mjs) |
+| A product its maker replaced is not put on a new machine | [src/superseded.mjs](../src/superseded.mjs) | [superseded items](../test/superseded.test.mjs) |
+| One program is installed once, whichever lists name it | [src/package-owners.mjs](../src/package-owners.mjs) | [package owners](../test/package-owners.test.mjs) |
+| A command counts as there when a new terminal finds it | [src/platform/windows-path.mjs](../src/platform/windows-path.mjs) | [PATH](../test/windows-path.test.mjs), [doctor](../test/doctor-path.test.mjs) |
+| A result claims only what was read. What was refused, unread or left out is named, never shown as empty or done | [src/load-check.mjs](../src/load-check.mjs) | [load check](../test/load-check.test.mjs) |
+| A source file is removed only after its copy was proven to hold the same contents | [src/machines/transfer/contents.mjs](../src/machines/transfer/contents.mjs) | [bulk move](../test/machines-transfer-bulk.test.mjs), [retirement](../test/machines-transfer-restore.test.mjs) |
+| Every command is reached from the entry skill, and no skill names a command that does not exist | [skills/agenv/SKILL.md](../skills/agenv/SKILL.md) | [skill routes](../scripts/skill-meta.test.mjs) |
+| No value belongs to one person or machine | [src/portable.mjs](../src/portable.mjs) | [home paths](../test/portable.test.mjs), [openness](../test/openness-check.test.mjs) |
+| No credential reaches a profile unasked, a journal or a printed line | [src/redact.mjs](../src/redact.mjs), [src/profiles/save-policy.mjs](../src/profiles/save-policy.mjs) | [saved secrets](../test/save-secrets.test.mjs), [journal](../test/recovery.test.mjs) |
+| An outside program is chosen against what it would replace, with the times, the licence and what it cannot do written on this page | [Bulk copies on Windows](#bulk-copies-on-windows-robocopy-and-rclone) | read by a person |
+
+The rest of this page gives the measured choices. The figures for the language and the window live in [packaging/architecture-decision.json](../packaging/architecture-decision.json) and [packaging/benchmark-decision.json](../packaging/benchmark-decision.json), each naming the clean guests, snapshots and report digests it came from. Rerun them with `node scripts/qa.mjs --case architecture-evidence --variant happy --live <guest>` and `--case performance`.
 
 ## Engine language: Node, shipped as a single executable
 

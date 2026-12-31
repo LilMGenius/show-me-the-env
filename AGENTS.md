@@ -10,6 +10,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Install route prerequisites, native artifacts and source setup | [`references/install.md`](./references/install.md) |
 | Plain-text entry points for web chat | [`tools/llms-doc.mjs`](./tools/llms-doc.mjs) generates `llms.txt` and `llms-full.txt` |
 | Product values: command, data-root variable, `agenv-` task identities, launchers, snapshot defaults, the profile layout a profile may carry | [`manifest.json`](./manifest.json) |
+| How a request runs, the rules every command, list, file route and platform keeps with the test that holds each, and why the language, the window and the outside programs were chosen. Read it before adding any of them | [`references/architecture.md`](./references/architecture.md) |
 | Which files the package may carry | [`packaging/allowlist.json`](./packaging/allowlist.json), enforced by `scripts/package-check.mjs` |
 | Restore, snapshot and verification procedure, failure gates, platform coverage | [`docs/CONTRACT.md`](./docs/CONTRACT.md) |
 | What a load reports of the machine: the `check` parts, the second reading after an apply and its exit code | [`docs/LOAD-RESULT.md`](./docs/LOAD-RESULT.md) |
