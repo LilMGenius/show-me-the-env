@@ -34,6 +34,8 @@ export const COVERAGE = Object.freeze({
   keepRunning: { save: handled('lists: each task this list registered that the profile lacks joins it (src/platform/keep-running.mjs)'), load: handled('lists: the hidden agenv-<id> logon task, a start until its health answers, and removal of a task whose entry left') },
   keepSuperseded: { save: excluded('a person\'s choice, made with agenv lists; save reads it before it warns of an item its maker replaced'), load: handled('lists: an item named here is installed although its maker replaced it (src/superseded.mjs)') },
   snapshotTags: { save: excluded('settings a person writes; agenv tags reads them to name and keep the profile tags (src/profile-tags.mjs), and no program on the machine holds them'), load: excluded('settings of the profile repository tags, which agenv tags reads; nothing on the machine is restored from them') },
+  ignoredSync: { save: excluded('settings a person writes; the hidden task that reads them is the machine state'), load: excluded("scripts/repair-ignored-sync-task.ps1 registers its task; load's check names it with that command until it is there (src/list-repair-tasks.mjs)") },
+  pingAdmin: { save: excluded('settings a person writes; the hidden task that reads them is the machine state'), load: excluded("scripts/repair-ping-admin-watch-task.ps1 registers its task; load's check names it with that command until it is there (src/list-repair-tasks.mjs)") },
   derived: { save: excluded('a record of what re-installs reproduce, never captured'), load: excluded('a record of what re-installs reproduce; bootstrap.ps1 step 8b (slides-grab install-runtime) has no agenv port yet') },
 });
 

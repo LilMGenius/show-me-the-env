@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRegistry, whichAll } from '../src/adapters.mjs';
 import { load } from '../src/commands/load.mjs';
+import { checkLines, compare, idle } from '../src/load-check.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { lifecycleAdapter, notApplicable, route } from '../src/lifecycle.mjs';
 import { createEngine } from '../src/ui/engine.mjs';
@@ -15,7 +16,7 @@ import { checkout, discoveryWorld, github } from './fixtures/skill-discovery.mjs
 
 const put = (root, rel, text) => { mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); writeFileSync(path.join(root, rel), text); };
 const file = (name, extra = {}) => ({ repo: 'configs/' + name, live: '{HOME}/' + name, ...extra });
-const EMPTY = { differs: [], unread: [], missing: [], unsupported: [], restart: [], leftOut: [] };
+const EMPTY = { differs: [], unread: [], missing: [], unsupported: [], separate: [], restart: [], leftOut: [] };
 const only = (part) => ({ matches: false, ...EMPTY, ...part });
 const FEATURES = ['Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform', 'Microsoft-Hyper-V-All', 'Containers-DisposableClientVM', 'Containers'];
 
@@ -129,6 +130,17 @@ test('a picked change ends well whatever else the profile still wants', async (t
 test('a setting turned on by the load waits for a restart instead of matching', async (t) => {
   const done = await applied(machine(t, { windowsSettings: ['Containers'] }));
   assert.deepEqual([done.status, done.exitCode, done.check], ['changed', 0, only({ restart: ['Containers'] })]);
+});
+
+// What the lists found, as planLists returns it, with a section a script of its own applies.
+const outside = { unread: [], unsupported: [], restart: [], separate: [{ target: 'pingAdmin', reason: 'its task is not registered; run pwsh repair.ps1' }] };
+
+test('a section another procedure applies is named with its command, keeps a machine from matching and fails no load', () => {
+  const { check, exitCode } = compare({ actions: [], lists: outside });
+  assert.deepEqual([check, exitCode], [only({ separate: outside.separate }), 0], 'load did its part');
+  assert.deepEqual(idle(check), { status: 'needs-command', exitCode: 3 }, 'a preview with nothing else leaves a step for the person');
+  assert.ok(checkLines(check).some((l) => l.includes('pingAdmin') && l.includes('run pwsh repair.ps1')));
+  assert.equal(idle({ ...check, missing: ['configs/a.json'] }).exitCode, 5, 'a gap in the profile still comes first');
 });
 
 // A tool whose installer puts its folder on the PATH a new terminal gets, never on this process's.

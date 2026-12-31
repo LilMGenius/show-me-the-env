@@ -291,7 +291,7 @@ test("the first open selects Load and draws the load plan", { skip }, async (t) 
 })
 
 // What a load found beside its changes (check, docs/LOAD-RESULT.md) is said in words, and none of it reads as a match.
-const findings = (parts) => ({ matches: false, differs: [], unread: [], missing: [], unsupported: [], restart: [], leftOut: [], ...parts })
+const findings = (parts) => ({ matches: false, differs: [], unread: [], missing: [], unsupported: [], separate: [], restart: [], leftOut: [], ...parts })
 test("a load with nothing to change says what keeps the machine from matching", { skip }, async (t) => {
   await withScreen(t, async ({ b, open, answers }) => {
     const idle = (status, parts) => ({ status, plan: { digest: "9a8b7c6d" + "1".repeat(56), actions: [] }, check: findings(parts), lines: ["as the CLI prints it"] })
@@ -306,6 +306,14 @@ test("a load with nothing to change says what keeps the machine from matching", 
       assert.equal(await b.evaluate("document.querySelector('.plan .badge.state')?.textContent"), "Waiting for a restart")
       assert.match(await sheet(b), /Nothing to approve\./)
       assert.doesNotMatch(await sheet(b), /cannot run/)
+    })
+    await t.test("a section another command applies", async () => {
+      answers.loadPlan = idle("needs-command", { separate: [{ target: "pingAdmin", reason: "its task is not registered; run pwsh repair.ps1" }] })
+      await open()
+      await settled(b)
+      assert.match(await ledger(b), /pingAdmin\s+applied by its own command\s+its task is not registered; run pwsh repair\.ps1/)
+      assert.equal(await b.evaluate("document.querySelector('.plan .badge.state')?.textContent"), "Waiting for a command")
+      assert.match(await sheet(b), /Nothing to approve\./)
     })
     await t.test("missing, unread and not possible here", async () => {
       answers.loadPlan = idle("failed", { missing: ["configs/gone.json"], unread: [{ target: "skillLinks", reason: "the root would not answer" }], unsupported: [{ target: "windowsSettings Containers", reason: "this Windows edition does not have it" }] })

@@ -46,12 +46,13 @@ export function loadPlan(report, doctor) {
   const rows = plan.actions.filter((a) => !a.blocked).map(row)
   const blocked = plan.actions.filter((a) => a.blocked).map((a) => ({ ...row(a), why: OUTSIDE.blocked, note: a.blocked.reason }))
   // What the load found beside its changes (check, docs/LOAD-RESULT.md). A blocked line already gives its reason.
-  const { missing = [], unread = [], unsupported = [], restart = [] } = report.check ?? {}
+  const { missing = [], unread = [], unsupported = [], separate = [], restart = [] } = report.check ?? {}
   const listed = new Set(blocked.map((r) => r.resource))
   const notes = [
     ...missing.map((m) => ({ kind: "file", resource: m, why: OUTSIDE.missing })),
     ...unread.filter((u) => !listed.has(u.target)).map((u) => ({ kind: "list", resource: u.target, why: OUTSIDE.unread, note: u.reason })),
     ...unsupported.map((u) => ({ kind: "list", resource: u.target, why: OUTSIDE.unsupported, note: u.reason })),
+    ...separate.map((s) => ({ kind: "list", resource: s.target, why: OUTSIDE.separate, note: s.reason })),
     ...(report.lists ?? []).filter((l) => l.skipped?.length).map((l) => ({ kind: "list", resource: l.key, why: OUTSIDE.left, detail: l.skipped.join(", ") })),
     ...(report.derived ?? []).map((d) => ({ kind: "file", resource: d.repo, why: OUTSIDE.derived, note: d.owner + " makes it again on this machine" })),
   ]

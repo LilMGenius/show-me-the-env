@@ -1,26 +1,24 @@
-// The hidden scheduled tasks a repair script owns and load registers. A preview calls only the script's read-only check.
+// The hidden scheduled tasks a repair script owns: the ones load registers, and the ones it only names. A preview calls only a
+// script's read-only check.
 import path from 'node:path';
 import { digest } from './canonical.mjs';
 import { item, readJson } from './list-program.mjs';
 import { runManagedCommand } from './managed-command.mjs';
 import { isOwnHome } from './platform/own-user.mjs';
 
+const repairScript = (ctx, name) => path.join(ctx.applicationRoot, 'scripts', 'repair-' + name + '-task.ps1');
+const runRepair = (ctx, name, check, args = []) => runManagedCommand(ctx, ['pwsh', '-NoProfile', '-NonInteractive', '-File', repairScript(ctx, name), ...args, ...(check ? ['-Check'] : [])], { fresh: true });
+
 // Each repair script owns its task's action, triggers and installed files. Run them serially
 // because both maintain the installed link-skills.mjs; a preview calls only their read-only check.
 async function repairSkillTasks(ctx, check) {
   const failures = [];
   for (const name of ['skill-links', 'runner-skills']) {
-    const script = path.join(ctx.applicationRoot, 'scripts', 'repair-' + name + '-task.ps1');
-    const r = await runManagedCommand(ctx, ['pwsh', '-NoProfile', '-NonInteractive', '-File', script, '-DataRoot', ctx.dataRoot, ...(check ? ['-Check'] : [])], { fresh: true });
+    const r = await runRepair(ctx, name, check, ['-DataRoot', ctx.dataRoot]);
     if (r.missing) return r;
     if (r.status !== 'satisfied') failures.push(name + ': ' + r.reason);
   }
   return failures.length ? { status: 'failed', reason: failures.join('; ') } : { status: 'satisfied' };
-}
-
-function repairOmoShimTask(ctx, check) {
-  const script = path.join(ctx.applicationRoot, 'scripts', 'repair-omo-shim-task.ps1');
-  return runManagedCommand(ctx, ['pwsh', '-NoProfile', '-NonInteractive', '-File', script, ...(check ? ['-Check'] : [])], { fresh: true });
 }
 
 export const skillTasksList = {
@@ -49,10 +47,32 @@ export const omoShimTaskList = {
   // runner; a preview calls only its read-only check.
   items: (p, ctx) => ctx.platform === 'win32' && isOwnHome(ctx.home) && (p.tools ?? []).some((t) => t?.id === 'lazycodex') ? [item('omoShims.task', 'omo shim repair task')] : [],
   read: async (ctx) => {
-    const r = await repairOmoShimTask(ctx, true);
+    const r = await runRepair(ctx, 'omo-shim', true);
     return r.missing ? { ok: false, missing: true, reason: r.reason } : { ok: true, current: r.status === 'satisfied' };
   },
   present: (e, r) => r.current,
   operation: 'configure', resource: () => 'config:scheduled-tasks/omo-shims', permissions: ['write-home'],
-  apply: (ctx) => repairOmoShimTask(ctx, false),
+  apply: (ctx) => runRepair(ctx, 'omo-shim', false),
 };
+
+// The sections whose task a person registers with its script (docs/IGNORED.md, docs/MACHINES.md), by the script's name.
+const SEPARATE = { ignoredSync: 'ignored-sync', pingAdmin: 'ping-admin-watch' };
+
+// What a check script threw: pwsh frames the message under the line that threw it, wrapped over lines that open with a bar.
+function thrown(err) {
+  const framed = err.split(/\r?\n/).filter((l) => /^\s+\| (?!\s*~)/.test(l)).map((l) => l.replace(/^\s+\| /, '').trim());
+  return (framed.length ? framed.join(' ') : err.trim()).replace(/; run scripts\/[\w-]+\.ps1$/, '');
+}
+
+// The sections of the profile load leaves to a script of their own and that script does not find in place, each with what it
+// found and the command that settles it. unread is a check that could not run at all.
+export async function separateTasks(ctx, profile) {
+  const asked = ctx.platform === 'win32' && ctx.dataRoot && isOwnHome(ctx.home) ? Object.keys(SEPARATE).filter((key) => profile[key]) : [];
+  const word = (s) => (/\s/.test(s) ? '"' + s + '"' : s);
+  const found = await Promise.all(asked.map(async (key) => {
+    const r = await runRepair(ctx, SEPARATE[key], true, ['-DataRoot', ctx.dataRoot]);
+    if (r.missing) return { target: key, unread: true, reason: r.reason };
+    return r.status === 'satisfied' ? null : { target: key, reason: thrown(r.err || r.reason) + '; run pwsh -NoProfile -File ' + word(repairScript(ctx, SEPARATE[key])) + ' -DataRoot ' + word(ctx.dataRoot) };
+  }));
+  return { separate: found.filter((f) => f && !f.unread), unread: found.filter((f) => f?.unread).map(({ target, reason }) => ({ target, reason })) };
+}

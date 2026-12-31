@@ -141,6 +141,12 @@
         "maxLength": 512
       }
     },
+    "ignoredSync": {
+      "$comment": "The ignored files the hidden agenv-ignored-sync task collects and sends to the runners (docs/IGNORED.md). scripts/repair-ignored-sync-task.ps1 registers it, and agenv load names it under check.separate until it has."
+    },
+    "pingAdmin": {
+      "$comment": "The ping-admin watcher the hidden agenv-ping-admin-watch task keeps running (docs/MACHINES.md). scripts/repair-ping-admin-watch-task.ps1 registers it, and agenv load names it under check.separate until it has."
+    },
     "snapshotTags": {
       "$comment": "The v<YY>.<MMDD>.<HHMMSS> tags the profile repository's push puts on every commit through agenv tags sync (docs/TAGS.md): keep is how many of the newest are kept, default 30; timeZone the IANA zone the names are written in, which naming requires (log days fall back to the machine's zone).",
       "type": "object",

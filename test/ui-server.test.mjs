@@ -199,12 +199,14 @@ describe("origin and mutations", () => {
     assert.equal(JSON.parse(r.text).status, "changed")
   })
 
-  test("a load that finds only a restart left is an answer, not a failure", async () => {
+  test("a load that finds only a step for the person left is an answer, not a failure", async () => {
     const usual = engine.loadApply
-    engine.loadApply = async () => ({ status: "needs-restart", exitCode: 3, check: { restart: ["Containers"] } })
     try {
-      const r = await post("/api/load/apply", { digest: engine.digest })
-      assert.deepEqual([r.status, JSON.parse(r.text).status], [200, "needs-restart"])
+      for (const status of ["needs-restart", "needs-command"]) {
+        engine.loadApply = async () => ({ status, exitCode: 3 })
+        const r = await post("/api/load/apply", { digest: engine.digest })
+        assert.deepEqual([r.status, JSON.parse(r.text).status], [200, status])
+      }
     } finally { engine.loadApply = usual }
   })
 })

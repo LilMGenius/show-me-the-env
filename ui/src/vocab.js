@@ -10,6 +10,7 @@ const STATE = {
   conflict: "Conflict",
   unsupported: "Not possible here",
   "needs-restart": "Waiting for a restart",
+  "needs-command": "Waiting for a command",
 }
 export const stateWord = (s) => STATE[s] ?? String(s)
 
@@ -52,6 +53,7 @@ export const OUTSIDE = {
   missing: "missing from the profile",
   unread: "could not be read",
   unsupported: "not possible here",
+  separate: "applied by its own command",
 }
 
 // What is turned on and starts only after a restart, which is the person's to do.

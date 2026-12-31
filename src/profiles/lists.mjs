@@ -12,7 +12,7 @@ import { readMcpServers } from '../list-mcp-servers.mjs';
 import { npmGlobalsList } from '../list-npm-globals.mjs';
 import { managerEntries, packageManagerLists } from '../list-package-managers.mjs';
 import { norm } from '../list-program.mjs';
-import { omoShimTaskList, skillTasksList } from '../list-repair-tasks.mjs';
+import { omoShimTaskList, separateTasks, skillTasksList } from '../list-repair-tasks.mjs';
 import { skillLinksList } from '../list-skill-links.mjs';
 import { skillPackagesList } from '../list-skill-packages.mjs';
 import { skillRepositoriesList } from '../list-skill-repositories.mjs';
@@ -72,7 +72,7 @@ async function fingerprint(spec, ctx, { list, item: said, name, version, inputs,
 // only: under a load scope, the items to plan per list key, spelled as items() spells them
 // (checkScope in src/scope.mjs); every other list and item is left out.
 // unread names what a list could not tell although it was read, unsupported what this machine cannot take, and restart
-// what is on only after a restart: none of them is an action.
+// what is on only after a restart, separate the sections another script applies: none of them is an action.
 export async function planLists({ profile, ctx, installing = new Set(), only = null }) {
   const desired = [];
   const report = [];
@@ -154,7 +154,9 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       }
     }
   }
-  return { desired, report, unread, unsupported, restart };
+  // A scope names what it restores, and none of these sections can be named by one.
+  const apart = only ? { separate: [], unread: [] } : await separateTasks(ctx, profile);
+  return { desired, report, unread: [...unread, ...apart.unread], unsupported, restart, separate: apart.separate };
 }
 
 // The executor's adapter for list actions: each runs its owner program, then the list is read

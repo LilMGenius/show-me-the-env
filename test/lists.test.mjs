@@ -36,7 +36,7 @@ else if (name === 'npm' && args[0] === 'install') { const spec = args[2]; st.npm
 else if (name === 'claude' && args.join(' ') === 'plugin list --json') out(JSON.stringify(st.claude.map((id) => ({ id }))));
 else if (name === 'claude' && args.join(' ') === 'plugin marketplace list --json') out(JSON.stringify(st.markets.map((name) => ({ name }))));
 else if (name === 'claude' && args[1] === 'install') st.claude.push(args[2]);
-else if (name === 'npx') { const src = args[args.indexOf('add') + 1]; const lock = path.join(process.env.FAKE_HOME, '.agents', '.skill-lock.json'); fs.mkdirSync(path.dirname(lock), { recursive: true }); const l = fs.existsSync(lock) ? JSON.parse(fs.readFileSync(lock, 'utf8')) : { skills: {} }; l.skills[src] = { sourceUrl: src + '.git' }; fs.writeFileSync(lock, JSON.stringify(l)); }
+else if (name === 'npx') { const src = args[args.indexOf('add') + 1]; const lock = path.join(process.env.FAKE_HOME, '.agents', '.skill-lock.json'); fs.mkdirSync(path.dirname(lock), { recursive: true }); const l = fs.existsSync(lock) ? JSON.parse(fs.readFileSync(lock, 'utf8')) : { skills: {} }; const skill = src.split('/').pop(); if (!st.dropped) { const dir = path.join(process.env.FAKE_HOME, '.agents', 'skills', skill); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'SKILL.md'), '# ' + skill); } l.skills[skill] = { sourceUrl: src + '.git' }; fs.writeFileSync(lock, JSON.stringify(l)); }
 else if (name === 'git' && args.includes('--get-regexp')) { if (!Object.keys(st.git).length) process.exit(1); out(Object.entries(st.git).map(([k, v]) => k + '\n' + v + '\0').join('')); }
 else if (name === 'git' && args[0] === 'config') st.git[args[2]] = args[3];
 else if (name === 'git' && args[0] === '--exec-path') out((process.env.FAKE_GIT_ROOT ?? '') + '/mingw64/libexec/git-core\n');
@@ -84,6 +84,40 @@ test('load plans only the missing list entries, runs each owner program, and a s
   assert.deepEqual(calls.map((c) => c.join(' ')).filter((c) => c !== 'npm --version').sort(), ['claude plugin install new@official', 'git config --global user.name Fixture User', 'npm install -g want@2.0.0 --ignore-scripts', 'npx -y skills@latest add https://github.com/example/skills --global --agent * --skill * -y']);
   const second = await loadOnce(m);
   assert.deepEqual(second.planned.plan.actions, []);
+});
+
+// The skills lock outlives a folder someone deleted, so the folder is what says the skill is here.
+test('a skill package whose folder is gone is planned again and comes back, whatever the skills lock says', async (t) => {
+  const m = machine(t, {});
+  const p = { skillPackages: [{ source: 'https://github.com/example/skills' }] };
+  const [skills, lock] = [path.join(m.home, '.agents', 'skills'), path.join(m.home, '.agents', '.skill-lock.json')];
+  const row = async (profile = p) => (await planLists({ profile, ctx: m.ctx })).report[0];
+  const apply = async () => { const [d] = (await planLists({ profile: p, ctx: m.ctx })).desired; return listAdapter({ profile: p, ctx: m.ctx }).apply({ ...d, resourceKeys: d.writes }); };
+  mkdirSync(path.join(skills, 'my-skill.v2'), { recursive: true });
+  writeFileSync(path.join(skills, 'my-skill.v2', 'SKILL.md'), '# mine');
+  const record = (extra = {}) => writeFileSync(lock, JSON.stringify({ skills: { skills: { sourceUrl: 'https://github.com/example/skills.git', ...extra }, 'My Skill.v2': { sourceUrl: 'https://github.com/example/skills.git' }, other: { sourceUrl: 'https://github.com/example/other.git' } } }));
+  record();
+  const gone = await row();
+  assert.deepEqual([gone.present, gone.missing], [0, 1], 'one of its two folders is gone');
+  assert.match(gone.note, /skills lock records skills, .*no folder/, 'the note names the skill and not the one that is there');
+  assert.equal((await apply()).status, 'changed');
+  assert.deepEqual([(await row()).present, readFileSync(path.join(skills, 'skills', 'SKILL.md'), 'utf8')], [1, '# skills']);
+  // Copies in an agent's own folder leave none in the shared one, so there the lock is all there is to read.
+  rmSync(path.join(skills, 'skills'), { recursive: true });
+  record({ installMode: 'copy' });
+  assert.equal((await row()).present, 1);
+  record();
+  for (const args of [['add', '<source>', '--global', '--agent', 'claude-code', '-y'], ['add', '<source>', '--global', '--agent', '*', '--copy']]) assert.equal((await row({ ...p, skillInstall: { args } })).present, 1, args.join(' '));
+  assert.equal((await row({ ...p, skillInstall: { args: ['add', '<source>', '-a', 'codex', 'claude-code', '-y'] } })).missing, 1);
+});
+
+test('a skill its source no longer ships fails the install with what to run', async (t) => {
+  const m = machine(t, { dropped: true });
+  const p = { skillPackages: [{ source: 'https://github.com/example/skills' }] };
+  const [d] = (await planLists({ profile: p, ctx: m.ctx })).desired;
+  const done = await listAdapter({ profile: p, ctx: m.ctx }).apply({ ...d, resourceKeys: d.writes });
+  assert.equal(done.status, 'failed');
+  assert.match(done.summary, /skills.*no folder.*skills remove skills --global/);
 });
 
 // The real git, whose global file the test names.
