@@ -62,6 +62,16 @@ test('adopting applies the approved plan once, and the same revision is a no-op'
   assert.equal(again.planned.plan.actions.length, 0);
 });
 
+test('adoption refuses to plan for an OS or architecture the profile does not support', async (t) => {
+  const c = catalog(t);
+  const m = machine(t);
+  const entry = c.publish({ ...profile([{ id: 'faketool', version: '1.0.0' }]), platforms: [{ os: 'windows', arch: 'x64' }] });
+  for (const platform of [{ platform: 'linux', arch: 'x64' }, { platform: 'win32', arch: 'arm64' }]) {
+    const ctx = { ...m.ctx, ...platform };
+    await assert.rejects(planAdoption({ root: c.root, entry, registry, support, ctx, stateRoot: m.stateRoot }), { code: 'unsupported-platform', exitCode: 5 });
+  }
+});
+
 // The environment agenv ships, planned with its real hook repair on an empty home where every other tool is a stand-in.
 async function published(t, change = (p) => p) {
   const home = mkdtempSync(path.join(os.tmpdir(), 'agenv-published-'));

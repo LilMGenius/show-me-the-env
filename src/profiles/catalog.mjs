@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from '../canonical.mjs';
 import { supportCell } from '../inventory.mjs';
+import { OS_OF } from '../lifecycle.mjs';
 import { parse } from '../schema.mjs';
 import { scanPublic } from './export.mjs';
 
@@ -29,6 +30,10 @@ function compatibilityOf(profile, support) {
     out[key] = Object.fromEntries(profile.tools.map((t) => [t.id, supportCell(support, { adapter: t.id, os: p.os, arch: p.arch, operation: 'install' }).status]));
   }
   return out;
+}
+
+export function catalogCompatibility(entry, { platform, arch }) {
+  return entry.compatibility[OS_OF[platform] + '-' + arch];
 }
 
 // How much a support status claims, so a recorded status can be compared with the current one.

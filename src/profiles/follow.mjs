@@ -9,9 +9,11 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { digest, sha256 } from '../canonical.mjs';
+import { EXIT } from '../exit-codes.mjs';
 import { declarationFor } from '../lifecycle.mjs';
 import { executorAdapter } from '../lifecycle-apply.mjs';
 import { planTools } from '../tool-plan.mjs';
+import { catalogCompatibility } from './catalog.mjs';
 import { applyLoad, planLoad } from './load.mjs';
 import { parse } from '../schema.mjs';
 
@@ -93,6 +95,10 @@ export function markStale(stateRoot, id, tools) {
 // approves another.
 export async function planAdoption({ root, entry, registry, support, ctx, stateRoot }) {
   const { profile } = readRevision(root, entry);
+  if (!catalogCompatibility(entry, ctx)) {
+    const platforms = Object.keys(entry.compatibility).join(', ');
+    throw new FollowError('unsupported-platform', entry.id + ' is not for this platform. Supported: ' + platforms + '. Run agenv catalog to see which environments fit this machine.', EXIT.failure);
+  }
   const adoption = readAdoption(stateRoot, entry.id);
   const overrides = adoption?.overrides ?? [];
   const full = { files: [], dirs: [], ...profile };

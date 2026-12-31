@@ -144,6 +144,7 @@ export function quickstart(readme) {
 // second home holding a copy of the profile folder and returns that home.
 async function followQuickstart(ctx, steps, { run, ui, home, otherMachine }) {
   let previous = null
+  let catalogEntries = []
   for (const [i, raw] of steps.entries()) {
     if (raw[0] === "load" && otherMachine && !followQuickstart.moved) { home = await otherMachine(); followQuickstart.moved = true }
     const args = raw.map((a) => a.replace(/^~(?=\/|$)/, home))
@@ -161,8 +162,13 @@ async function followQuickstart(ctx, steps, { run, ui, home, otherMachine }) {
       continue
     }
     const r = await run(args)
+    if (args[0] === "catalog") catalogEntries = r.json?.entries ?? []
+    const entry = args[0] === "adopt" && catalogEntries.find((item) => item.id === args[args.indexOf("--profile") + 1])
     const digest = r.json?.plan?.digest ?? r.json?.preview?.digest
-    ctx.check(id, r.exit === 0 || (r.exit === 3 && typeof digest === "string"), { exit: r.exit, status: r.json?.status, problems: r.json?.problems, actions: r.json?.plan?.actions?.map((a) => (a.action?.operation ?? a.operation) + " " + (a.action?.adapterId ?? a.adapterId ?? a.action?.id ?? "")) })
+    const expected = entry && !entry.runsHere
+      ? r.exit === 5 && r.json?.error === "unsupported-platform" && digest === undefined
+      : r.exit === 0 || (r.exit === 3 && typeof digest === "string")
+    ctx.check(id, expected, { exit: r.exit, status: r.json?.status, error: r.json?.error, problems: r.json?.problems, actions: r.json?.plan?.actions?.map((a) => (a.action?.operation ?? a.operation) + " " + (a.action?.adapterId ?? a.adapterId ?? a.action?.id ?? "")) })
     previous = r
   }
 }

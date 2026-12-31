@@ -29,7 +29,7 @@ Read the [safe defaults](#safe-defaults) before changing a machine or profile. R
 
 ### Adopt a published environment
 
-A line ending in `not for this platform` is an environment its creator did not make for your computer. After each tool's version comes its support state on your platform. In `asks for`, `elevate` means a step may need administrator rights and `service` that a background task is registered. The first `adopt` prints the plan and exits 3 because it waits for you.
+A line ending in `not for this platform` is an environment its creator did not make for your computer. If none of the environments fits, you can still back up your own setup below. After each tool's version comes its support state on your platform. In `asks for`, `elevate` means a step may need administrator rights and `service` that a background task is registered. For an environment that fits, the first `adopt` prints the plan and exits 3 because it waits for you.
 
 ```sh
 agenv catalog

@@ -2,16 +2,14 @@
 // private-data scan, registered adapters, support recomputed from the adapters' cells, authorship
 // matching the creator's approval). Read-only; adopting one is agenv adopt.
 import { builtinRegistry, loadSupport } from '../inventory.mjs';
-import { CatalogError, loadCatalog } from '../profiles/catalog.mjs';
+import { CatalogError, catalogCompatibility, loadCatalog } from '../profiles/catalog.mjs';
 import { EXIT } from '../schema.mjs';
 
-const PLATFORM = { win32: 'windows', darwin: 'macos', linux: 'linux' };
-
 // The view a reader (this command, the desktop window) gets of one entry.
-export function catalogView(entry, { platform, arch }) {
-  const here = PLATFORM[platform] + '-' + (arch === 'arm64' ? 'arm64' : 'x64');
+export function catalogView(entry, machine) {
+  const here = catalogCompatibility(entry, machine);
   const p = entry.profile;
-  return { id: entry.id, creator: entry.creator, label: entry.label, authorshipKind: entry.authorshipKind, intendedWorkflow: p.intendedWorkflow, license: p.license, platforms: p.platforms.map((x) => x.os + '-' + x.arch), runsHere: Boolean(entry.compatibility[here]), tools: p.tools.map((t) => ({ id: t.id, version: t.version, support: entry.compatibility[here]?.[t.id] ?? 'not-applicable' })), settings: p.settings, permissions: p.permissions, revision: entry.revision, discussion: entry.discussion ?? null };
+  return { id: entry.id, creator: entry.creator, label: entry.label, authorshipKind: entry.authorshipKind, intendedWorkflow: p.intendedWorkflow, license: p.license, platforms: p.platforms.map((x) => x.os + '-' + x.arch), runsHere: Boolean(here), tools: p.tools.map((t) => ({ id: t.id, version: t.version, support: here?.[t.id] ?? 'not-applicable' })), settings: p.settings, permissions: p.permissions, revision: entry.revision, discussion: entry.discussion ?? null };
 }
 
 export async function catalog(values, m) {
