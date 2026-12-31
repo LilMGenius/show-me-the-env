@@ -11,7 +11,7 @@ import { openCodex } from './dispatch-codex.mjs';
 import { askServer, ensureServing, readServing } from './dispatch-serving.mjs';
 import { readRecord, syncDispatch, turnOffDispatch } from './dispatch-switch.mjs';
 import { waitingHooks } from './dispatch-waiting.mjs';
-import { recordReport } from './heal.mjs';
+import { recordReport } from './background-heal.mjs';
 import { failedRuns, outcomeLines, readOutcomes } from './outcomes.mjs';
 import { repairAppPaths } from './notify.mjs';
 import { compareVersions } from './versions.mjs';

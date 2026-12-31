@@ -65,6 +65,7 @@ One engine and one entry point: the plugin's own hooks, `agenv hooks` and the sk
 ```
 src/hooks/cli.mjs      entry: [patch|heal|status|watch] [claude|codex] [--changed-only] [--announce]
 src/hooks/heal.mjs     orchestration, state folder, heartbeat, changed-only guard
+src/hooks/background-heal.mjs   the one background heal a prompt starts, its lock and its report (CASE-44)
 src/hooks/patch.mjs    scan installed plugins, write hook descriptors, rewrite hooks.json
 src/hooks/verify.mjs   post-patch health checks and auto-repair (the issue-type vocabulary)
 src/hooks/settings.mjs user-level hook-command rewrites: ~/.claude/settings.json, ~/.codex/hooks.json
