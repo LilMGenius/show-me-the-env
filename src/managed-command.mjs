@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { codeLauncher } from '../adapters/vscode/adapter.mjs';
 import { launchCommand, whichAll } from './adapters.mjs';
-import { freshPath, freshWhich } from './lifecycle.mjs';
+import { freshPath, freshWhich } from './fresh-launch.mjs';
 import { isOwnHome } from './platform/own-user.mjs';
 import { run } from './runtime.mjs';
 

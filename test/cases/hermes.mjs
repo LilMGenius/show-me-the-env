@@ -15,6 +15,7 @@ const mod = (f) => import(pathToFileURL(path.join(ROOT, f)).href)
 async function fixture(ctx, { wsl1Only }) {
   const H = await mod("adapters/hermes/adapter.mjs")
   const L = await mod("src/lifecycle.mjs")
+  const Apply = await mod("src/lifecycle-apply.mjs")
   const [native, wsl] = H.adapters
   for (const platform of ["linux", "darwin", "win32"]) {
     const p = L.planOperation(native, "install", { platform, home: ctx.home }, { version: VERSION })
@@ -25,7 +26,7 @@ async function fixture(ctx, { wsl1Only }) {
   const listing = Buffer.from("  NAME      STATE           VERSION\r\n* Ubuntu    Stopped         " + (wsl1Only ? 1 : 2) + "\r\n  Debian    Running         1\r\n", "utf16le").toString("latin1")
   const distros = H.parseWslList(listing)
   ctx.check("wsl2-default-found", distros.some((d) => d.default && d.version === 2), distros)
-  ctx.check("wsl-enable-is-persons-step", (await L.applyOperation(wsl, "service", { platform: "win32" })).status === "needs-consent", null)
+  ctx.check("wsl-enable-is-persons-step", (await Apply.applyOperation(wsl, "service", { platform: "win32" })).status === "needs-consent", null)
   const unknown = await L.preflight(native, "install", { platform: "linux", home: ctx.home }, { version: "0.0.1" }, { installed: false })
   ctx.check("unpinned-release-refused", unknown.blocked?.code === "no-digest", unknown.blocked)
   await ctx.run(process.execPath, ["-e", "process.exit(0)"])
@@ -43,7 +44,7 @@ export const LIVE_DRIVER = [
   'import os from "node:os"',
   'import path from "node:path"',
   'const [appUrl, variant, version] = process.argv.slice(2)',
-  'const L = await import(appUrl + "src/lifecycle.mjs")',
+  'const Apply = await import(appUrl + "src/lifecycle-apply.mjs")',
   'const { adapters } = await import(appUrl + "adapters/hermes/adapter.mjs")',
   'const a = adapters[0]',
   'const home = os.homedir()',
@@ -52,14 +53,14 @@ export const LIVE_DRIVER = [
   'const out = { variant }',
   'const slim = (r) => ({ status: r.status, code: r.code ?? null, summary: String(r.summary ?? "").slice(-500) })',
   'try {',
-  '  out.install = slim(await L.applyOperation(a, "install", ctx, { version }))',
+  '  out.install = slim(await Apply.applyOperation(a, "install", ctx, { version }))',
   '  try { out.installLog = (await import("node:fs")).readFileSync(path.join(home, ".hermes", "logs", "errors.log"), "utf8").slice(-2000) } catch {}',
   '  ctx.env.PATH = home + "/.local/bin:" + ctx.env.PATH',
   '  const d = await a.detect(ctx)',
   '  out.detect = { installed: d.installed, executable: d.executable, version: d.route?.version ?? null, manager: d.route?.manager ?? null }',
-  '  const help = await L.runArgv(["hermes", "uninstall", "--help"], ctx, { timeoutMs: 60_000 }).catch((e) => ({ stdout: { text: e.message }, stderr: { text: "" } }))',
+  '  const help = await Apply.runArgv(["hermes", "uninstall", "--help"], ctx, { timeoutMs: 60_000 }).catch((e) => ({ stdout: { text: e.message }, stderr: { text: "" } }))',
   '  out.uninstallHelp = (help.stdout.text + help.stderr.text).slice(0, 1200)',
-  '  out.uninstall = slim(await L.applyOperation(a, "uninstall", ctx, {}))',
+  '  out.uninstall = slim(await Apply.applyOperation(a, "uninstall", ctx, {}))',
   '  out.after = (await a.detect(ctx)).installed',
   '  out.dataKept = existsSync(path.join(home, ".hermes"))',
   '} catch (e) { out.error = String(e?.stack ?? e) }',

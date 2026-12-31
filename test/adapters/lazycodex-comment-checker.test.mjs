@@ -5,7 +5,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { commentChecker, repairCommentChecker } from '../../adapters/lazycodex/comment-checker.mjs';
 import { adapters } from '../../adapters/lazycodex/adapter.mjs';
-import { applyOperation, planTools } from '../../src/lifecycle.mjs';
+import { applyOperation } from '../../src/lifecycle-apply.mjs';
+import { planTools } from '../../src/tool-plan.mjs';
 import { contentHash } from '../../src/hooks/dispatch-trust.mjs';
 
 const name = '@code-yeongyu/comment-checker';

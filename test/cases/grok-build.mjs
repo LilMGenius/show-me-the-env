@@ -18,6 +18,7 @@ const mod = (f) => import(pathToFileURL(path.join(ROOT, f)).href)
 async function fixture(ctx, { tamper }) {
   const { adapters } = await mod("adapters/grok-build/adapter.mjs")
   const L = await mod("src/lifecycle.mjs")
+  const Apply = await mod("src/lifecycle-apply.mjs")
   const a = adapters[0]
   // A stand-in installer whose pinned digest is known; the tampered variant serves other bytes.
   const win = process.platform === "win32"
@@ -28,7 +29,7 @@ async function fixture(ctx, { tamper }) {
   await new Promise((r) => server.listen(0, "127.0.0.1", r))
   try {
     const step = { script: { url: "http://127.0.0.1:" + server.address().port + "/install", sha256: createHash("sha256").update(pinnedBody).digest("hex"), shell: win ? "powershell" : "bash", args: [VERSION] } }
-    const ran = await L.runSteps([step], { platform: process.platform, home: ctx.home, env: process.env, cacheDir: ctx.tmp("cache") }).then(() => "ran", (e) => e.code ?? e.message)
+    const ran = await Apply.runSteps([step], { platform: process.platform, home: ctx.home, env: process.env, cacheDir: ctx.tmp("cache") }).then(() => "ran", (e) => e.code ?? e.message)
     const { existsSync, readFileSync } = await import("node:fs")
     ctx.check("pinned-script-runs-with-version", ran === "ran" && existsSync(marker) && readFileSync(marker, "utf8").trim() === VERSION, { ran })
     ctx.check("altered-script-never-runs", !existsSync(marker) || ran === "ran", { ran })
@@ -41,7 +42,7 @@ async function fixture(ctx, { tamper }) {
   }
   const unpinned = await L.preflight(a, "install", { platform: "linux", home: ctx.home }, { version: tamper ? "latest" : VERSION }, { installed: false })
   ctx.check("install-needs-exact-version", unpinned.status === "planned", unpinned.blocked ?? null)
-  ctx.check("auth-is-persons-step", (await L.applyOperation(a, "auth", { platform: "linux" })).status === "needs-auth", null)
+  ctx.check("auth-is-persons-step", (await Apply.applyOperation(a, "auth", { platform: "linux" })).status === "needs-auth", null)
   const un = L.planOperation(a, "uninstall", { platform: "linux" })
   ctx.check("uninstall-unsupported-with-source", un.status === "unsupported" && /docs\.x\.ai/.test(un.source), un)
 }
@@ -56,20 +57,20 @@ export async function failure(ctx) {
 export const LIVE_DRIVER = [
   'import os from "node:os"',
   'const [appUrl, variant, version] = process.argv.slice(2)',
-  'const L = await import(appUrl + "src/lifecycle.mjs")',
+  'const Apply = await import(appUrl + "src/lifecycle-apply.mjs")',
   'const { adapters } = await import(appUrl + "adapters/grok-build/adapter.mjs")',
   'const a = adapters[0]',
   'const ctx = { platform: process.platform, arch: process.arch, home: os.homedir(), env: { ...process.env, PATH: "/usr/local/bin:/usr/bin:/bin", SHELL: "/bin/bash" } }',
   'const out = { variant }',
   'const slim = (r) => ({ status: r.status, code: r.code ?? null, summary: String(r.summary ?? "").slice(0, 500) })',
   'try {',
-  '  out.install = slim(await L.applyOperation(a, "install", ctx, { version }))',
+  '  out.install = slim(await Apply.applyOperation(a, "install", ctx, { version }))',
   '  ctx.env.PATH = os.homedir() + "/.grok/bin:" + ctx.env.PATH',
   '  const d = await a.detect(ctx)',
   '  out.detect = { installed: d.installed, executable: d.executable, version: d.route?.version ?? null, manager: d.route?.manager ?? null }',
-  '  const q = await L.runArgv(["grok", "-p", "hello", "--output-format", "streaming-json"], ctx, { timeoutMs: 60_000, env: { XAI_API_KEY: "" } }).catch((e) => ({ exit: null, stdout: { text: "" }, stderr: { text: e.message } }))',
+  '  const q = await Apply.runArgv(["grok", "-p", "hello", "--output-format", "streaming-json"], ctx, { timeoutMs: 60_000, env: { XAI_API_KEY: "" } }).catch((e) => ({ exit: null, stdout: { text: "" }, stderr: { text: e.message } }))',
   '  out.unauthenticated = { exit: q.exit, tail: (q.stderr.text + q.stdout.text).slice(-300) }',
-  '  out.uninstall = slim(await L.applyOperation(a, "uninstall", ctx, {}))',
+  '  out.uninstall = slim(await Apply.applyOperation(a, "uninstall", ctx, {}))',
   '} catch (e) { out.error = String(e?.stack ?? e) }',
   'console.log(JSON.stringify(out))',
 ].join("\n")

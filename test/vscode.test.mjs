@@ -6,7 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRegistry } from '../src/adapters.mjs';
 import { builtinRegistry, loadSupport, supportCell } from '../src/inventory.mjs';
-import { applyOperation, declarationFor, planTools, preflight } from '../src/lifecycle.mjs';
+import { applyOperation } from '../src/lifecycle-apply.mjs';
+import { declarationFor, preflight } from '../src/lifecycle.mjs';
+import { planTools } from '../src/tool-plan.mjs';
 import { binDir, codeLauncher, parseCodeVersion } from '../adapters/vscode/adapter.mjs';
 
 const win = process.platform === 'win32';

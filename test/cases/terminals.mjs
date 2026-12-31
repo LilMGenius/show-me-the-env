@@ -16,7 +16,7 @@ const DRIVER = [
   "const [root, work, variant] = process.argv.slice(1)",
   "const u = (p) => new URL(p, root).href",
   "const { builtinRegistry, loadSupport } = await import(u('src/inventory.mjs'))",
-  "const { planTools } = await import(u('src/lifecycle.mjs'))",
+  "const { planTools } = await import(u('src/tool-plan.mjs'))",
   "const { planLoad } = await import(u('src/profiles/load.mjs'))",
   "const { recommend } = await import(u('src/recommend.mjs'))",
   "const registry = await builtinRegistry()",

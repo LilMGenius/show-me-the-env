@@ -57,7 +57,7 @@ export async function failure(ctx) {
 export const LIVE_DRIVER = [
   'import os from "node:os"',
   'const [appUrl, variant, version] = process.argv.slice(2)',
-  'const L = await import(appUrl + "src/lifecycle.mjs")',
+  'const Apply = await import(appUrl + "src/lifecycle-apply.mjs")',
   'const { adapters } = await import(appUrl + "adapters/gajae-code/adapter.mjs")',
   'const a = adapters[0]',
   'const home = os.homedir()',
@@ -65,7 +65,7 @@ export const LIVE_DRIVER = [
   'const out = { variant }',
   'const slim = (r) => ({ status: r.status, code: r.code ?? null, summary: String(r.summary ?? "").slice(-500) })',
   'try {',
-  '  out.install = slim(await L.applyOperation(a, "install", ctx, { version }))',
+  '  out.install = slim(await Apply.applyOperation(a, "install", ctx, { version }))',
   '  ctx.env.PATH = home + "/.local/bin:" + ctx.env.PATH',
   '  const d = await a.detect(ctx)',
   '  out.detect = { installed: d.installed, executable: d.executable, version: d.route?.version ?? null, manager: d.route?.manager ?? null, ambiguities: d.ambiguities }',

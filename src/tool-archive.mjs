@@ -20,7 +20,7 @@ import path from 'node:path';
 import { portable, sha256 as sha } from './canonical.mjs';
 import { hashFile } from './download.mjs';
 import { EXIT } from './exit-codes.mjs';
-import { downloadCache } from './lifecycle.mjs';
+import { downloadCache } from './lifecycle-apply.mjs';
 import { LISTS, pep503, sourceKey, uvItem } from './profiles/lists.mjs';
 import { skillFolders } from './skill-archive.mjs';
 import { readArchive } from './unpack.mjs';
@@ -55,7 +55,7 @@ export function parseToolArchives(values) {
 // The flag values the approve run repeats: each tool with its absolute file.
 export const archiveValues = (archives) => archives.map((a) => a.tool + '=' + a.file);
 
-// Each file against the tool plan planTools (src/lifecycle.mjs) made: the tool's install or update
+// Each file against the tool plan planTools (src/tool-plan.mjs) made: the tool's install or update
 // must be planned and not blocked, its route must plan a download with a digest it carries, and the
 // file's sha256 must equal that digest. A tool this load covers (loaded: the ids of the profile's or
 // the scope's tools) with no install or update planned is already at its pin, as on a machine a bake

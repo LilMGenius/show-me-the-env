@@ -6,7 +6,8 @@
 // refused, never downloaded unchecked. agenv never uninstalls Node, since other tools need it.
 import path from 'node:path';
 import { commandAdapter } from '../../src/adapters.mjs';
-import { LifecycleError, freshLaunch, lifecycleAdapter, route, unsupported } from '../../src/lifecycle.mjs';
+import { LifecycleError, lifecycleAdapter, route, unsupported } from '../../src/lifecycle.mjs';
+import { freshLaunch } from '../../src/fresh-launch.mjs';
 import { WINGET_HINT, archiveRoot, userToolRoot, winget, wingetOffers, windowsTar } from '../../src/managers.mjs';
 
 const SOURCES = ['https://nodejs.org/en/download', 'https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/OpenJS/NodeJS/LTS'];

@@ -5,7 +5,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { applyOperation, declaredCells, lifecycleAdapter, notApplicable, planOperation, preflight, route, unsupported, userAction, userAuth } from '../src/lifecycle.mjs';
+import { applyOperation } from '../src/lifecycle-apply.mjs';
+import { declaredCells, lifecycleAdapter, notApplicable, planOperation, preflight, route, unsupported, userAction, userAuth } from '../src/lifecycle.mjs';
 
 const ALL = ['windows', 'macos', 'linux'];
 const detectFile = (file) => async () => ({ id: 'owned', installed: existsSync(file), executable: existsSync(file), route: null, candidates: [], ambiguities: [] });

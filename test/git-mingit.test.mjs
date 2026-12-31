@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRegistry } from '../src/adapters.mjs';
 import { builtinRegistry } from '../src/inventory.mjs';
-import { declarationFor, lifecycleAdapter, planTools, route, unsupported } from '../src/lifecycle.mjs';
+import { declarationFor, lifecycleAdapter, route, unsupported } from '../src/lifecycle.mjs';
+import { planTools } from '../src/tool-plan.mjs';
 
 const tmp = (t) => { const d = mkdtempSync(path.join(os.tmpdir(), 'agenv-git-')); t.after(() => rmSync(d, { recursive: true, force: true })); return d; };
 

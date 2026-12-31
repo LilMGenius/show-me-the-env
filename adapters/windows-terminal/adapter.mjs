@@ -4,7 +4,8 @@
 // the packaged LocalState/settings.json the profile restores, or the unpackaged path for Scoop or
 // Chocolatey installs; the Preview build is a separate package and not this adapter's.
 import path from 'node:path';
-import { lifecycleAdapter, notApplicable, route, runArgv, unsupported } from '../../src/lifecycle.mjs';
+import { lifecycleAdapter, notApplicable, route, unsupported } from '../../src/lifecycle.mjs';
+import { runArgv } from '../../src/lifecycle-apply.mjs';
 import { WINGET_HINT, winget, wingetOffers } from '../../src/managers.mjs';
 import { powershellProbe, probeExists, probeFailed } from '../probes.mjs';
 import { settingsFiles } from '../settings-files.mjs';

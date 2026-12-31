@@ -31,7 +31,7 @@ async function mod(file) { return import(pathToFileURL(path.join(ROOT, file)).hr
 async function install(ctx) {
   const prefix = ctx.tmp("prefix")
   const { adapters } = await mod("adapters/opencodex/adapter.mjs")
-  const L = await mod("src/lifecycle.mjs")
+  const Apply = await mod("src/lifecycle-apply.mjs")
   const bin = win ? prefix : path.join(prefix, "bin")
   // PATH holds the prefix, Node and system directories only, so a copy on the host is never read.
   const system = win ? [process.env.SystemRoot + "\\System32"] : ["/usr/bin", "/bin"]
@@ -44,7 +44,7 @@ async function install(ctx) {
   const lctx = { platform: process.platform, home: ctx.home, env, freshWhich: async (command) => (await whichAll(command, { env, platform: process.platform }))[0] ?? null, freshLaunch: async (command) => {
     const shim = path.join(bin, command + (win ? ".cmd" : ""))
     try {
-      const r = await L.runArgv([shim, "--version"], { platform: process.platform, env })
+      const r = await Apply.runArgv([shim, "--version"], { platform: process.platform, env })
       return r.status === "satisfied" ? { status: "satisfied", selected: shim, versionText: r.stdout.text } : { status: "failed", reason: "ocx --version exited " + r.exit }
     } catch (e) {
       let head = ""
@@ -52,7 +52,7 @@ async function install(ctx) {
       return { status: "failed", reason: (e.code ?? "error") + " " + e.message + " :: " + head }
     }
   } }
-  const out = await L.applyOperation(adapters[0], "install", lctx, { version: VERSION })
+  const out = await Apply.applyOperation(adapters[0], "install", lctx, { version: VERSION })
   const after = await adapters[0].detect(lctx)
   // The installed entry point, run as a recorded process: what the package put on disk answers.
   const entry = path.join(prefix, win ? "" : "lib", "node_modules", "@bitkyc08", "opencodex", "bin", "ocx.mjs")
@@ -63,7 +63,7 @@ async function install(ctx) {
 
 async function directProfileUntouched(ctx) {
   const { builtinRegistry } = await mod("src/inventory.mjs")
-  const { planTools } = await mod("src/lifecycle.mjs")
+  const { planTools } = await mod("src/tool-plan.mjs")
   const registry = await builtinRegistry()
   const entries = await planTools({ registry, profile: { tools: [{ id: "codex" }] }, inventory: { tools: [{ id: "codex", installed: true, route: { version: null } }] }, ctx: { platform: process.platform, home: ctx.home, env: { PATH: "" } } })
   return entries.map((e) => e.id)
@@ -130,7 +130,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 const [appUrl, variant] = process.argv.slice(2)
-const L = await import(appUrl + "src/lifecycle.mjs")
+const Apply = await import(appUrl + "src/lifecycle-apply.mjs")
 const { builtinRegistry } = await import(appUrl + "src/inventory.mjs")
 const O = await import(appUrl + "adapters/opencodex/adapter.mjs")
 const home = os.homedir()
@@ -140,24 +140,24 @@ const ctx = { platform: process.platform, arch: process.arch, home, env: { ...pr
 const out = { variant }
 const slim = (r) => ({ status: r.status, code: r.code ?? null, summary: String(r.summary ?? "").slice(0, 400) })
 try {
-  out.node = slim(await L.applyOperation(registry.get("node"), "install", ctx, { version: "24.22.1" }))
+  out.node = slim(await Apply.applyOperation(registry.get("node"), "install", ctx, { version: "24.22.1" }))
   ctx.env.PATH = path.join(home, ".local", "share", "agenv", "tools", "node", "v24.22.1", "bin") + ":" + system
   mkdirSync(path.join(home, ".codex"), { recursive: true })
   const oc = registry.get("opencodex")
-  out.install = slim(await L.applyOperation(oc, "install", ctx, { version: "2.97.0" }))
+  out.install = slim(await Apply.applyOperation(oc, "install", ctx, { version: "2.97.0" }))
   out.version = (await oc.detect(ctx)).route?.version ?? null
-  out.service = slim(await L.applyOperation(oc, "service", ctx, { state: "running" }))
+  out.service = slim(await Apply.applyOperation(oc, "service", ctx, { state: "running" }))
   const selectedPort = variant === "failure" ? 10199 : 10100
-  out.configure = slim(await L.applyOperation(oc, "configure", ctx, { route: "proxy", port: selectedPort }))
+  out.configure = slim(await Apply.applyOperation(oc, "configure", ctx, { route: "proxy", port: selectedPort }))
   out.routeSelected = O.readCodexRoute(ctx)
   out.judgeSelected = await O.judgeRoute(out.routeSelected, { selected: true, endpoint: O.endpointFor({ port: selectedPort }) })
   if (variant === "failure") {
-    out.stop = slim(await L.applyOperation(oc, "service", ctx, { state: "stopped" }))
+    out.stop = slim(await Apply.applyOperation(oc, "service", ctx, { state: "stopped" }))
     out.judgeStopped = await O.judgeRoute(O.readCodexRoute(ctx), { selected: true, endpoint: O.endpointFor({}) })
   }
-  out.direct = slim(await L.applyOperation(oc, "configure", ctx, { route: "direct" }))
+  out.direct = slim(await Apply.applyOperation(oc, "configure", ctx, { route: "direct" }))
   out.routeDirect = O.readCodexRoute(ctx)
-  out.uninstall = slim(await L.applyOperation(oc, "uninstall", ctx, {}))
+  out.uninstall = slim(await Apply.applyOperation(oc, "uninstall", ctx, {}))
   out.after = await oc.detect(ctx)
   out.stateKept = existsSync(path.join(home, ".opencodex"))
   out.health = await fetch("http://127.0.0.1:10100/healthz", { signal: AbortSignal.timeout(4000) }).then((r) => r.status, (e) => String(e.cause?.code ?? e.message))

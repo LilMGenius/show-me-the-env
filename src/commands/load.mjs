@@ -15,7 +15,8 @@ import { describeLauncher, planDesktopLaunchers } from '../desktop-launchers.mjs
 import { applyLoad, LoadError, missingSources, planLoad, profileCoverage } from '../profiles/load.mjs';
 import { builtinRegistry, inspect, loadSupport, toolEnv } from '../inventory.mjs';
 import { checkLines, compare, endedBy, idle, notRead, restartLines } from '../load-check.mjs';
-import { executorAdapter, planTools } from '../lifecycle.mjs';
+import { executorAdapter } from '../lifecycle-apply.mjs';
+import { planTools } from '../tool-plan.mjs';
 import { settlePackages, toolPackages } from '../package-owners.mjs';
 import { listAdapter, planLists } from '../profiles/lists.mjs';
 import { localMachineRole } from '../machines/register.mjs';

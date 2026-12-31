@@ -63,7 +63,8 @@ async function run(ctx, { foreignAgent }) {
   // A recorded process for the receipt: the planted CLI itself.
   await ctx.run(process.execPath, [path.join(binA, "node_modules", "agent", "cli.js")])
   const L = await mod("src/lifecycle.mjs")
-  ctx.check("app-install-is-persons-step", (await L.applyOperation(app, "install", ctxB)).status === "needs-consent", null)
+  const Apply = await mod("src/lifecycle-apply.mjs")
+  ctx.check("app-install-is-persons-step", (await Apply.applyOperation(app, "install", ctxB)).status === "needs-consent", null)
   ctx.check("cli-uninstall-unsupported", L.planOperation(cli, "uninstall", ctxA).status === "unsupported", null)
   const unknown = await L.preflight(cli, "install", ctxA, { version: "2020.01.01-0000000" }, { installed: false })
   ctx.check("unpinned-release-refused", unknown.blocked?.code === "no-digest", unknown.blocked)
@@ -79,7 +80,7 @@ export async function failure(ctx) {
 export const LIVE_DRIVER = [
   'import os from "node:os"',
   'const [appUrl, variant, release] = process.argv.slice(2)',
-  'const L = await import(appUrl + "src/lifecycle.mjs")',
+  'const Apply = await import(appUrl + "src/lifecycle-apply.mjs")',
   'const { adapters } = await import(appUrl + "adapters/cursor/adapter.mjs")',
   'const [cli, app] = adapters',
   'const home = os.homedir()',
@@ -87,12 +88,12 @@ export const LIVE_DRIVER = [
   'const out = { variant }',
   'const slim = (r) => ({ status: r.status, code: r.code ?? null, summary: String(r.summary ?? "").slice(0, 500) })',
   'try {',
-  '  out.install = slim(await L.applyOperation(cli, "install", ctx, { version: release }))',
+  '  out.install = slim(await Apply.applyOperation(cli, "install", ctx, { version: release }))',
   '  ctx.env.PATH = home + "/.local/bin:" + ctx.env.PATH',
   '  const d = await cli.detect(ctx)',
   '  out.detect = { installed: d.installed, executable: d.executable, version: d.route?.version ?? null, manager: d.route?.manager ?? null }',
   '  out.app = (await app.detect(ctx)).installed',
-  '  const q = await L.runArgv(["agent", "-p", "hello"], ctx, { timeoutMs: 60_000, env: { CURSOR_API_KEY: "" } }).catch((e) => ({ exit: null, stdout: { text: "" }, stderr: { text: e.message } }))',
+  '  const q = await Apply.runArgv(["agent", "-p", "hello"], ctx, { timeoutMs: 60_000, env: { CURSOR_API_KEY: "" } }).catch((e) => ({ exit: null, stdout: { text: "" }, stderr: { text: e.message } }))',
   '  out.unauthenticated = { exit: q.exit, tail: (q.stderr.text + q.stdout.text).slice(-300) }',
   '} catch (e) { out.error = String(e?.stack ?? e) }',
   'console.log(JSON.stringify(out))',

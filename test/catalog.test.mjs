@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRegistry } from '../src/adapters.mjs';
 import { builtinRegistry, inspect, loadSupport } from '../src/inventory.mjs';
-import { planTools } from '../src/lifecycle.mjs';
+import { planTools } from '../src/tool-plan.mjs';
 import { CATALOG_ROOT, checkCatalog, indexEntry, loadCatalog } from '../src/profiles/catalog.mjs';
 import { exportProfile, profileBytes, scanPublic } from '../src/profiles/export.mjs';
 

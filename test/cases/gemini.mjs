@@ -11,6 +11,7 @@ const win = process.platform === "win32"
 async function run(ctx, { foreign }) {
   const A = await mod("adapters/gemini/adapter.mjs")
   const L = await mod("src/lifecycle.mjs")
+  const Apply = await mod("src/lifecycle-apply.mjs")
   const a = A.adapters[0]
   const home = ctx.home
   const extraEnv = plantFiles(ctx, A.FILES, home)
@@ -37,7 +38,7 @@ async function run(ctx, { foreign }) {
   const pf = await L.preflight(a, "install", c, { version: "0.66.0" }, d)
   ctx.check("install-not-blocked", pf.status === "planned", pf.blocked ?? null)
   if (foreign) ctx.check("foreign-copy-named", pf.blocked?.code === "foreign-install", pf.blocked)
-  ctx.check("auth-is-persons-step", (await L.applyOperation(a, "auth", c)).status === "needs-auth", null)
+  ctx.check("auth-is-persons-step", (await Apply.applyOperation(a, "auth", c)).status === "needs-auth", null)
   await ctx.run(process.execPath, ["-e", "process.exit(0)"])
 }
 

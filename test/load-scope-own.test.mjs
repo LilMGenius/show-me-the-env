@@ -15,7 +15,8 @@ import { classifyManager, createRegistry } from '../src/adapters.mjs';
 import { load } from '../src/commands/load.mjs';
 import { builtinRegistry, loadSupport } from '../src/inventory.mjs';
 import { openJournal } from '../src/journal.mjs';
-import { lifecycleAdapter, planTools, route, unsupported } from '../src/lifecycle.mjs';
+import { lifecycleAdapter, route, unsupported } from '../src/lifecycle.mjs';
+import { planTools } from '../src/tool-plan.mjs';
 import { planLoad } from '../src/profiles/load.mjs';
 import { userToolRoot } from '../src/managers.mjs';
 

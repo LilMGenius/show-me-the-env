@@ -5,7 +5,7 @@ import { sha256 } from '../../src/canonical.mjs';
 import { acquire } from '../../src/locks.mjs';
 import { npmScriptFlags } from '../../src/npm-install.mjs';
 import { run } from '../../src/runtime.mjs';
-import { runArgv } from '../../src/lifecycle.mjs';
+import { runArgv } from '../../src/lifecycle-apply.mjs';
 
 const PACKAGE = '@code-yeongyu/comment-checker';
 const componentAt = (root) => path.join(root, 'components', 'comment-checker');

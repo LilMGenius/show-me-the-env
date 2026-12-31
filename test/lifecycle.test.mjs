@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { commandAdapter, createRegistry, launchCommand } from '../src/adapters.mjs';
 import { builtinRegistry, loadSupport, supportCell } from '../src/inventory.mjs';
-import { applyOperation, declarationFor, executorAdapter, lifecycleAdapter, planTools, preflight, versionMatches } from '../src/lifecycle.mjs';
+import { applyOperation, executorAdapter } from '../src/lifecycle-apply.mjs';
+import { declarationFor, lifecycleAdapter, preflight, versionMatches } from '../src/lifecycle.mjs';
+import { planTools } from '../src/tool-plan.mjs';
 import { upstreamOf } from '../src/managers.mjs';
 import { compilePlan } from '../src/planner.mjs';
 import { execute } from '../src/executor.mjs';
@@ -184,7 +186,7 @@ test('version strings: pins match at component boundaries and each manager is re
 
 
 test('a folder inside the temp directory is never written to the real PATH', async () => {
-  const { runSteps } = await import('../src/lifecycle.mjs');
+  const { runSteps } = await import('../src/lifecycle-apply.mjs');
   const dir = path.join(os.tmpdir(), 'agenv-path-guard', 'bin');
   const writes = [];
   const windowsPath = { readPath: () => ({ user: { value: '' } }), writePath: (...a) => writes.push(a), planPath: ({ current, entries }) => ({ changed: true, value: [...entries, current].join(';') }) };
@@ -220,7 +222,7 @@ test('an npm shim that starts a native program runs that program directly, witho
 // Safe while red: the registry is a stub that records writes, so a missing guard fails the test
 // without touching this user's PATH.
 test('a Windows run acting on another home never writes the user PATH', async (t) => {
-  const { runSteps } = await import('../src/lifecycle.mjs');
+  const { runSteps } = await import('../src/lifecycle-apply.mjs');
   const home = mkdtempSync(path.join(os.tmpdir(), 'agenv-foreign-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const writes = [];
@@ -233,7 +235,7 @@ test('a Windows run acting on another home never writes the user PATH', async (t
 // Both guards above once read the environment, which a sandbox moves with the home it fakes; the
 // registry they protect stays this user's, so they read the identity that owns it.
 test('a sandbox whose HOME and TEMP name a fake home in the real temp folder never writes the user PATH', { skip: process.platform !== 'win32' && 'the profile temp folder is a Windows notion' }, async (t) => {
-  const { runSteps } = await import('../src/lifecycle.mjs');
+  const { runSteps } = await import('../src/lifecycle-apply.mjs');
   // The real temp folder is the profile's own, which os.tmpdir() names only when no launcher moved TEMP.
   const home = sandboxHome(t, {}, path.join(os.userInfo().homedir, 'AppData', 'Local', 'Temp'));
   assert.equal(os.homedir(), home);
@@ -244,7 +246,7 @@ test('a sandbox whose HOME and TEMP name a fake home in the real temp folder nev
 });
 
 test('a sandbox whose USERPROFILE names a fake home is a run on another home, outside the temp folder too', async (t) => {
-  const { runSteps } = await import('../src/lifecycle.mjs');
+  const { runSteps } = await import('../src/lifecycle-apply.mjs');
   const home = sandboxHome(t);
   const writes = [];
   const windowsPath = { readPath: () => ({ user: { value: '' } }), writePath: (...a) => writes.push(a), planPath: ({ current, entries }) => ({ changed: true, value: [...entries, current].join(';') }) };
@@ -303,7 +305,7 @@ test('an exact pin falls through to the next route that offers it, and blocks na
 });
 
 test('a run on another home never falls back to this user\'s PATH to find a command', async (t) => {
-  const { runSteps } = await import('../src/lifecycle.mjs');
+  const { runSteps } = await import('../src/lifecycle-apply.mjs');
   const w = world(t);
   // A name no machine has, so the parent's fallback asks the fresh launch and says so, and nothing real runs.
   await assert.rejects(runSteps([{ run: ['agenv-no-such-tool-7c1', '--version'] }], { ...w.ctx, env: { PATH: w.bin } }), (e) => e.code === 'command-missing' && !/fresh launch/.test(e.message));

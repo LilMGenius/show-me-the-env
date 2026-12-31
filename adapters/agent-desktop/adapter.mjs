@@ -15,7 +15,8 @@
 //   never writes or removes.
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { LifecycleError, lifecycleAdapter, notApplicable, route, runArgv, unsupported, userAction, userAuth } from '../../src/lifecycle.mjs';
+import { LifecycleError, lifecycleAdapter, notApplicable, route, unsupported, userAction, userAuth } from '../../src/lifecycle.mjs';
+import { runArgv } from '../../src/lifecycle-apply.mjs';
 import { APT_HINT, asRoot } from '../../src/managers.mjs';
 import { powershellProbe, probeExists, probeFailed, readIfPresent } from '../probes.mjs';
 

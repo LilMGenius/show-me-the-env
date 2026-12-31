@@ -17,6 +17,7 @@ const mod = (f) => import(pathToFileURL(path.join(ROOT, f)).href)
 async function fixture(ctx, { foreignOwner }) {
   const { adapters } = await mod("adapters/openclaw/adapter.mjs")
   const L = await mod("src/lifecycle.mjs")
+  const Apply = await mod("src/lifecycle-apply.mjs")
   const a = adapters[0]
   const c = { platform: "linux", home: ctx.home, env: { PATH: "" } }
   const install = L.planOperation(a, "install", c, { version: VERSION })
@@ -25,7 +26,7 @@ async function fixture(ctx, { foreignOwner }) {
   const argv = un.steps.map((s) => s.run.join(" "))
   ctx.check("uninstall-keeps-person-data", argv.every((x) => !/--state|--workspace|--all/.test(x)) && argv.some((x) => x.includes("--service")), argv)
   ctx.check("service-separate-from-install", L.planOperation(a, "service", c).status === "planned" && !install.steps.some((s) => s.run.includes("gateway")), null)
-  ctx.check("auth-is-persons-step", (await L.applyOperation(a, "auth", c)).status === "needs-auth", null)
+  ctx.check("auth-is-persons-step", (await Apply.applyOperation(a, "auth", c)).status === "needs-auth", null)
   // An install over a copy another manager put there is a conflict, never a second copy.
   const seen = foreignOwner ? { installed: true, route: { manager: "homebrew", realPath: "/opt/homebrew/bin/openclaw", version: "2026.9.1" } } : { installed: false }
   const pf = await L.preflight(a, "install", { ...c, env: { PATH: path.dirname(process.execPath) } }, { version: VERSION }, seen)
@@ -46,7 +47,7 @@ export const LIVE_DRIVER = [
   'import os from "node:os"',
   'import path from "node:path"',
   'const [appUrl, variant, version] = process.argv.slice(2)',
-  'const L = await import(appUrl + "src/lifecycle.mjs")',
+  'const Apply = await import(appUrl + "src/lifecycle-apply.mjs")',
   'const { builtinRegistry } = await import(appUrl + "src/inventory.mjs")',
   'const O = await import(appUrl + "adapters/openclaw/adapter.mjs")',
   'const home = os.homedir()',
@@ -57,18 +58,18 @@ export const LIVE_DRIVER = [
   'const slim = (r) => ({ status: r.status, code: r.code ?? null, summary: String(r.summary ?? "").slice(0, 400) })',
   'const units = () => execFileSync("systemctl", ["--user", "list-unit-files", "--no-pager", "--no-legend"], { encoding: "utf8" })',
   'try {',
-  '  out.node = slim(await L.applyOperation(registry.get("node"), "install", ctx, { version: "24.22.1" }))',
+  '  out.node = slim(await Apply.applyOperation(registry.get("node"), "install", ctx, { version: "24.22.1" }))',
   '  ctx.env.PATH = path.join(home, ".local", "share", "agenv", "tools", "node", "v24.22.1", "bin") + ":" + system',
   '  if (variant === "failure") execFileSync("/bin/sh", [path.join(path.dirname(new URL(import.meta.url).pathname), "plant.sh")])',
   '  const a = registry.get("openclaw")',
-  '  if (variant === "failure") out.badInstall = slim(await L.applyOperation(a, "install", ctx, { version: "0.0.0" }))',
-  '  out.install = slim(await L.applyOperation(a, "install", ctx, { version }))',
+  '  if (variant === "failure") out.badInstall = slim(await Apply.applyOperation(a, "install", ctx, { version: "0.0.0" }))',
+  '  out.install = slim(await Apply.applyOperation(a, "install", ctx, { version }))',
   '  out.afterInstall = await a.detect(ctx)',
-  '  out.start = slim(await L.applyOperation(a, "service", ctx, { state: "running" }))',
+  '  out.start = slim(await Apply.applyOperation(a, "service", ctx, { state: "running" }))',
   '  out.healthRunning = await O.gatewayHealth(ctx)',
-  '  out.stop = slim(await L.applyOperation(a, "service", ctx, { state: "stopped" }))',
+  '  out.stop = slim(await Apply.applyOperation(a, "service", ctx, { state: "stopped" }))',
   '  out.healthStopped = await O.gatewayHealth(ctx)',
-  '  out.uninstall = slim(await L.applyOperation(a, "uninstall", ctx, {}))',
+  '  out.uninstall = slim(await Apply.applyOperation(a, "uninstall", ctx, {}))',
   '  out.after = (await a.detect(ctx)).installed',
   '  out.unitsAfter = units()',
   '  out.stateKept = existsSync(path.join(home, ".openclaw", "openclaw.json"))',

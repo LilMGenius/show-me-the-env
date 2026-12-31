@@ -36,10 +36,10 @@ import { existsSync, readFileSync } from "node:fs"
 import os from "node:os"
 // Run as -e (tier F) the arguments start at argv[1]; run as a pushed driver.mjs (live) at argv[2].
 const argv = process.argv.slice(process.argv[1]?.endsWith("driver.mjs") ? 2 : 1)
-const [modUrl, libUrl, mode, managerKind, root, homeArg, cacheDir, portText, oldJson, newJson] = argv
+const [modUrl, applyUrl, mode, managerKind, root, homeArg, cacheDir, portText, oldJson, newJson] = argv
 const home = homeArg === "HOME" ? os.homedir() : homeArg
 const m = await import(modUrl)
-const L = await import(libUrl)
+const Apply = await import(applyUrl)
 const port = Number(portText)
 // Releases arrive base64-encoded: a guest command line through PowerShell remoting drops JSON quotes.
 const dec = (s) => JSON.parse(Buffer.from(s, "base64").toString())
@@ -68,7 +68,7 @@ const config = home + (win ? "\\" : "/") + ".cli-proxy-api" + (win ? "\\" : "/")
 const digest = (f) => existsSync(f) ? createHash("sha256").update(readFileSync(f)).digest("hex") : null
 const slim = (r) => ({ status: r.status, summary: r.summary ?? null, detail: r.detail ?? null, version: r.after?.route?.version ?? null })
 const get = async () => { try { return (await fetch("http://127.0.0.1:" + port + "/", { signal: AbortSignal.timeout(5000) })).status } catch (e) { return String(e.cause?.code ?? e.message) } }
-const op = (name, inputs = {}) => L.applyOperation(m.adapter, name, ctx, { config, port, ...inputs })
+const op = (name, inputs = {}) => Apply.applyOperation(m.adapter, name, ctx, { config, port, ...inputs })
 const out = { mode, configBefore: digest(config) }
 const alive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
 // agenv registers no macOS entry yet, so there the service operation must answer unsupported.
@@ -77,7 +77,7 @@ try {
   out.install = slim(await op("install", oldRel))
   if (!services) out.serviceOnThisOs = slim(await op("service", { state: "running" }))
   if (mode === "failure") {
-    await L.runSteps([{ write: { path: m.layoutFor(ctx).pointer, text: "9.9.9\n" } }], ctx)
+    await Apply.runSteps([{ write: { path: m.layoutFor(ctx).pointer, text: "9.9.9\n" } }], ctx)
     const stale = await m.detect(ctx)
     out.detectStale = stale.ambiguities
     out.staleRuns = stale.executable === true
@@ -147,7 +147,7 @@ async function drive(ctx, mode) {
   const port = await freePort()
   const configDigest = writeConfig(home, port)
   const rel = (v) => pinned(v, process.platform, process.arch)
-  const args = ["--input-type=module", "-e", DRIVER, pathToFileURL(path.join(ROOT, "adapters", "cli-proxy-api", "adapter.mjs")).href, pathToFileURL(path.join(ROOT, "src", "lifecycle.mjs")).href, mode, "direct", root, home, path.join(os.tmpdir(), "agenv-qa-cache"), String(port), b64(await rel("8.0.52")), b64(await rel("8.0.53"))]
+  const args = ["--input-type=module", "-e", DRIVER, pathToFileURL(path.join(ROOT, "adapters", "cli-proxy-api", "adapter.mjs")).href, pathToFileURL(path.join(ROOT, "src", "lifecycle-apply.mjs")).href, mode, "direct", root, home, path.join(os.tmpdir(), "agenv-qa-cache"), String(port), b64(await rel("8.0.52")), b64(await rel("8.0.53"))]
   const r = await ctx.run(process.execPath, args, { env: ctx.env(), timeoutMs: 420_000 })
   let out = null
   try { out = JSON.parse(r.stdout.toString().trim().split("\n").pop()) } catch {}
@@ -218,7 +218,7 @@ export async function live(ctx, target) {
     if (!g) return
     const port = 18317 + Math.floor(Math.random() * 1000)
     const configDigest = await guestConfig(ctx, g, port)
-    const r = await g.run([g.url("app", "adapters", "cli-proxy-api", "adapter.mjs"), g.url("app", "src", "lifecycle.mjs"), target.variant, "system", g.join("owned"), "HOME", g.join("cache"), String(port), b64(rels.old), b64(rels.new)])
+    const r = await g.run([g.url("app", "adapters", "cli-proxy-api", "adapter.mjs"), g.url("app", "src", "lifecycle-apply.mjs"), target.variant, "system", g.join("owned"), "HOME", g.join("cache"), String(port), b64(rels.old), b64(rels.new)])
     ctx.check("driver-reported", r.out !== null && !r.out.error, r.out?.error ?? r.stderr)
     const out = r.out ?? {}
     if (target.variant === "failure") judgeFailure(ctx, out, configDigest)

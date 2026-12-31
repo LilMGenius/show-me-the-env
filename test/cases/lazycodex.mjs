@@ -44,31 +44,31 @@ function shim(env, version) {
 }
 
 async function codexVersion(ctx, env) {
-  const L = await mod("src/lifecycle.mjs")
-  const r = await L.runArgv(["codex", "--version"], { platform: process.platform, env }).catch(() => null)
+  const Apply = await mod("src/lifecycle-apply.mjs")
+  const r = await Apply.runArgv(["codex", "--version"], { platform: process.platform, env }).catch(() => null)
   return r?.status === "satisfied" ? r.stdout.text.trim() : null
 }
 
 export async function happy(ctx) {
   const { env, lctx } = await setup(ctx, { withCodex: true })
   const { adapters, detect } = await mod("adapters/lazycodex/adapter.mjs")
-  const L = await mod("src/lifecycle.mjs")
+  const Apply = await mod("src/lifecycle-apply.mjs")
   const a = adapters[0]
   const before = await codexVersion(ctx, env)
   ctx.check("base-codex-runs", before?.includes(CODEX) === true, before)
-  const installed = await L.applyOperation(a, "install", lctx, { version: "5.1.58" })
+  const installed = await Apply.applyOperation(a, "install", lctx, { version: "5.1.58" })
   ctx.check("installed-pinned-ref", installed.status === "changed", installed)
-  await L.runArgv(["codex", "plugin", "marketplace", "upgrade", "sisyphuslabs"], lctx)
+  await Apply.runArgv(["codex", "plugin", "marketplace", "upgrade", "sisyphuslabs"], lctx)
   const refreshed = await detect(lctx)
   ctx.check("refresh-keeps-pin", refreshed.marketplace?.ref === "v5.1.58" && refreshed.route?.version === "5.1.58", { marketplace: refreshed.marketplace, version: refreshed.route?.version })
-  const updated = await L.applyOperation(a, "update", lctx, { version: "5.1.59" })
+  const updated = await Apply.applyOperation(a, "update", lctx, { version: "5.1.59" })
   ctx.check("update-moves-pin", updated.status === "changed" && updated.after?.marketplace?.ref === "v5.1.59", updated)
   const file = shim(env, "5.0.0")
   const dangling = await detect(lctx)
   ctx.check("dangling-shim-found", dangling.ambiguities.some((x) => x.kind === "dangling-shim"), dangling.ambiguities)
-  const repaired = await L.applyOperation(a, "repair", lctx, {})
+  const repaired = await Apply.applyOperation(a, "repair", lctx, {})
   ctx.check("shim-repointed-to-existing", repaired.status === "changed" && readFileSync(file, "utf8").includes(path.join("omo", "5.1.59")), repaired)
-  const removed = await L.applyOperation(a, "uninstall", lctx, {})
+  const removed = await Apply.applyOperation(a, "uninstall", lctx, {})
   ctx.check("uninstall-removes-augmentation", removed.status === "changed", removed)
   ctx.check("base-codex-kept", (await codexVersion(ctx, env)) === before, null)
 }
@@ -77,21 +77,23 @@ export async function failure(ctx) {
   const { env, lctx } = await setup(ctx, { withCodex: false })
   const { adapters } = await mod("adapters/lazycodex/adapter.mjs")
   const L = await mod("src/lifecycle.mjs")
+  const Apply = await mod("src/lifecycle-apply.mjs")
+  const Plan = await mod("src/tool-plan.mjs")
   const { builtinRegistry } = await mod("src/inventory.mjs")
   const a = adapters[0]
   // Codex arrives with the codex prerequisite (managerFrom), so planning does not block; run on its
   // own without Codex, the install stops at the first codex step and names it.
   const pf = await L.preflight(a, "install", lctx, { version: "5.1.59" }, await a.detect(lctx))
   ctx.check("planned-with-codex-to-come", pf.status === "planned" && pf.requires.includes("codex"), pf.blocked ?? null)
-  const out = await L.applyOperation(a, "install", lctx, { version: "5.1.59" })
+  const out = await Apply.applyOperation(a, "install", lctx, { version: "5.1.59" })
   ctx.check("missing-codex-named", out.status === "failed" && /codex/.test(out.summary), out)
   ctx.check("installed-pinned-ref", out.status === "changed", out)
-  const entries = await L.planTools({ registry: await builtinRegistry(), profile: { tools: [{ id: "lazycodex", version: "5.1.59" }] }, inventory: null, ctx: lctx })
+  const entries = await Plan.planTools({ registry: await builtinRegistry(), profile: { tools: [{ id: "lazycodex", version: "5.1.59" }] }, inventory: null, ctx: lctx })
   ctx.check("plan-adds-codex-first", entries.some((e) => e.id === "codex") && entries.find((e) => e.id === "lazycodex")?.after.includes("codex"), entries.map((e) => [e.id, e.operation, e.after]))
   // Any run of a real command for the receipt: Node itself, since there is no Codex here.
   await ctx.run(process.execPath, ["--version"], { env })
   shim(env, "5.0.0")
-  const repaired = await L.applyOperation(a, "repair", lctx, {})
+  const repaired = await Apply.applyOperation(a, "repair", lctx, {})
   ctx.check("shim-repointed-to-existing", repaired.status === "changed", repaired)
   ctx.check("no-version-left-named", repaired.status === "failed" && /no cached omo version/.test(repaired.summary), repaired)
   ctx.expectFail(["installed-pinned-ref", "shim-repointed-to-existing"])
@@ -103,7 +105,7 @@ export const LIVE_DRIVER = [
   'import os from "node:os"',
   'import path from "node:path"',
   'const [appUrl, variant, codexVersion] = process.argv.slice(2)',
-  'const L = await import(appUrl + "src/lifecycle.mjs")',
+  'const Apply = await import(appUrl + "src/lifecycle-apply.mjs")',
   'const { builtinRegistry } = await import(appUrl + "src/inventory.mjs")',
   'const home = os.homedir()',
   'const registry = await builtinRegistry()',
@@ -113,19 +115,19 @@ export const LIVE_DRIVER = [
   'const slim = (r) => ({ status: r.status, code: r.code ?? null, summary: String(r.summary ?? "").slice(0, 400) })',
   'const a = registry.get("lazycodex")',
   'try {',
-  '  out.node = slim(await L.applyOperation(registry.get("node"), "install", ctx, { version: "24.22.1" }))',
+  '  out.node = slim(await Apply.applyOperation(registry.get("node"), "install", ctx, { version: "24.22.1" }))',
   '  ctx.env.PATH = path.join(home, ".local", "share", "agenv", "tools", "node", "v24.22.1", "bin") + ":" + system',
-  '  if (variant === "failure") out.noCodex = slim(await L.applyOperation(a, "install", ctx, { version: "5.1.59" }))',
-  '  const npm = await L.runArgv(["npm", "install", "-g", "@openai/codex@" + codexVersion], ctx, { timeoutMs: 300_000 })',
-  '  const v = await L.runArgv(["codex", "--version"], ctx)',
+  '  if (variant === "failure") out.noCodex = slim(await Apply.applyOperation(a, "install", ctx, { version: "5.1.59" }))',
+  '  const npm = await Apply.runArgv(["npm", "install", "-g", "@openai/codex@" + codexVersion], ctx, { timeoutMs: 300_000 })',
+  '  const v = await Apply.runArgv(["codex", "--version"], ctx)',
   '  out.codexBefore = v.stdout.text.trim(); out.npmExit = npm.exit',
-  '  out.install = slim(await L.applyOperation(a, "install", ctx, { version: "5.1.58" }))',
-  '  await L.runArgv(["codex", "plugin", "marketplace", "upgrade", "sisyphuslabs"], ctx)',
+  '  out.install = slim(await Apply.applyOperation(a, "install", ctx, { version: "5.1.58" }))',
+  '  await Apply.runArgv(["codex", "plugin", "marketplace", "upgrade", "sisyphuslabs"], ctx)',
   '  out.afterRefresh = (await a.detect(ctx)).marketplace',
-  '  out.update = slim(await L.applyOperation(a, "update", ctx, { version: "5.1.59" }))',
+  '  out.update = slim(await Apply.applyOperation(a, "update", ctx, { version: "5.1.59" }))',
   '  out.detected = await a.detect(ctx)',
-  '  out.uninstall = slim(await L.applyOperation(a, "uninstall", ctx, {}))',
-  '  out.codexAfter = (await L.runArgv(["codex", "--version"], ctx)).stdout.text.trim()',
+  '  out.uninstall = slim(await Apply.applyOperation(a, "uninstall", ctx, {}))',
+  '  out.codexAfter = (await Apply.runArgv(["codex", "--version"], ctx)).stdout.text.trim()',
   '} catch (e) { out.error = String(e?.stack ?? e) }',
   'console.log(JSON.stringify(out))',
 ].join("\n")

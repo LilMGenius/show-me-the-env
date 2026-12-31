@@ -12,7 +12,8 @@
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { createRegistry, launchCommand } from './adapters.mjs';
-import { declarationFor, freshLaunch, lifecycleAdapter, route, versionMatches, versionOf } from './lifecycle.mjs';
+import { declarationFor, lifecycleAdapter, route, versionMatches, versionOf } from './lifecycle.mjs';
+import { freshLaunch } from './fresh-launch.mjs';
 import { userToolRoot } from './managers.mjs';
 import { probe, run } from './runtime.mjs';
 import { ScopeError } from './scope.mjs';

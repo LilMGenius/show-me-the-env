@@ -9,7 +9,8 @@
 // and the package; ~/.openclaw (state, config, workspaces, agents) is the person's and stays, as the
 // upstream uninstall keeps it unless --state or --workspace is named.
 import { commandAdapter } from '../../src/adapters.mjs';
-import { lifecycleAdapter, notApplicable, route, runArgv, unsupported, userAuth } from '../../src/lifecycle.mjs';
+import { lifecycleAdapter, notApplicable, route, unsupported, userAuth } from '../../src/lifecycle.mjs';
+import { runArgv } from '../../src/lifecycle-apply.mjs';
 import { npmRoute } from '../npm-global.mjs';
 
 export const PACKAGE = 'openclaw';

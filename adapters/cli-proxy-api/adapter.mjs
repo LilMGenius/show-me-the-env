@@ -10,7 +10,8 @@ import path from 'node:path';
 import { whichAll } from '../../src/adapters.mjs';
 import { probe, run } from '../../src/runtime.mjs';
 import { classifyStop, commands, definition, killCommand, layout, ownedName, ownedProcesses, parseProcessList, parseRegistration, processListCommand, reconcileVersion, shimText, windowsQuery } from '../../src/platform/startup.mjs';
-import { LifecycleError, lifecycleAdapter, notApplicable, osOf, route, runArgv, runSteps, userAuth } from '../../src/lifecycle.mjs';
+import { LifecycleError, lifecycleAdapter, notApplicable, osOf, route, userAuth } from '../../src/lifecycle.mjs';
+import { runArgv, runSteps } from '../../src/lifecycle-apply.mjs';
 import { isOwnHome, underTemp } from '../../src/platform/own-user.mjs';
 import { powershellProbe, readIfPresent } from '../probes.mjs';
 

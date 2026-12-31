@@ -11,7 +11,7 @@ import { load } from '../src/commands/load.mjs';
 import { save } from '../src/commands/save.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { builtinRegistry } from '../src/inventory.mjs';
-import { planTools } from '../src/lifecycle.mjs';
+import { planTools } from '../src/tool-plan.mjs';
 import { fakeCommand } from './fixtures/fake-manager.mjs';
 
 const windows = { skip: process.platform !== 'win32' && 'winget packages exist only on Windows' };

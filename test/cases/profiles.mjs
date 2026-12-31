@@ -18,7 +18,7 @@ const DRIVER = [
   "const fs = await import('node:fs'); const path = await import('node:path')",
   "const { createRegistry, defineAdapter } = await import(u('src/adapters.mjs'))",
   "const { builtinRegistry, inspect, loadSupport } = await import(u('src/inventory.mjs'))",
-  "const { planTools } = await import(u('src/lifecycle.mjs'))",
+  "const { planTools } = await import(u('src/tool-plan.mjs'))",
   "const { collectRecords } = await import(u('src/collect.mjs'))",
   "const { CATALOG_ROOT, checkCatalog, loadCatalog } = await import(u('src/profiles/catalog.mjs'))",
   "const { exportProfile, scanPublic } = await import(u('src/profiles/export.mjs'))",

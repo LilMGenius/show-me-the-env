@@ -140,7 +140,7 @@ function wanted({ dataRoot, profile, home, platform, includeSecrets, runner, ski
   return out;
 }
 
-// toolPlan is what planTools (src/lifecycle.mjs) found the profile's tools need; without it a
+// toolPlan is what planTools (src/tool-plan.mjs) found the profile's tools need; without it a
 // tool the inventory does not find becomes a plain install action for its adapter.
 // lists is what planLists (src/profiles/lists.mjs) found missing from the profile's manifest lists; each
 // entry runs after every tool action of this load, since a tool it installs may bring the program

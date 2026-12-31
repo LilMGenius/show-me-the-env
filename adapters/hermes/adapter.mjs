@@ -13,7 +13,8 @@
 import path from 'node:path';
 import { commandAdapter } from '../../src/adapters.mjs';
 import { download } from '../../src/download.mjs';
-import { LifecycleError, lifecycleAdapter, notApplicable, route, runArgv, unsupported, userAction, userAuth } from '../../src/lifecycle.mjs';
+import { LifecycleError, lifecycleAdapter, notApplicable, route, unsupported, userAction, userAuth } from '../../src/lifecycle.mjs';
+import { runArgv } from '../../src/lifecycle-apply.mjs';
 import { probeExists, probeFailed } from '../probes.mjs';
 
 export const SOURCES = Object.freeze({

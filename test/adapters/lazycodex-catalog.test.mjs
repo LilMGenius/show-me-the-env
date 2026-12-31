@@ -41,10 +41,10 @@ function world(t, { withOcx }) {
 }
 
 test("lazycodex install has opencodex write its missing catalog before codex runs", async (t) => {
-  const L = await import("../../src/lifecycle.mjs")
+  const Apply = await import("../../src/lifecycle-apply.mjs")
   const { adapters } = await import("../../adapters/lazycodex/adapter.mjs")
   const w = world(t, { withOcx: true })
-  await L.applyOperation(adapters[0], "install", w.ctx, { version: "5.1.59" })
+  await Apply.applyOperation(adapters[0], "install", w.ctx, { version: "5.1.59" })
   assert.ok(existsSync(w.catalog), "catalog not written")
   const runs = readFileSync(w.log, "utf8").trim().split("\n")
   assert.match(runs[0], /^ocx sync --local-only/, runs.join(" | "))
@@ -52,10 +52,10 @@ test("lazycodex install has opencodex write its missing catalog before codex run
 })
 
 test("lazycodex install without opencodex names it and starts nothing", async (t) => {
-  const L = await import("../../src/lifecycle.mjs")
+  const Apply = await import("../../src/lifecycle-apply.mjs")
   const { adapters } = await import("../../adapters/lazycodex/adapter.mjs")
   const w = world(t, { withOcx: false })
-  const r = await L.applyOperation(adapters[0], "install", w.ctx, { version: "5.1.59" })
+  const r = await Apply.applyOperation(adapters[0], "install", w.ctx, { version: "5.1.59" })
   assert.equal(r.status, "failed")
   assert.match(r.summary, /opencodex/)
   assert.equal(existsSync(w.log), false, "something started")

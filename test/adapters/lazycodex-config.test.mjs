@@ -8,7 +8,7 @@ import path from "node:path"
 import { test } from "node:test"
 
 test("lazycodex install names a model_catalog_json that does not exist instead of running codex", async (t) => {
-  const L = await import("../../src/lifecycle.mjs")
+  const Apply = await import("../../src/lifecycle-apply.mjs")
   const { adapters } = await import("../../adapters/lazycodex/adapter.mjs")
   const home = mkdtempSync(path.join(os.tmpdir(), "agenv-lazy-cfg-"))
   t.after(() => rmSync(home, { recursive: true, force: true }))
@@ -18,7 +18,7 @@ test("lazycodex install names a model_catalog_json that does not exist instead o
   writeFileSync(path.join(codexHome, "config.toml"), "model = \"x\"\nmodel_catalog_json = " + JSON.stringify(catalog) + "\n")
   const looked = []
   const ctx = { platform: process.platform, home, env: { CODEX_HOME: codexHome, CODEX_LOCAL_BIN_DIR: path.join(home, "bin"), PATH: "" }, freshWhich: async (c) => { looked.push(c); return null } }
-  const r = await L.applyOperation(adapters[0], "install", ctx, { version: "5.1.59" })
+  const r = await Apply.applyOperation(adapters[0], "install", ctx, { version: "5.1.59" })
   assert.equal(r.status, "failed")
   assert.match(r.summary, /model_catalog_json/)
   assert.ok(r.summary.includes(catalog), r.summary)

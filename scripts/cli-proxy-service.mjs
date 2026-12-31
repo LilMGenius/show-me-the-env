@@ -10,7 +10,7 @@
 // Prints one JSON object. A failure is { error } with exit 1.
 import os from 'node:os';
 import { adapter, repairService, resolveRelease, serviceState } from '../adapters/cli-proxy-api/adapter.mjs';
-import { applyOperation } from '../src/lifecycle.mjs';
+import { applyOperation } from '../src/lifecycle-apply.mjs';
 
 const ctx = { platform: process.platform, arch: process.arch, home: os.homedir(), env: process.env };
 const latest = async () => (await resolveRelease(ctx)).version;

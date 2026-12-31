@@ -9,7 +9,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { digest, sha256 } from '../canonical.mjs';
-import { declarationFor, executorAdapter, planTools } from '../lifecycle.mjs';
+import { declarationFor } from '../lifecycle.mjs';
+import { executorAdapter } from '../lifecycle-apply.mjs';
+import { planTools } from '../tool-plan.mjs';
 import { applyLoad, planLoad } from './load.mjs';
 import { parse } from '../schema.mjs';
 

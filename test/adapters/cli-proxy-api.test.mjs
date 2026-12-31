@@ -7,7 +7,8 @@ import { spawnSync } from "node:child_process"
 import { test } from "node:test"
 import { adapter, assetName, classifyPort, configPort, launcherText, layoutFor, NAME, parseChecksums, parseListener, repairService, resolveInputs, serviceState, systemManager } from "../../adapters/cli-proxy-api/adapter.mjs"
 import { isOwnHome, realHome } from "../../src/platform/own-user.mjs"
-import { applyOperation, planOperation } from "../../src/lifecycle.mjs"
+import { applyOperation } from "../../src/lifecycle-apply.mjs"
+import { planOperation } from "../../src/lifecycle.mjs"
 
 const root = path.resolve("/agenv-owned/cli-proxy-api")
 test("unknown homes and sandbox task actions cannot write per-user state", () => {
@@ -20,8 +21,8 @@ test("Windows task registration rejects foreign homes and temporary actions befo
     import assert from 'node:assert/strict';
     import path from 'node:path';
     import os from 'node:os';
-    const life = await import('./src/lifecycle.mjs');
-    mock.module('./src/lifecycle.mjs', { namedExports: { ...life, runArgv: async () => { throw new Error('registration command invoked'); } } });
+    const life = await import('./src/lifecycle-apply.mjs');
+    mock.module('./src/lifecycle-apply.mjs', { namedExports: { ...life, runArgv: async () => { throw new Error('registration command invoked'); } } });
     const { systemManager } = await import('./adapters/cli-proxy-api/adapter.mjs');
     const { realHome } = await import('./src/platform/own-user.mjs');
     for (const ctx of [

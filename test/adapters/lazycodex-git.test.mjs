@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url"
 
 test("lazycodex install requires git and starts codex with git's folder on PATH", async (t) => {
   const L = await import("../../src/lifecycle.mjs")
+  const Apply = await import("../../src/lifecycle-apply.mjs")
   const { adapters } = await import("../../adapters/lazycodex/adapter.mjs")
   const a = adapters[0]
   const dir = mkdtempSync(path.join(os.tmpdir(), "agenv-lazy-git-"))
@@ -36,7 +37,7 @@ test("lazycodex install requires git and starts codex with git's folder on PATH"
   const ctx = { platform: process.platform, home, env, freshWhich: async (c) => (c === "git" ? path.join(gitDir, win ? "git.exe" : "git") : null) }
   const pf = await L.preflight(a, "install", ctx, { version: "5.1.59" }, { installed: false })
   assert.ok(pf.requires.includes("git"), "install requires " + JSON.stringify(pf.requires))
-  await L.applyOperation(a, "install", ctx, { version: "5.1.59" })
+  await Apply.applyOperation(a, "install", ctx, { version: "5.1.59" })
   const paths = readFileSync(record, "utf8").trim().split("\n")
   assert.ok(paths.length >= 2, "codex ran " + paths.length + " time(s)")
   for (const p of paths) assert.ok(p.split(path.delimiter).includes(gitDir), "codex started without git's folder: " + p)

@@ -19,7 +19,7 @@ import path from 'node:path';
 import { npmScriptFlags, ownPackageTrust } from '../npm-install.mjs';
 import { pathToFileURL } from 'node:url';
 import { digest, portable } from '../canonical.mjs';
-import { runArgv, runSteps } from '../lifecycle.mjs';
+import { runArgv, runSteps } from '../lifecycle-apply.mjs';
 import { createKeepRunningList } from '../list-keep-running.mjs';
 import { createSkillRepositoriesList } from '../list-skill-repositories.mjs';
 import { createWindowsSettingsList } from '../list-windows-settings.mjs';
@@ -42,7 +42,7 @@ export const COVERAGE = Object.freeze({
   $comment: { save: excluded('a JSON comment, not machine state'), load: excluded('a JSON comment, not machine state') },
   files: { save: handled('src/profiles/save.mjs capture'), load: handled('src/profiles/load.mjs file actions') },
   dirs: { save: handled('src/profiles/save.mjs capture'), load: handled('src/profiles/load.mjs file actions') },
-  tools: { save: handled('agenv save --select pins (withTools in src/profiles/manifest.mjs)'), load: handled('planTools in src/lifecycle.mjs') },
+  tools: { save: handled('agenv save --select pins (withTools in src/profiles/manifest.mjs)'), load: handled('planTools in src/tool-plan.mjs') },
   held: { save: handled('withHeldAndKeys in src/commands/save.mjs'), load: excluded('a held record lives only in the data root; no program on the machine reads it from a live path') },
   signingKeys: { save: handled('exportSigning in src/signing.mjs'), load: handled('the signing-keys action in src/profiles/load.mjs') },
   env: { save: excluded('the manifest owns these values and their home tokens; snapshot.ps1 never read them back from a machine'), load: handled('lists: user environment variables') },

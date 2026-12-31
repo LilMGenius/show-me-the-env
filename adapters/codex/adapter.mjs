@@ -19,7 +19,8 @@ import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { commandAdapter, launchCommand, whichAll } from '../../src/adapters.mjs';
-import { freshLaunch, lifecycleAdapter, notApplicable, route, unsupported, userAuth, versionMatches } from '../../src/lifecycle.mjs';
+import { freshLaunch } from '../../src/fresh-launch.mjs';
+import { lifecycleAdapter, notApplicable, route, unsupported, userAuth, versionMatches } from '../../src/lifecycle.mjs';
 import { probe, run } from '../../src/runtime.mjs';
 
 export const SOURCES = Object.freeze({

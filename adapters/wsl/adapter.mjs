@@ -8,7 +8,8 @@
 // .wslconfig takes effect after wsl --shutdown, which stops every running distribution, so agenv
 // never runs it.
 import path from 'node:path';
-import { lifecycleAdapter, notApplicable, route, runArgv, unsupported, userAction } from '../../src/lifecycle.mjs';
+import { lifecycleAdapter, notApplicable, route, unsupported, userAction } from '../../src/lifecycle.mjs';
+import { runArgv } from '../../src/lifecycle-apply.mjs';
 import { windowsHost } from '../../src/platform/windows-settings.mjs';
 import { probeExists, probeFailed } from '../probes.mjs';
 import { settingsFiles } from '../settings-files.mjs';

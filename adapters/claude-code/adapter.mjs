@@ -17,7 +17,8 @@ import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { commandAdapter, whichAll } from '../../src/adapters.mjs';
 import { download } from '../../src/download.mjs';
-import { freshLaunch, lifecycleAdapter, notApplicable, route, unsupported, userAuth, versionMatches } from '../../src/lifecycle.mjs';
+import { freshLaunch } from '../../src/fresh-launch.mjs';
+import { lifecycleAdapter, notApplicable, route, unsupported, userAuth, versionMatches } from '../../src/lifecycle.mjs';
 import { run } from '../../src/runtime.mjs';
 
 export const SOURCES = Object.freeze({

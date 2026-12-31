@@ -54,10 +54,10 @@ async function fixture(ctx, { cliMissing }) {
   const cli = await reg.get("codex").detect(cctx)
   ctx.check("codex-cli-installed", cli.installed === true && cli.executable === true, { installed: cli.installed, executable: cli.executable })
   ctx.check("app-does-not-make-cli", (await chatgptApp.detect({ ...cctx, platform: "win32" })).installed === true && (cliMissing ? cli.installed === false : true), null)
-  const L = await mod("src/lifecycle.mjs")
+  const Apply = await mod("src/lifecycle-apply.mjs")
   const quiet = { home: ctx.home, appRecords: records([]) }
-  ctx.check("store-install-is-persons-step", (await L.applyOperation(chatgptApp, "install", { platform: "win32", ...quiet })).status === "needs-consent", null)
-  ctx.check("app-auth-is-persons-step", (await L.applyOperation(claudeApp, "auth", { platform: "darwin", ...quiet })).status === "needs-auth", null)
+  ctx.check("store-install-is-persons-step", (await Apply.applyOperation(chatgptApp, "install", { platform: "win32", ...quiet })).status === "needs-consent", null)
+  ctx.check("app-auth-is-persons-step", (await Apply.applyOperation(claudeApp, "auth", { platform: "darwin", ...quiet })).status === "needs-auth", null)
   await ctx.run(process.execPath, ["-e", "process.exit(0)"])
 }
 
@@ -72,7 +72,7 @@ export const LIVE_DRIVER = [
   'import os from "node:os"',
   'import path from "node:path"',
   'const [appUrl, variant, version] = process.argv.slice(2)',
-  'const L = await import(appUrl + "src/lifecycle.mjs")',
+  'const Apply = await import(appUrl + "src/lifecycle-apply.mjs")',
   'const { adapters } = await import(appUrl + "adapters/agent-desktop/adapter.mjs")',
   'const a = adapters[0]',
   'const home = os.homedir()',
@@ -81,11 +81,11 @@ export const LIVE_DRIVER = [
   'const slim = (r) => ({ status: r.status, code: r.code ?? null, summary: String(r.summary ?? "").slice(-500) })',
   'try {',
   '  out.before = (await a.detect(ctx)).installed',
-  '  out.install = slim(await L.applyOperation(a, "install", ctx, { version }))',
+  '  out.install = slim(await Apply.applyOperation(a, "install", ctx, { version }))',
   '  const d = await a.detect(ctx)',
   '  out.detect = { installed: d.installed, version: d.route?.version ?? null, manager: d.route?.manager ?? null }',
-  '  out.cliAfter = (await L.runArgv(["sh", "-c", "command -v claude || echo none"], ctx)).stdout.text.trim()',
-  '  out.uninstall = slim(await L.applyOperation(a, "uninstall", ctx, {}))',
+  '  out.cliAfter = (await Apply.runArgv(["sh", "-c", "command -v claude || echo none"], ctx)).stdout.text.trim()',
+  '  out.uninstall = slim(await Apply.applyOperation(a, "uninstall", ctx, {}))',
   '  out.after = (await a.detect(ctx)).installed',
   '} catch (e) { out.error = String(e?.stack ?? e) }',
   'console.log(JSON.stringify(out))',

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { OPERATIONS, SENSITIVE_CAPABILITIES, commandAdapter, createRegistry } from './adapters.mjs';
 import { EXIT } from './schema.mjs';
-import { freshPath } from './lifecycle.mjs';
+import { freshPath } from './fresh-launch.mjs';
 import { isOwnHome } from './platform/own-user.mjs';
 
 // The environment tools are looked up in: a shell opened before an update keeps its old PATH, so a
