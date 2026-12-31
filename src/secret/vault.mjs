@@ -19,7 +19,14 @@ const SECURITY_LINE = 4095;
 const TIMEOUT_MS = 60_000;
 
 const start = (ctx, options) => (ctx.exec ?? run)({ env: ctx.env, timeoutMs: TIMEOUT_MS, ...options });
-const reason = (r) => (r.stderr.text.trim().split(/\r?\n/)[0] || r.error || 'exit ' + r.exit).slice(0, 300);
+// A store can echo its input on failure, even encoded or cut off. Only return known diagnoses.
+function reason(r) {
+  if (r.timedOut) return 'the store did not answer in time';
+  if (/Cannot autolaunch D-Bus/.test(r.stderr.text)) return 'Cannot autolaunch D-Bus without a desktop session';
+  if (/User interaction is not allowed/.test(r.stderr.text)) return 'User interaction is not allowed. Unlock the login keychain first';
+  if (/locked/i.test(r.stderr.text)) return 'unlock the account keyring first';
+  return r.exit === null ? 'could not start the store program' : 'exit ' + r.exit;
+}
 
 // verb is Protect or Unprotect. The name goes in as DPAPI's entropy, so a record opened under another name does not open.
 const dpapiScript = (verb) => [

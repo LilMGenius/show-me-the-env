@@ -180,6 +180,17 @@ test('a machine without its store keeps nothing and never asks', async (t) => {
   for (const w of [none, silent, refuses, unknown]) assert.deepEqual([filesUnder(w.root), w.windows, w.leaks(VALUE)], [[], [], []]);
 });
 
+test('a failing store cannot echo its input into an error', async (t) => {
+  for (const platform of PLATFORMS) {
+    const w = world(t, platform);
+    const exec = w.m.ctx.exec;
+    w.m.ctx.exec = async (o) => o.input ? answer('', { exit: 1, err: 'refused ' + Buffer.from(VALUE).toString('base64') + ' ' + VALUE }) : exec(o);
+    const result = await w.go(['set', 'example'], { stdin: true }, { input: VALUE });
+    assert.equal(result.exitCode, 5);
+    assert.deepEqual(w.leaks(VALUE), []);
+  }
+});
+
 test('a store that gives back something else counts as nothing saved', async (t) => {
   const w = world(t, 'darwin');
   const real = w.m.ctx.exec;
