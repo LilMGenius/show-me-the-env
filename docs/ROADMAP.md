@@ -65,7 +65,7 @@ No repository star target is set. A target number needs a source, so it stays bl
 | 11 | Chrome extension list for the working profile, and Aside settings that are not account state | ⏭️ Next | | `manifest.json` |
 | 12 | Preferences of the game engines and creative tools installed here: Unity, Unreal Engine, Godot, GameMaker, Visual Studio, Photoshop, Illustrator | ⏭️ Next | | `manifest.json` files |
 | 13 | macOS terminals and shells (Ghostty, iTerm2, tmux, cmux, Zsh, Bash, Starship) before the first Mac restore | 🗓️ Later | | `manifest.json` files with a macOS flag |
-| 14 | A real macOS and Linux restore, recorded in platform coverage | 🗓️ Later | | `docs/CONTRACT.md` |
+| 14 | A real macOS restore, and the Linux effects [platform coverage](./CONTRACT.md#platform-coverage) still marks no | 🗓️ Later | | `docs/CONTRACT.md` |
 | 15 | Planned programs move up once installed with state worth carrying | 🗓️ Later | | `support.json` |
 | 16 | Every CLI command and flag operable from the browser screen as well; the [gap list](./UI-GAPS.md) names each one the screen lacks, profile tags and `load --scope` among them | ⏭️ Next | | `ui/src/app.jsx`, `src/ui/server.mjs`, `docs/UI-GAPS.md` |
 | 17 | Recheck each supported tool's official install and PATH route and LazyCodex's contribution contract, and compare with ECC and gstack | ⏭️ Next | | `adapters/`, `docs/PRODUCT.md` |

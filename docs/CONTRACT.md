@@ -4,9 +4,7 @@ The application root's `manifest.json` defines the command, data-root variable, 
 
 ## Preconditions
 
-- Windows uses PowerShell 7 (`pwsh`), not Windows PowerShell 5.1.
-- macOS/Linux use bash or zsh plus PowerShell 7. The POSIX entrypoint installs PowerShell through Homebrew when possible.
-- Node.js, npm, and Git are required.
+[Install routes](../references/install.md#install-routes) owns what each way of getting `agenv` needs. The native binary needs no Node, Git or PowerShell. The scripts under `scripts/` that run from a checkout need Node with npm, Git and PowerShell 7 (`pwsh`), and `bootstrap.sh` installs PowerShell through Homebrew on macOS and Linux when Homebrew is there.
 
 ## Restore sequence
 
@@ -103,16 +101,18 @@ Verify the ChatGPT desktop native host against the installed client, the MCP OAu
 
 ## Platform coverage
 
-PowerShell 7 is the shared implementation, so a check that passes on one platform does not prove the side effect landed on another. What is measured and what is not:
+A check that passes on one platform does not prove the side effect landed on another. [Support](../references/support.md) owns what was verified per tool, operation and platform, with Windows 11 and Ubuntu 24.04 proven on clean guests and macOS on none. This table covers the checkout's checks and the restore effects no support cell holds.
 
 | Surface | Measured | Where |
 | --- | --- | --- |
-| `verify.ps1 -Mode Repo`, `bootstrap.ps1 -DryRun` against the synthetic profile in `test/fixtures/profile` | yes on Windows, Linux and macOS | CI matrix: windows-latest and ubuntu-latest on every push; macos-latest weekly and on a manual run, green in verify run 47743745894 (2026-12-07, 5e51559) after weekly run 47709248212 failed that day; macOS is skipped while `RUNNER_MODE` is self-hosted |
-| `.sh` and `.command` syntax | yes on Linux and macOS | CI, ubuntu-latest; the macos-latest leg as above |
-| `verify.ps1 -Mode Live -HostChecks`, scheduled task, PATH and env writes | yes, Windows only | the capture machine |
-| POSIX side effects of a real restore: rc-file PATH append, env values reaching a new shell, `.command` double-click and its elevation prompt | no | a dry run never executes a step body, and no macOS or Linux machine has run one |
+| `verify.ps1 -Mode Repo`, `bootstrap.ps1 -DryRun` against the synthetic profile in `test/fixtures/profile` | yes on Windows, Linux and macOS | the `verify` workflow, last on Windows and Ubuntu in run 48644462961 (2026-12-10) and on macOS in run 47743745894 (2026-12-07, 5e51559) after weekly run 47709248212 failed that day; [the workflow is off since](../AGENTS.md#workflows) |
+| `.sh` and `.command` syntax | yes on Linux and macOS | the same runs |
+| `verify.ps1 -Mode Live -HostChecks`, scheduled tasks, a profile's `pathEntries` and `env` values reaching a new shell | yes on Windows only | the capture machine |
+| Settings written by an approved load, tools installed and found by a fresh login shell, a service registered with systemd | yes on Linux, on a clean Ubuntu 24.04 guest | the [platform row](../references/support.md#platforms) and the Linux cells of tools such as `node`, `grok-build` and `cli-proxy-api` |
+| A profile's `pathEntries` and `env` values reaching a new shell on Linux, and its Desktop launchers | no | no receipt names them |
+| Any side effect of a real restore on macOS, `.command` double-click and its elevation prompt among them | no | no clean macOS guest exists |
 
-Treat every unmeasured row as unverified until a run on that platform says otherwise.
+Treat every row marked no as unverified until a run on that platform says otherwise.
 
 ## Failure gates
 
