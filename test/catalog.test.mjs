@@ -30,8 +30,11 @@ test('every registered adapter is reachable through inventory and planning on ev
   const registry = await builtinRegistry();
   const home = mkdtempSync(path.join(os.tmpdir(), 'agenv-reach-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
+  // wsl.exe is read from the Windows folder rather than PATH, and a newer WSL meets an older pin, so the WSL of the
+  // machine running this test would leave nothing to plan.
+  const wslVersion = async () => ({ exit: 1, stdout: { text: 'Usage: wsl.exe [Argument]' } });
   for (const platform of ['win32', 'darwin', 'linux']) {
-    const ctx = { env: { PATH: home }, platform, arch: 'x64', home, addToPath: async () => ({ changed: false }), freshWhich: async () => null };
+    const ctx = { env: { PATH: home }, platform, arch: 'x64', home, wslVersion, addToPath: async () => ({ changed: false }), freshWhich: async () => null };
     const inv = await inspect({ registry, select: registry.ids(), ctx });
     assert.deepEqual(inv.failures, [], platform);
     for (const id of registry.ids()) {
