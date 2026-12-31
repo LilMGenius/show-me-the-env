@@ -20,13 +20,13 @@ const scripts = path.join(app, 'scripts');
 const entries = existsSync(installed) ? readdirSync(installed, { withFileTypes: true }) : [];
 const names = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
 // What a script imports from beside it goes in before the script, on an upgrade from a release that had no such module included, and
-// so does what the runner script sends to each runner.
+// so does what scripts/runner-deploy.mjs sends to each runner.
 const needed = new Set();
 function need(name) {
   const source = path.join(scripts, name);
   if (needed.has(name) || !existsSync(source)) return;
   const text = readFileSync(source, 'utf8');
-  const sent = name === 'runner-skills.mjs' ? ['link-skills.mjs', 'runner-sources.mjs'] : [];
+  const sent = name === 'runner-deploy.mjs' ? ['link-skills.mjs', 'runner-sources.mjs'] : [];
   for (const module of [...text.matchAll(/^(?:import|export)\b[^'"]*['"]\.\/([\w-]+\.mjs)['"]/gm)].map((m) => m[1]).concat(sent)) need(module);
   needed.add(name);
 }

@@ -56,7 +56,7 @@ if (-not $discover) {
 $command = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & $(ConvertTo-PowerShellLiteral $node) $(ConvertTo-PowerShellLiteral $runner) $($runnerArgs -join ' ') *> $(ConvertTo-PowerShellLiteral $log); exit `$LASTEXITCODE"
 $arguments = New-HiddenPowerShellArguments $command $runner -Check:$Check
 # Every file the installed script imports or sends to a runner, installed beside it under its own name.
-$installs = @('runner-skills.mjs', 'runner-roots.mjs', 'link-skills.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'checkouts.mjs', 'task-alarms.mjs') + @(if ($discover) { 'skill-sources.mjs' })
+$installs = @('runner-skills.mjs', 'runner-plan.mjs', 'runner-deploy.mjs', 'runner-log.mjs', 'runner-roots.mjs', 'link-skills.mjs', 'skill-link-plan.mjs', 'skill-link-plugins.mjs', 'skill-link-apply.mjs', 'skill-link-status.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'checkouts.mjs', 'task-alarms.mjs') + @(if ($discover) { 'skill-sources.mjs' })
 
 function Test-RunnerSkillTask($Task) {
     $actions = @($Task.Actions)

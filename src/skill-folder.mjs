@@ -13,7 +13,7 @@ export function digestOf(files) {
 }
 
 // The files of a folder and its digest (digestOf). A .git entry is a checkout's own record and never part
-// of a skill; a link inside the folder is refused, as scripts/link-skills.mjs refuses it.
+// of a skill; a link inside the folder is refused, as scripts/skill-link-plan.mjs refuses it.
 export function folderDigest(dir) {
   const files = [];
   const walk = (rel) => {
@@ -29,7 +29,7 @@ export function folderDigest(dir) {
   return digestOf(files);
 }
 
-// A link entry alone is removed; whatever it points at stays (scripts/link-skills.mjs removeLinkEntry).
+// A link entry alone is removed; whatever it points at stays (removeLinkEntry in scripts/skill-link-apply.mjs).
 export function removeLink(link) {
   try { rmSync(link); } catch (e) { if (['EISDIR', 'EPERM', 'ERR_FS_EISDIR'].includes(e.code)) rmdirSync(link); else throw e; }
 }

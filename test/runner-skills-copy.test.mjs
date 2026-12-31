@@ -1,4 +1,4 @@
-// The hidden runner skill task runs copies of scripts/runner-skills.mjs and the two modules beside it from
+// The hidden runner skill task runs copies of scripts/runner-skills.mjs and the modules beside it from
 // ~/.local/share/show-me-the-env (scripts/repair-runner-skills-task.ps1 installs them). A release that changes one of them must reach
 // those copies when npm installs or updates the package globally, or the task keeps running the release it was registered with.
 // npm 12 runs a global package's install script only when the install allows it and allows a tarball's by no name, so the install
@@ -86,19 +86,30 @@ test('an npm global install as maintain.ps1 runs it brings an older task copy to
   assert.ok(readFileSync(path.join(installed, 'runner-skills.mjs')).equals(script('runner-skills.mjs')), 'the task copy still runs the earlier release after the install');
   assert.equal(statSync(path.join(installed, 'link-skills.mjs')).mtimeMs, linkerTime, 'a copy that already matched is rewritten');
   assert.equal(existsSync(path.join(installed, 'skill-sources.mjs')), false, 'a module the task never installed appears');
-  for (const name of ['runner-roots.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'checkouts.mjs', 'task-alarms.mjs']) assert.ok(readFileSync(path.join(installed, name)).equals(script(name)), name + ' is what the new copy imports or sends');
+  for (const name of ['runner-plan.mjs', 'runner-deploy.mjs', 'runner-log.mjs', 'skill-link-plan.mjs', 'skill-link-plugins.mjs', 'skill-link-apply.mjs', 'skill-link-status.mjs', 'runner-roots.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'checkouts.mjs', 'task-alarms.mjs']) assert.ok(readFileSync(path.join(installed, name)).equals(script(name)), name + ' is what the new copy imports or sends');
   assert.equal(readFileSync(path.join(installed, 'runner-skills.log'), 'utf8'), 'last run\n');
 });
 
-test('a global update supplies the root resolver to a discovery task without a runner task', (t) => {
+// What a global update leaves where the one task script named is an earlier release's.
+function updated(t, name) {
   const home = mkdtempSync(path.join(os.tmpdir(), 'agenv-discovery-copy-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const installed = path.join(home, '.local', 'share', 'show-me-the-env');
   mkdirSync(installed, { recursive: true });
-  writeFileSync(path.join(installed, 'skill-sources.mjs'), '// earlier release\n');
+  writeFileSync(path.join(installed, name), '// earlier release\n');
   const env = { ...homeEnv(home), npm_config_global: 'true' };
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'task-copies.mjs')], { env, windowsHide: true });
+  return installed;
+}
+
+test('a global update supplies the root resolver to a discovery task without a runner task', (t) => {
+  const installed = updated(t, 'skill-sources.mjs');
   assert.deepEqual(readFileSync(path.join(installed, 'runner-roots.mjs')), script('runner-roots.mjs'));
+});
+
+test('a global update supplies the scripts the runner task sends to each runner', (t) => {
+  const installed = updated(t, 'runner-skills.mjs');
+  for (const name of ['link-skills.mjs', 'skill-link-plan.mjs', 'runner-sources.mjs']) assert.deepEqual(readFileSync(path.join(installed, name)), script(name));
 });
 
 test('a project that installs the package locally leaves the task copies as they were', { timeout: 300_000 }, (t) => {

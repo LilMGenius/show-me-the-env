@@ -402,7 +402,7 @@ function taskWorld(w) {
   const launcher = product.tasks.keepRunning.launcherSource;
   mkdirSync(path.dirname(path.join(app, launcher)), { recursive: true });
   copyFileSync(path.join(ROOT, launcher), path.join(app, launcher));
-  for (const name of ['repair-skill-links-task.ps1', 'repair-runner-skills-task.ps1', 'link-skills.mjs', 'skill-sources.mjs', 'runner-roots.mjs', 'runner-skills.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'checkouts.mjs', 'task-alarms.mjs']) if (existsSync(path.join(ROOT, 'scripts', name))) copyFileSync(path.join(ROOT, 'scripts', name), path.join(scripts, name));
+  for (const name of ['repair-skill-links-task.ps1', 'repair-runner-skills-task.ps1', 'link-skills.mjs', 'skill-sources.mjs', 'runner-roots.mjs', 'runner-skills.mjs', 'runner-plan.mjs', 'runner-deploy.mjs', 'runner-log.mjs', 'skill-link-plan.mjs', 'skill-link-plugins.mjs', 'skill-link-apply.mjs', 'skill-link-status.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'checkouts.mjs', 'task-alarms.mjs']) if (existsSync(path.join(ROOT, 'scripts', name))) copyFileSync(path.join(ROOT, 'scripts', name), path.join(scripts, name));
   copyFileSync(path.join(ROOT, 'scripts', 'common.ps1'), path.join(scripts, 'product-common.ps1'));
   writeFileSync(path.join(scripts, 'common.ps1'), String.raw`
 . (Join-Path $PSScriptRoot 'product-common.ps1')
@@ -454,9 +454,12 @@ test('with discover, the skill link task runs the profile-mode pass from its dat
   assert.ok(local.includes("--status '" + tw.product.tasks.skillLinks.status + "'"), local);
   assert.match(local, /--apply/);
   assert.doesNotMatch(local, /--source/, 'no source is baked into the command line');
-  for (const name of ['link-skills.mjs', 'skill-sources.mjs', 'runner-roots.mjs', 'plugin-skills.mjs', 'checkouts.mjs', 'task-alarms.mjs']) assert.equal(readFileSync(path.join(tw.installed, name), 'utf8'), readFileSync(path.join(ROOT, 'scripts', name), 'utf8'), name + ' is installed beside the runner');
+  for (const name of ['link-skills.mjs', 'skill-link-plan.mjs', 'skill-link-plugins.mjs', 'skill-link-apply.mjs', 'skill-link-status.mjs', 'skill-sources.mjs', 'runner-roots.mjs', 'plugin-skills.mjs', 'checkouts.mjs', 'task-alarms.mjs']) assert.equal(readFileSync(path.join(tw.installed, name), 'utf8'), readFileSync(path.join(ROOT, 'scripts', name), 'utf8'), name + ' is installed beside the runner');
   const checked = tw.repair('skill-links', '-Check');
   assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  // Started from where the task runs it, so a module the repair left out would show as a failed import.
+  const audit = spawnSync(process.execPath, [path.join(tw.installed, 'link-skills.mjs'), '--data-root', w.dataRoot], { encoding: 'utf8', windowsHide: true, env: w.env });
+  assert.match(audit.stdout, /^skill sources under /, audit.stderr);
   writeFileSync(path.join(tw.installed, 'skill-sources.mjs'), '// edited by hand\n');
   assert.notEqual(tw.repair('skill-links', '-Check').status, 0, 'an installed discovery module that differs fails the check');
 

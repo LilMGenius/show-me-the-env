@@ -31,7 +31,7 @@ $links = $manifest.PSObject.Properties.Match('skillLinks') | Select-Object -Expa
 $discover = if ($links) { $links.PSObject.Properties.Match('discover') | Select-Object -ExpandProperty Value }
 # Each file the installed runner needs, by where it is installed, with the checkout file it must equal.
 $installs = [ordered]@{}
-foreach ($name in 'plugin-skills.mjs', 'checkouts.mjs', 'task-alarms.mjs') { $installs[(Join-Path (Split-Path -Parent $runner) $name)] = Join-Path $PSScriptRoot $name }
+foreach ($name in 'skill-link-plan.mjs', 'skill-link-plugins.mjs', 'skill-link-apply.mjs', 'skill-link-status.mjs', 'plugin-skills.mjs', 'checkouts.mjs', 'task-alarms.mjs') { $installs[(Join-Path (Split-Path -Parent $runner) $name)] = Join-Path $PSScriptRoot $name }
 if ($discover) {
     $installs[(Join-Path (Split-Path -Parent $runner) 'runner-roots.mjs')] = Join-Path $PSScriptRoot 'runner-roots.mjs'
     $installs[(Join-Path (Split-Path -Parent $runner) 'skill-sources.mjs')] = Join-Path $PSScriptRoot 'skill-sources.mjs'

@@ -130,7 +130,7 @@ function moveFolder(from, to) {
 
 // What the executor runs for each planned skill. The copy is written from the files the plan read into
 // a staging folder on the same volume, outside the skills folder so no agent lists a half-written skill
-// (as scripts/link-skills.mjs stages its links), verified against the plan's digest, then renamed into
+// (as scripts/skill-link-apply.mjs stages its links), verified against the plan's digest, then renamed into
 // place: the folder there before moves to rollback/<runId> under the state root, and a link there is
 // removed with what it pointed at recorded. The journal holds an intent before the swap and a receipt
 // after it, as owned file writes do; the intent names dir where theirs names file.
