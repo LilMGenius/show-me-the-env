@@ -44,8 +44,9 @@ function writeManifest(dataRoot, extra = {}) {
 test('home tokens expand the same in the PowerShell checks and in agenv', async (t) => {
   const [pwsh] = await whichAll('pwsh');
   assert.ok(pwsh, 'pwsh is required to compare the two implementations');
-  const home = win ? 'D:\\Profiles\\Some.One' : '/srv/profiles/some.one';
-  const forms = win ? [home, home.replaceAll('\\', '\\\\'), home.replaceAll('\\', '\\\\\\\\'), home.replaceAll('\\', '/'), home.replaceAll('\\', '//'), home.toLowerCase(), 'd' + home.slice(1)] : [home, home.toUpperCase(), home.replaceAll('/', '//')];
+  // pwsh writes its startup profile under this home, so it is a folder of this test's own.
+  const home = tmp(t, 'Some.One');
+  const forms = win ? [home, home.replaceAll('\\', '\\\\'), home.replaceAll('\\', '\\\\\\\\'), home.replaceAll('\\', '/'), home.replaceAll('\\', '//'), home.toLowerCase(), home[0].toLowerCase() + home.slice(1)] : [home, home.toUpperCase(), home.replaceAll('/', '//')];
   const sample = forms.map((f, i) => 'k' + i + '=' + f + '/x').join('\n');
   const input = path.join(tmp(t, 'tok'), 'in.txt');
   const saved = toPortable(sample, home) + '\n{{HOME_BS_LCD}}|{{HOME_FS_LC}}';
