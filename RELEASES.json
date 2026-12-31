@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.143.2",
+      "tag": "v0.143.2",
+      "at": "2026-12-31T12:33:17+09:00",
+      "through": "b3d0c855963b2928dd94e63f1d7af1fbb26980ff",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the window said a load waiting for a restart cannot run",
+          "breaking": false,
+          "sha": "b3d0c855963b2928dd94e63f1d7af1fbb26980ff"
+        }
+      ]
+    },
+    {
       "version": "0.143.1",
       "tag": "v0.143.1",
       "at": "2026-12-31T12:17:57+09:00",

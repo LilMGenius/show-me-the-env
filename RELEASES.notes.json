@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.143.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the window said a load waiting for a restart cannot run",
+          "breaking": false,
+          "bullets": [
+            "The load screen names what a Windows restart finishes, before a load and on its receipt, and lists each file missing from the profile, each thing that could not be read and each setting not possible here with its reason",
+            "A load with nothing to change says so and offers nothing to approve; it no longer says that 0 lines stop it",
+            "An approval that finds only a restart left is answered with 200 instead of 422"
+          ]
+        }
+      ]
+    },
     "0.143.1": {
       "commits": [
         {
