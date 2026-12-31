@@ -655,14 +655,21 @@ if ($Mode -eq 'Live') {
         Test-Check ($liveCapViolations.Count -eq 0) 'live cli-proxy-api payload override raises, never lowers, the output cap'
         $liveCapViolations | ForEach-Object { Write-Info $_ }
     } else { Test-Check $false ('live cli-proxy-api config present: ' + $liveCpaConfig) }
-    if ($IsWindows) {
+    # What answers on the port now is the HTTP check below; this is what the next sign-in starts.
+    $cpaState = try { Invoke-CpaService 'state' $manifest } catch { [pscustomobject]@{ owner = 'unread'; problems = @($_.Exception.Message) } }
+    if ($cpaState.owner -in 'adapter', 'unread') {
+        Test-Check ($cpaState.problems.Count -eq 0) 'the cli-proxy-api adapter entry starts its selected version at the next sign-in; repair: scripts/repair-service.ps1'
+        $cpaState.problems | ForEach-Object { Write-Info $_ }
+    } elseif ($IsWindows) {
     $userCpaHome = [Environment]::GetEnvironmentVariable('CLI_PROXY_API_HOME', 'User')
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     Test-Check ($userCpaHome -eq $expectedCpaHome) 'user CLI_PROXY_API_HOME matches manifest'
     Test-Check (@($userPath -split ';' | Where-Object { $_.TrimEnd('\', '/') -eq $expectedCpaHome }).Count -gt 0) 'user PATH contains canonical CLI_PROXY_API_HOME'
     Test-Check (Test-Path (Join-Path $expectedCpaHome 'cli-proxy-api.exe')) 'cli-proxy-api executable exists at manifest home'
     try {
-        $task = Get-ScheduledTask -TaskName $cpaService.taskName -TaskPath $cpaService.taskPath -ErrorAction Stop
+        $task = Get-RegisteredTask $cpaService.taskName $cpaService.taskPath
+        if (-not $task) { throw 'it is not registered' }
+        Test-Check (Test-TaskEnabled $task) 'cli-proxy-api task and its trigger are switched on'
         $expectedLauncher = Expand-Token $cpaService.launcher $manifest
         $action = @($task.Actions)[0]
         Test-Check ($action.Execute -match '(?i)[\\/]wscript\.exe$') 'cli-proxy-api task executes wscript.exe'
@@ -671,7 +678,7 @@ if ($Mode -eq 'Live') {
         Test-Check ($task.Settings.Hidden -eq $cpaService.hidden) 'cli-proxy-api live task is hidden'
         Test-Check ($task.Settings.RestartCount -eq $cpaService.restartCount -and $task.Settings.RestartInterval -eq $cpaService.restartInterval) 'cli-proxy-api live task keeps restart contract'
         Test-Check (Test-ServicePower $task.Settings $cpaService) 'cli-proxy-api live task keeps power contract'
-    } catch { Test-Check $false ('cli-proxy-api scheduled task exists: ' + $cpaService.taskPath + $cpaService.taskName) }
+    } catch { Test-Check $false ('cli-proxy-api scheduled task ' + $cpaService.taskPath + $cpaService.taskName + ': ' + $_.Exception.Message) }
     } else {
         $runtimeHome = $env:CLI_PROXY_API_HOME
         $runtimePath = $env:PATH

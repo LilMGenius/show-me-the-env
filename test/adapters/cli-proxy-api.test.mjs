@@ -5,7 +5,7 @@ import path from "node:path"
 import os from "node:os"
 import { spawnSync } from "node:child_process"
 import { test } from "node:test"
-import { adapter, assetName, classifyPort, configPort, launcherText, layoutFor, NAME, parseChecksums, parseListener, resolveInputs, systemManager } from "../../adapters/cli-proxy-api/adapter.mjs"
+import { adapter, assetName, classifyPort, configPort, launcherText, layoutFor, NAME, parseChecksums, parseListener, repairService, resolveInputs, serviceState, systemManager } from "../../adapters/cli-proxy-api/adapter.mjs"
 import { isOwnHome, realHome } from "../../src/platform/own-user.mjs"
 import { applyOperation, planOperation } from "../../src/lifecycle.mjs"
 
@@ -102,7 +102,7 @@ test("a port held by another process is reported with its pid, an owned listener
   assert.equal(classifyPort({ listening: true, pids: [9001] }, procs, []).state, "unknown")
 })
 
-// A machine whose programs are answers: answer({ executable, args }) returns { exit, stdout, stderr }
+// A machine whose programs are answers: answer({ executable, args, shim }) returns { exit, stdout, stderr }
 // for each one started, and the owned root is a real folder holding one selected version.
 function machine(t, answer, platform = "linux") {
   const home = mkdtempSync(path.join(os.tmpdir(), "agenv-cpa-"))
@@ -110,7 +110,7 @@ function machine(t, answer, platform = "linux") {
   const installRoot = path.join(home, "owned")
   const text = (s) => ({ text: s, sha256: "", bytes: s.length })
   const run = async ({ executable, args }) => {
-    const { exit = 0, stdout = "", stderr = "" } = answer({ executable, args }) ?? {}
+    const { exit = 0, stdout = "", stderr = "" } = answer({ executable, args, shim: l.shim }) ?? {}
     return { executable, args, exit, status: exit === 0 ? "satisfied" : "failed", error: null, timedOut: false, stdout: text(stdout), stderr: text(stderr) }
   }
   const ctx = { platform, arch: "x64", home, installRoot, env: { PATH: "" }, cacheDir: path.join(home, "cache"), freshWhich: async (c) => "/usr/bin/" + c, run }
@@ -157,18 +157,21 @@ test("a port that cannot be read is not free, so nothing is registered or starte
   assert.deepEqual(started, [])
 })
 
+// The service manager's answers: entry(shim) is what it prints for the registered entry.
+const ours = (shim) => "/bin/sh " + shim + "\nenabled\n"
+const scheduler = (entry, removal) => (c) => {
+  if (is("ps")(c)) return { stdout: table }
+  if (is("sh")(c)) return /rm -f/.test(c.args.at(-1)) ? removal : { stdout: entry(c.shim) }
+  return {}
+}
+
 test("an uninstall whose startup entry would not go keeps the files that entry starts", async (t) => {
-  const scheduler = (entry, removal) => (c) => {
-    if (is("ps")(c)) return { stdout: table }
-    if (is("sh")(c)) return c.args.at(-1).includes("rm -f") ? removal : { stdout: entry }
-    return {}
-  }
-  const stuck = machine(t, scheduler(NAME + "\n", denied))
+  const stuck = machine(t, scheduler(ours, denied))
   const r = await applyOperation(adapter, "uninstall", stuck.ctx, {})
   assert.equal(r.status, "failed")
   assert.match(r.summary, /permission denied/)
   assert.equal(existsSync(stuck.l.versionsDir), true)
-  const never = machine(t, scheduler("", denied))
+  const never = machine(t, scheduler(() => "", denied))
   assert.equal((await applyOperation(adapter, "uninstall", never.ctx, {})).status, "changed")
   assert.equal(existsSync(never.l.versionsDir), false)
 })
@@ -181,4 +184,46 @@ test("lsof finding no listener is an empty port, although it exits 1", async (t)
     return is("lsof")(c) ? { exit: 1 } : {}
   }, "darwin")
   assert.equal((await applyOperation(adapter, "uninstall", ctx, {})).status, "changed")
+})
+
+test("a startup entry that starts another program is never replaced or removed", async (t) => {
+  const wrote = []
+  const { ctx, l, config } = machine(t, (c) => {
+    if (is("sh")(c) && /cp '|rm -f/.test(c.args.at(-1))) wrote.push(c.args.at(-1))
+    return scheduler(() => "/opt/other/launcher\nenabled\n", {})(c)
+  })
+  const start = await applyOperation(adapter, "service", ctx, { state: "running", config, startTimeoutMs: 1 })
+  assert.equal(start.status, "conflict")
+  assert.match(start.summary, /\/opt\/other\/launcher/)
+  assert.equal((await serviceState(ctx)).owner, "other")
+  assert.equal((await repairService(ctx)).status, "conflict")
+  assert.equal(existsSync(l.shim), false)
+  assert.equal((await applyOperation(adapter, "uninstall", ctx, {})).status, "changed")
+  assert.deepEqual(wrote, [])
+})
+
+test("the adapter's service says what the next sign-in starts, apart from what runs now", async (t) => {
+  let entry = () => ""
+  const { ctx, l } = machine(t, (c) => {
+    if (is("sh")(c) && c.args.at(-1).includes("cp '")) entry = ours
+    return scheduler(entry, {})(c)
+  })
+  assert.deepEqual((await serviceState(ctx)).problems, ["its startup entry is not registered"])
+  assert.equal((await repairService(ctx)).status, "changed")
+  assert.deepEqual(await serviceState(ctx), { owner: "adapter", version: "8.0.52", starts: "/bin/sh " + l.shim, problems: [] })
+  assert.equal((await repairService(ctx)).status, "satisfied")
+  writeFileSync(l.pointer, "7.0.0\n")
+  assert.match((await serviceState(ctx)).problems.join(), /7\.0\.0/)
+  entry = (shim) => ours(shim).replace("enabled", "disabled")
+  assert.equal((await serviceState(ctx)).problems.length, 2)
+})
+
+test("a machine the adapter installed nothing on, or that keeps a release folder, is not the adapter's", async (t) => {
+  const { ctx } = machine(t, scheduler(() => "", {}))
+  const release = path.join(ctx.home, "CLIProxyAPI_8.0.52")
+  mkdirSync(release)
+  writeFileSync(path.join(release, "cli-proxy-api"), "")
+  assert.equal((await serviceState({ ...ctx, env: { ...ctx.env, CLI_PROXY_API_HOME: release } })).owner, "none")
+  const unasked = { ...ctx, installRoot: path.join(ctx.home, "nothing"), run: () => { throw new Error("nothing to ask the service manager") } }
+  assert.equal((await serviceState(unasked)).owner, "none")
 })

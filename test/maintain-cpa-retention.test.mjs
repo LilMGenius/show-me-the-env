@@ -49,6 +49,32 @@ for (const [scenario, activeConfig, destinationConfig] of [
   });
 }
 
+// The adapter's answers, one JSON object per action, and a log of what was asked.
+function adapterSays(root, answers) {
+  writeFileSync(path.join(root, 'scripts/cli-proxy-service.mjs'), "import { appendFileSync } from 'node:fs';\nappendFileSync(new URL('./asked.log', import.meta.url), process.argv[2] + '\\n');\nconsole.log(JSON.stringify(" + JSON.stringify(answers) + "[process.argv[2]]));\n");
+}
+
+test('CPA maintenance leaves a service the adapter runs to the adapter and moves only its pin', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv CPA adapter '));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const dir of ['scripts', 'profile', 'proxy']) mkdirSync(path.join(root, dir));
+  for (const file of ['manifest.json', 'scripts/maintain.ps1', 'scripts/common.ps1']) copyFileSync(path.join(app, file), path.join(root, file));
+  writeFileSync(path.join(root, 'scripts/repair-service.ps1'), "Write-Output 'entry repaired'\n");
+  writeFileSync(path.join(root, 'proxy/config.yaml'), 'port: 6123\n');
+  adapterSays(root, { state: { owner: 'adapter', version: '8.1.8', problems: ['its startup entry is not registered'] }, latest: { version: '8.1.9' }, update: { status: 'changed', version: '8.1.9' } });
+  const profile = path.join(root, 'profile', 'manifest.json');
+  const manifest = JSON.stringify({ cliProxyApi: { repo: 'https://example.net/example/proxy' }, tools: [{ id: 'cli-proxy-api', version: '8.1.8' }], env: { CLI_PROXY_API_HOME: '{HOME}/proxy' } }, null, 2);
+  writeFileSync(profile, manifest);
+  writeFileSync(path.join(root, 'run.ps1'), "function Invoke-RestMethod { throw 'the release folder route was taken' }\n& ./scripts/maintain.ps1 -Scope CliProxyApi -Mode $args[0] -DataRoot (Join-Path $PSScriptRoot 'profile')\nexit $LASTEXITCODE\n");
+  const run = (mode) => execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(root, 'run.ps1'), mode], { cwd: root, env: { ...process.env, USERPROFILE: windows ? root : '', HOME: root }, windowsHide: true, encoding: 'utf8' });
+  assert.match(run('Audit'), /latest=8\.1\.9 selected=8\.1\.8[\s\S]*not registered/);
+  assert.equal(readFileSync(profile, 'utf8'), manifest);
+  assert.match(run('Apply'), /entry repaired/);
+  assert.equal(readFileSync(profile, 'utf8'), manifest.replace('8.1.8', '8.1.9'));
+  assert.deepEqual(readFileSync(path.join(root, 'scripts/asked.log'), 'utf8').trim().split('\n'), ['state', 'latest', 'state', 'update']);
+  assert.deepEqual(readdirSync(root).filter((name) => name.startsWith('CLIProxyAPI_')), []);
+});
+
 function checkUpgrade(t, activeConfig, destinationConfig) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv CPA upgrade '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -63,6 +89,7 @@ function checkUpgrade(t, activeConfig, destinationConfig) {
   }
   // Keep the Windows task and persisted user environment outside the synthetic application.
   writeFileSync(path.join(root, 'scripts/repair-service.ps1'), 'New-Item (Join-Path $env:USERPROFILE repair-called) -ItemType File | Out-Null\n');
+  adapterSays(root, { state: { owner: 'none', problems: [] } });
   const oldFiles = { [bin]: 'previous executable\n', 'rollback.txt': 'previous release\n' };
   if (activeConfig !== undefined) oldFiles['config.yaml'] = activeConfig;
   for (const [file, contents] of Object.entries(oldFiles)) writeFileSync(path.join(root, old, file), contents);

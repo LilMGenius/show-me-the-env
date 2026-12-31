@@ -150,7 +150,9 @@ export function commands(platform, { name, file }, env = process.env) {
       stop: [schtasks, "/End", "/TN", name],
       query: [schtasks, "/Query", "/TN", name, "/XML"],
       unregister: [schtasks, "/Delete", "/TN", name, "/F"],
-      registered: windowsQuery("Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\\' -and $_.TaskName -eq '" + name + "' } | ForEach-Object TaskName", env),
+      registered: windowsQuery("Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\\' -and $_.TaskName -eq '" + name + "' } | ForEach-Object { "
+        + "$on = $_.State -ne 'Disabled' -and @($_.Triggers | Where-Object { $_.Enabled -and $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }).Count -gt 0; "
+        + "@($_.Actions | ForEach-Object { [string]$_.Execute + ' ' + $_.Arguments }) -join ' & '; if ($on) { 'enabled' } else { 'disabled' } }", env),
     }
   }
   if (platform === "linux") {
@@ -161,7 +163,7 @@ export function commands(platform, { name, file }, env = process.env) {
       stop: ["systemctl", "--user", "stop", name + ".service"],
       query: ["systemctl", "--user", "cat", name + ".service"],
       unregister: ["/bin/sh", "-c", "systemctl --user disable " + name + ".service; rm -f " + unit + " && systemctl --user daemon-reload"],
-      registered: ["/bin/sh", "-c", "if [ -e " + unit + " ]; then echo " + name + "; fi"],
+      registered: ["/bin/sh", "-c", "if [ -e " + unit + " ]; then sed -n 's/^ExecStart=//p' " + unit + "; systemctl --user is-enabled " + name + ".service || true; fi"],
     }
   }
   throw new Error("no service manager commands for " + platform)
@@ -174,6 +176,16 @@ export function windowsQuery(script, env = process.env) {
   const text = "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }\n"
     + "try {\n" + script + "\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
   return [windowsProgram(env, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(text, "utf16le").toString("base64")]
+}
+
+// The registered entry as commands().registered prints it, or null when there is none: starts is the
+// command it runs, ours whether that is the shim of layout l, and enabled whether it runs at the next sign-in.
+export function parseRegistration(platform, stdout, l) {
+  const [starts, state] = String(stdout).trim().split(/\r?\n/)
+  if (!starts) return null
+  const action = windowsTaskAction(l.shim)
+  const own = platform === "win32" ? action.execute + " " + action.arguments : "/bin/sh " + l.shim
+  return { starts, ours: starts === own, enabled: state === "enabled" }
 }
 
 // args is null where Windows hides the command line, as it does for a process with more rights than the reader.

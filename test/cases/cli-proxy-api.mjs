@@ -55,7 +55,7 @@ const direct = (ctx) => ({
     return { status: "satisfied", exit: 0 }
   },
   async query() { return { status: "satisfied", exit: 0 } },
-  async registered() { return registers > 0 },
+  async registered() { return registers > 0 ? { starts: "", ours: true, enabled: true } : null },
   async unregister() { return { status: "satisfied", exit: 0 } },
 })
 // Only system directories on PATH, so a copy installed on the machine running the case is never read.

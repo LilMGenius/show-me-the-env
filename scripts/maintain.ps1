@@ -650,6 +650,24 @@ Invoke-Scope 'OpenCodex' {
 Invoke-Scope 'CliProxyApi' {
     $proxy = $manifest.PSObject.Properties['cliProxyApi']
     if (-not $proxy -or -not $proxy.Value) { Write-Output 'cli-proxy-api: the profile does not select it'; return }
+    # A service the adapter runs is updated in the adapter's own folder; the release folder and the
+    # launcher below belong to a machine whose entry starts that launcher.
+    $state = Invoke-CpaService 'state' $manifest
+    if ($state.owner -eq 'adapter') {
+        if ($Mode -eq 'Audit') {
+            Write-Output "cli-proxy-api latest=$((Invoke-CpaService 'latest' $manifest).version) selected=$($state.version), run by its adapter"
+            $state.problems | ForEach-Object { Write-Output ('  ' + $_ + '; Apply repairs it') }
+            return
+        }
+        $updated = Invoke-CpaService 'update' $manifest
+        $manifestPath = Join-Path (Get-DataRoot) 'manifest.json'
+        $text = [IO.File]::ReadAllText($manifestPath)
+        $moved = Set-CpaPin $text $updated.version
+        if ($moved -ne $text) { [IO.File]::WriteAllText($manifestPath, $moved) }
+        & (Join-Path $PSScriptRoot 'repair-service.ps1')
+        Write-Output ('cli-proxy-api ' + $updated.version + ' starts at the next sign-in or restart; the running process keeps its version until then.')
+        return
+    }
     $activeHome = Get-CliProxyHome $manifest
     $activeConfig = if ($activeHome) { Join-Path $activeHome 'config.yaml' }
     $hasActiveConfig = $activeConfig -and (Test-Path -LiteralPath $activeConfig -PathType Leaf)
@@ -725,11 +743,10 @@ Invoke-Scope 'CliProxyApi' {
     # release folder gives way to the adapter's version pointer.
     $manifestPath = Join-Path (Get-DataRoot) 'manifest.json'
     $text = [IO.File]::ReadAllText($manifestPath)
-    $was = [regex]::Match($text, '("id":\s*"cli-proxy-api",\s*"version":\s*)"([^"]+)"')
     $homeKey = if ($IsWindows) { 'CLI_PROXY_API_HOME' } else { 'CLI_PROXY_API_HOME_POSIX' }
     $homeWas = [regex]::Match($text, '("' + $homeKey + '":\s*)"([^"]+)"')
-    if (-not $was.Success -or -not $homeWas.Success) { throw 'The profile has no cli-proxy-api pin or home to move' }
-    $text = $text.Remove($was.Index, $was.Length).Insert($was.Index, $was.Groups[1].Value + (ConvertTo-Json $version))
+    if (-not $homeWas.Success) { throw 'The profile has no cli-proxy-api home to move' }
+    $text = Set-CpaPin $text $version
     $homeWas = [regex]::Match($text, '("' + $homeKey + '":\s*)"([^"]+)"')
     $text = $text.Remove($homeWas.Index, $homeWas.Length).Insert($homeWas.Index, $homeWas.Groups[1].Value + (ConvertTo-Json ('{HOME}/' + (Split-Path -Leaf $destination))))
     if (-not $IsWindows) { $text = [regex]::Replace($text, '("CLI_PROXY_API_HOME":\s*"[^"]*CLIProxyAPI_)[0-9.]+(_)', '${1}' + $version + '${2}') }

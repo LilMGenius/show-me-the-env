@@ -319,6 +319,29 @@ function Test-TaskEnabled($Task) {
     return [string]$Task.State -ne 'Disabled' -and -not @($Task.Triggers | Where-Object { $_.Enabled -eq $false }).Count
 }
 
+# Asks the cli-proxy-api adapter about the service it may run here (scripts/cli-proxy-service.mjs), with
+# the home the profile names, since that is where the adapter finds the config and a release folder.
+function Invoke-CpaService([string]$Action, $Manifest) {
+    $had = $env:CLI_PROXY_API_HOME
+    $named = Get-CliProxyHome $Manifest
+    try {
+        if ($named) { $env:CLI_PROXY_API_HOME = $named }
+        $answer = (& node (Join-Path $PSScriptRoot 'cli-proxy-service.mjs') $Action | Out-String).Trim()
+        $code = $LASTEXITCODE
+    } finally { $env:CLI_PROXY_API_HOME = $had }
+    if (-not $answer) { throw ('the cli-proxy-api adapter did not answer ' + $Action + ' (exit ' + $code + ')') }
+    $answer = $answer | ConvertFrom-Json
+    if ($code -ne 0) { throw ('cli-proxy-api ' + $Action + ' failed: ' + $answer.error) }
+    return $answer
+}
+
+# The profile text with its cli-proxy-api pin at Version and every other byte kept.
+function Set-CpaPin([string]$Text, [string]$Version) {
+    $pin = [regex]::Match($Text, '("id":\s*"cli-proxy-api",\s*"version":\s*)"([^"]+)"')
+    if (-not $pin.Success) { throw 'The profile has no cli-proxy-api pin to move' }
+    return $Text.Remove($pin.Index, $pin.Length).Insert($pin.Index, $pin.Groups[1].Value + (ConvertTo-Json $Version))
+}
+
 # A proxy every client routes through must survive unplugging and run without a time limit.
 function Test-ServicePower {
     param($Settings, $Service)

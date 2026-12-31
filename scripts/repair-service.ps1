@@ -10,6 +10,18 @@ $service = (Get-ProductManifest).tasks.cliProxyApi
 # The launcher is product code the package ships; the profile only supplies the release path and config.
 $launcherSource = Join-Path (Get-ApplicationRoot) $service.launcherSource
 $installHome = Get-CliProxyHome $manifest
+# The adapter repairs an entry of its own on every platform; the launcher task below is for a release folder.
+$state = Invoke-CpaService 'state' $manifest
+if ($state.owner -eq 'adapter') {
+    if (-not $Check) {
+        if (-not (Test-UserEnvWrite)) { throw 'refusing to register a user task for another home or a temporary action' }
+        $null = Invoke-CpaService $(if ($Start) { 'start' } else { 'repair' }) $manifest
+        $state = Invoke-CpaService 'state' $manifest
+    }
+    if ($state.problems.Count) { throw ('the cli-proxy-api adapter runs this service, and ' + ($state.problems -join '; ')) }
+    Write-Output ('PASS: the cli-proxy-api adapter runs this service; its startup entry starts version ' + $state.version + ' at the next sign-in')
+    return
+}
 if (-not $IsWindows) {
     throw 'Scheduled-task repair is Windows-specific. Use the platform service manager for POSIX services.'
 }

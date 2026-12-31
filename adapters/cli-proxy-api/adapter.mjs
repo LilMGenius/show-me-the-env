@@ -9,8 +9,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { whichAll } from '../../src/adapters.mjs';
 import { probe, run } from '../../src/runtime.mjs';
-import { classifyStop, commands, definition, killCommand, layout, ownedName, ownedProcesses, parseProcessList, processListCommand, reconcileVersion, shimText, windowsQuery } from '../../src/platform/startup.mjs';
-import { LifecycleError, lifecycleAdapter, notApplicable, osOf, route, runArgv, userAuth } from '../../src/lifecycle.mjs';
+import { classifyStop, commands, definition, killCommand, layout, ownedName, ownedProcesses, parseProcessList, parseRegistration, processListCommand, reconcileVersion, shimText, windowsQuery } from '../../src/platform/startup.mjs';
+import { LifecycleError, lifecycleAdapter, notApplicable, osOf, route, runArgv, runSteps, userAuth } from '../../src/lifecycle.mjs';
 import { isOwnHome, underTemp } from '../../src/platform/own-user.mjs';
 import { powershellProbe, readIfPresent } from '../probes.mjs';
 
@@ -46,7 +46,7 @@ export function parseChecksums(text) {
 
 // Versions are resolved before a plan is approved: the latest tag is read from the releases/latest
 // redirect (no REST API quota) and the digest from that release's own checksums.txt.
-async function resolveRelease({ platform, arch, tag = null, fetchImpl = fetch }) {
+export async function resolveRelease({ platform, arch, tag = null, fetchImpl = fetch }) {
   if (!tag) {
     const res = await fetchImpl('https://github.com/' + REPO + '/releases/latest', { redirect: 'manual' });
     const loc = res.headers.get('location') ?? '';
@@ -174,7 +174,7 @@ export function systemManager(ctx) {
     },
     async start() { return runArgv(c().start, ctx); },
     async query() { return runArgv(c().query, ctx); },
-    async registered() { return (await ask(ctx, 'the startup entry ' + NAME, c().registered)).trim() === NAME; },
+    async registered() { return parseRegistration(ctx.platform, await ask(ctx, 'the startup entry ' + NAME, c().registered), l); },
     async unregister() {
       if (!ownTaskTarget()) throw new Error('refusing to unregister a user task for another home or a temporary action');
       return runArgv(c().unregister, ctx);
@@ -239,9 +239,68 @@ async function portState(ctx, port) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const managerOf = (ctx) => ctx.serviceManager?.(ctx) ?? systemManager(ctx);
+const same = (file, bytes) => existsSync(file) && readFileSync(file).equals(bytes);
+const shimBytes = (ctx) => Buffer.from(shimText(ctx.platform, layoutFor(ctx), NAME));
+const currentUser = ({ USERDOMAIN, USERNAME }) => (USERDOMAIN && USERNAME ? USERDOMAIN + '\\' + USERNAME : undefined);
+const leftAlone = (entry) => ({ status: 'conflict', summary: NAME + ' already starts ' + entry.starts + '; it was left as it is. To have agenv run its own version instead, remove that entry first', detail: entry });
+
+// Who runs CLIProxyAPI at the next sign-in here, read from the registered entry itself: this adapter
+// ('adapter'), another program such as the release-folder launcher scripts/repair-service.ps1 registers
+// ('other'), or nobody yet ('none'). An entry that is not registered is this adapter's to make once it
+// installed a version, unless CLI_PROXY_API_HOME still holds a release of its own. version is the one the
+// next start runs and problems says what would keep it from starting; whether the proxy answers now is
+// the port's to say.
+export async function serviceState(ctx) {
+  const l = layoutFor(ctx);
+  const version = readPointer(ctx);
+  const versions = ownedVersions(ctx);
+  if (!version && !versions.length) return { owner: 'none', version: null, starts: null, problems: [] };
+  const managed = ctx.serviceManager || ctx.platform !== 'darwin';
+  const entry = managed ? await managerOf(ctx).registered() : null;
+  if (entry && !entry.ours) return { owner: 'other', version: null, starts: entry.starts, problems: [] };
+  const release = envOf(ctx).CLI_PROXY_API_HOME;
+  if (!entry && release && existsSync(path.join(release, exeName(ctx.platform)))) return { owner: 'none', version: null, starts: null, problems: [] };
+  const problems = [];
+  if (managed && !entry) problems.push('its startup entry is not registered');
+  if (entry && !entry.enabled) problems.push('its startup entry is switched off');
+  if (!versions.some((v) => v.version === version && v.executable)) problems.push('the selected version ' + version + ' has no program in ' + l.versionsDir);
+  if (entry && !same(l.shim, shimBytes(ctx))) problems.push('the file its entry starts is missing or differs: ' + l.shim);
+  return { owner: 'adapter', version, starts: entry?.starts ?? null, problems };
+}
+
+// The adapter's own startup entry, registered only when it is not there, is switched off or its files
+// differ, so an update or restart never registers it again. null once it stands, else why it does not.
+async function ensureEntry(ctx, inputs, runSteps, records) {
+  const l = layoutFor(ctx);
+  const def = definition(ctx.platform, { name: NAME, shim: l.shim, user: inputs.user ?? currentUser(envOf(ctx)) });
+  const shim = shimBytes(ctx);
+  const entry = await managerOf(ctx).registered();
+  if (entry && !entry.ours) return leftAlone(entry);
+  if (entry?.enabled && same(l.shim, shim) && same(l.definitionFile, def.bytes)) return null;
+  records.push(...(await runSteps([
+    { write: { path: l.shim, text: shim, mode: 0o755 } },
+    { write: { path: l.definitionFile, text: def.bytes } },
+  ], ctx)));
+  const reg = await managerOf(ctx).register();
+  records.push({ register: NAME, exit: reg.exit });
+  return reg.status === 'satisfied' ? null : { status: 'failed', summary: 'registering ' + NAME + ' failed: ' + (reg.stderr?.text ?? '').slice(-300) };
+}
+
+// Repairs what the next sign-in starts and leaves what runs now alone.
+export async function repairService(ctx, inputs = {}) {
+  const records = [];
+  const entry = await managerOf(ctx).registered();
+  if (entry && !entry.ours) return { ...leftAlone(entry), records };
+  const version = await repairApply(ctx, inputs, { runSteps });
+  if (version.status === 'failed') return version;
+  records.push(...version.records);
+  const failed = await ensureEntry(ctx, inputs, runSteps, records);
+  return failed ? { ...failed, records } : { status: records.length ? 'changed' : 'satisfied', records };
+}
+
 async function serviceApply(ctx, inputs, { runSteps }) {
   const l = layoutFor(ctx);
-  const manager = () => ctx.serviceManager?.(ctx) ?? systemManager(ctx);
   const want = inputs.state ?? 'running';
   const config = inputs.config;
   const port = inputs.port ?? (config && existsSync(config) ? configPort(readFileSync(config, 'utf8')) : DEFAULT_PORT);
@@ -250,8 +309,9 @@ async function serviceApply(ctx, inputs, { runSteps }) {
     const before = ownedOf(ctx, await processes(ctx));
     if (before.owned.length) records.push(...(await runSteps([{ run: killCommand(ctx.platform, before.owned, envOf(ctx)), allowFailure: true }], ctx)));
     // macOS has no entry to remove: agenv never registers one there (see the service route).
-    if (want === 'absent' && (ctx.serviceManager || ctx.platform !== 'darwin') && (await manager().registered())) {
-      const gone = await manager().unregister();
+    // Another program's entry under this name is left to it.
+    if (want === 'absent' && (ctx.serviceManager || ctx.platform !== 'darwin') && (await managerOf(ctx).registered())?.ours) {
+      const gone = await managerOf(ctx).unregister();
       records.push({ unregister: NAME, exit: gone.exit });
       if (gone.status !== 'satisfied') return { status: 'failed', summary: 'removing the startup entry ' + NAME + ' failed: ' + (gone.stderr?.text || gone.stdout?.text || 'exit ' + gone.exit).trim().slice(-300), records };
     }
@@ -268,22 +328,9 @@ async function serviceApply(ctx, inputs, { runSteps }) {
   const port0 = await portState(ctx, port);
   if (port0.state === 'foreign') return { status: 'conflict', summary: 'port ' + port + ' is held by ' + (port0.holders.map((h) => 'pid ' + h.pid + (h.args ? ' (' + h.args.slice(0, 200) + ')' : '')).join(', ') || 'a process this account cannot see') + '; it was left running', detail: { port, ...port0 }, records };
   if (port0.state === 'owned') return { status: 'satisfied', summary: NAME + ' already listens on ' + port, detail: { port, ...port0 }, records };
-  const def = definition(ctx.platform, { name: NAME, shim: l.shim, user: inputs.user });
-  const shim = Buffer.from(shimText(ctx.platform, l, NAME));
-  const same = (file, bytes) => existsSync(file) && readFileSync(file).equals(bytes);
-  // An entry already registered from identical files is left as it is (an update or restart
-  // never re-registers); anything else is written and handed to the service manager.
-  const registered = same(l.shim, shim) && same(l.definitionFile, def.bytes) && (await manager().query()).status === 'satisfied';
-  if (!registered) {
-    records.push(...(await runSteps([
-      { write: { path: l.shim, text: shim, mode: 0o755 } },
-      { write: { path: l.definitionFile, text: def.bytes } },
-    ], ctx)));
-    const reg = await manager().register();
-    records.push({ register: NAME, exit: reg.exit });
-    if (reg.status !== 'satisfied') return { status: 'failed', summary: 'registering ' + NAME + ' failed: ' + (reg.stderr?.text ?? '').slice(-300), records };
-  }
-  const st = await manager().start();
+  const failed = await ensureEntry(ctx, inputs, runSteps, records);
+  if (failed) return { ...failed, records };
+  const st = await managerOf(ctx).start();
   records.push({ start: NAME, exit: st.exit });
   const deadline = Date.now() + (inputs.startTimeoutMs ?? 30_000);
   while (Date.now() < deadline) {
