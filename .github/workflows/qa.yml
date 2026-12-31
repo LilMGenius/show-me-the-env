@@ -18,6 +18,7 @@ permissions:
 
 jobs:
   qa:
+    # os: Windows and Linux, since the support table marks both verified and each has caught a failure the other passed (the Windows launcher in 6dcc8d9f, a cache restore on Linux in e7a5fd5c). macOS weekly, since the package offers it and no lab guest can run it.
     # RUNNER_MODE=self-hosted (repokit runner.mjs, while hosted minutes are blocked) runs Windows and Linux on lab guests; macOS has no guest, so its legs wait for hosted minutes and stay unverified.
     if: ${{ !(vars.RUNNER_MODE == 'self-hosted' && github.event_name == 'schedule') }}
     strategy:

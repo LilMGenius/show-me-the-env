@@ -32,6 +32,7 @@ permissions:
 
 jobs:
   test:
+    # os: Windows, since the hook repair fixes hooks that fail in Windows shells and does nothing elsewhere.
     # RUNNER_MODE=self-hosted moves a private repository onto lab runners while hosted minutes are blocked (repokit runner.mjs).
     runs-on: ${{ vars.RUNNER_MODE == 'self-hosted' && fromJSON('["self-hosted","Windows"]') || 'windows-latest' }}
     timeout-minutes: 10

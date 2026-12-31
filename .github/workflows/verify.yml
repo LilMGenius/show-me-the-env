@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   verify:
+    # os: Windows and Linux, since agenv restores machines of both and its PowerShell and shell scripts differ on each. macOS weekly, since the package offers it and no lab guest can run it.
     # Repo mode is the only mode CI can run: Live mode compares a profile against an
     # installed machine, which a runner is not. This repository holds no profile, so
     # the bootstrap dry run reads the synthetic one under test/fixtures/profile.
