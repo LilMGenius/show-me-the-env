@@ -14,12 +14,12 @@ Pick a coding-agent environment its creator published, read how far each tool in
 
 | Step | Command | What it answers |
 | --- | --- | --- |
-| 1. Choose | `agenv catalog` | Who made each environment, what work it is for, whether it fits your platform, each tool's version and support state, and the permissions it asks for. Changes nothing. |
-| 2. Preview | `agenv adopt --profile <id>` | Each install, update and setting this computer would get, what is blocked and why, and the digest that names this exact plan. Changes nothing. |
-| 3. Approve | `agenv adopt --profile <id> --approve <digest>` | Applies that plan. If the plan has changed since the preview, nothing is written and you get a new digest. |
+| 1. Choose | `agenv catalog` | Who made each environment and for what work, whether it fits your platform, how far each tool is verified, and the permissions it asks for. Changes nothing. |
+| 2. Preview | `agenv adopt --profile <id>` | Each install, update and setting this computer would get, what is blocked and why, and the plan's digest. Changes nothing. |
+| 3. Approve | `agenv adopt --profile <id> --approve <digest>` | Applies that plan. A plan that changed since the preview writes nothing and prints a new digest. |
 | 4. Keep current | `agenv follow --profile <id>` | Whether your `agenv` carries a newer revision than the one you adopted and what differs. By default an update waits for your approval. |
 
-The catalog ships one environment so far, for Windows x64. Coverage varies by tool and platform, so see [what has been verified](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/support.md) first. The [Quickstart](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md#quickstart) walks through the steps and says where this environment stops short today.
+The catalog ships one environment so far, for Windows x64. Coverage varies by tool and platform, so see [what has been verified](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/support.md) first. The [Quickstart](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md#quickstart) says where this environment stops short today.
 
 `agenv` can also [back up a setup of your own to a Git profile and restore it on another computer](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md#back-up-and-restore-your-own-setup).
 
@@ -37,7 +37,7 @@ Read the [safe defaults](https://raw.githubusercontent.com/LilMGenius/show-me-th
 
 ### Adopt a published environment
 
-`catalog` lists the environments. A line ending in `not for this platform` is one its creator did not make for your computer. After each tool's version comes its support state on your platform, and `asks for` names the permissions, where `elevate` means a step may need administrator rights. The first `adopt` prints the plan and exits 3 because it waits for you.
+A line ending in `not for this platform` is an environment its creator did not make for your computer. After each tool's version comes its support state on your platform. In `asks for`, `elevate` means a step may need administrator rights. The first `adopt` prints the plan and exits 3 because it waits for you.
 
 ```sh
 agenv catalog
@@ -46,11 +46,11 @@ agenv adopt --profile lilmgenius-agent-setup --approve <digest>
 agenv follow --profile lilmgenius-agent-setup
 ```
 
-Read the plan before you approve it, and back up any settings it would change. A line marked `blocked` does not run, and it says why. There is no rollback command. Replace `<digest>` with the one this preview printed, since an old digest cannot approve a changed plan.
+Back up any settings the plan would change before you approve it, since there is no rollback command. A line marked `blocked` does not run, and it says why. Replace `<digest>` with the one this preview printed.
 
-`follow` compares the revision you adopted with the one your `agenv` carries, so update `agenv` before asking for news. It shows what an update adds, drops or asks for. Add `--keep <resource>` to keep one setting yours, or `--stop` to stop following.
+`follow` compares the revision you adopted with the one your `agenv` carries, so update `agenv` first. Add `--keep <resource>` to keep one setting yours, or `--stop` to stop following.
 
-`lilmgenius-agent-setup` cannot be followed yet. Its `hook-repair` line is always blocked, because hook repair ships inside `agenv`, so the approved run applies the other lines it can, exits 5 and does not record the adoption. `follow` therefore answers that the environment is not adopted here. Run the `adopt` preview again to see what is still missing.
+`lilmgenius-agent-setup` cannot be followed yet. Its `hook-repair` line is always blocked, because hook repair ships inside `agenv`, so the approved run applies the other lines it can, exits 5 and does not record the adoption. Run the `adopt` preview again to see what is still missing.
 
 ### Back up and restore your own setup
 
@@ -58,7 +58,7 @@ A profile is a folder you keep in Git: its `manifest.json` names what to save, t
 
 #### On the source machine
 
-Start on a machine with Codex settings. `doctor --gaps` lists tool IDs; `init --select codex` checks prerequisites without writing a profile. `init --data-root <folder>` creates `manifest.json` immediately if you do not already have a profile. Skip that line if you are using an existing profile folder. Selecting `codex` includes known settings such as `~/.codex/config.toml`.
+Start on a machine with Codex settings. `doctor --gaps` lists tool IDs, and `init --select codex` checks prerequisites without writing a profile. `init --data-root <folder>` creates `manifest.json` at once, so skip that line if you already have a profile folder. Selecting `codex` includes known settings such as `~/.codex/config.toml`.
 
 ```sh
 agenv doctor --gaps
@@ -75,11 +75,11 @@ agenv save --data-root ~/my-env --approve <digest>
 
 #### Transfer the profile
 
-With an explicit data root, `agenv save` updates the profile without committing or pushing it. For this transfer, use Git on both machines. Review and commit the profile files, push them to a private repository you control, then clone that repository on the destination. Pass the path of that clone to `--data-root`, not the path of the application checkout. The [save skill](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/save/SKILL.md#steps) has a separate Git commit and push step; ask for a local-only save to skip it.
+With `--data-root`, `agenv save` updates the profile and never commits or pushes it. Review and commit the profile files, push them to a private repository you control, and clone that repository on the destination. Pass the path of that clone to `--data-root`, not the path of the application checkout. The [save skill](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/save/SKILL.md#steps) commits and pushes unless you ask for a local-only save.
 
 #### On the destination machine
 
-Install `agenv` on this machine first. The commands below assume you cloned the profile to `~/my-env`. A restore can replace existing settings and there is no rollback command. If `load` exits 3, review the preview and back up any settings you need before approving with the digest from this preview. If there are no changes, skip approval. An old digest cannot approve a changed plan. Check that `~/.codex/config.toml` has the settings you expected; `ui` opens the same comparison in your browser, as the picture below shows it.
+Install `agenv` here first. These lines assume you cloned the profile to `~/my-env`. A restore can replace existing settings, so if `load` exits 3, review the preview and back up what you need before you approve this preview's digest. If there are no changes, skip approval. Check that `~/.codex/config.toml` has the settings you expected; `ui` opens the same comparison in your browser, as the picture below shows it.
 
 ```sh
 agenv load --data-root ~/my-env
@@ -89,22 +89,22 @@ agenv ui --data-root ~/my-env
 
 ![The agenv browser screen on an invented profile: Load from profile chosen, three files to apply, three scopes beside Whole profile with one refused, the Load plan with its digest, and the Approve button under the last row](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/window.jpg)
 
-[Capture record](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md#window): `agenv ui` as it first opens, on an invented example profile and machine name. The ledger lists what a load would change on this machine, and its one Approve button, named with the first eight characters of the plan's digest, comes after the last row. The capture took 2,684 milliseconds; this is not a startup benchmark.
+[Capture record](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md#window): `agenv ui` as it first opens, on an invented profile and machine name. The one Approve button, named with the first eight characters of the plan's digest, comes after the last row. The capture took 2,684 milliseconds; this is not a startup benchmark.
 
 ## agenv or Git by hand?
 
-Both routes moved the same synthetic Codex setting from one disposable user home into another, empty one. Git by hand needs no agenv install; agenv gives you a plan tied to the proposed changes before it writes the setting. [Run record](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md#one-setting-two-homes).
+Both routes moved the same synthetic Codex setting from one disposable user home into an empty one. Git needs no agenv install; agenv shows a plan tied to the changes before it writes. [Run record](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md#one-setting-two-homes).
 
 | Route | What the run produced | Wall time |
 | --- | --- | ---: |
 | agenv | A save preview, a restore preview and the destination settings file after approval. | 2,169 milliseconds |
 | Git and a file copy | The same destination settings file; the copy writes directly, so checking the destination first is a separate step. | 420 milliseconds |
 
-The times describe one run, not a performance ranking. It did not measure tool installation, broad configuration coverage or operator time.
+The times are one run, not a ranking. Tool installation, wider configuration and operator time were not measured.
 
 ## Commands
 
-`agenv --help` lists flags and exit codes. The [run record](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md) shows an example restore and the browser screen.
+`agenv --help` lists flags and exit codes.
 
 | Command | What it does |
 | --- | --- |
@@ -117,9 +117,9 @@ The times describe one run, not a performance ranking. It did not measure tool i
 | `load` | Preview profile changes, then restore settings and install missing pinned tools after approval. |
 | `update` | Audit installed tools, then update them with `--apply`; see [the maintenance guide](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UPDATES.md). |
 | `lists` | Preview and add or remove an npm package, PATH folder or skill source the profile keeps, or start keeping a package list that save fills; see [profile lists](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/LISTS.md). |
-| `tags` | List the profile repository's commit tags, tag the commits a push brought (its push workflow runs this), tag a chosen commit, or delete the tags beyond the kept number. |
+| `tags` | List the profile repository's commit tags, tag commits, or delete the tags beyond the kept number; see [profile tags](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TAGS.md). |
 | `ignored` | Keep or restore ignored notes and evidence; see [the ignored-file guide](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/IGNORED.md). |
-| `ui` | Open one local screen in your browser: the differences between this machine and the profile, a save or a load of them behind one approval, and sections for this machine, tags and runs, followed profiles, upkeep and machines; the [picture above](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md#window) is this screen. |
+| `ui` | Open one local screen in your browser with the differences between this machine and the profile, a save or a load behind one approval, tags, followed profiles, upkeep and machines, as [pictured above](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md#window). |
 | `desktop` | Open the same screen in the installed native window, if available. |
 | `machine` | Set up or inspect a computer you own as a runner; see [the machine guide](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md). `machine transfer` packs, checks and restores files and session history offline; see [offline transfer](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md). |
 | `run` | Run a job at a Git revision on another machine, or keep the [model routes](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md#the-model-routes) runner sessions use. |
@@ -148,13 +148,13 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 
 - `save`, `load` and `adopt` preview proposed changes before applying them with `--approve`. Any installs that `load` would run are part of its plan. Keep `follow` on its default review policy unless you want compatible updates applied automatically (`node scripts/qa.mjs --case journey-denied-consent`).
 - `load --pick <item>` applies only the changes you name and what they depend on, and `load --defer <item>` leaves the ones you name for a later load. The preview shows both parts.
-- `load --scope <name>` restores only the tools, skills, files and list items the profile's `scopes/<name>.json` names, copies those skills instead of linking them, and never restores secrets, signing keys, launchers or tasks. On Linux and macOS its node, npm tools and npm globals are agenv's own copies at their pins, installed beside any copy the machine already has, which stays as it was. A skill set named `npm:<package>` copies the skills an npm global of the scope ships. See [scoped load](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SCOPES.md) (`node --test test/load-scope.test.mjs test/load-scope-own.test.mjs test/scope-npm-skills.test.mjs`).
+- `load --scope <name>` restores only what the profile's `scopes/<name>.json` names, and never secrets, signing keys, launchers or tasks; see [scoped load](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SCOPES.md) (`node --test test/load-scope.test.mjs test/load-scope-own.test.mjs test/scope-npm-skills.test.mjs`).
 - `secrets/` entries are left out unless you opt in with `--include-secrets`; a save stops rather than writing detected secret material into ordinary settings (`node scripts/qa.mjs --case save` and `node scripts/qa.mjs --case leak-canary`).
-- `load --tool-archive <tool>=<file>` installs a tool's planned download from a file you bring, for a machine that cannot reach the download host, only when the file's sha256 equals the digest agenv already carries for that download; the plan and its approval digest stay the same (`node --test test/tool-archive.test.mjs`). Its `uv:<name>=<wheel>` and `skills:<source>=<archive>` forms install a uv tool or a skill package from a file you bring instead, a uv tool also from a `.zip` or `.tar.gz` of wheels with no package index, and the plan's digest binds that file's sha256 (`node --test test/uv-sources.test.mjs test/uv-extras.test.mjs test/skill-archives.test.mjs`).
+- `load --tool-archive <tool>=<file>` installs from a file you bring, for a machine that cannot reach the download host, only when its sha256 is the one agenv carries or the approved plan names; see [tool archives](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TOOL-ARCHIVE.md) (`node --test test/tool-archive.test.mjs test/uv-sources.test.mjs test/uv-extras.test.mjs test/skill-archives.test.mjs`).
 - A contribution draft stays local until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
-- The UI listens only on 127.0.0.1 and requires a per-launch secret, which the page removes from the address and keeps for its own tab, so a reload keeps the session and starting `agenv ui` again ends it. Requests from other origins are refused, and an approval sends only the digest the screen showed, so a plan that changed since writes nothing (`node scripts/qa.mjs --case desktop-ui`, `node --test test/ui-session.test.mjs`).
+- The UI listens only on 127.0.0.1, needs a secret made at each launch and refuses other origins. An approval sends only the digest the screen showed, so a plan that changed since writes nothing (`node scripts/qa.mjs --case desktop-ui`, `node --test test/ui-session.test.mjs`).
 - Without a root flag or `AGENV_DATA_ROOT`, `save` uses the [default snapshot repository](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md#snapshot-boundary) (`~/.agenv` by default). An approved save there can commit and push; `save --create` can create the private repository even before a save preview exists.
-- A save puts no tag on that commit. The profile repository's push workflow tags every commit, whoever made it, as `v<YY>.<MMDD>.<HHMMSS>`, and keeps only the newest 30 such tags, here and on the remote, unless the profile sets another number ([profile tags](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TAGS.md), `node --test test/profile-tags.test.mjs`).
+- A save puts no tag on that commit. The profile repository's push workflow tags every commit and keeps the newest 30 tags unless the profile sets another number ([profile tags](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TAGS.md), `node --test test/profile-tags.test.mjs`).
 - Not every command has a digest: `init --data-root` writes a new manifest, and the write modes of `ignored`, `machine`, `run` and `hooks` act without digest approval. Check the linked guides and use the read-only command or mode first where available.
 
 ## Plugin hooks on Windows
@@ -170,9 +170,9 @@ For a one-off inspection without the plugin, run `npx --yes --package show-me-th
 
 ## Supported programs
 
-These counts describe what the profile can capture, not which platform operations have been tested. For example, the [Codex settings run](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md#one-setting-two-homes) restored one file; check the separate [per-platform evidence](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/support.md) before relying on detection or installation.
+These counts say what a profile can capture. Whether an operation was tested on your platform is in the [per-platform evidence](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/support.md).
 
-✅ Full: settings and lists are saved, restored and checked against the machine. 🟡 Partial: some of the program's state is saved. 👀 Detected: found on the maintainer's reference machine, nothing saved yet. 🗓️ Planned: not on the reference machine or not built yet. A blank cell is zero. Each category links to its rows in [the support matrix](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md).
+✅ Full: settings and lists are saved, restored and checked against the machine. 🟡 Partial: some of the state is saved. 👀 Detected: found, nothing saved yet. 🗓️ Planned: not built yet. A blank cell is zero, and each category links to its rows in [the support matrix](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md).
 
 <!-- support-summary:start -->
 
@@ -213,9 +213,8 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 
 - Most tool cells are unverified or experimental; [references/support.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/support.md) lists them per tool, operation and platform.
 - The browser screen does part of what the CLI does; [the gap list](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UI-GAPS.md) has a row for each command and flag, with what the screen does for it today.
-- On Windows the native binary's first launch unpacks its payload and is slower than later launches, as [references/architecture.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/architecture.md) measures.
-- `load` installs a missing tool only at the version the profile pins. `init --select` pins a tool that is not installed at the version its adapter (the module that knows that tool) names; where the adapter names none, `init` says so and `load` reports that install as unsupported (exit 5) until the profile's `manifest.json` names a version.
-- The catalog ships one environment, `lilmgenius-agent-setup`, for Windows x64, and approving it ends with exit 5 and no recorded adoption, as [the Quickstart](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md#adopt-a-published-environment) explains.
+- `load` installs a missing tool only at the version the profile pins. Where `init --select` finds none to pin it says so, and `load` reports that install as unsupported (exit 5) until the profile's `manifest.json` names one.
+- Approving the one shipped environment ends with exit 5 and no recorded adoption, as [the Quickstart](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md#adopt-a-published-environment) explains.
 - When you follow a catalog profile, conflict detection covers only the tool settings that profile sets.
 
 ## Source of truth
@@ -224,11 +223,9 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 - [support.json](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/support.json): every program and its support level, rendered into [docs/SUPPORT-MATRIX.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SUPPORT-MATRIX.md) and the table above
 - [references/support.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/support.md): verified, experimental and unsupported cells per adapter and platform
 - [references/install.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/install.md): every way to get `agenv`
-- [references/readme-runs.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md): the runs behind this page's picture and its comparison with Git
 - [docs/CONTRACT.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md): the restore, snapshot and verification procedure
 - [docs/ROADMAP.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/ROADMAP.md): restore levels, coverage, milestones and how adoption is counted
 - [docs/PRODUCT.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/PRODUCT.md): who the product serves first and the rules its actions, profiles and contributions keep
-- [docs/UI-GAPS.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UI-GAPS.md): what the browser screen lacks against the CLI
 - [CONTRIBUTING.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/CONTRIBUTING.md): how to bring a change, from a fork to `main`
 - [SECURITY.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/SECURITY.md): how to report a security problem without publishing it
 - [AGENTS.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/AGENTS.md): the working rules for agents and the checks behind this page
@@ -307,9 +304,7 @@ For the declared `configs/shell/powershell-profile.ps1` entry at its default liv
 
 Without a scope, `--recover-login` checks profile coverage before preview and again before applying. Missing selected sources, even optional declarations absent from this checkout, stop full restore and sign-in with exit code 5. Ordinary loads restore what is there and [name what is missing](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/LOAD-RESULT.md).
 
-On Windows with the bundled helper, `agenv load --data-root <dir> --recover-login` includes the selected GitHub CLI and Vercel checks in the approval digest. Review `plan.recoverLogin` and use the printed approval command. A preview never opens a login. A successful approved restore checks the native CLIs and offers missing sign-ins in the user's interactive session. Each prompt requires the user's own approval. The helper rechecks the desktop and caller separately, and `loginRecovery` reports only provider, session statuses and verification. A failed check makes the command fail without undoing restored files. Preview again to retry even when there are no file changes. Sign-in alone does not establish access to any repository or project.
-
-For Codex and Claude Code, the approved recovery checks the local CLI after restore without making a model request. A missing CLI, an unauthenticated session and a failed check remain separate outcomes. For a declared browser, `browserRecovery` reports the official sync page and extension checks. Run its `open` argument vector locally to choose a profile and open the settings pages, or use `check` for a review without launching the browser. The load returns exit code 3 while browser review remains. A local review reports its own result and does not turn earlier runs into confirmed restores. Cookies and browser sessions do not travel with settings.
+After a restore that finds every selected source, `--recover-login` offers the missing sign-ins. [Sign-in after a restore](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SIGN-IN.md) owns what it checks, opens and reports.
 
 Load checks the profile's machine register before planning, including previews without `--include-secrets`. On a registered runner it keeps the local `~/.wslconfig`, OpenCodex route files (`~/.codex/opencodex.config.toml` and `~/.opencodex/config.json`), Git signing settings and CLIProxyAPI account files. A selected Codex `config.toml` carries the profile's explicit top-level string values for `approval_policy` and `sandbox_mode`. The runner keeps its model route, structured policies and other local settings. This applies to scoped loads and loads with secrets. Local Codex plugin changes and the OpenCodex and LazyCodex tool actions that can change Codex settings are also skipped. Leader and unregistered machines use the profile's declared settings. [Machine register](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md#the-register-of-machines)
 
@@ -317,7 +312,7 @@ If a sparse checkout omits the register, load reads the skipped file from the pr
 
 Derived runtime files and the retirement of the old quota guard task are not in the plan yet; [the roadmap](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/ROADMAP.md#powershell-scripts-that-remain) names the script that still does each.
 
-`agenv load --tool-archive <tool>=<file>` installs from a file whose sha256 is the one agenv carries, widening no trust. Its key forms take a list item's file, whose sha256 the plan's digest binds instead, so the preview and `--approve` must be given the same file: `uv:<name>=<wheel>` installs a `packageLists.uvTools` item from a wheel of that name, `uv:<name>=<wheelhouse>` from a `.zip` or `.tar.gz` holding only wheels, one of them of that name, through `uv tool install --no-index --find-links` so uv asks no package index, and `skills:<source>=<archive>` installs a `skillPackages` item from the skill folders the skills CLI would write, as a `.tar.gz` or `.zip`, with no npx ([exit 2 cases](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TOOL-ARCHIVE.md)). A uv item spelled `<name> from=<source> python=X.Y` installs with `uv tool install --from <source> <name>`. One spelled `<name>[a,b] ...` installs those extras: `uv tool install <name>[a,b]` from an index, and `uv tool install --from '<name>[a,b] @ <source>' <name>`, the PEP 508 direct reference, from a source or from a single wheel's file URL. A uv tool counts as present by its name alone; the extras it was installed with are not compared.
+`agenv load --tool-archive <tool>=<file>` installs from a file whose sha256 is the one agenv carries, or, for a list item, the one the plan binds. [Tool archives](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TOOL-ARCHIVE.md) owns the forms and exit cases. A uv item spelled `<name> from=<source> python=X.Y` installs with `uv tool install --from <source> <name>`. One spelled `<name>[a,b] ...` installs those extras: `uv tool install <name>[a,b]` from an index, and `uv tool install --from '<name>[a,b] @ <source>' <name>`, the PEP 508 direct reference, from a source or from a single wheel's file URL. A uv tool counts as present by its name alone; the extras it was installed with are not compared.
 
 ## Windows game engines and launchers
 
@@ -347,11 +342,7 @@ The profile's `keepRunning` list of background programs, the tasks `agenv load` 
 
 ## Desktop launchers
 
-`agenv load` puts platform entries from the product's `desktopLaunchers` catalog on the Desktop. An entry with a `tool` applies only when the profile selects that tool. The Desktop is the account's known folder on Windows (`<home>\Desktop` for a run on another home), the `user-dirs.dirs` folder on Linux, or `~/Desktop` on macOS. Load creates no Desktop if the folder is missing. Windows gets a hardlink to the launcher file of the agenv that runs the load, macOS and Linux an executable copy. An entry already in place, or a `copy-desktop-launchers.ps1 -Shortcut` wrapper running it, plans nothing. A shortcut to the launcher, another wrapper, or a file holding its current bytes, a version this machine's agenv installed (a journal receipt) or one the checkout committed is replaced; any other file is a blocked conflict naming it. Each change is an owned write, a Desktop file changed after the plan is a conflict, and no launcher is run.
-
-The npm release adds Windows launcher SHA-256 values from tagged versions to its packaged manifest. A global npm update relinks an existing profile-independent Windows launcher when its bytes match the installed release or an earlier tagged release for that path. It also checks the existing file's hardlink identity: the Desktop entry must stand alone or link back to npm's retired copy of the same launcher. Load still owns first placement, tool-selected launchers and the local journal.
-
-`agenv-update-all.cmd` follows its hardlink to the product copy that ran the last `agenv load`, including a checkout or a global npm install. When npm replaces the source file and the Desktop entry loses its link, the entry runs the current launcher's update flow from the global npm installation. If neither route resolves, it prints the relink instructions. `agenv load` relinks a Desktop entry whose bytes match a launcher it installed.
+`agenv load` puts platform entries from the product's `desktopLaunchers` catalog on the Desktop. [Desktop launchers](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MAINTENANCE.md#desktop-launchers) owns the target folder, which copy an entry runs, what load replaces and how an npm update relinks it.
 
 ## Scoped load
 
@@ -369,19 +360,7 @@ Load starts Windows' own programs from the folder `SystemRoot` or `windir` names
 
 ## Snapshot boundary
 
-Selecting Codex includes optional user instructions in `~/.codex/AGENTS.md` and hook registrations in `~/.codex/hooks.json`. For a profile created before those entries existed, preview `agenv save --select codex --data-root <dir>` to add them. Load adds missing commands by event and matcher, preserving an existing command's settings. A registration does not install the script it calls. Hook repair owns the generated window guard. The project and hook approval tables Codex writes in `config.toml` stay local, including when loading older snapshots. Review hooks in `/hooks` on the destination.
-
-The Windows Codex Desktop app's `node_repl` registration and bundled notifier belong to its versioned app package and the local native connection. Save omits those generated settings. Load ignores them in older snapshots and retains the destination app's own settings. User-configured launchers outside the Desktop package can still travel with the profile.
-
-An ordinary `agenv save` on a machine with `~/.gnupg/gpg-agent.conf` adds the file to the preview of an existing OpenPGP signing profile or a profile with a GPG tool pin. For other profiles use `agenv save --select gpg --data-root <dir>`. Review the file as ordinary configuration before approving. A signing machine without the file keeps the saved copy. A full load warns when the signing profile lacks the settings. A snapshot containing only `default-cache-ttl` and `max-cache-ttl` updates those two intervals while retaining local SSH and pinentry options. Other agent files restore as a whole. Reloading a running agent applies new settings and clears its passphrase cache.
-
-Snapshot only hand-edited configuration and the four hand-edited Codex agents listed by the manifest. Do not snapshot files recreated by installation: skill packages, generated agent directories, plugin scripts, Paperthin runtime files, OCX service wrappers, or the model-picker cache. Their source and recreation command belong under `manifest.json > derived`. The machine a snapshot runs on is the source of truth for every inventory list the manifest keeps, so `agenv save` makes every list `src/profiles/lists.mjs` reads (`npmGlobals`, `codexPlugins.enabled`, `codexPlugins.remote`, `claudePlugins.enabled` and the rest) match it both ways: a version that moved is re-pinned, a package or plugin removed here leaves the list, and an optional file or directory no longer on the machine leaves `configs/`; a required one that is gone fails the save until it is restored or its entry removed. A CLIProxyAPI `config.yaml` whose payload override sets `max_tokens` at or below the default it matches is refused, so a lowered output cap never becomes the profile's truth.
-
-[Profile lists](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/LISTS.md) owns which lists `agenv save` fills from the machine and which a person writes with `agenv lists`, and how each package list spells its items: a uv tool's source and extras, a rustup component's toolchain and a go tool's package path.
-
-Snapshot defaults (repository name, provider fallback, local checkout, visibility) are read from the product manifest's `snapshotDefaults`, and secrets are excluded unless `$save` receives explicit confirmation.
-
-`agenv save` refuses key stores, private keys and `identity.json`/`logins.json` records by what they are, secrets included or not, with one opening a person declares in their own profile manifest: a `files` or `dirs` entry under `secrets/` marked `keyMaterial`, a `held` record they keep in the data root itself (an identity or login register; a `.local` name cannot be held), and `signingKeys` (`repo` under `secrets/` and the fingerprints), whose public keys and owner trust gpg exports while the secret key files travel as a `keyMaterial` entry over `~/.gnupg/private-keys-v1.d`, still protected by their passphrase. Each needs `--include-secrets`, and a save that would write any `secrets/` path is refused with nothing written unless GitHub reports the data root's `origin` private; a public or internal remote, no remote and a `gh` that cannot answer all refuse. A save commits only the paths it wrote and `manifest.json`, so a local-only file in the checkout stays local. Outside registered runners, `agenv load --include-secrets` writes the key files, then imports the public keys and owner trust and fails unless gpg lists every named secret key.
+`agenv save` captures hand-edited settings and the lists it reads from this machine, never files an install recreates. It refuses key stores, private keys and tokens in ordinary settings, and writes `secrets/` only with `--include-secrets` into a repository GitHub reports private. With no data root it uses the product manifest's `snapshotDefaults`. [What a save writes](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SNAPSHOT.md) owns each rule.
 
 ### Profile tags
 
@@ -389,17 +368,11 @@ Every commit on a profile repository's default branch gets a `v<YY>.<MMDD>.<HHMM
 
 ## Verification
 
-`verify.ps1 -Mode Live -HostChecks` checks every omo installer-marked command shim in `CODEX_LOCAL_BIN_DIR` (default `~/.local/bin`) for broken quote comparisons and missing or unparseable targets, including the runtime wrapper and retired component names; on Windows it also runs `ulw-loop.cmd help` (falling back to `omo-agent-toolkit.cmd help`) with NUL stdin and a 20-second timeout.
-
-When the profile selects opencodex, `verify.ps1 -Mode Live -HostChecks` checks the path that brings Codex's route back after a restart where opencodex cannot: a root `openai_base_url` naming the opencodex port must carry opencodex's ownership marker directly above it, since opencodex reads an unmarked route as a foreign gateway, reports it at risk and never re-adopts it; and on Windows, when the desktop app owns the runtime, its Run entry must name an existing executable and stay enabled in StartupApproved, a registration opencodex never verifies there. `maintain.ps1 -Scope OpenCodex -Mode Apply` restores a missing marker and leaves the login entry to the desktop app's own setting (`scripts/opencodex-startup.ps1`).
-
 Run `pwsh -NoProfile -File ./scripts/verify.ps1 -Mode Repo` for product integrity: layout, package boundary and regression suites. Add `-DataRoot <checkout>` to check the snapshots declared by that profile. Run `verify.ps1 -Mode Live -DataRoot <checkout>` after `agenv load` to compare the named profile with the machine using the same load plan. It exits 0 when the [profile matches](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/LOAD-RESULT.md), 3 when the plan has changes or a restart is pending, 1 when a required snapshot is missing and 5 for anything unread or not possible here. The preview needs no approval and uses the default load scope, which excludes secrets. Use `-HostChecks` to add host diagnostics such as scheduled tasks, Windows PATH hygiene and HTTP health for the proxy services selected by the profile. File comparisons still use the load plan, including platform-specific paths and omitted fields. After an intentional machine-side change, use the reviewed `agenv save` plan to update the profile.
 
 The repository must not contain account-specific absolute home paths. Portable config paths use `{{HOME*}}` tokens; concrete paths are allowed only when they describe a restored mechanism rather than machine identity.
 
-A machine that runs agent sessions unattended must not be restarted by Windows Update while someone is signed in, since that restart ends every session it hosts. On Windows, `verify.ps1 -Mode Live -HostChecks` fails unless the Windows Update policy key `HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU` holds `AUOptions` 4 and `NoAutoRebootWithLoggedOnUsers` 1 with `NoAutoUpdate` not 1, the combination Microsoft documents for [preventing automatic restarts while a user is signed in](https://learn.microsoft.com/en-us/windows/deployment/update/waas-restart): updates still download and install, and the restart waits for the person, who also gets a non-failing line while a reboot is pending. `scripts/restart-guard.ps1` reads and judges the state and `scripts/restart-guard.test.ps1` plants every unguarded state against it. Deleting that `AU` key, elevated, undoes the guard.
-
-An unattended host also needs restart protection outside Windows Update: check the app store's update/relaunch behavior, power and sleep policy (including on battery), and vendor updaters or scheduled maintenance. Keep security updates enabled; schedule disruptive work for a window with no active sessions, and verify that the declared services and clients recover after an approved restart. Live verification of the Windows Update key does not certify these other controls.
+`-HostChecks` also reads the omo command shims, the OpenCodex route after a restart and the Windows Update restart guard. [Host checks](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MAINTENANCE.md#host-checks) owns what each one requires.
 
 ### Codex drift after restore or upgrade
 
@@ -1397,14 +1370,17 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Which files the package may carry | [`packaging/allowlist.json`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/packaging/allowlist.json), enforced by `scripts/package-check.mjs` |
 | Restore, snapshot and verification procedure, failure gates, platform coverage | [`docs/CONTRACT.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md) |
 | What a load reports of the machine: the `check` parts, the second reading after an apply and its exit code | [`docs/LOAD-RESULT.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/LOAD-RESULT.md) |
+| What `agenv save` captures and refuses, held records, keys and secrets | [`docs/SNAPSHOT.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SNAPSHOT.md) |
+| Sign-ins and browsers after `agenv load --recover-login` | [`docs/SIGN-IN.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SIGN-IN.md) |
 | The `keepRunning` list: the tasks load registers, what save adds, the live check | [`docs/KEEP-RUNNING.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/KEEP-RUNNING.md) |
 | Which lists save fills and which a person writes, `agenv lists`, how each package list spells its items, and the `windowsSettings` and `skillLinks.repositories` lists | [`docs/LISTS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/LISTS.md) |
 | Profile tags: the push workflow that tags every commit (`templates/tag-commits.yml`), tag names, retention, the `snapshotTags` keys and `agenv tags` | [`docs/TAGS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TAGS.md) |
 | What a scope names for `agenv load --scope`, what it never restores, its skill copies and receipt | [`docs/SCOPES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SCOPES.md) |
 | `agenv load --tool-archive`: the digest a brought file is checked against and its exit 2 cases | [`docs/TOOL-ARCHIVE.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/TOOL-ARCHIVE.md) |
-| Repository kit, desktop launcher links, omo shims and Codex hook timing | [`docs/MAINTENANCE.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MAINTENANCE.md) |
+| Repository kit, desktop launchers, omo shims, host checks, memory pressure and Codex hook timing | [`docs/MAINTENANCE.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MAINTENANCE.md) |
 | Global package and CPA updates, npm lifecycle payload replay | [`docs/UPDATES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UPDATES.md) |
-| Skill links on this machine and on the runners, which host lists a skill from where, where a failed hourly task is read | [`docs/SKILL-LINKS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SKILL-LINKS.md) |
+| Skill links on this machine, which host lists a skill from where, where a failed hourly task is read | [`docs/SKILL-LINKS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SKILL-LINKS.md) |
+| How runners get skills and what each run proves | [`docs/RUNNER-SKILLS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/RUNNER-SKILLS.md) |
 | Language-server configuration, recovery and live diagnostics | [`docs/LANGUAGE-SERVERS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/LANGUAGE-SERVERS.md) |
 | Windows hook repair: how it is built, its cases and their tests, the watcher task and what an upgrade retires | [`docs/HOOKS.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/HOOKS.md), [`docs/HOOK-CASES.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/HOOK-CASES.md), [`docs/hook-cases/`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/hook-cases/) |
 | Runtime boundary preflight, Windows-hosted provider from WSL, complete review evidence | [`docs/RUNTIME-PREFLIGHT.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/RUNTIME-PREFLIGHT.md) |

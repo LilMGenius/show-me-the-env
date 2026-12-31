@@ -101,11 +101,3 @@ No repository star target is set. A target number needs a source, so it stays bl
 | `scripts/restart-guard.ps1` | `verify.ps1` checks the Windows Update restart guard with it | the check moves into `agenv doctor` |
 
 The derived artifacts (`slides-grab install-runtime`), which the old bootstrap re-ran, are re-derived by nobody until `derived` gets a load handler.
-
-## Memory pressure during shared work
-
-Before scheduling hourly maintenance, compare the same long-lived process across two samples: executable version, PID, start time, private bytes, working set and connections, alongside host available memory. Record the runner VM's startup requirement separately. Trimming working sets can temporarily free RAM for a runner, but does not release private allocations. An increase over one interval alone does not establish a leak.
-
-On Windows an existing on-demand elevated trim task can already empty system working sets. Its exit code does not measure subsequent hard faults or the time a running browser test spends paging its data back in. A persistent orphan watcher already monitors CPU. Launching another watcher on every clock mark would duplicate it. Before unattended trimming, calibrate a low-memory trigger against measured runner failures, test recovery under representative traffic, and establish an exclusion shared by active timed tests and their coordinator. Until those conditions are measurable, keep trimming operator-triggered. Do not restart an active proxy or session host to recover memory without its operator.
-
-A future hourly check should run once at the top of the Seoul hour so the operator can detect missed intervals independently of any agent session. Append one receipt per invocation with its time, available memory before and after, action or skip reason. Live verification must detect a missing receipt after an expected invocation, following [scheduled operation verification](./CONTRACT.md#scheduled-operation-verification).
