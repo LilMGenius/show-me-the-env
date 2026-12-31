@@ -37,6 +37,7 @@ else if (name === 'claude' && args[1] === 'install') st.claude.push(args[2]);
 else if (name === 'npx') { const src = args[args.indexOf('add') + 1]; const lock = path.join(process.env.FAKE_HOME, '.agents', '.skill-lock.json'); fs.mkdirSync(path.dirname(lock), { recursive: true }); const l = fs.existsSync(lock) ? JSON.parse(fs.readFileSync(lock, 'utf8')) : { skills: {} }; l.skills[src] = { sourceUrl: src + '.git' }; fs.writeFileSync(lock, JSON.stringify(l)); }
 else if (name === 'git' && args.includes('--get-regexp')) { if (!Object.keys(st.git).length) process.exit(1); out(Object.entries(st.git).map(([k, v]) => k + '\n' + v + '\0').join('')); }
 else if (name === 'git' && args[0] === 'config') st.git[args[2]] = args[3];
+else if (name === 'git' && args[0] === '--exec-path') out((process.env.FAKE_GIT_ROOT ?? '') + '/mingw64/libexec/git-core\n');
 else if (name === 'code' && args[0] === '--list-extensions') out(st.code.join('\n') + '\n');
 save();
 `;
@@ -107,6 +108,53 @@ test('git gets the gpg Git for Windows ships when the winget list of the same lo
   const items = (await planLists({ profile: p, ctx: { ...m.ctx, platform: 'win32' } })).desired.filter((d) => d.inputs.list === 'git');
   assert.deepEqual(items.map((d) => d.inputs.item.split(/[= ]/)[0]).sort(), ['PATH', 'gpg.program']);
   assert.ok(items.every((d) => d.after.includes('list:packageLists.wingetPackages:Git.Git') || d.after.length === 0), 'ordered after the Git for Windows entry when it is planned');
+});
+
+// A Git for Windows of this machine, in a folder of the test.
+const gpgSkip = { skip: process.platform !== 'win32' && 'gpg.program is set on Windows only' };
+function gitForWindows(t, { gpg }) {
+  const m = machine(t, {});
+  const root = path.join(m.root, 'apps', 'Git');
+  const file = path.join(root, 'usr', 'bin', 'gpg.exe');
+  const ship = () => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, ''); };
+  if (gpg) ship();
+  const onPath = [];
+  Object.assign(m.ctx, { env: { ...m.ctx.env, FAKE_GIT_ROOT: root.replaceAll('\\', '/') }, userPath: () => onPath.join(';'), addToPath: (dir) => { onPath.push(dir); return { changed: true }; } });
+  const declared = 'Q:/Example/Git/usr/bin/gpg.exe';
+  const apply = async (p, desired) => {
+    const adapter = listAdapter({ profile: p, ctx: m.ctx });
+    for (const d of desired) { const r = await adapter.apply({ ...d, resourceKeys: d.writes }); assert.equal(r.status, 'changed', r.summary); }
+  };
+  return { m, file, ship, declared, onPath, apply };
+}
+
+test('a gpg path of another machine becomes the gpg of the Git installed here', gpgSkip, async (t) => {
+  const { m, file, declared, onPath, apply } = gitForWindows(t, { gpg: true });
+  const p = { git: { config: {}, gpgProgram: { windows: declared } } };
+  const { desired } = await planLists({ profile: p, ctx: m.ctx });
+  assert.deepEqual(desired.map((d) => [d.inputs.item, d.block]), [['gpg.program=' + file.replaceAll('\\', '/'), undefined], ['PATH ' + path.dirname(file), undefined]]);
+  await apply(p, desired);
+  assert.equal(m.state().git['gpg.program'], file.replaceAll('\\', '/'));
+  assert.deepEqual(onPath, [path.dirname(file)]);
+  assert.deepEqual((await planLists({ profile: p, ctx: m.ctx })).desired, []);
+});
+
+test('a gpg found nowhere is a blocked item that says where it was looked for', gpgSkip, async (t) => {
+  const { m, declared } = gitForWindows(t, { gpg: false });
+  const { desired } = await planLists({ profile: { git: { config: {}, gpgProgram: { windows: declared } } }, ctx: m.ctx });
+  assert.equal(desired.length, 1);
+  assert.ok(desired[0].block.reason.includes(declared), desired[0].block.reason);
+  assert.match(desired[0].block.reason, /PATH/);
+});
+
+test('the gpg that arrives with Git for Windows is used where that installer put it', gpgSkip, async (t) => {
+  const { m, file, ship, declared, apply } = gitForWindows(t, { gpg: false });
+  const p = { git: { config: {}, gpgProgram: { windows: declared } }, packageLists: { wingetPackages: ['Git.Git'] } };
+  const desired = (await planLists({ profile: p, ctx: m.ctx })).desired.filter((d) => d.inputs.list === 'git');
+  assert.deepEqual(desired.map((d) => d.block), [undefined, undefined]);
+  ship();
+  await apply(p, desired);
+  assert.equal(m.state().git['gpg.program'], file.replaceAll('\\', '/'));
 });
 
 // Measured 2026-11-06: npm install -g pyright after basedpyright (or the other way round) exits with

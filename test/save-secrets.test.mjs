@@ -188,4 +188,8 @@ test('a Git install makes gpg available to the same load and the imported secret
   assert.equal(result.exitCode, 0, JSON.stringify(result.results));
   assert.deepEqual((await heldKeys({ keys: [fpr], env, platform: process.platform, gpg: target })).held, [fpr]);
   assert.match(readFileSync(log, 'utf8'), /--list-secret-keys/);
+  // A gpg that Git's installer put on the PATH of a new terminal only, while the profile names another machine's path.
+  const late = signingAdapter({ dataRoot, gpg: null, configuredGpg: path.join(home, 'gone', 'gpg.exe'), env: { ...env, PATH: '' }, platform: process.platform, home, freshPath: async () => bin });
+  const signingAction = planned.plan.actions.find((a) => a.action.adapterId === 'signing-keys').action;
+  assert.equal((await late.apply(signingAction)).status, 'changed');
 });

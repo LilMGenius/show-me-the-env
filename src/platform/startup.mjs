@@ -11,6 +11,14 @@ import path from "node:path"
 
 export const PREFIX = "agenv-"
 
+// A program in System32 of the machine env describes, which need not have Windows on drive C.
+export function windowsProgram(env, ...parts) {
+  const value = (name) => Object.entries(env).find(([k, v]) => v && k.toUpperCase() === name)?.[1]
+  const root = value("SYSTEMROOT") ?? value("WINDIR")
+  if (!root) throw new Error("neither SystemRoot nor windir is set, so the Windows system folder that holds " + parts.at(-1) + " is unknown")
+  return path.win32.join(root, "System32", ...parts)
+}
+
 export function ownedName(id) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error("startup id must be plain lowercase words joined by hyphens: " + id)
   return PREFIX + id
@@ -132,17 +140,17 @@ export function definition(platform, { name, shim, user, restart = false }) {
 
 // Registration, start, stop, query and removal through each platform's own service manager, so
 // the manager parses the generated definition (schtasks /XML, systemd-analyze verify).
-export function commands(platform, { name, file }) {
+export function commands(platform, { name, file }, env = process.env) {
   assertOwned(name)
   if (platform === "win32") {
-    const schtasks = "C:\\Windows\\System32\\schtasks.exe"
+    const schtasks = windowsProgram(env, "schtasks.exe")
     return {
       register: [schtasks, "/Create", "/TN", name, "/XML", file, "/F"],
       start: [schtasks, "/Run", "/TN", name],
       stop: [schtasks, "/End", "/TN", name],
       query: [schtasks, "/Query", "/TN", name, "/XML"],
       unregister: [schtasks, "/Delete", "/TN", name, "/F"],
-      registered: windowsQuery("Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\\' -and $_.TaskName -eq '" + name + "' } | ForEach-Object TaskName"),
+      registered: windowsQuery("Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\\' -and $_.TaskName -eq '" + name + "' } | ForEach-Object TaskName", env),
     }
   }
   if (platform === "linux") {
@@ -162,16 +170,16 @@ export function commands(platform, { name, file }) {
 // A Windows PowerShell read whose failure is exit 1 with its reason in plain text on stderr, never an
 // empty answer. A caller lists the whole folder or table and filters it, so nothing found and a refused
 // read stay distinct. A process without a console cannot set its output encoding and keeps the default.
-export function windowsQuery(script) {
+export function windowsQuery(script, env = process.env) {
   const text = "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }\n"
     + "try {\n" + script + "\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
-  return ["C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(text, "utf16le").toString("base64")]
+  return [windowsProgram(env, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(text, "utf16le").toString("base64")]
 }
 
 // args is null where Windows hides the command line, as it does for a process with more rights than the reader.
-export function processListCommand(platform) {
+export function processListCommand(platform, env = process.env) {
   if (platform === "win32") {
-    return windowsQuery("Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; ppid = [int]$_.ParentProcessId; name = $_.Name; args = $_.CommandLine } } | ConvertTo-Json -Compress")
+    return windowsQuery("Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; ppid = [int]$_.ParentProcessId; name = $_.Name; args = $_.CommandLine } } | ConvertTo-Json -Compress", env)
   }
   return ["/bin/ps", "-eo", "pid=,ppid=,args="]
 }
@@ -202,8 +210,8 @@ export function ownedProcesses(procs, { name, versionsDir, image }) {
   return { owned: [...owned], external, unreadable }
 }
 
-export function killCommand(platform, pids) {
-  if (platform === "win32") return ["C:\\Windows\\System32\\taskkill.exe", "/F", "/T", ...pids.flatMap((p) => ["/PID", String(p)])]
+export function killCommand(platform, pids, env = process.env) {
+  if (platform === "win32") return [windowsProgram(env, "taskkill.exe"), "/F", "/T", ...pids.flatMap((p) => ["/PID", String(p)])]
   return ["/bin/kill", "-9", ...pids.map(String)]
 }
 

@@ -12,7 +12,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync } from 'no
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expandCheckouts } from '../../scripts/checkouts.mjs';
-import { logonTaskXml, ownedName, PREFIX, windowsQuery } from './startup.mjs';
+import { logonTaskXml, ownedName, PREFIX, windowsProgram, windowsQuery } from './startup.mjs';
 
 export const KEY = 'keepRunning';
 export const MARK = 'agenv keepRunning ';
@@ -23,7 +23,6 @@ export const POLICY = (({ restartCount, restartInterval, runOnBattery, execution
 // Task names the product registers itself (tasks.*.taskName, the BrowserSkill daemon): a keepRunning entry with a start
 // command never takes one, so a profile cannot register a second copy of what the product or a program's own task keeps.
 export const RESERVED = new Set([...Object.values(PRODUCT.tasks).map((t) => t?.taskName), PRODUCT.machineKit?.browserSkill?.taskName].filter(Boolean).map((n) => n.toLowerCase()));
-export const WSCRIPT = 'C:\\Windows\\System32\\wscript.exe';
 // The product's hidden launcher and where it is installed, so the task names a file no update moves.
 export const LAUNCHER_SOURCE = path.join(APP, PRODUCT.tasks.keepRunning.launcherSource);
 export const launcherPath = (home) => PRODUCT.tasks.keepRunning.launcher.replace('{HOME}', home).replaceAll('/', '\\');
@@ -114,15 +113,15 @@ export function seconds(iso) {
   return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
 }
 
-// The task an entry should be, once its program is resolved to an absolute path: wscript runs the
+// The task an entry should be, once its program is resolved to an absolute path: wscript, by its path here, runs the
 // installed launcher with the restart count and interval, which starts the program with no window
 // and starts it again after each exit other than 0. Task Scheduler restarts only a task that failed
 // to start, so the task keeps the same policy for that case.
-export function desiredTask(entry, program, launcher) {
+export function desiredTask(entry, program, launcher, wscript) {
   return {
     name: entry.name,
     description: MARK + entry.id,
-    execute: WSCRIPT,
+    execute: wscript,
     arguments: '//B //NoLogo ' + commandLine([launcher, String(POLICY.restartCount), String(seconds(POLICY.restartInterval)), program, ...entry.start.slice(1)]),
     hidden: true,
     logon: true,
@@ -203,7 +202,6 @@ export function capture({ declared, tasks, home }) {
 // The machine as the list reads it, through Task Scheduler, schtasks and the entry's own programs.
 // exec(argv, opts) runs a command the way src/profiles/lists.mjs does, locate(command) finds a program's
 // absolute path, run(executable, args) starts one directly.
-const SCHTASKS = 'C:\\Windows\\System32\\schtasks.exe';
 const LIST_SCRIPT = [
   '$me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
   'function Test-OtherAccount($user) {',
@@ -226,7 +224,7 @@ export function realHost(ctx, { exec, locate, run, writeTemp }) {
     user: env.USERDOMAIN && env.USERNAME ? env.USERDOMAIN + '\\' + env.USERNAME : null,
     async tasks(names = []) {
       const script = '$names = @(' + names.map((n) => "'" + n.replaceAll("'", "''") + "'").join(',') + ')\n' + LIST_SCRIPT;
-      const [executable, ...args] = windowsQuery(script);
+      const [executable, ...args] = windowsQuery(script, env);
       const r = await run({ executable, args, env, timeoutMs: 60_000 });
       if (r.status !== 'satisfied') throw new Error('Task Scheduler could not be read: ' + (r.stderr.text || r.stdout.text || r.error).trim().slice(-300));
       const text = r.stdout.text.trim();
@@ -260,7 +258,7 @@ export function realHost(ctx, { exec, locate, run, writeTemp }) {
     async health(argv) {
       if (isAbsolute(argv[0])) {
         const batch = /\.(cmd|bat)$/i.test(argv[0]);
-        const r = await run({ executable: batch ? env.ComSpec ?? 'C:\\Windows\\System32\\cmd.exe' : argv[0], args: batch ? ['/d', '/c', commandLine(argv)] : argv.slice(1), env, timeoutMs: 30_000 });
+        const r = await run({ executable: batch ? env.ComSpec ?? windowsProgram(env, 'cmd.exe') : argv[0], args: batch ? ['/d', '/c', commandLine(argv)] : argv.slice(1), env, timeoutMs: 30_000 });
         return { ok: r.status === 'satisfied' && r.exit === 0, reason: r.status === 'satisfied' ? null : 'exited ' + (r.exit ?? r.error) + ': ' + (r.stderr.text || r.stdout.text).trim().slice(-300) };
       }
       const r = await exec(argv, { fresh: true, timeoutMs: 30_000 });
@@ -268,7 +266,7 @@ export function realHost(ctx, { exec, locate, run, writeTemp }) {
     },
   };
   async function schtasks(args) {
-    const r = await run({ executable: SCHTASKS, args, env, timeoutMs: 60_000 });
+    const r = await run({ executable: windowsProgram(env, 'schtasks.exe'), args, env, timeoutMs: 60_000 });
     return r.status === 'satisfied' ? { ok: true } : { ok: false, reason: 'schtasks ' + args.slice(0, 3).join(' ') + ' exited ' + (r.exit ?? r.error) + ': ' + (r.stderr.text || r.stdout.text).trim().slice(-300) };
   }
 }

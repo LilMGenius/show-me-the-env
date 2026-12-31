@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { classifyStop, definition, ownedName, ownedProcesses, parseProcessList, reconcileVersion } from "../src/platform/startup.mjs"
+import { classifyStop, commands, definition, killCommand, ownedName, ownedProcesses, parseProcessList, processListCommand, reconcileVersion } from "../src/platform/startup.mjs"
 
 test("every registered name carries the agenv- prefix and nothing else is accepted", () => {
   assert.equal(ownedName("cli-proxy-api"), "agenv-cli-proxy-api")
@@ -58,4 +58,11 @@ test("an instance whose command line Windows hides is no proof that the program 
 
 test("a process list with nothing in it is a failed read, since the reader is a process too", () => {
   for (const platform of ["win32", "linux"]) assert.throws(() => parseProcessList(platform, "\n"), /empty/, platform)
+})
+
+test("Windows programs come from the folder Windows is installed in, and an unknown one is an error", () => {
+  const env = { SYSTEMROOT: "E:\\Windows" }
+  const argvs = (e) => [...Object.values(commands("win32", { name: "agenv-qa", file: "x.xml" }, e)), processListCommand("win32", e), killCommand("win32", [7], e)]
+  for (const [program] of argvs(env)) assert.match(program, /^E:\\Windows\\System32\\/)
+  assert.throws(() => argvs({}), /SystemRoot/)
 })

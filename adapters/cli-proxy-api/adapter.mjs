@@ -70,6 +70,7 @@ const tarPath = (platform) => (platform === 'win32' ? path.join(process.env.Syst
 // only a version (load passes no installRoot) still has one place for versions, pointer and shim.
 const rootOf = (ctx) => ctx.installRoot ?? (ctx.home ? path.join(ctx.home, '.local', 'share', 'agenv', 'tools', ID) : null);
 export const layoutFor = (ctx) => layout({ root: rootOf(ctx), name: NAME, platform: ctx.platform });
+const envOf = (ctx) => ctx.env ?? process.env;
 
 // The selected config when the caller names none: the file the profile restores under
 // CLI_PROXY_API_HOME, else the default home the binary itself reads.
@@ -160,7 +161,7 @@ function installSteps(ctx, inputs) {
 // Default service manager: the platform's own, through the argument arrays startup.mjs defines.
 export function systemManager(ctx) {
   const l = layoutFor(ctx);
-  const c = commands(ctx.platform, { name: NAME, file: l.definitionFile });
+  const c = () => commands(ctx.platform, { name: NAME, file: l.definitionFile }, envOf(ctx));
   // Per-user task writes and removals only for the person's own home and never a temp folder.
   const ownTaskTarget = () => {
     if (ctx.platform === 'win32' && (!isOwnHome(ctx.home) || underTemp(l.root))) return false;
@@ -169,14 +170,14 @@ export function systemManager(ctx) {
   return {
     async register() {
       if (!ownTaskTarget()) throw new Error('refusing to register a user task for another home or a temporary action');
-      return runArgv(c.register, ctx);
+      return runArgv(c().register, ctx);
     },
-    async start() { return runArgv(c.start, ctx); },
-    async query() { return runArgv(c.query, ctx); },
-    async registered() { return (await ask(ctx, 'the startup entry ' + NAME, c.registered)).trim() === NAME; },
+    async start() { return runArgv(c().start, ctx); },
+    async query() { return runArgv(c().query, ctx); },
+    async registered() { return (await ask(ctx, 'the startup entry ' + NAME, c().registered)).trim() === NAME; },
     async unregister() {
       if (!ownTaskTarget()) throw new Error('refusing to unregister a user task for another home or a temporary action');
-      return runArgv(c.unregister, ctx);
+      return runArgv(c().unregister, ctx);
     },
   };
 }
@@ -190,8 +191,8 @@ async function ask(ctx, what, argv) {
   throw new LifecycleError('probe-failed', what + ' could not be read (' + (said.slice(-300) || (r.error ?? 'exit ' + r.exit)) + '), so what ' + NAME + ' is doing is unknown');
 }
 
-function listenerCommand(platform, port) {
-  if (platform === 'win32') return windowsQuery('Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq ' + Number(port) + ' | Select-Object -ExpandProperty OwningProcess -Unique');
+function listenerCommand(platform, port, env) {
+  if (platform === 'win32') return windowsQuery('Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq ' + Number(port) + ' | Select-Object -ExpandProperty OwningProcess -Unique', env);
   if (platform === 'linux') return ['ss', '-Hltnp', 'sport = :' + Number(port)];
   return ['lsof', '-nP', '-iTCP:' + Number(port), '-sTCP:LISTEN', '-t'];
 }
@@ -205,11 +206,11 @@ export function parseListener(platform, stdout) {
 }
 
 async function listener(ctx, port) {
-  return parseListener(ctx.platform, await ask(ctx, 'who listens on port ' + port, listenerCommand(ctx.platform, port)));
+  return parseListener(ctx.platform, await ask(ctx, 'who listens on port ' + port, listenerCommand(ctx.platform, port, envOf(ctx))));
 }
 
 async function processes(ctx) {
-  return parseProcessList(ctx.platform, await ask(ctx, 'the process list', processListCommand(ctx.platform)));
+  return parseProcessList(ctx.platform, await ask(ctx, 'the process list', processListCommand(ctx.platform, envOf(ctx))));
 }
 
 const ownedOf = (ctx, procs) => ownedProcesses(procs, { name: NAME, versionsDir: layoutFor(ctx).versionsDir, image: exeName(ctx.platform) });
@@ -247,7 +248,7 @@ async function serviceApply(ctx, inputs, { runSteps }) {
   const records = [];
   if (want === 'stopped' || want === 'absent') {
     const before = ownedOf(ctx, await processes(ctx));
-    if (before.owned.length) records.push(...(await runSteps([{ run: killCommand(ctx.platform, before.owned), allowFailure: true }], ctx)));
+    if (before.owned.length) records.push(...(await runSteps([{ run: killCommand(ctx.platform, before.owned, envOf(ctx)), allowFailure: true }], ctx)));
     // macOS has no entry to remove: agenv never registers one there (see the service route).
     if (want === 'absent' && (ctx.serviceManager || ctx.platform !== 'darwin') && (await manager().registered())) {
       const gone = await manager().unregister();

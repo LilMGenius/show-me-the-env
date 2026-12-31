@@ -8,22 +8,40 @@
 // once the key files are in place and then requires gpg to list every named secret key.
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { whichAll } from './adapters.mjs';
+import { launchCommand, whichAll } from './adapters.mjs';
+import { managedEnv } from './managed-command.mjs';
 import { run } from './runtime.mjs';
 
 export const PUBLIC = 'public-keys.asc';
 export const TRUST = 'ownertrust.txt';
 
-// gpg as git signs with it: git's gpg.program when set, else gpg on PATH.
-export async function gpgProgram({ env, platform }) {
+// gpg as git signs with it here: configured, the path a profile declares, when this machine has it, else
+// git's gpg.program, else on Windows the one Git for Windows ships in its own folder, which its git puts
+// ahead of PATH, else gpg on PATH. null when none of them is there.
+export async function gpgProgram({ env, platform, configured = null }) {
+  if (configured && existsSync(configured)) return configured;
   const [git] = await whichAll('git', { env, platform });
   if (git) {
-    const r = await run({ executable: git, args: ['config', '--global', '--get', 'gpg.program'], env, timeoutMs: 20_000 });
-    const named = r.stdout.text.trim();
-    if (r.status === 'satisfied' && named) return path.isAbsolute(named) ? (existsSync(named) ? named : null) : (await whichAll(named, { env, platform }))[0] ?? null;
+    const ask = async (args) => {
+      const l = await launchCommand(git, args, { env, platform });
+      if (l.ambiguity) return '';
+      const r = await run({ executable: l.executable, args: l.args, env, timeoutMs: 20_000 });
+      return r.status === 'satisfied' ? r.stdout.text.trim() : '';
+    };
+    const named = await ask(['config', '--global', '--get', 'gpg.program']);
+    const found = !named ? null : path.isAbsolute(named) ? existsSync(named) && named : (await whichAll(named, { env, platform }))[0];
+    if (found) return found;
+    // <Git>\mingw64\libexec\git-core, whatever folder or shim git was started from.
+    let dir = platform === 'win32' ? await ask(['--exec-path']) : '';
+    while (dir && dir !== path.dirname(dir)) {
+      const own = path.join(dir, 'usr', 'bin', 'gpg.exe');
+      if (existsSync(own)) return own;
+      dir = path.dirname(dir);
+    }
   }
   return (await whichAll('gpg', { env, platform }))[0] ?? null;
 }
+export const NO_GPG = "git's gpg.program names no gpg that is here, the git here ships none and none is on PATH";
 
 const gpgRun = (gpg, args, env) => run({ executable: gpg, args: ['--batch', '--no-tty', ...args], env, timeoutMs: 60_000 });
 const fingerprints = (text) => new Set(text.split(/\r?\n/).filter((l) => l.startsWith('fpr:')).map((l) => l.split(':')[9]));
@@ -43,7 +61,7 @@ export async function exportSigning({ profile, env, platform }) {
   const keys = profile.signingKeys?.keys ?? [];
   if (!keys.length) return [];
   const { gpg, held } = await heldKeys({ keys, env, platform });
-  if (!gpg) throw new Error('signingKeys names keys, but gpg is not on PATH and git names no gpg.program');
+  if (!gpg) throw new Error('signingKeys names keys, but ' + NO_GPG);
   const missing = keys.filter((k) => !held.includes(k));
   if (missing.length) throw new Error('gpg holds no secret key for ' + missing.join(', '));
   const pub = await gpgRun(gpg, ['--armor', '--export', ...keys], env);
@@ -61,12 +79,14 @@ export async function exportSigning({ profile, env, platform }) {
 
 // The executor adapter that imports the public keys and owner trust from the data root and then
 // requires gpg to list every key the action names as a secret key.
-export function signingAdapter({ dataRoot, gpg, configuredGpg, env, platform }) {
+export function signingAdapter({ dataRoot, gpg, configuredGpg, ...ctx }) {
+  const { env, platform } = ctx;
   return {
     async observe(keys) { return Object.fromEntries(keys.map((k) => [k, null])); },
     async apply(action) {
-      gpg ??= configuredGpg && existsSync(configuredGpg) ? configuredGpg : await gpgProgram({ env, platform });
-      if (!gpg) throw new Error('gpg is not on PATH and git names no gpg.program, so the signing keys cannot be imported');
+      // An installer of this load puts git and gpg on the PATH of a new terminal, not on this process's.
+      gpg ??= await gpgProgram({ env: await managedEnv(ctx, {}, true), platform, configured: configuredGpg });
+      if (!gpg) throw new Error((configuredGpg ? configuredGpg + ' is not on this machine, ' : '') + NO_GPG + ', so the signing keys cannot be imported');
       const dir = path.join(dataRoot, action.inputs.repo);
       const imported = await gpgRun(gpg, ['--import', path.join(dir, PUBLIC)], env);
       if (imported.status !== 'satisfied') throw new Error('gpg --import failed: ' + imported.stderr.text.trim().slice(-300));

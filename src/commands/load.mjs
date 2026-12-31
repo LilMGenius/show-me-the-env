@@ -223,7 +223,7 @@ export async function load(values, m) {
   const placed = await placeListArchives(checkedLists, ctx);
   try {
     const adapters = Object.fromEntries(tools.ids().filter((id) => tools.get(id).lifecycle).map((id) => [id, executorAdapter(tools.get(id), ctx)]));
-    if (signing) adapters['signing-keys'] = signingAdapter({ dataRoot, gpg: signing.gpg, configuredGpg: m.platform === 'win32' ? profile.git?.gpgProgram?.windows : null, env: m.env, platform: m.platform });
+    if (signing) adapters['signing-keys'] = signingAdapter({ ...ctx, dataRoot, gpg: signing.gpg, configuredGpg: m.platform === 'win32' ? profile.git?.gpgProgram?.windows : null });
     adapters.lists = listAdapter({ profile: listed, ctx: itemCtx, archives: placed, planned: planned.plan.actions });
     adapters['retired-plugins'] = retiredPluginsAdapter(ctx);
     const run = await applyLoad({ planned: approvedPlan, approval: values.approve, stateRoot: m.stateRoot, journal: m.journal(), jobs: parallel, adapters, signal: m.signal, timeZone, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });

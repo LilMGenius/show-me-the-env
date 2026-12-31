@@ -56,7 +56,7 @@ function host({ tasks = [], answers = {}, programs = { node: NODE } } = {}) {
   return { h, tasks, answers };
 }
 
-const ctxOf = (h, platform = 'win32') => ({ platform, home: HOME, env: {}, keepRunningHost: h, keepRunningPollMs: 1, keepRunningWaitMs: 5 });
+const ctxOf = (h, platform = 'win32', env = { SystemRoot: 'C:\\Windows' }) => ({ platform, home: HOME, env, keepRunningHost: h, keepRunningPollMs: 1, keepRunningWaitMs: 5 });
 const sample = { id: 'sample', start: ['node', '{HOME}/tools/sample server.mjs', '--port', '7'], health: ['node', '{HOME}/tools/sample server.mjs', 'ping'] };
 
 async function loadAll(profile, ctx) {
@@ -71,7 +71,7 @@ test('the task XML is a hidden current-user logon task with the CPA restart and 
   assert.deepEqual(POLICY, { restartCount: 999, restartInterval: 'PT1M', runOnBattery: true, executionTimeLimit: 'PT0S' });
   const e = readEntry(sample, { home: HOME, platform: 'win32' });
   assert.equal(launcherPath(HOME), LAUNCHER);
-  const want = desiredTask(e, NODE, launcherPath(HOME));
+  const want = desiredTask(e, NODE, launcherPath(HOME), 'C:\\Windows\\System32\\wscript.exe');
   assert.equal(want.name, 'agenv-sample');
   assert.equal(want.arguments, '//B //NoLogo ' + LAUNCHER + ' 999 60 "C:\\Program Files\\nodejs\\node.exe" "' + WINDOWS_HOME + '\\tools\\sample server.mjs" --port 7');
   assert.deepEqual([seconds('PT1M'), seconds('PT1H30S'), seconds('PT45S')], [60, 3630, 45]);
@@ -351,6 +351,14 @@ test('a task another account registered under the same name is reported and left
   assert.match(plan.desired[0].block.reason, /another account/);
   assert.deepEqual((await planLists({ profile: { keepRunning: [] }, ctx: ctxOf(h) })).desired, [], 'it is not removed either');
   assert.equal(h.calls.filter((c) => c[0] === 'register').length, 1);
+});
+
+test('the task starts the script host of the Windows folder this machine has', async () => {
+  const { h, tasks } = host();
+  await loadAll({ keepRunning: [quiet] }, ctxOf(h, 'win32', { SystemRoot: 'E:\\Windows' }));
+  assert.equal(tasks[0].execute, 'E:\\Windows\\System32\\wscript.exe');
+  const { plan } = await loadAll({ keepRunning: [quiet] }, ctxOf(h, 'win32', {}));
+  assert.match(plan.desired[0].block.reason, /SystemRoot/);
 });
 
 // The host's own script under Windows PowerShell, with only the ScheduledTasks functions replaced.

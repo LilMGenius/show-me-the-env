@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { checkoutOf } from '../scripts/checkouts.mjs';
 import { capture, desiredTask, orphans, readEntry, realHost, runState, taskDifferences, taskXml } from './platform/keep-running.mjs';
+import { windowsProgram } from './platform/startup.mjs';
 import { run } from './runtime.mjs';
 
 export function createKeepRunningList({ exec, locate, item }) {
@@ -19,13 +20,14 @@ export function createKeepRunningList({ exec, locate, item }) {
   }
   const keepEntries = (p, ctx) => (Array.isArray(p.keepRunning) ? p.keepRunning : []).map((raw) => readEntry(raw, { home: ctx.home, platform: ctx.platform, checkout: (name) => checkoutOf(name, { skillLinks: p.skillLinks, home: ctx.home, env: ctx.env }) }));
   const registers = (e, ctx) => !e.error && !e.ownedBy && ctx.platform === 'win32';
+  const wscriptOf = (ctx) => windowsProgram(ctx.env ?? process.env, 'wscript.exe');
   const REMOVE = 'remove ';
 
   async function readKeepRunning(ctx, p, { health = true } = {}) {
     const entries = keepEntries(p, ctx).filter((e) => !e.error);
     const host = keepHost(ctx);
     const tasks = ctx.platform === 'win32' ? await host.tasks(entries.flatMap((e) => e.replaces)) : [];
-    const launcher = entries.some((e) => registers(e, ctx)) ? host.launcher(ctx.home) : null;
+    const launcher = entries.some((e) => registers(e, ctx)) ? { ...host.launcher(ctx.home), wscript: wscriptOf(ctx) } : null;
     const programs = {};
     const answers = {};
     for (const e of entries) {
@@ -48,7 +50,7 @@ export function createKeepRunningList({ exec, locate, item }) {
     if (!program) return { ok: false, missing: true, why: missingProgram(e) + ', so the task for ' + e.id + ' has no program to start' };
     const task = r.tasks.find((t) => t.name === e.name);
     if (task?.otherAccount) return { ok: false, foreign: true, why: e.name + ' is registered for another account, so agenv leaves it alone; give this entry another id' };
-    const diff = taskDifferences(task, desiredTask(e, program, r.launcher.path));
+    const diff = taskDifferences(task, desiredTask(e, program, r.launcher.path, r.launcher.wscript));
     if (diff.length) return { ok: false, why: e.name + ': ' + diff.join(', ') };
     if (!r.launcher.current) return { ok: false, why: 'the hidden launcher ' + r.launcher.path + ' is missing or differs from the product copy' };
     if (!answer?.ok) return { ok: false, why: e.id + ' does not answer ' + e.health[0] + (answer?.reason ? ' (' + answer.reason + ')' : '') };
@@ -71,7 +73,7 @@ export function createKeepRunningList({ exec, locate, item }) {
     if (!program) return { status: 'failed', reason: missingProgram(e) };
     const launcher = host.launcher(ctx.home);
     if (!launcher.current) host.installLauncher(ctx.home);
-    const want = desiredTask(e, program, launcher.path);
+    const want = desiredTask(e, program, launcher.path, wscriptOf(ctx));
     const tasks = await host.tasks(e.replaces);
     const have = tasks.find((t) => t.name === e.name);
     // changeOnlyWhatChanged: a registration that already matches is not written again.

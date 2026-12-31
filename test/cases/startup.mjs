@@ -163,6 +163,8 @@ export async function failure(ctx) {
 // ---- tier G: a clean guest, through its real service manager ----
 
 const POWERSHELL = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+// The guest's Windows folder, whatever machine runs the case.
+const GUEST = { SystemRoot: "C:\\Windows" }
 const ps = (text) => [POWERSHELL, "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(text, "utf16le").toString("base64")]
 
 function guestWrite(platform, file, bytes, mode) {
@@ -177,7 +179,7 @@ function guestWaitLog(platform, log, version) {
 }
 
 async function guestProcs(ctx, guest, platform, name, l) {
-  const r = await guestRun(ctx, guest, processListCommand(platform))
+  const r = await guestRun(ctx, guest, processListCommand(platform, GUEST))
   return ownedProcesses(parseProcessList(platform, r?.stdout ?? ""), { name, versionsDir: l.versionsDir })
 }
 
@@ -185,7 +187,7 @@ async function guestStop(ctx, guest, platform, name, l, c) {
   await guestRun(ctx, guest, c.stop)
   await guestRun(ctx, guest, platform === "win32" ? ps("Start-Sleep -Seconds 2; 'ok'") : ["sleep", "2"])
   const before = await guestProcs(ctx, guest, platform, name, l)
-  if (before.owned.length) await guestRun(ctx, guest, killCommand(platform, before.owned))
+  if (before.owned.length) await guestRun(ctx, guest, killCommand(platform, before.owned, GUEST))
   const after = await guestProcs(ctx, guest, platform, name, l)
   return { before, after, verdict: classifyStop({ ownedAfter: after.owned, external: after.external }) }
 }
@@ -203,7 +205,7 @@ export async function live(ctx, target) {
   const user = platform === "win32" ? guest.computerName ?? null : null
   const { log, list } = files(platform, l, name, { stay: true, user: platform === "win32" ? "AGENV-WIN11-EVA\\agenv" : undefined })
   for (const f of list) await guestRun(ctx, guest, guestWrite(platform, f.file, f.bytes, f.mode))
-  const c = commands(platform, { name, file: l.definitionFile })
+  const c = commands(platform, { name, file: l.definitionFile }, GUEST)
 
   // An unrelated entry the run must not touch, which also runs a separate session of version 1.
   const v1 = l.versionsDir + (platform === "win32" ? "\\1.0.0\\" : "/1.0.0/") + l.executable
