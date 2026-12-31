@@ -2,6 +2,35 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.149.0",
+      "tag": "v0.149.0",
+      "at": "2027-01-01T02:45:25+09:00",
+      "through": "d41b8c281a46082ac95002b4e32c911ac5cb6f8f",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "windows",
+          "subject": "visible folder junctions could be deleted",
+          "breaking": false,
+          "sha": "d41b8c281a46082ac95002b4e32c911ac5cb6f8f"
+        },
+        {
+          "type": "fix",
+          "scope": "windows",
+          "subject": "profile and transfer paths used default folders",
+          "breaking": false,
+          "sha": "38ff96244dc52180cab21696c7ae550446b8f695"
+        },
+        {
+          "type": "feat",
+          "scope": "windows",
+          "subject": "old paths lost access to redirected folders",
+          "breaking": false,
+          "sha": "d7a645fa32ee4fa1dadf6a40c821b5ee6b32ea30"
+        }
+      ]
+    },
+    {
       "version": "0.148.3",
       "tag": "v0.148.3",
       "at": "2027-01-01T03:18:40+09:00",

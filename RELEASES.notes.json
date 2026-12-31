@@ -1,6 +1,40 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.149.0": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "windows",
+          "subject": "visible folder junctions could be deleted",
+          "breaking": false,
+          "bullets": [
+            "Use Windows attrib /l to set Hidden and System on the junction entry and preserve the target",
+            "Record created junctions so the hourly pass can log recreation and report when Windows returns to the old path"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "windows",
+          "subject": "profile and transfer paths used default folders",
+          "breaking": false,
+          "bullets": [
+            "Use the shared shell reading for the PowerShell profile and the transfer Desktop, keeping saved profile entries and home-relative bundle paths readable",
+            "Refuse junction targets that would make an old path reachable through itself"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "windows",
+          "subject": "old paths lost access to redirected folders",
+          "breaking": false,
+          "bullets": [
+            "Read Shell known-folder paths through SHGetKnownFolderPath and preview each junction in load or maintain it during the hourly skill-links pass",
+            "Create junctions only at absent or empty paths and preserve Windows metadata without reading personal file contents"
+          ]
+        }
+      ]
+    },
     "0.148.3": {
       "commits": [
         {
