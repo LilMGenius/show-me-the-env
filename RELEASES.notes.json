@@ -1,6 +1,54 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.147.0": {
+      "commits": [
+        {
+          "type": "test",
+          "scope": "architecture",
+          "subject": "no page said which rules every feature keeps",
+          "breaking": false,
+          "bullets": [
+            "references/architecture.md opens with how a request runs and fourteen rules each command, list, file route and platform keeps, each with the module and the test that hold it",
+            "test/docs.test.mjs fails a rule that names no module, or neither a test nor the person who reads for it",
+            "Each named test was seen to fail with its rule broken; the window's save had none, so test/load-check.test.mjs now saves through the window's engine",
+            "AGENTS.md sends a reader there before a command, a list, a way to carry files or an outside program is added, since nothing linked the page before"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "transfer",
+          "subject": "copying folders at a workplace needed a paid licence",
+          "breaking": false,
+          "bullets": [
+            "Agenv machine transfer copy and move run robocopy, which Windows brings, and count a file as copied only when rclone found its contents equal to the copy; a move removes a source file only then",
+            "Rclone (free, MIT) replaces FastCopy as the program to install, and a run without it stops before it reads a folder",
+            "A move writes past Windows' memory, so the comparison reads the drive before the only other copy goes",
+            "The comparison ignores the account's own rclone settings, one of which would compare sizes alone, and pairs a copy that kept an older spelling of its name",
+            "FastCopy's engine is gone. references/architecture.md records both sides, five rounds in turns on 22,733 files: 12.8 s against 24.5 s on one drive, 26.7 s against 32.2 s with overlapping ranges between two, and what the new pair cannot do"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "tasks",
+          "subject": "a short 8.3 temporary path failed the profile check",
+          "breaking": false,
+          "bullets": [
+            "The test compares the profile path PowerShell gives back, which is the long one, so it starts from the long name of the temporary folder"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "a saved folder could carry node_modules and other caches",
+          "breaking": false,
+          "bullets": [
+            "A folder a profile lists whole leaves out what the machine can have again, by the one list the transfer and the ignored-file store already read (src/rebuildable.mjs)",
+            "The gap was found by asking every route that carries files the same question, after a copy command elsewhere had missed it"
+          ]
+        }
+      ]
+    },
     "0.146.0": {
       "commits": [
         {

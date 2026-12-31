@@ -2,6 +2,28 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.147.0",
+      "tag": "v0.147.0",
+      "at": "2026-12-31T21:30:25+09:00",
+      "through": "cdc8a864ef13f7d192764dd09833752f00bf7bd3",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "transfer",
+          "subject": "copying folders at a workplace needed a paid licence",
+          "breaking": false,
+          "sha": "7ce5835565d9917c1c3a84ca494424ec1612d21a"
+        },
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "a saved folder could carry node_modules and other caches",
+          "breaking": false,
+          "sha": "7d7c849a67476f32afe6bff34490055719e33208"
+        }
+      ]
+    },
+    {
       "version": "0.146.0",
       "tag": "v0.146.0",
       "at": "2026-12-31T16:53:56+09:00",
