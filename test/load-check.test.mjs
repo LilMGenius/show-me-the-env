@@ -133,13 +133,13 @@ test('a setting turned on by the load waits for a restart instead of matching', 
 });
 
 // What the lists found, as planLists returns it, with a section a script of its own applies.
-const outside = { unread: [], unsupported: [], restart: [], separate: [{ target: 'pingAdmin', reason: 'its task is not registered; run pwsh repair.ps1' }] };
+const outside = { unread: [], unsupported: [], restart: [], separate: [{ target: 'ignoredSync', reason: 'its task is not registered; run pwsh repair.ps1' }] };
 
 test('a section another procedure applies is named with its command, keeps a machine from matching and fails no load', () => {
   const { check, exitCode } = compare({ actions: [], lists: outside });
   assert.deepEqual([check, exitCode], [only({ separate: outside.separate }), 0], 'load did its part');
   assert.deepEqual(idle(check), { status: 'needs-command', exitCode: 3 }, 'a preview with nothing else leaves a step for the person');
-  assert.ok(checkLines(check).some((l) => l.includes('pingAdmin') && l.includes('run pwsh repair.ps1')));
+  assert.ok(checkLines(check).some((l) => l.includes('ignoredSync') && l.includes('run pwsh repair.ps1')));
   assert.equal(idle({ ...check, missing: ['configs/a.json'] }).exitCode, 5, 'a gap in the profile still comes first');
 });
 

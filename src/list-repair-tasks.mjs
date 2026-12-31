@@ -55,8 +55,8 @@ export const omoShimTaskList = {
   apply: (ctx) => runRepair(ctx, 'omo-shim', false),
 };
 
-// The sections whose task a person registers with its script (docs/IGNORED.md, docs/MACHINES.md), by the script's name.
-const SEPARATE = { ignoredSync: 'ignored-sync', pingAdmin: 'ping-admin-watch' };
+// The sections whose task a person registers with its script (docs/IGNORED.md), by the script's name.
+const SEPARATE = { ignoredSync: 'ignored-sync' };
 
 // What a check script threw: pwsh frames the message under the line that threw it, wrapped over lines that open with a bar.
 function thrown(err) {

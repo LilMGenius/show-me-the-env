@@ -12,7 +12,7 @@ A preview reads the machine once. After an approved load that ran at least one c
 | `unread` | A list, tool or skill repository that could not be read, with the reason, so nothing is claimed of it | 5 |
 | `missing` | A file, folder or signing record the profile requires and its checkout does not hold. An `optional` entry is not named. | 5 |
 | `unsupported` | A listed [Windows setting](LISTS.md#windows-settings) this machine cannot take, such as a feature its edition lacks, with the reason. It is no change, so no plan holds it. | 5 |
-| `separate` | A section the profile asks for that load leaves to a script of its own and that script does not find in place: `ignoredSync` ([ignored files](IGNORED.md)) and `pingAdmin` ([the ping-admin watcher](MACHINES.md#the-ping-admin-watcher)). The reason is what the script's read-only check found, with the command that applies it. Read on Windows, where those tasks exist, and never under `--scope`. | none after a load, 3 for a preview with nothing to change |
+| `separate` | A section the profile asks for that load leaves to a script of its own and that script does not find in place: `ignoredSync` ([ignored files](IGNORED.md)). The reason is what the script's read-only check found, with the command that applies it. Read on Windows, where those tasks exist, and never under `--scope`. | none after a load, 3 for a preview with nothing to change |
 | `restart` | What is turned on and starts only after a Windows restart. `restartNeeded` names the ones this load turned on. | none after a load, 3 for a preview with nothing to change |
 | `leftOut` | A change `--pick` or `--defer` left for a later load | none |
 

@@ -53,9 +53,6 @@ function Test-SkillTasks($Manifest, [string]$Root, [string[]]$ToolIds) {
         $quotaOk = $true
         try { & (Join-Path $PSScriptRoot '../retire-quota-guard-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $quotaOk = $false; Write-Info $_.Exception.Message }
         Test-Check $quotaOk 'the retired agenv-quota-guard task is gone and machinekit-quota-guard reads the proxy accounts; repair: scripts/retire-quota-guard-task.ps1'
-        $pingOk = $true
-        try { & (Join-Path $PSScriptRoot '../repair-ping-admin-watch-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $pingOk = $false; Write-Info $_.Exception.Message }
-        Test-Check $pingOk 'the hidden ping-admin watch task runs the watcher at startup and logon when the profile names pingAdmin; repair: scripts/repair-ping-admin-watch-task.ps1'
     }
     # The skill link pass without --apply finds the sources as the hourly task does (skillLinks.discover, or the sources a profile
     # still lists) and fails on an alert or on a skill of a source that has no link; its status names the sources checked next.

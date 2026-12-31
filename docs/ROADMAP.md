@@ -93,7 +93,6 @@ No repository star target is set. A target number needs a source, so it stays bl
 | `scripts/repair-skill-links-task.ps1` | registers `agenv-skill-links`; `agenv load` runs it through the `skillLinks.tasks` list | the `skillLinks.tasks` list registers the task through schtasks itself |
 | `scripts/repair-runner-skills-task.ps1` | registers `agenv-runner-skills`; `agenv load` runs it beside the skill link task | the same move as the skill link task |
 | `scripts/repair-ignored-sync-task.ps1` | registers `agenv-ignored-sync` for the profile's `ignoredSync` runners; run by hand | `agenv ignored` registers its own task |
-| `scripts/repair-ping-admin-watch-task.ps1` | registers the ping-admin watcher task on a runner; run by hand | the watcher joins the profile's `keepRunning` list |
 | `scripts/retire-quota-guard-task.ps1` | removes the old `agenv-quota-guard` task once machinekit's guard runs; `verify.ps1 -Mode Live -HostChecks` fails while it remains | no machine on record still has the old task |
 | `scripts/copy-desktop-launchers.ps1` | `agenv-update-all.cmd` and `verify.ps1` call it; `agenv load` places the launchers through `src/desktop-launchers.mjs` | the launcher and verify read `src/desktop-launchers.mjs` |
 | `scripts/browser-priority.ps1` | sets below-normal priority for headless browser images, which needs a machine-wide registry write; `verify.ps1` checks it | an adapter owns that machine setting |

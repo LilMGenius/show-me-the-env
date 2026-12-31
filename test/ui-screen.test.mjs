@@ -220,10 +220,10 @@ test("a load with nothing to change says what keeps the machine from matching", 
       assert.doesNotMatch(await sheet(b), /cannot run/)
     })
     await t.test("a section another command applies", async () => {
-      answers.loadPlan = idle("needs-command", { separate: [{ target: "pingAdmin", reason: "its task is not registered; run pwsh repair.ps1" }] })
+      answers.loadPlan = idle("needs-command", { separate: [{ target: "ignoredSync", reason: "its task is not registered; run pwsh repair.ps1" }] })
       await open()
       await settled(b)
-      assert.match(await ledger(b), /pingAdmin\s+applied by its own command\s+its task is not registered; run pwsh repair\.ps1/)
+      assert.match(await ledger(b), /ignoredSync\s+applied by its own command\s+its task is not registered; run pwsh repair\.ps1/)
       assert.equal(await b.evaluate("document.querySelector('.plan .badge.state')?.textContent"), "Waiting for a command")
       assert.match(await sheet(b), /Nothing to approve\./)
     })

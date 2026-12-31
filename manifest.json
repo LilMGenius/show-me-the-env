@@ -73,13 +73,6 @@
       "replacedBy": "machinekit-quota-guard",
       "installedUnder": "{HOME}/.local/share/show-me-the-env",
       "note": "The quota guard moved to the machinekit skill. The name stays here so a keepRunning entry cannot take it and so scripts/retire-quota-guard-task.ps1 can remove the old task once replacedBy is registered."
-    },
-    "pingAdminWatch": {
-      "taskName": "agenv-ping-admin-watch",
-      "taskPath": "\\",
-      "every": 60,
-      "restartCount": 999,
-      "note": "Named with the product prefix like every task agenv registers; the repair removes the hand-registered \\daedal\\ping-admin-watch a runner held before it. The checkout (pingAdmin.tree) and the state folder (pingAdmin.state) come from the profile; the watcher reads its own token file."
     }
   },
   "desktopLaunchers": [

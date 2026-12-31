@@ -53,7 +53,7 @@ One owner decides which program the `agenv-cli-proxy-api` startup entry runs, an
 
 The Claude quota guard moved to the machinekit skill. [Retired quota guard task](MAINTENANCE.md#retired-quota-guard-task) removes what this product had installed for it.
 
-The profile's `pingAdmin` section keeps the ping-admin watcher running through `tasks.pingAdminWatch`; `scripts/repair-ping-admin-watch-task.ps1` registers it and `verify.ps1 -Mode Live -HostChecks` fails while it is missing or differs ([MACHINES.md](MACHINES.md#the-ping-admin-watcher)). `agenv load` registers neither that task nor the `ignoredSync` one and names each with its command until it is there ([LOAD-RESULT.md](LOAD-RESULT.md)).
+`agenv load` does not register the `ignoredSync` task and names it with its command until it is there ([LOAD-RESULT.md](LOAD-RESULT.md)).
 
 ## Programs kept running
 

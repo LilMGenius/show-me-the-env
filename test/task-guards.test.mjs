@@ -45,7 +45,7 @@ test('task repairs refuse a foreign home before any OS or filesystem write', { s
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const common = `
 . (Join-Path $PSScriptRoot 'product-common.ps1')
-function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ cliProxyApi = [pscustomobject]@{ launcherSource='launcher'; launcher='runner'; taskName='agenv-test'; taskPath='\\' }; omoShims = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; skillLinks = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; runnerSkills = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\'; minute=5 }; ignoredSync = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\'; minute=10 }; retiredQuotaGuard = [pscustomobject]@{ taskName='agenv-test'; taskPath='\\'; replacedBy='machinekit-test'; installedUnder='home' }; pingAdminWatch = [pscustomobject]@{ taskName='agenv-test'; taskPath=''; every=60; restartCount=999 } } } }
+function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ cliProxyApi = [pscustomobject]@{ launcherSource='launcher'; launcher='runner'; taskName='agenv-test'; taskPath='\\' }; omoShims = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; skillLinks = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; runnerSkills = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\'; minute=5 }; ignoredSync = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\'; minute=10 }; retiredQuotaGuard = [pscustomobject]@{ taskName='agenv-test'; taskPath='\\'; replacedBy='machinekit-test'; installedUnder='home' } } } }
 function Get-ProfileManifest { [pscustomobject]@{ skillLinks = [pscustomobject]@{ sources = @() } } }
 function Get-ApplicationRoot { $PSScriptRoot }
 function Get-CliProxyHome($manifest) { 'install' }
@@ -63,7 +63,7 @@ function Unregister-ScheduledTask { throw 'REMOVAL WAS REACHED' }
   copyFileSync(path.resolve(import.meta.dirname, '../scripts/user-env.ps1'), path.join(dir, 'user-env.ps1'));
   writeFileSync(path.join(dir, 'cli-proxy-service.ps1'), "function Invoke-CpaService { [pscustomobject]@{ owner = 'none' } }\n");
   const failures = [];
-  for (const name of ['repair-service.ps1', 'repair-omo-shim-task.ps1', 'repair-skill-links-task.ps1', 'repair-runner-skills-task.ps1', 'repair-ignored-sync-task.ps1', 'retire-quota-guard-task.ps1', 'repair-ping-admin-watch-task.ps1']) {
+  for (const name of ['repair-service.ps1', 'repair-omo-shim-task.ps1', 'repair-skill-links-task.ps1', 'repair-runner-skills-task.ps1', 'repair-ignored-sync-task.ps1', 'retire-quota-guard-task.ps1']) {
     copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(dir, name));
     const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(dir, name)], { encoding: 'utf8', windowsHide: true });
     if (result.status === 0 || !/refusing to (register|remove) a user task/.test(result.stderr)) failures.push(name + ': ' + result.stderr);
@@ -258,8 +258,8 @@ test('Windows load registers the omo shim task for a profile that installs LazyC
   assert.deepEqual(readFileSync(path.join(root, 'registrations.log'), 'utf8').trim().split(/\r?\n/), [product.tasks.omoShims.taskName]);
 });
 
-// The real check scripts again: load registers neither task, so it names the section, what its check found and the command.
-test('load names the ignoredSync and pingAdmin sections it leaves to their own scripts until each task is there', { skip: process.platform !== 'win32' }, async (t) => {
+// The real check scripts again: load does not register the task, so it names the section, what its check found and the command.
+test('load names the ignoredSync section it leaves to its own script until the task is there', { skip: process.platform !== 'win32' }, async (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv separate-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const scripts = path.join(root, 'scripts');
@@ -269,23 +269,22 @@ test('load names the ignoredSync and pingAdmin sections it leaves to their own s
   const product = JSON.parse(readFileSync(path.resolve(import.meta.dirname, '../manifest.json'), 'utf8'));
   for (const field of ['runner', 'log']) product.tasks.ignoredSync[field] = path.join(root, 'installed', path.basename(product.tasks.ignoredSync[field]));
   writeFileSync(path.join(root, 'manifest.json'), JSON.stringify(product));
-  for (const name of ['repair-ignored-sync-task.ps1', 'repair-ping-admin-watch-task.ps1', 'ignored-sync.mjs', 'runner-roots.mjs', 'checkouts.mjs', 'task-alarms.mjs']) copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(scripts, name));
+  for (const name of ['repair-ignored-sync-task.ps1', 'ignored-sync.mjs', 'runner-roots.mjs', 'checkouts.mjs', 'task-alarms.mjs']) copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(scripts, name));
   copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(scripts, 'product-common.ps1'));
   writeFileSync(path.join(scripts, 'common.ps1'), FAKE_COMMON);
-  const profile = { ignoredSync: { roots: ['{HOME}/ledgers'], runners: { hosts: [] } }, pingAdmin: { tree: path.join(root, 'nowhere'), state: path.join(root, 'state') } };
+  const profile = { ignoredSync: { roots: ['{HOME}/ledgers'], runners: { hosts: [] } } };
   writeFileSync(path.join(dataRoot, 'manifest.json'), JSON.stringify(profile));
   const ctx = { home: os.userInfo().homedir, platform: 'win32', applicationRoot: root, dataRoot };
   const { separate, desired } = await planLists({ profile, ctx });
-  assert.deepEqual([desired, separate.map((s) => s.target)], [[], ['ignoredSync', 'pingAdmin']]);
+  assert.deepEqual([desired, separate.map((s) => s.target)], [[], ['ignoredSync']]);
   assert.match(separate[0].reason, /^hidden sync launcher is missing .*; run pwsh .*repair-ignored-sync-task\.ps1/);
-  assert.match(separate[1].reason, /the watcher is not checked out: .*nowhere/);
   assert.equal(existsSync(path.join(root, 'registrations.log')), false, 'naming it registers nothing');
   // The command it names is the one that settles it.
   const [, file, , dir] = separate[0].reason.match(/-File ("?)(.+?)\1 -DataRoot ("?)(.+?)\3$/).slice(1);
   const ran = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', file, '-DataRoot', dir], { encoding: 'utf8', windowsHide: true });
   assert.equal(ran.status, 0, ran.stderr);
-  assert.deepEqual((await planLists({ profile, ctx })).separate.map((s) => s.target), ['pingAdmin']);
-  assert.deepEqual((await planLists({ profile: {}, ctx })).separate, [], 'a profile without the sections asks nothing');
+  assert.deepEqual((await planLists({ profile, ctx })).separate.map((s) => s.target), []);
+  assert.deepEqual((await planLists({ profile: {}, ctx })).separate, [], 'a profile without the section asks nothing');
   assert.deepEqual((await planLists({ profile, ctx, only: new Map() })).separate, [], 'a scoped load names only what its scope holds');
 });
 

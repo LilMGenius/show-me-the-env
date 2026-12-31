@@ -107,14 +107,6 @@ On the target Windows account, set `%LOCALAPPDATA%\agenv\browser-skill.json` to 
 
 The setup script and the runner half are for Windows machines today; another system stops with exit 70 and says so.
 
-### The ping-admin watcher
-
-A profile that carries a `pingAdmin` section (`tree`, the ping checkout; `state`, the folder for `answers.jsonl` and `watch.log`; optional `every` seconds) keeps the ping-admin watcher running on that machine through the hidden task `tasks.pingAdminWatch` in `manifest.json` (`\agenv-ping-admin-watch`, with the product prefix like every task agenv registers; the repair removes the `\daedal\ping-admin-watch` a runner held by hand before). The task starts at startup and at logon as the current user without a stored password (S4U), has no time limit, and restarts the watcher every minute up to 999 times. The checkout itself is not made here: the repair stops when `<tree>/scripts/ping-admin.ts` is missing.
-
-`scripts/repair-ping-admin-watch-task.ps1` registers the task, starts the watcher when it changes the task and leaves a matching task alone; `-Check` writes nothing, and `verify.ps1 -Mode Live -HostChecks` fails while the task is missing or differs. Registering a startup trigger needs an elevated PowerShell. A profile without the section needs no task, and a task already there is not removed.
-
-The watcher finds its token file itself (`PING_ADMIN_SECRETS`, else `~/.agenv/secrets/discord-ping.local.json`). The script only tests that the file exists, by path, and never opens it, so no output, log or task action can carry the token; a missing file fails both modes before any registration.
-
 ## The model routes
 
 A runner session holds no sign-in, key or token. Its agent CLI reaches the model through a route on the runner that answers a placeholder token, and `agenv run --routes` keeps those routes until it is stopped. It reads these keys of the fleet settings file (`--fleet`, else `fleet.json` under the state root); the queue's own keys in the same file belong to the machinekit skill.
