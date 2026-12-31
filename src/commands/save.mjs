@@ -36,7 +36,7 @@ export async function save(values, m) {
   const manifest = path.join(dataRoot, 'manifest.json');
   const registry = await builtinRegistry();
   // m.ctx stands in for the programs the lists are read from (ctx.freshWhich), in tests, as it does for load.
-  const listCtx = { ...m.ctx, env: m.env, platform: m.platform, arch: m.arch, home: m.home, applicationRoot: APPLICATION_ROOT, cliProxyApiHome: cliProxyApiHome(saved, m.home, m.platform) };
+  const listCtx = { ...m.ctx, env: m.env, platform: m.platform, arch: m.arch, home: m.home, stateRoot: m.stateRoot, applicationRoot: APPLICATION_ROOT, cliProxyApiHome: cliProxyApiHome(saved, m.home, m.platform) };
   const checkPins = (profile) => {
     listCtx.ownedPackages = toolPackages(profile, registry, 'npm');
     const conflicts = pinConflicts(profile, listCtx.ownedPackages);

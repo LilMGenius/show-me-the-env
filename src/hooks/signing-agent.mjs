@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 
 const powershell = () => join(process.env.SystemRoot || 'C:/Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
 const quote = (text) => "'" + String(text).replaceAll("'", "''") + "'";
-const run = (file, args) => execFileSync(file, args, { encoding: 'utf8', windowsHide: true, timeout: 20_000 }).trim();
+const run = (file, args, env) => execFileSync(file, args, { encoding: 'utf8', windowsHide: true, timeout: 20_000, env }).trim();
 const ask = (script, timeout = 60_000) => new Promise((done, fail) => {
   const command = '$ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ' + script;
   execFile(powershell(), ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(command, 'utf16le').toString('base64')], { encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 8 << 20 },
@@ -18,14 +18,14 @@ const ask = (script, timeout = 60_000) => new Promise((done, fail) => {
 
 // The gpgconf beside the gpg git signs with, the home its agent serves and the programs that home needs; null when git signs nothing
 // with gpg here.
-export function signingHome() {
-  const git = (key) => { try { return run('git', ['config', '--global', '--get', key]); } catch { return ''; } };
+export function signingHome(env = process.env) {
+  const git = (key) => { try { return run('git', ['config', '--global', '--get', key], env); } catch { return ''; } };
   if (process.platform !== 'win32' || git('commit.gpgsign') !== 'true' || !['', 'openpgp'].includes(git('gpg.format'))) return null;
   const named = git('gpg.program');
   // Without a name git runs the gpg it ships, <git>/usr/bin beside <git>/mingw64/libexec/git-core.
-  const gpgconf = named ? join(dirname(named), 'gpgconf.exe') : join(run('git', ['--exec-path']), '../../../usr/bin/gpgconf.exe');
+  const gpgconf = named ? join(dirname(named), 'gpgconf.exe') : join(run('git', ['--exec-path'], env), '../../../usr/bin/gpgconf.exe');
   if (!existsSync(gpgconf)) return null;
-  const home = run(gpgconf, ['--list-dirs', 'homedir']);
+  const home = run(gpgconf, ['--list-dirs', 'homedir'], env);
   // Git's gpg names the folder as Git Bash does, with the drive letter as its first folder.
   let common = '';
   try { common = readFileSync(join(home.replace(/^\/([a-z])\//i, '$1:/'), 'common.conf'), 'utf8'); } catch { /* a home without one uses the plain keyring */ }

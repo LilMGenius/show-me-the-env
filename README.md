@@ -109,6 +109,7 @@ The times are one run, not a ranking. Tool installation, wider configuration and
 | `load` | Preview profile changes, then restore settings and install missing pinned tools after approval. |
 | `update` | Audit installed tools, then update them with `--apply`; see [the maintenance guide](docs/UPDATES.md). |
 | `lists` | Preview and add or remove an npm package, PATH folder or skill source the profile keeps, or start keeping a package list that save fills; see [profile lists](docs/LISTS.md). |
+| `secret` | Keep a password automation needs, typed once in a window and locked to this computer and account, and hand it to a program on standard input; see [the secrets guide](docs/SECRETS.md). |
 | `tags` | List the profile repository's commit tags, tag commits, or delete the tags beyond the kept number; see [profile tags](docs/TAGS.md). |
 | `ignored` | Keep or restore ignored notes and evidence; see [the ignored-file guide](docs/IGNORED.md). |
 | `ui` | Open one local screen in your browser with the differences between this machine and the profile, a save or a load behind one approval, tags, followed profiles, upkeep and machines, as [pictured above](references/readme-runs.md#window). |

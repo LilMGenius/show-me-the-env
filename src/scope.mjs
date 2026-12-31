@@ -34,11 +34,12 @@ const NEVER = {
   rollback: 'rollback copies under the state root belong to the machine that made them',
   desktopLaunchers: 'desktop launchers are for a person at a desktop',
   keepRunning: 'keepRunning tasks start programs at logon on a machine a person uses',
+  sealedSecrets: 'a person types each of these on the computer that keeps it, and a scoped machine keeps none',
   'skillLinks.tasks': 'the skill link tasks relink checkouts every hour, and a scoped machine keeps copies',
   retiredPlugins: 'retired-plugin removals clean up a machine an earlier agenv release changed',
 };
 // The names a scope could give each of them: a top-level key, a list key or a tool id.
-const NAMED = { secrets: 'secrets', held: 'held', signingKeys: 'signingKeys', 'signing-keys': 'signingKeys', ignored: 'ignored', ignoredSync: 'ignored', backups: 'backups', rollback: 'rollback', desktopLaunchers: 'desktopLaunchers', 'desktop-launchers': 'desktopLaunchers', keepRunning: 'keepRunning', 'skillLinks.tasks': 'skillLinks.tasks', retiredPlugins: 'retiredPlugins', 'retired-plugins': 'retiredPlugins' };
+const NAMED = { secrets: 'secrets', held: 'held', signingKeys: 'signingKeys', 'signing-keys': 'signingKeys', ignored: 'ignored', ignoredSync: 'ignored', backups: 'backups', rollback: 'rollback', desktopLaunchers: 'desktopLaunchers', 'desktop-launchers': 'desktopLaunchers', keepRunning: 'keepRunning', sealedSecrets: 'sealedSecrets', 'skillLinks.tasks': 'skillLinks.tasks', retiredPlugins: 'retiredPlugins', 'retired-plugins': 'retiredPlugins' };
 const KEYS = new Set(['$comment', 'tools', 'skills', 'files', 'lists']);
 // A skill set named npm:<package> is the skills/ folder of that npm package.
 export const NPM = 'npm:';

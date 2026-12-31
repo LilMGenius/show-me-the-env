@@ -20,6 +20,7 @@ const HELP = [
   "  save     Show what would be saved from this machine; --approve <digest> writes it",
   "  load     Show what this machine lacks from the profile; --approve <digest> applies it",
   "  update   Audit installed tools; --apply runs maintenance (--scope <name> selects one scope)",
+  "  secret   Keep a password automation needs, typed once in a window and locked to this computer and account: set, list, check, run, remove, unlock, install-unlock",
   "  lists    Add an item to, or remove one from, a list you keep in the profile manifest; --approve <digest> writes it",
   "  tags     List the profile repository's v<YY>.<MMDD>.<HHMMSS> commit tags; sync (run by its push), create and prune show a preview, --approve <digest> applies it",
   "  doctor   Report tools, orphaned installers, commit signing and pending saves; changes nothing",
@@ -69,6 +70,9 @@ const HELP = [
   "  --host, --id, --place, --role, --reach, --state, --register",
   "                        machine specs and register: the computer to read and the row to keep for it in your register of machines",
   "  --print               machine browser-skill: show the steps without running them",
+  "  --caller <program>, --what <whose password>, --why <reason>",
+  "                        secret set: what the password window tells the person, each required; --stdin takes the value from standard input instead",
+  "  --input-json <json>   secret run: the JSON the program reads, with the value where a string holds {secret}; without it the value alone",
   ...transferUsage.map(line => '  ' + line),
   "  --create              save: make the snapshot repository snapshotDefaults names when it is missing",
   "  --commit <rev>        tags create: the profile commit to tag (default: the profile's HEAD)",
@@ -103,19 +107,21 @@ export const COMMANDS = new Map(Object.entries({
   ui: () => import('../src/ui/command.mjs').then((m) => m.ui),
   desktop: () => import('../src/commands/desktop.mjs').then((m) => m.desktop),
   run: () => import('../src/commands/run.mjs').then((m) => m.runCommand),
+  secret: () => import('../src/commands/secret.mjs').then((m) => m.secret),
   machine: () => import('../src/commands/machine.mjs').then((m) => m.machineCommand),
   ignored: () => import('../src/commands/ignored.mjs').then((m) => m.ignoredCommand),
 }));
 // Commands that read their own words and flags, so main hands them over unparsed.
 export const OWN_WORDS = new Map(Object.entries({ hooks }));
-// Commands whose words after the command name are their own arguments (agenv run <worktree> -- <command>, agenv tags prune, agenv lists add <key> <item>).
-const TAKES_ARGUMENTS = new Set(['run', 'machine', 'tags', 'lists']);
+// Commands whose words after the command name are their own arguments (agenv run <worktree> -- <command>, agenv tags prune, agenv lists add <key> <item>, agenv secret run <name> -- <command>).
+const TAKES_ARGUMENTS = new Set(['run', 'machine', 'tags', 'lists', 'secret']);
 const RUN_OPTIONS = { host: { type: 'string' }, 'runner-root': { type: 'string' }, lanes: { type: 'string' }, commit: { type: 'string' }, holder: { type: 'string' }, install: { type: 'string', multiple: true }, 'no-install': { type: 'boolean' }, timeout: { type: 'string' }, wait: { type: 'string' }, 'system-temp': { type: 'boolean' }, show: { type: 'boolean' }, fleet: { type: 'string' }, routes: { type: 'boolean' } };
 const MACHINE_OPTIONS = { 'key-file': { type: 'string' }, 'also-allow': { type: 'string', multiple: true }, 'rule-name': { type: 'string' }, minutes: { type: 'string' }, once: { type: 'boolean' }, bind: { type: 'string' }, subnet: { type: 'string' }, port: { type: 'string' }, id: { type: 'string' }, place: { type: 'string' }, reach: { type: 'string' }, state: { type: 'string' }, register: { type: 'string' }, 'open-firewall': { type: 'boolean' }, print: { type: 'boolean' }, sha: { type: 'string' }, root: { type: 'string', multiple: true }, classes: { type: 'string' }, class: { type: 'string' }, restore: { type: 'boolean' }, 'settled-before': { type: 'string' }, counts: { type: 'string' }, out: { type: 'string' } };
 const OPTIONS = { 'data-root': { type: 'string' }, 'state-root': { type: 'string' }, approve: { type: 'string' }, jobs: { type: 'string' }, scope: { type: 'string' }, select: { type: 'string' }, role: { type: 'string' }, gaps: { type: 'boolean' }, readiness: { type: 'boolean' }, profile: { type: 'string' }, policy: { type: 'string' }, keep: { type: 'string' }, stop: { type: 'boolean' }, create: { type: 'boolean' }, adapter: { type: 'string' }, os: { type: 'string' }, operation: { type: 'string' }, kind: { type: 'string' }, receipt: { type: 'string', multiple: true }, summary: { type: 'string' }, revision: { type: 'string' }, send: { type: 'string' }, withdraw: { type: 'string' }, head: { type: 'string' }, 'no-open': { type: 'boolean' }, 'include-secrets': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' } };
 const LOAD_OPTIONS = { pick: { type: 'string', multiple: true }, defer: { type: 'string', multiple: true }, 'tool-archive': { type: 'string', multiple: true }, 'recover-login': { type: 'boolean' } };
 const SAVE_OPTIONS = { 'preserve-list': { type: 'string', multiple: true } };
 const ARCHIVE_OPTIONS = { archive: { type: 'string' }, file: { type: 'string' }, recipient: { type: 'string' }, lfs: { type: 'boolean' }, external: { type: 'string' } };
+const SECRET_OPTIONS = { stdin: { type: 'boolean' }, caller: { type: 'string' }, what: { type: 'string' }, why: { type: 'string' }, 'input-json': { type: 'string' } };
 
 // Commands that wait for Ctrl+C themselves to stop a server (ui, desktop) keep their own handling.
 const STOPS_ITSELF = new Set(['ui', 'desktop', 'update']);
@@ -183,7 +189,7 @@ export async function main(argv, env = process.env, { interrupts = false } = {})
   const ownWords = OWN_WORDS.get(argv[0]);
   if (ownWords) return ownWords(argv.slice(1), env);
   let parsed;
-  try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...LOAD_OPTIONS, ...SAVE_OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS, ...ARCHIVE_OPTIONS, apply: { type: 'boolean' }, 'stop-holders': { type: 'boolean' } }, allowPositionals: true, strict: true }); }
+  try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...LOAD_OPTIONS, ...SAVE_OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS, ...ARCHIVE_OPTIONS, ...SECRET_OPTIONS, apply: { type: 'boolean' }, 'stop-holders': { type: 'boolean' } }, allowPositionals: true, strict: true }); }
   catch (e) { return { exitCode: EXIT.invalidInput, text: e.message + '\n\n' + HELP }; }
   const { values, positionals } = parsed;
   // The version is the published package's, read only when asked so no other command depends on the file.
@@ -191,6 +197,7 @@ export async function main(argv, env = process.env, { interrupts = false } = {})
   if (values.help || positionals.length === 0) return { exitCode: values.help ? EXIT.ok : EXIT.invalidInput, text: HELP };
   const [name, ...rest] = positionals;
   if (Object.keys(ARCHIVE_OPTIONS).some(k => Object.hasOwn(values, k)) && (name !== 'ignored' || !values.archive)) return { exitCode: EXIT.invalidInput, text: 'Archive options require ignored --archive <id>.' };
+  if (Object.keys(SECRET_OPTIONS).some(k => Object.hasOwn(values, k)) && name !== 'secret') return { exitCode: EXIT.invalidInput, text: '--' + Object.keys(SECRET_OPTIONS).join(', --') + ' require secret' };
   if (values['recover-login'] && name !== 'load') return { exitCode: EXIT.invalidInput, text: '--recover-login requires load' };
   if ((values.pick || values.defer) && name !== 'load') return { exitCode: EXIT.invalidInput, text: '--pick and --defer require load' };
   if (values['preserve-list'] && name !== 'save') return { exitCode: EXIT.invalidInput, text: '--preserve-list requires save' };

@@ -2,7 +2,7 @@
 
 Every agenv feature is meant to be operable from the browser screen (`agenv ui`, and the same screen in `agenv desktop`) as well as from the CLI. This list is the gap: each command and flag `agenv --help` prints (`bin/agenv.mjs`), with the subcommands each command's own usage names, against the screen in [`ui/src/`](../ui/src/) and the routes in [`src/ui/server.mjs`](../src/ui/server.mjs). Yes means the screen does what the CLI does; partly means it does part of it, or the value is fixed when `agenv ui` starts and cannot be changed on the screen; no means only the CLI does it, even where the screen shows the command line that does. The [roadmap](./ROADMAP.md#work) carries the work that closes it.
 
-The screen is one page. Its first view is the ledger of what differs between this machine and the profile, in the direction chosen (Load from profile, which it opens on, or Save to profile), with the plan's one approval after the ledger's last line and the plan sheet beside it holding the digest and the plan's details. Five sections open from it with one click: This machine, Profile tags and runs, Following profiles, Upkeep and Machines. Of 107 rows, 17 are yes, 9 partly and 81 no (39 commands and subcommands, 68 flags).
+The screen is one page. Its first view is the ledger of what differs between this machine and the profile, in the direction chosen (Load from profile, which it opens on, or Save to profile), with the plan's one approval after the ledger's last line and the plan sheet beside it holding the digest and the plan's details. Five sections open from it with one click: This machine, Profile tags and runs, Following profiles, Upkeep and Machines. Of 119 rows, 17 are yes, 9 partly and 93 no (46 commands and subcommands, 73 flags).
 
 When a command or flag is added to the help or a screen or route is added, its row changes in the same commit.
 
@@ -18,6 +18,13 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `load --defer <item>` | Leaves the named changes, and what waits for them, for a later load | no | none |
 | `lists add` | Adds an item to `npmGlobals`, `pathEntries`, `skillPackages` or `codexPlugins.marketplace`, or starts keeping a list save fills, after a preview of the changed manifest lines and its digest | no | none |
 | `lists remove` | Takes an item out of one of those lists, or stops keeping a list save fills, after a preview and its digest | no | none |
+| `secret set` | Asks a person for a password in a window of its own, checks it where it can and keeps it in the account's store on this computer | no | none |
+| `secret list` | Prints the name and saved time of each secret kept here | no | none |
+| `secret check` | Says whether a kept secret opens here and, for the signing key, whether it signs | no | none |
+| `secret run` | Starts a command with a kept secret on its standard input | no | none |
+| `secret remove` | Deletes a kept secret after a preview and its digest | no | none |
+| `secret unlock` | Opens the commit signing key in gpg-agent | no | none |
+| `secret install-unlock` | Runs `secret unlock` at each sign-in | no | none |
 | `tags` (`tags list`) | Lists the profile repository's `v<YY>.<MMDD>.<HHMMSS>` tags with commit, date and place, the kept number and zone, what prune deletes, what the next sync tags, renames and deletes, and the old-shape tags | partly | Profile tags and runs (`GET /api/tags`) lists the tags, what prune deletes and what the next sync tags, renames and deletes; each tag's date and the old-shape tags are CLI only |
 | `tags sync` | Tags every commit the profile's HEAD reaches that no tag reaches yet and keeps the newest `snapshotTags.keep`, here and on `origin`, after a preview and its digest; the profile repository's push workflow runs it | no | none |
 | `tags create` | Tags a chosen profile commit with the second it was made (the next free second when another commit holds that name), after a preview and its digest | partly | Profile tags and runs previews and approves a tag for the profile's HEAD (`GET /api/tags/create/plan`, `POST /api/tags/create/apply`); another commit needs `--commit` in a terminal |
@@ -117,6 +124,11 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `--commit <rev>` (tags create) | tags create: the profile commit to tag | no | none |
 | `--include-secrets` | save and load: includes `secrets/` entries | partly | chosen when `agenv ui` starts and shown in the header |
 | `--preserve-list <key>` | Save adds discovered entries to the named list without dropping existing entries | no | none |
+| `--caller <program>` | secret set: the program the window says is asking | no | none |
+| `--what <whose password>` | secret set: whose password the window asks for | no | none |
+| `--why <reason>` | secret set: why the window says it is needed | no | none |
+| `--stdin` | secret set: takes the value from standard input instead of a window | no | none |
+| `--input-json <json>` | secret run: the JSON the program reads, with the value where a string holds `{secret}` | no | none |
 | `--recover-login` | Load binds sign-in checks and browser review to the approved plan | no | none |
 | `--tool-archive <tool>=<file>` | load: takes a tool's planned download from a file whose sha256 is the one agenv carries, and with `uv:<name>=` or `skills:<source>=` a uv tool's wheel or a skill package's folders, whose sha256 the plan binds | no | none |
 | `--json` | Prints one JSON object instead of text | yes | every `/api/` route answers JSON, and Plan details shows the engine's answer |

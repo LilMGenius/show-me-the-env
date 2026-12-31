@@ -23,9 +23,12 @@ const NEVER = [
   [/(^|[\\/])(id_(rsa|dsa|ecdsa|ed25519)|[^\\/]+\.(pem|key|p12|pfx|gpg|asc))$/i, 'a private key'],
   [/(^|[\\/])(secring|pubring|trustdb)\.[a-z]+$|(^|[\\/])private-keys-v1\.d([\\/]|$)/i, 'the GnuPG key store'],
 ];
+// The records src/secret/store.mjs writes under the state root. No declaration opens this one, since a copy is of use nowhere.
+const LOCKED_HERE = /(^|[\\/])show-me-the-env[\\/]secrets([\\/]|$)/i;
 const CREDENTIAL = /(^|[\\/])(\.?credentials(\.json)?|auth\.json|\.git-credentials|\.netrc|_netrc)$/i;
 
 export function neverSaved(live, repo = '', { keyMaterial = false, home } = {}) {
+  if (LOCKED_HERE.test(live)) return 'a secret locked to this computer and account, which no other computer opens; the profile keeps its name in sealedSecrets';
   const secret = repo.startsWith('secrets/');
   if ((secret && keyMaterial) || isGpgAgentConfig(live, repo, home)) return null;
   return NEVER.find(([re]) => re.test(live) || re.test(repo))?.[1] ??

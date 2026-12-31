@@ -141,6 +141,15 @@
         "maxLength": 512
       }
     },
+    "sealedSecrets": {
+      "$comment": "The names of the secrets kept on the computer that saved this profile (docs/SECRETS.md), never a value: a value is locked to one computer and account, so load asks a person to type each name another computer lacks.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,127}$"
+      }
+    },
     "ignoredSync": {
       "$comment": "The ignored files the hidden agenv-ignored-sync task collects and sends to the runners (docs/IGNORED.md). scripts/repair-ignored-sync-task.ps1 registers it, and agenv load names it under check.separate until it has."
     },

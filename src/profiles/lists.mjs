@@ -13,6 +13,7 @@ import { npmGlobalsList } from '../list-npm-globals.mjs';
 import { managerEntries, packageManagerLists } from '../list-package-managers.mjs';
 import { norm } from '../list-program.mjs';
 import { omoShimTaskList, separateTasks, skillTasksList } from '../list-repair-tasks.mjs';
+import { sealedSecretsList } from '../list-sealed-secrets.mjs';
 import { skillLinksList } from '../list-skill-links.mjs';
 import { skillPackagesList } from '../list-skill-packages.mjs';
 import { skillRepositoriesList } from '../list-skill-repositories.mjs';
@@ -48,6 +49,7 @@ export const LISTS = [
   vscodeExtensionsList,
   chatgptConnectorsList,
   chromeExtensionsList,
+  sealedSecretsList,
   keepRunningList,
   windowsSettingsList,
 ];

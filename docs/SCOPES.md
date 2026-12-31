@@ -58,7 +58,7 @@ On Windows, for any other route and for a tool the scope does not name, a scoped
 
 ## What a scope never restores
 
-Under a scope none of these is planned, whatever the profile holds, and a scope that names one exits 2 before anything is planned, naming each with its reason: any `secrets/` path, `held` records, `signingKeys`, the ignored store (`ignored/`, `ignoredSync`), `backups/`, rollback copies under the state root, desktop launchers, `keepRunning` tasks, `skillLinks.tasks` and retired-plugin removals. `--scope` with `--include-secrets` exits 2.
+Under a scope none of these is planned, whatever the profile holds, and a scope that names one exits 2 before anything is planned, naming each with its reason: any `secrets/` path, `held` records, `signingKeys`, the ignored store (`ignored/`, `ignoredSync`), `backups/`, rollback copies under the state root, desktop launchers, `keepRunning` tasks, `sealedSecrets`, `skillLinks.tasks` and retired-plugin removals. `--scope` with `--include-secrets` exits 2.
 
 ## Copies, not links
 

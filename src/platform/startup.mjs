@@ -117,7 +117,9 @@ export function definition(platform, { name, shim, user, restart = false }) {
     return { kind: "task-xml", text, bytes: Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]) }
   }
   if (platform === "linux") {
-    const text = ["[Unit]", "Description=" + name + ", registered by agenv", "", "[Service]", "Type=simple", "ExecStart=/bin/sh " + shim, "Restart=no", "", "[Install]", "WantedBy=default.target", ""].join("\n")
+    // The same three restarts a minute apart as the Windows task; without a start limit systemd would go on for good.
+    const limit = restart ? ["StartLimitIntervalSec=600", "StartLimitBurst=4"] : []
+    const text = ["[Unit]", "Description=" + name + ", registered by agenv", ...limit, "", "[Service]", "Type=simple", "ExecStart=/bin/sh " + shim, ...(restart ? ["Restart=on-failure", "RestartSec=60"] : ["Restart=no"]), "", "[Install]", "WantedBy=default.target", ""].join("\n")
     return { kind: "systemd-unit", text, bytes: Buffer.from(text) }
   }
   if (platform === "darwin") {
@@ -164,6 +166,17 @@ export function commands(platform, { name, file }, env = process.env) {
       query: ["systemctl", "--user", "cat", name + ".service"],
       unregister: ["/bin/sh", "-c", "systemctl --user disable " + name + ".service; rm -f " + unit + " && systemctl --user daemon-reload"],
       registered: ["/bin/sh", "-c", "if [ -e " + unit + " ]; then sed -n 's/^ExecStart=//p' " + unit + "; systemctl --user is-enabled " + name + ".service || true; fi"],
+    }
+  }
+  if (platform === "darwin") {
+    const plist = "\"$HOME/Library/LaunchAgents/" + name + ".plist\""
+    const target = "gui/$(id -u)"
+    return {
+      register: ["/bin/sh", "-c", "mkdir -p \"$HOME/Library/LaunchAgents\" && cp '" + file + "' " + plist + " && plutil -lint " + plist + " && { launchctl bootout " + target + "/" + name + " 2>/dev/null; launchctl bootstrap " + target + " " + plist + "; }"],
+      start: ["/bin/sh", "-c", "launchctl kickstart " + target + "/" + name],
+      stop: ["/bin/sh", "-c", "launchctl kill TERM " + target + "/" + name],
+      query: ["/bin/sh", "-c", "launchctl print " + target + "/" + name],
+      unregister: ["/bin/sh", "-c", "launchctl bootout " + target + "/" + name + "; rm -f " + plist],
     }
   }
   throw new Error("no service manager commands for " + platform)

@@ -38,7 +38,7 @@ export async function loadContext(whole, dataRoot, m) {
   // does not have it, and a second copy was planned beside it.
   const ctx = { ...m.ctx, env: await toolEnv(m), platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot, restartNeeded: new Set(), ...m.toolCtx };
   const cpaHome = cliProxyApiHome(whole, m.home, m.platform);
-  const listCtx = { ...ctx, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, registry, ownedPackages: toolPackages(whole, registry, 'npm') };
+  const listCtx = { ...ctx, stateRoot: m.stateRoot, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, registry, ownedPackages: toolPackages(whole, registry, 'npm') };
   return { registry, ctx, cpaHome, listCtx };
 }
 

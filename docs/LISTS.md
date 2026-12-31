@@ -6,7 +6,7 @@ A profile manifest's lists name what a load installs or sets one item at a time:
 
 | Lists | Written by | How an item joins or leaves |
 | --- | --- | --- |
-| Each `packageLists.<manager>`, `ghExtensions`, `vscodeExtensions`, `windowsSettings`, `skillLinks.repositories`, the plugin, MCP, connector and Chrome extension lists | `agenv save` | Save reads the list from the program or file that owns it and writes it whole, once the manifest names the list. |
+| Each `packageLists.<manager>`, `ghExtensions`, `vscodeExtensions`, `windowsSettings`, `skillLinks.repositories`, `sealedSecrets` (names only, [SECRETS.md](SECRETS.md#another-computer)), the plugin, MCP, connector and Chrome extension lists | `agenv save` | Save reads the list from the program or file that owns it and writes it whole, once the manifest names the list. |
 | `npmGlobals`, `pathEntries`, `skillPackages`, `codexPlugins.marketplace`, `keepSuperseded` | the person, through `agenv lists` | Save never adds to them. It re-pins an `npmGlobals` item to the version npm reports and drops one npm no longer lists; the others it leaves as written. |
 
 ## agenv lists

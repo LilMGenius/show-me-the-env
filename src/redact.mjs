@@ -43,6 +43,12 @@ export function looksSecret(text) {
   return SECRET_SHAPES.some(([, shape]) => text.search(shape) !== -1);
 }
 
+// What a program printed after it was given a secret, with that secret taken out as it is and as JSON, a URL or base64 spell it.
+export function redactValue(text, value) {
+  const spellings = [value, JSON.stringify(value).slice(1, -1), encodeURIComponent(value), Buffer.from(value).toString('base64')];
+  return [...new Set(spellings)].filter(Boolean).sort((a, b) => b.length - a.length).reduce((out, s) => out.replaceAll(s, '[redacted:secret]'), text);
+}
+
 export function redact(value, home) {
   const walk = (v) => {
     if (typeof v === 'string') return redactString(v);
