@@ -53,7 +53,7 @@ function world(t, platform, { answers = [], which } = {}) {
     const text = o.args.includes('-EncodedCommand') ? Buffer.from(o.args.at(-1), 'base64').toString('utf16le') : '';
     if (text.includes('Windows.Forms')) return JSON.parse(Buffer.from(o.input, 'base64').toString('utf8'));
     if (/osascript$/.test(o.executable)) return { text: o.args.at(-4) };
-    return /zenity$/.test(o.executable) ? { text: o.args.at(-1) } : null;
+    return /zenity$/.test(o.executable) ? { text: o.args.find((arg) => arg.startsWith('--text=')).slice('--text='.length) } : null;
   };
   const exec = async (o) => {
     calls.push(o);
