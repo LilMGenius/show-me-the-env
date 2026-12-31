@@ -1357,15 +1357,16 @@ Windows decides where Desktop, Documents, Pictures, Music, Videos and Downloads 
 
 | What Windows and the old path show | What agenv does |
 | --- | --- |
-| The path is a regular directory and Windows still uses it, or it already links to the Windows folder | No change |
+| Windows still uses the regular directory at the old path | No change. If agenv has managed a junction there, report that Windows now names the old path. |
+| The old path already links to the Windows folder | Set any missing Hidden or System attributes on the link. If it has both, no change. |
 | Windows uses an existing local folder and the old path is absent | Create a junction at the old path |
 | Windows uses an existing local folder and the old path is empty | Replace the empty directory with a junction. A plain `desktop.ini` and the hidden system compatibility links `My Music`, `My Pictures` and `My Videos` under Documents count as shell metadata. If present, the metadata stays in a named sibling folder. |
 | The old path has other entries, has a different link, or is itself a link where Windows still expects the old path | Keep it and report the entries or link target |
 | The Windows location is missing, remote, unreadable or would point the old path back into itself | Keep the old path and report the reason |
 
-The check reads directory entries, Windows attributes and link targets. File contents stay unopened, including online-only OneDrive files. The replacement rechecks what the preview found and removes the old directory only with a nonrecursive operation. If a file arrives before removal, Windows refuses to remove the directory.
+New junctions get the Hidden and System attributes, like Windows compatibility links. The attributes belong to the junction and the target keeps its own attributes. The check reads directory entries, Windows attributes and link targets. File contents stay unopened, including online-only OneDrive files. The replacement rechecks what the preview found and removes the old directory only with a nonrecursive operation. If a file arrives before removal, Windows refuses to remove the directory.
 
-The existing [`agenv-skill-links` pass](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SKILL-LINKS.md#the-pass-on-this-machine) also checks these paths at logon and hourly. This catches a backup enabled after the first load. It creates junctions for missing or empty paths and reports the rest through the task's log. Run `node scripts/link-skills.mjs --known-folders` for a read-only preview of these folders alone.
+The existing [`agenv-skill-links` pass](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/SKILL-LINKS.md#the-pass-on-this-machine) also checks these paths at logon and hourly. This catches a backup enabled after the first load. When a junction agenv recorded creating has disappeared and Windows still points elsewhere, the pass recreates it and writes a line to the task log. If Windows names the old path again, the pass reports that state for a recorded junction and makes no link, even if the path is absent. The record is per account and starts when this version creates a junction. Run `node scripts/link-skills.mjs --known-folders` for a read-only preview of these folders alone.
 
 On Windows, agenv saves and restores the PowerShell profile under the Documents folder Windows reports. New profiles use `{DOCUMENTS}` for that file and older profiles keep working with their saved `{HOME}/Documents` entry. Restore still limits profile writes to the managed home. An offline transfer restored to the home uses the Windows Desktop for recorded Desktop paths.
 

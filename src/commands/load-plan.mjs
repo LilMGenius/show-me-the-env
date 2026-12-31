@@ -137,6 +137,7 @@ export function targetOf(action, m) {
   const at = i.own ? ' at ' + i.own.replaceAll('{HOME}', m.home) : '';
   if (action.adapterId === 'desktop-launchers') return describeLauncher(i, { home: m.home, applicationRoot: APPLICATION_ROOT });
   if (action.adapterId === 'skill-copies') return describeSkill(i);
-  if (action.adapterId === 'known-folders') return 'known-folders ' + i.folder + (i.target ? ' → ' + i.target.replace('{HOME}', m.home) : '');
+  if (action.adapterId === 'known-folders') return 'known-folders ' + i.folder + (i.target ? ' → ' + i.target.replace('{HOME}', m.home) : '')
+    + (i.change === 'attributes' ? ' (hide existing link)' : i.change === 'recreate' ? ' (recreate missing link)' : '');
   return i.repo ?? i.plugin ?? (i.list ? i.list + (i.item ? ' ' + i.item : '') + at : action.adapterId + (i.version ? ' ' + i.version : '') + at);
 }

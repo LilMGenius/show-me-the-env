@@ -307,7 +307,7 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
       observed[key] = { digest: digest(row) };
     }
     desired.push({ id: key, adapterId: 'known-folders', operation: 'configure',
-      inputs: { folder: row.folder, ...(row.target ? { target: row.target, change: row.oldId ? 'replace-empty' : 'create' } : {}) },
+      inputs: { folder: row.folder, ...(row.target ? { target: row.target, change: row.linkId ? 'attributes' : row.oldId ? 'replace-empty' : row.recreated ? 'recreate' : 'create' } : {}) },
       writes: [key], permissions: ['write-home'],
       ...(row.reason ? { block: { status: 'conflict', code: 'known-folder-kept', reason: (row.legacy + ': ' + row.reason).slice(0, 1024) } } : {}) });
   }
