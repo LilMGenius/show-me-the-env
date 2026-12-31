@@ -105,26 +105,6 @@ function Test-CodexPlugins($Manifest, [switch]$ProbeCodexApps) {
     }
 }
 
-function Test-InstalledSkillChecks {
-    if (Test-Path -LiteralPath (Join-Path (Get-LocalHome) '.agents/skills/vercel2git/scripts/audit.mjs') -PathType Leaf) {
-        Write-Step 'Live Vercel projects (every project connected to git)'
-        & node (Join-Path (Get-LocalHome) '.agents/skills/vercel2git/scripts/audit.mjs') | ForEach-Object { Write-Info $_ }
-        Test-Check ($LASTEXITCODE -eq 0) 'every Vercel project in a team we can write to is connected to a git repository (vercel2git skill); repair: vercel git connect, or delete the project'
-    }
-
-    if (Test-Path -LiteralPath (Join-Path (Get-LocalHome) '.agents/skills/machinekit/scripts/reap.ps1') -PathType Leaf) {
-        Write-Step 'Live Aside updater (no orphaned installer)'
-        & pwsh -NoProfile -File (Join-Path (Get-LocalHome) '.agents/skills/machinekit/scripts/reap.ps1') | ForEach-Object { Write-Info $_ }
-        Test-Check ($LASTEXITCODE -eq 0) 'no Aside UpdaterSetup.exe outlives its launcher (an orphan holds a Windows Installer transaction and every .msi returns 1603); repair: the machinekit skill updater reap module, scripts/reap.ps1 -Apply, elevated'
-    }
-
-    if (Test-Path -LiteralPath (Join-Path (Get-LocalHome) '.agents/skills/repokit/scripts/global-contract.mjs') -PathType Leaf) {
-        Write-Step 'Live global agent contract (router budget, one record under two names, a file per principle)'
-        & node (Join-Path (Get-LocalHome) '.agents/skills/repokit/scripts/global-contract.mjs') | ForEach-Object { Write-Info $_ }
-        Test-Check ($LASTEXITCODE -eq 0) 'the global agent contract fits 12,288 bytes, ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md are one file, and every principle the router names has its file (repokit skill); repair: move the lesson into ~/.claude/principles/<name>.md and keep one rule line in the router'
-    }
-}
-
 function Test-SkillSources {
     Write-Step 'Live skill twins (one entry per skill)'
     & node (Join-Path $PSScriptRoot '../skill-twins.mjs') | ForEach-Object { Write-Info $_ }

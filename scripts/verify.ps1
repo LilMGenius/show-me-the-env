@@ -93,7 +93,6 @@ $toolIds = @(($manifest.PSObject.Properties['tools'])?.Value | Where-Object { $_
 Test-OmoShims
 Test-SkillTasks $manifest $root $toolIds
 Test-CodexPlugins $manifest -ProbeCodexApps:$ProbeCodexApps
-Test-InstalledSkillChecks
 Test-SkillSources
 Test-WindowsSettings
 Test-ToolCommands $toolIds

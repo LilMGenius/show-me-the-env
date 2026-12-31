@@ -98,6 +98,12 @@ On Windows, a regular file bundle restored with `--out` set to the user home map
 
 The command never replaces or removes existing files. If a copy is interrupted, use a new folder for another pack. For a partial restore, run the preview again. If a file conflicts, keep it and choose another destination. Restore copies ordinary file contents and empty folders. It does not install applications or reproduce permissions.
 
+### Find a session by its ID
+
+Look in the bundle copy, so the check proves what the receiver will hold. A Codex rollout lies under `sessions/<year>/<month>/<day>/` or `archived_sessions/`, its file name ends in the thread ID, and its first line is a `session_meta` row whose `payload.id` is that ID. A name ending in `.jsonl.zst` is the same file under Zstandard. A Claude Code transcript lies under `projects/<folder>/` and is named `<session ID>.jsonl`, with the same ID in the `sessionId` of its rows.
+
+Read the first and last complete line of each ID. The first proves whose record it is, and the timestamp of the last shows whether the newest turn is there. An ID with no file, a first line with another ID or a last line cut short is reported by its ID, never by its content.
+
 ## Remove verified duplicate payloads
 
 After restoring a regular file bundle, close applications that can write its files or the restored files. Run `agenv machine transfer retire <folder> --out <destination>` to review removal of the duplicate payload, then repeat with the retirement digest. Every recorded destination must still match. Before removing each listed file from the bundle, the command checks both copies again. It keeps the inventory, directories and unlisted files. If interrupted, preview again for the remaining duplicates. Once retirement starts, use the same retirement command to check the destination, since `verify` expects a complete payload. Session bundles stay available for destination app verification.
