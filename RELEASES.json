@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.148.1",
+      "tag": "v0.148.1",
+      "at": "2026-12-31T23:48:57+09:00",
+      "through": "20bbc76a2dcd3214678fe6d4a7ad47eb9ae5e808",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "a program could reach every machine without its purpose",
+          "breaking": false,
+          "sha": "20bbc76a2dcd3214678fe6d4a7ad47eb9ae5e808"
+        }
+      ]
+    },
+    {
       "version": "0.148.0",
       "tag": "v0.148.0",
       "at": "2026-12-31T22:11:01+09:00",

@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.148.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "a program could reach every machine without its purpose",
+          "breaking": false,
+          "bullets": [
+            "The save preview now says what each new program does and why this machine has it, and asks about one whose purpose cannot be found"
+          ]
+        }
+      ]
+    },
     "0.148.0": {
       "commits": [
         {
