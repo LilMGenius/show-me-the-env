@@ -45,6 +45,10 @@ A machine that runs agent sessions unattended must not be restarted by Windows U
 
 An unattended host also needs restart protection outside Windows Update: check the app store's update/relaunch behavior, power and sleep policy (including on battery), and vendor updaters or scheduled maintenance. Keep security updates enabled; schedule disruptive work for a window with no active sessions, and verify that the declared services and clients recover after an approved restart. Live verification of the Windows Update key does not certify these other controls.
 
+## Retired quota guard task
+
+The Claude quota guard is no longer a product task: its script, its scheduled task and its alerts moved to the machinekit skill, which registers `machinekit-quota-guard` with its own repair script. `scripts/retire-quota-guard-task.ps1` removes the `agenv-quota-guard` task and the guard copy this product installed (`tasks.retiredQuotaGuard` names both); run it by hand on a machine that still has that task (agenv load does not yet), and `verify.ps1 -Mode Live -HostChecks` fails while that task or copy remains. It leaves the guard's state folder, its log and `launchers/cli-proxy-api-quota.cmd`, which the new task reads.
+
 ## Memory pressure during shared work
 
 Before scheduling hourly maintenance, compare the same long-lived process across two samples: executable version, PID, start time, private bytes, working set and connections, alongside host available memory. Record the runner VM's startup requirement separately. Trimming working sets can temporarily free RAM for a runner, but does not release private allocations. An increase over one interval alone does not establish a leak.
