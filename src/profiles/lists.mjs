@@ -21,6 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { digest } from '../canonical.mjs';
 import { runArgv, runSteps } from '../lifecycle.mjs';
 import { createKeepRunningList } from '../list-keep-running.mjs';
+import { createSkillRepositoriesList } from '../list-skill-repositories.mjs';
 import { createWindowsSettingsList } from '../list-windows-settings.mjs';
 import { isOwnHome } from '../platform/own-user.mjs';
 import { expandTokens, run } from '../runtime.mjs';
@@ -51,7 +52,7 @@ export const COVERAGE = Object.freeze({
   chromeExtensions: { save: handled('lists: the named Chrome profile'), load: handled('lists: each missing extension is planned for a person to install from its store page') },
   skillPackages: { save: excluded('a source joins on purpose; the skills lock also lists sources added by hand, which skillInstall.note says are not restored'), load: handled('lists: the skills CLI with skillInstall.args') },
   skillInstall: { save: excluded('settings of skillPackages, written by a person'), load: handled('lists: read by the skillPackages handler') },
-  skillLinks: { save: excluded('the roots, owners and exclusions a person declares for discovery, or the checkouts a legacy profile names on purpose'), load: handled('lists: junctions and Windows skill task reconciliation') },
+  skillLinks: { save: handled('lists: skillLinks.repositories, the repositories discovery links here (src/list-skill-repositories.mjs); its roots, owners, exclusions and legacy sources are a person\'s'), load: handled('lists: a clone of each recorded repository with no checkout here, junctions and Windows skill task reconciliation') },
   ghExtensions: { save: handled('lists: gh extension list'), load: handled('lists: gh extension install') },
   packageLists: { save: handled('lists: one reader per package manager'), load: handled('lists: one installer per package manager') },
   vscodeExtensions: { save: handled('lists: code --list-extensions'), load: handled('lists: code --install-extension') },
@@ -856,6 +857,7 @@ export const LISTS = [
     ...skillsCli,
     apply: addSkillPackage,
   },
+  createSkillRepositoriesList({ item, discovered, linkSkills }),
   {
     key: 'skillLinks',
     // Each source's skills junctioned into the agent skill roots by the same script the hidden
@@ -983,14 +985,16 @@ function skillArgv(profile, source) {
 }
 
 // One discovery per profile, home and PATH for a minute, so a plan, its reads and its applies link
-// what one discovery found and ask GitHub once.
+// what one discovery found and ask GitHub once. again, the environment to run in, discovers anew after a
+// clone, and what GitHub said of the other repositories in this load still holds.
 const discoveries = new Map();
-function discovered(p, ctx) {
-  const env = ctx.env ?? process.env;
+function discovered(p, ctx, again) {
+  const env = again ?? ctx.env ?? process.env;
+  if (again) discoveries.clear();
   const key = digest({ skillLinks: p.skillLinks ?? null, home: ctx.home, path: env[pathKey(env)] ?? '' });
   const had = discoveries.get(key);
   if (had && Date.now() - had.at < 60_000) return had.result;
-  const result = discoverSync({ skillLinks: p.skillLinks, home: ctx.home, env });
+  const result = discoverSync({ skillLinks: p.skillLinks, home: ctx.home, env, known: (ctx.githubStates ??= new Map()) });
   discoveries.set(key, { at: Date.now(), result });
   return result;
 }

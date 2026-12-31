@@ -1,12 +1,12 @@
 # Profile lists
 
-A profile manifest's lists name what a load installs or sets one item at a time: npm and uv packages, PATH folders, skill sources, plugins, extensions. [`src/profiles/lists.mjs`](../src/profiles/lists.mjs) holds one reader and one installer per list, and its `COVERAGE` says for every top-level section what save and load do with it. This page owns who writes each list, the `agenv lists` command, how each package list spells its items, the Windows settings, and how load adds a Codex plugin from a marketplace; the [contract](CONTRACT.md#snapshot-boundary) points here.
+A profile manifest's lists name what a load installs or sets one item at a time: npm and uv packages, PATH folders, skill sources, plugins, extensions. [`src/profiles/lists.mjs`](../src/profiles/lists.mjs) holds one reader and one installer per list, and its `COVERAGE` says for every top-level section what save and load do with it. This page owns who writes each list, the `agenv lists` command, how each package list spells its items, the Windows settings, the repositories skills come from, and how load adds a Codex plugin from a marketplace; the [contract](CONTRACT.md#snapshot-boundary) points here.
 
 ## Who writes a list
 
 | Lists | Written by | How an item joins or leaves |
 | --- | --- | --- |
-| Each `packageLists.<manager>`, `ghExtensions`, `vscodeExtensions`, `windowsSettings`, the plugin, MCP, connector and Chrome extension lists | `agenv save` | Save reads the list from the program or file that owns it and writes it whole, once the manifest names the list. |
+| Each `packageLists.<manager>`, `ghExtensions`, `vscodeExtensions`, `windowsSettings`, `skillLinks.repositories`, the plugin, MCP, connector and Chrome extension lists | `agenv save` | Save reads the list from the program or file that owns it and writes it whole, once the manifest names the list. |
 | `npmGlobals`, `pathEntries`, `skillPackages`, `codexPlugins.marketplace` | the person, through `agenv lists` | Save never adds to them. It re-pins an `npmGlobals` item to the version npm reports and drops one npm no longer lists; the other three it leaves as written. |
 
 ## agenv lists
@@ -66,6 +66,22 @@ On macOS and Linux the list does nothing and a save keeps it as written. Develop
 - What `wsl.exe` exits with when it needs a restart, so the version WSL reports afterwards decides whether the step worked. Whether `wsl --update` stops running distributions is also unconfirmed. Save work in them first.
 - How BitLocker reacts to the boot change, which is why load makes it only when BitLocker reads as off.
 - The winget settings location, `%LOCALAPPDATA%\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\settings.json`, is the one found on that machine and was not checked against winget's documentation.
+
+## Skill repositories
+
+`skillLinks.repositories` records, as `<owner>/<name>`, the GitHub repositories whose skills [discovery](SKILL-LINKS.md#sources) links on the machine a save runs on. Start it with `agenv lists add skillLinks.repositories`, which takes no item, and approve the preview. Every later save fills it from this machine. Until the profile names the list, a save changes nothing. When machines that share a profile link different repositories, `agenv save --preserve-list skillLinks.repositories` keeps the names already there.
+
+Save leaves the list as it was, with `list skillLinks.repositories left as it is: <reason>`, when discovery could not decide what this machine links. That is a repository GitHub would not describe, a root that cannot be read, no root on this machine, several checkouts of one repository with none chosen, or a missing git.
+
+Load plans one change for each recorded repository with no checkout under any root on this machine, whatever that checkout's folder is called. A deployment that serves the repository counts as one. The change clones `https://github.com/<owner>/<name>.git` with `git clone` into `<root>/<name>` and links the repository's skills in the same load. The root is the first of `skillLinks.discover.roots` that is on this machine, or the first this machine can make when none is. The list line names it. `--pick "skillLinks.repositories <owner>/<name>"` and `--defer` work per repository, and a scoped load clones only a repository its scope names under `lists`.
+
+- A folder that is already at `<root>/<name>` is never overwritten or moved. The change is blocked and names the folder.
+- A repository this machine's GitHub sign-in cannot reach is a step for a person. It names the repository, `gh auth login` and `gh auth setup-git`. GitHub gives the same answer for a repository that was renamed or deleted. Git opens no prompt or sign-in window for any of this.
+- Any other failed read, such as no connection, is reported with git's own message.
+- A repository `skillLinks.exclude` names, or whose owner `discover.owners` lacks, is left out, and the list line says so.
+- A clone whose skills discovery does not link, such as an archived repository, stays and the result says why.
+
+[`test/skill-repositories.test.mjs`](../test/skill-repositories.test.mjs) checks these rules with real git against repositories in a temporary folder. No load has cloned from GitHub onto another machine yet.
 
 ## Chrome extensions
 

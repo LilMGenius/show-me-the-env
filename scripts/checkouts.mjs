@@ -6,7 +6,7 @@
 //
 // Node builtins only: the hidden tasks run installed copies of their scripts with this file beside them.
 import { spawnSync } from 'node:child_process';
-import { lstatSync, readdirSync } from 'node:fs';
+import { accessSync, constants, lstatSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 const lower = (s) => String(s).toLowerCase();
@@ -50,6 +50,18 @@ export function checkoutOf(name, { skillLinks, home, env = process.env }) {
   const chosen = serving(found, name, prefer);
   if (!chosen) throw new Error(name + ' has ' + found.length + ' checkouts under ' + found[0].root + ' (' + found.map((c) => c.folder).join(', ') + '); name the one that serves it in skillLinks.discover.prefer');
   return path.join(chosen.root, chosen.folder);
+}
+
+// The root a new checkout goes into: the first that is here, else the first this machine can make, or null. A root written for
+// another system (a drive letter read on Linux, /srv read on Windows) would resolve to a folder nobody named and is passed over.
+export function cloneRoot(roots, home) {
+  const own = roots.map((r) => String(r).replaceAll('{HOME}', home)).filter((r) => (path.sep === '/' ? /^\// : /^(?:[A-Za-z]:[\\/]|[\\/]{2})/).test(r)).map((r) => path.resolve(r));
+  const makeable = (dir) => {
+    let at = path.dirname(dir);
+    while (!here(at)) { if (at === path.dirname(at)) return false; at = path.dirname(at); }
+    try { accessSync(at, constants.W_OK); return true; } catch { return false; }
+  };
+  return own.find(here) ?? own.find(makeable) ?? null;
 }
 
 // text with each {CHECKOUT:<repository>} replaced by what checkout(<repository>) answers.

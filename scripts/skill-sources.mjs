@@ -122,8 +122,16 @@ function deployments(roots) {
   });
 }
 
+const exclusion = (skillLinks, owner, name) => Object.entries(skillLinks.exclude ?? {}).find(([k]) => lower(k) === lower(name) || lower(k) === lower(owner + '/' + name));
+
+// The repositories skillLinks.repositories records that discovery would link here: one of another owner or one exclude names is not.
+export const recorded = (skillLinks) => (skillLinks.repositories ?? []).filter((r) => {
+  const [owner, name] = r.split('/');
+  return (skillLinks.discover?.owners ?? []).some((o) => lower(o) === lower(owner)) && !exclusion(skillLinks, owner, name);
+});
+
 // The local half of discovery: the candidate checkout of each repository under the roots, what was skipped or excluded on the way,
-// and the alerts that need no GitHub read. It never calls GitHub, so a scope resolves from it on a machine image with no GitHub access.
+// the recorded repositories with no checkout or deployment here (missing), and the alerts that need no GitHub read. It never calls GitHub, so a scope resolves from it on a machine image with no GitHub access.
 export function scan({ skillLinks = {}, home, env = process.env, publishing = false }) {
   const d = skillLinks.discover ?? {};
   const deployRoots = localRunnerRoots(skillLinks.runners);
@@ -136,8 +144,10 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
   const excluded = [];
   if (skillLinks.sources !== undefined) alerts.push({ kind: 'sources', message: 'skillLinks names both discover and sources; discovery decides and sources is ignored, so remove sources' });
   for (const [name, reason] of exclude) if (typeof reason !== 'string' || !reason.trim()) alerts.push({ kind: 'exclude-reason', repository: name, message: 'skillLinks.exclude names ' + name + ' without a reason; write why its skills stay off' });
-  const excludedAs = (owner, name) => exclude.find(([k]) => lower(k) === lower(name) || lower(k) === lower(owner + '/' + name));
+
   const groups = new Map();
+  // Every repository this machine holds a checkout or a deployment of, linked or not.
+  const held = new Set();
   const shipping = (checkout) => {
     const problems = [];
     const found = skillFolders(checkout, (message) => problems.push(message)).map((dir) => ({ dir, skills: findSkills(dir) })).filter((f) => f.skills.length);
@@ -151,7 +161,7 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
     let entries;
     try { entries = readdirSync(root, { withFileTypes: true }); } catch (e) {
       if (e.code === 'ENOENT' && roots.some(here)) skipped.push({ checkout: root, cause: CAUSES.root });
-      else alerts.push({ kind: 'root', message: 'the discover root ' + root + ' cannot be read (' + (e.code ?? e.message) + '), so nothing under it is linked' });
+      else alerts.push({ kind: 'root', code: e.code, message: 'the discover root ' + root + ' cannot be read (' + (e.code ?? e.message) + '), so nothing under it is linked' });
       continue;
     }
     for (const e of entries.filter((x) => x.isDirectory()).sort(byName)) {
@@ -160,6 +170,7 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
       if (!here(path.join(checkout, '.git'))) continue;
       if (lower(e.name).endsWith('.local')) { skipped.push({ checkout, cause: CAUSES.local }); continue; }
       const repo = gitHubRepo(originOf(checkout, env));
+      if (repo) held.add(lower(repo.owner + '/' + repo.name));
       if (!repo || !owners.has(lower(repo.owner))) { skipped.push({ checkout, cause: CAUSES.owner, ...(repo ? { repository: repo.owner + '/' + repo.name } : {}) }); continue; }
       const repository = repo.owner + '/' + repo.name;
       origins.set(lower(e.name), repo);
@@ -195,12 +206,13 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
       continue;
     }
     const repository = repo.owner + '/' + repo.name, key = lower(repository);
+    held.add(key);
     if (groups.has(key)) { skipped.push({ checkout: dir, cause: CAUSES.other, repository }); continue; }
     groups.set(key, { ...repo, repository, checkouts: [{ checkout: dir, editable: dir, folder: name, ...ships, ...(recorded ? {} : { origin: 'https://github.com/' + repository + '.git' }) }] });
   }
   const candidates = [];
   for (const g of groups.values()) {
-    const named = excludedAs(g.owner, g.name);
+    const named = exclusion(skillLinks, g.owner, g.name);
     if (named) { excluded.push({ repository: g.repository, checkouts: g.checkouts.map((c) => c.checkout), reason: typeof named[1] === 'string' ? named[1] : '' }); continue; }
     const chosen = serving(g.checkouts, g.name, d.prefer);
     if (!chosen) {
@@ -212,7 +224,9 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
     const siblings = [...new Set(g.checkouts.flatMap((c) => [c.editable, c.checkout]))].filter((dir) => dir !== chosen.checkout);
     candidates.push({ repository: g.repository, owner: g.owner, name: g.name, checkout: chosen.checkout, siblings, sources: chosen.sources, skills: chosen.skills, problems: chosen.problems, ...(chosen.origin ? { origin: chosen.origin } : {}) });
   }
-  return { roots, candidates, excluded, skipped, alerts };
+  // A root that is there and cannot be read may hold any of them, so none is called missing.
+  const missing = alerts.some((a) => a.kind === 'root' && a.code !== 'ENOENT') ? [] : recorded(skillLinks).filter((r) => !held.has(lower(r)));
+  return { roots, candidates, excluded, skipped, alerts, missing };
 }
 
 // gh as a terminal finds it: a batch file on Windows (a shim) runs through cmd.exe, anything else is started directly.
@@ -285,7 +299,7 @@ function listed({ skillLinks, home }) {
     else if (!skills.length) alerts.push({ kind: 'missing', message: 'no skill under ' + source + ', which skillLinks.sources lists' });
     else linked.push({ repository: null, checkout: path.dirname(source), sources: [source], skills });
   }
-  return withCollisions({ mode: 'sources', roots: [], linked, excluded: [], skipped: [], alerts });
+  return withCollisions({ mode: 'sources', roots: [], linked, excluded: [], skipped: [], alerts, missing: [] });
 }
 
 function finish(scanned, states) {
@@ -304,17 +318,22 @@ function finish(scanned, states) {
     }
   });
   skipped.sort((a, b) => (a.checkout < b.checkout ? -1 : a.checkout > b.checkout ? 1 : 0));
-  return withCollisions({ mode: 'discover', roots: scanned.roots, linked, excluded: scanned.excluded, skipped, alerts });
+  return withCollisions({ mode: 'discover', roots: scanned.roots, linked, excluded: scanned.excluded, skipped, alerts, missing: scanned.missing });
 }
 
 // The sources of a profile's skillLinks: { mode, roots, linked: [{ repository, checkout, sources, skills, count }], excluded, skipped,
-// alerts, collisions }: one entry per repository, its sources the skill folders it ships from. linked is what every caller links;
-// collisions are the names none of them links.
-export function discoverSync({ skillLinks = {}, home, env = process.env }) {
+// alerts, collisions, missing }: one entry per repository, its sources the skill folders it ships from. linked is what every caller
+// links; collisions are the names none of them links; missing is scan's. known keeps what GitHub said per repository, for a caller
+// that discovers again.
+export function discoverSync({ skillLinks = {}, home, env = process.env, known = new Map() }) {
   if (!skillLinks.discover) return listed({ skillLinks, home });
   const scanned = scan({ skillLinks, home, env });
   const cmd = scanned.candidates.length ? ghCommand(env) : null;
-  return finish(scanned, scanned.candidates.map((c) => readSync(cmd, c, env)));
+  return finish(scanned, scanned.candidates.map((c) => {
+    const state = known.get(lower(c.repository)) ?? readSync(cmd, c, env);
+    if (!state.error) known.set(lower(c.repository), state);
+    return state;
+  }));
 }
 
 // The same, with the GitHub reads made at once.

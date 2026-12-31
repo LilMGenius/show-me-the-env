@@ -148,7 +148,7 @@
       }
     },
     "skillLinks": {
-      "$comment": "Where the skill link pass finds the checkouts whose skills it junctions into the agent skill folders (docs/SKILL-LINKS.md). discover names the folders searched, the GitHub owners whose repositories count and, for a repository with several checkouts, the folder that serves it (scripts/skill-sources.mjs); sources is the hand-written list of skill folders a profile kept before discover, read as before, and a profile names one or the other. The roots are those of every machine the profile reaches, in order of preference, and {CHECKOUT:<repository>} in alarms, a keepRunning command or a git.config value is this machine's checkout found under them. exclude maps a repository name to why its skills stay off, and an empty reason is reported as an alert; runners is what the runner task reads; alarms is the folder the hourly tasks list their failures in, for a board that already watches it.",
+      "$comment": "Where the skill link pass finds the checkouts whose skills it junctions into the agent skill folders (docs/SKILL-LINKS.md). discover names the folders searched, the GitHub owners whose repositories count and, for a repository with several checkouts, the folder that serves it (scripts/skill-sources.mjs); sources is the hand-written list of skill folders a profile kept before discover, read as before, and a profile names one or the other. The roots are those of every machine the profile reaches, in order of preference, and {CHECKOUT:<repository>} in alarms, a keepRunning command or a git.config value is this machine's checkout found under them. exclude maps a repository name to why its skills stay off, and an empty reason is reported as an alert; repositories is what agenv save records of the repositories discovery links, as owner/name, and agenv load clones where there is no checkout (docs/LISTS.md, Skill repositories); runners is what the runner task reads; alarms is the folder the hourly tasks list their failures in, for a board that already watches it.",
       "type": "object",
       "additionalProperties": true,
       "not": {
@@ -202,6 +202,14 @@
                 "maxLength": 255
               }
             }
+          }
+        },
+        "repositories": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$"
           }
         },
         "sources": {

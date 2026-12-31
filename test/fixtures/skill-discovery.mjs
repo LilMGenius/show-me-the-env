@@ -64,6 +64,17 @@ export function addPlugin(dir, { at, skills = [], skillsField, market = 'codex',
   return skillsDir;
 }
 
+// Puts repositories on an invented GitHub for a world: a bare repository per name holding the skills given, which git reaches at
+// the repository's github.com address through the one global git setting w.env names. at stands in for that address's host.
+export function hub(w, repos, at = path.join(w.root, 'hub').replaceAll('\\', '/') + '/') {
+  for (const [name, options] of Object.entries(repos)) {
+    const work = checkout(path.join(w.root, 'work'), name.replace('/', '-'), options);
+    execFileSync('git', ['clone', '-q', '--bare', work, path.join(w.root, 'hub', ...(name + '.git').split('/'))], { stdio: 'ignore', windowsHide: true, env: w.env });
+  }
+  writeFileSync(path.join(w.root, 'gitconfig'), '[url "' + at + '"]\n\tinsteadOf = https://github.com/\n[safe]\n\tdirectory = *\n');
+  Object.assign(w.env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(w.root, 'gitconfig') });
+}
+
 export const setOrigin = (dir, url) => git(dir, 'remote', 'set-url', 'origin', url);
 
 // gh api repos/<owner>/<repo> answers from gh-repos.json beside it ({ "owner/repo": { archived, fork } }, matched without case) and

@@ -1,6 +1,6 @@
 // agenv lists: a person adds an item to, or takes one out of, a list of the profile manifest agenv save does not
 // fill from the machine (npmGlobals, pathEntries, skillPackages, codexPlugins.marketplace), and starts or stops a
-// list save fills whole (packageLists.<manager>, ghExtensions, vscodeExtensions, windowsSettings). Each change is a preview with a
+// list save fills whole (packageLists.<manager>, ghExtensions, vscodeExtensions, windowsSettings, skillLinks.repositories). Each change is a preview with a
 // digest, and --approve <digest> writes only that change, every other byte of manifest.json as it was. Every data
 // root here is a temporary folder holding an invented manifest; no real profile is read or written.
 import { test } from 'node:test';
@@ -234,6 +234,19 @@ test('windowsSettings is started and stopped whole, since save fills it from Win
   await w.approve('lists', 'add', 'windowsSettings');
   assert.deepEqual(JSON.parse(w.bytes()).windowsSettings, []);
   await w.approve('lists', 'remove', 'windowsSettings');
+  assert.equal(w.bytes(), before);
+});
+
+test('skillLinks.repositories is started and stopped whole beside the discovery a person declared', async (t) => {
+  const discover = { roots: ['{HOME}/Desktop'], owners: ['ExampleOrg'] };
+  const w = world(t, JSON.stringify({ ...PROFILE, skillLinks: { discover } }, null, 2) + '\n');
+  const before = w.bytes();
+  const item = await w.cli('lists', 'add', 'skillLinks.repositories', 'ExampleOrg/kit');
+  assert.equal(item.exit, 2, item.text);
+  assert.match(item.text, /agenv save fills skillLinks\.repositories/);
+  await w.approve('lists', 'add', 'skillLinks.repositories');
+  assert.deepEqual(JSON.parse(w.bytes()).skillLinks, { discover, repositories: [] });
+  await w.approve('lists', 'remove', 'skillLinks.repositories');
   assert.equal(w.bytes(), before);
 });
 
