@@ -49,7 +49,7 @@ export const OUTSIDE = {
   failed: "failed",
   blocked: "blocked",
   derived: "made again here",
-  left: "left to its tool",
+  left: "left out",
   missing: "missing from the profile",
   unread: "could not be read",
   unsupported: "not possible here",

@@ -18,6 +18,20 @@ test("the first open selects Load and draws the load plan", { skip }, async (t) 
   })
 })
 
+// A list leaves an item out for one of several reasons (a tool's pin installs it, its maker replaced it, it ships with its host), so
+// the line says that it is out and the reason stands beside it.
+test("an item a list leaves out is shown with its own reason", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers }) => {
+    answers.loadPlan = { status: "satisfied", plan: { digest: "2d2e3f40" + "6".repeat(56), actions: [] }, lines: [], lists: [{ key: "packageLists.wingetPackages", declared: 0, present: 0, missing: 0, skipped: ["Example.Old was replaced by Example.New"] }] }
+    await open()
+    await settled(b)
+    const line = await b.evaluate("[...document.querySelectorAll('#ledger tr')].find((r) => r.textContent.includes('packageLists.wingetPackages'))?.innerText ?? ''")
+    assert.match(line, /left out/)
+    assert.match(line, /Example\.Old was replaced by Example\.New/)
+    assert.doesNotMatch(line, /tool/)
+  })
+})
+
 // A confirm step belongs to the plan it was opened on (visual-qa review of 2026-12-11): checking another
 // scope reads another plan, so an open confirm step must close rather than send the new plan's digest.
 test("checking another scope drops an open confirm step", { skip }, async (t) => {
