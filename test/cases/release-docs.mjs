@@ -139,6 +139,8 @@ async function followQuickstart(ctx, steps, { run, ui, home, otherMachine }) {
     if (raw[0] === "load" && otherMachine && !followQuickstart.moved) { home = await otherMachine(); followQuickstart.moved = true }
     const args = raw.map((a) => a.replace(/^~(?=\/|$)/, home))
     const id = "quickstart-" + (i + 1) + "-" + args.slice(0, 1).join("") + (args.includes("--approve") ? "-approve" : "")
+    // An approved adoption installs its creator's tools through this computer's own package managers, which a temp home does not contain.
+    if (args[0] === "follow" || (args[0] === "adopt" && args.includes("--approve"))) { ctx.notRun(id, "it would install the published environment on this computer; journey-follow-conflict adopts and follows a synthetic one"); continue }
     if (args[0] === "ui") { const u = await ui(args); u === null ? null : ctx.check(id, Boolean(u?.url), u); continue }
     if (args.includes("<digest>")) {
       const digest = previous?.json?.plan?.digest ?? previous?.json?.preview?.digest

@@ -36,6 +36,16 @@ test('every quickstart approval follows its own preview, and saving and loading 
   assert.deepEqual(orderProblems(blocks), []);
 });
 
+test('a reader with no setup of their own reaches a published environment before backing one up', () => {
+  const steps = sittings(readme).flat();
+  const at = (name, approve = false) => steps.findIndex((args) => args[0] === name && args.includes('--approve') === approve);
+  const path = [at('catalog'), at('adopt'), at('adopt', true), at('follow'), at('save')];
+  assert.ok(path.every((i) => i >= 0), 'missing a step of catalog, adopt, approve, follow, save: ' + path);
+  assert.deepEqual(path, path.toSorted((a, b) => a - b));
+  const shipped = JSON.parse(readFileSync(new URL('../profiles/index.json', import.meta.url), 'utf8')).profiles.map((p) => p.id);
+  for (const args of steps.filter((a) => a.includes('--profile'))) assert.ok(shipped.includes(args[args.indexOf('--profile') + 1]), 'the catalog ships no ' + args.join(' '));
+});
+
 test('the order check catches an approval with no preview, another folder approved and one machine for both', () => {
   const save = ['save', '--data-root', '~/a'], load = ['load', '--data-root', '~/a'], digest = ['--approve', '<digest>'];
   assert.deepEqual(orderProblems([[save, [...save, ...digest]], [load, [...load, ...digest]]]), []);

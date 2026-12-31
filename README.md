@@ -1,39 +1,54 @@
 # show-me-the-env
 
-### `agenv` — backup and restore for coding-agent setups
+### `agenv` sets up a published AI work environment on your own computer
 
-Save your coding-agent setup in a Git profile and restore it from a reviewed plan.
+Pick a coding-agent environment its creator published, read how far each tool in it has been verified on your platform, and approve the exact list of changes before your computer gets them.
 
-Tool and settings coverage varies by platform; see [what has been verified](references/support.md) before relying on a restore.
+| Step | Command | What it answers |
+| --- | --- | --- |
+| 1. Choose | `agenv catalog` | Who made each environment, what work it is for, whether it fits your platform, each tool's version and support state, and the permissions it asks for. Changes nothing. |
+| 2. Preview | `agenv adopt --profile <id>` | Each install, update and setting this computer would get, what is blocked and why, and the digest that names this exact plan. Changes nothing. |
+| 3. Approve | `agenv adopt --profile <id> --approve <digest>` | Applies that plan. If the plan has changed since the preview, nothing is written and you get a new digest. |
+| 4. Keep current | `agenv follow --profile <id>` | Whether your `agenv` carries a newer revision than the one you adopted and what differs. By default an update waits for your approval. |
 
-![The agenv browser screen on an invented profile: Load from profile chosen, three files to apply, three scopes beside Whole profile with one refused, the Load plan with its digest, and the Approve button under the last row](references/window.jpg)
+The catalog ships one environment so far, for Windows x64. Coverage varies by tool and platform, so see [what has been verified](references/support.md) first. The [Quickstart](#quickstart) walks through the steps and says where this environment stops short today.
 
-[Capture record](references/readme-runs.md#window): `agenv ui` as it first opens, on an invented example profile and machine name. The ledger lists what a load would change on this machine, and its one Approve button, named with the first eight characters of the plan's digest, comes after the last row. The capture took 2,684 milliseconds; this is not a startup benchmark.
+`agenv` can also [back up a setup of your own to a Git profile and restore it on another computer](#back-up-and-restore-your-own-setup).
 
 ## Install
 
-- Try the CLI once (Node 22 or newer): `npx --yes --package show-me-the-env agenv doctor --gaps`. The diagnostic does not change your setup; npm may download the package to its cache.
+- Try the CLI once (Node 22 or newer): `npx --yes --package show-me-the-env agenv catalog`. It lists the published environments and does not change your setup; npm may download the package to its cache.
 - Keep the CLI on your PATH (Node 22 or newer): `npm install -g show-me-the-env --allow-scripts=show-me-the-env`. The flag lets npm 12 run the package's install script, which brings the copies agenv's scheduled tasks run to the new release.
 - Add the standalone skills to the agents the skills installer detects (Node and npm; Bash or PowerShell): `npx -y skills@latest add LilMGenius/show-me-the-env --global --agent '*' --skill '*' -y`.
 - Install the skills and Windows hook repair together: see [Plugin hooks on Windows](#plugin-hooks-on-windows). npm is the public download; a native build needs a separate release-candidate folder. See [all install routes](references/install.md) for native and source prerequisites.
 - Ask an agent with terminal access to set it up with `https://github.com/LilMGenius/show-me-the-env`. For a chat that can fetch files, give it `https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/llms.txt`; otherwise paste or attach the [full text](llms-full.txt). A text-only chat can guide you through the steps, not inspect or change the machine.
 
-## agenv or Git by hand?
-
-Both routes moved the same synthetic Codex setting from one disposable user home into another, empty one. Git by hand needs no agenv install; agenv gives you a plan tied to the proposed changes before it writes the setting. [Run record](references/readme-runs.md#one-setting-two-homes).
-
-| Route | What the run produced | Wall time |
-| --- | --- | ---: |
-| agenv | A save preview, a restore preview and the destination settings file after approval. | 2,169 milliseconds |
-| Git and a file copy | The same destination settings file; the copy writes directly, so checking the destination first is a separate step. | 420 milliseconds |
-
-The times describe one run, not a performance ranking. It did not measure tool installation, broad configuration coverage or operator time.
-
 ## Quickstart
 
-Read the [safe defaults](#safe-defaults) before changing a machine or profile. A profile is a folder you keep in Git: its `manifest.json` names what to save, the saved settings sit under `configs/`, and `--data-root` points a command at it. Run these lines one at a time in Bash (Git Bash on Windows). In PowerShell, substitute an absolute profile path for `~/my-env`. With the one-off npm route, use `npx --yes --package show-me-the-env agenv` in place of `agenv`.
+Read the [safe defaults](#safe-defaults) before changing a machine or profile. Run these lines one at a time in Bash (Git Bash on Windows). With the one-off npm route, use `npx --yes --package show-me-the-env agenv` in place of `agenv`.
 
-### On the source machine
+### Adopt a published environment
+
+`catalog` lists the environments. A line ending in `not for this platform` is one its creator did not make for your computer. After each tool's version comes its support state on your platform, and `asks for` names the permissions, where `elevate` means a step may need administrator rights. The first `adopt` prints the plan and exits 3 because it waits for you.
+
+```sh
+agenv catalog
+agenv adopt --profile lilmgenius-agent-setup
+agenv adopt --profile lilmgenius-agent-setup --approve <digest>
+agenv follow --profile lilmgenius-agent-setup
+```
+
+Read the plan before you approve it, and back up any settings it would change. A line marked `blocked` does not run, and it says why. There is no rollback command. Replace `<digest>` with the one this preview printed, since an old digest cannot approve a changed plan.
+
+`follow` compares the revision you adopted with the one your `agenv` carries, so update `agenv` before asking for news. It shows what an update adds, drops or asks for. Add `--keep <resource>` to keep one setting yours, or `--stop` to stop following.
+
+`lilmgenius-agent-setup` cannot be followed yet. Its `hook-repair` line is always blocked, because hook repair ships inside `agenv`, so the approved run applies the other lines it can, exits 5 and does not record the adoption. `follow` therefore answers that the environment is not adopted here. Run the `adopt` preview again to see what is still missing.
+
+### Back up and restore your own setup
+
+A profile is a folder you keep in Git: its `manifest.json` names what to save, the saved settings sit under `configs/`, and `--data-root` points a command at it. In PowerShell, substitute an absolute profile path for `~/my-env`.
+
+#### On the source machine
 
 Start on a machine with Codex settings. `doctor --gaps` lists tool IDs; `init --select codex` checks prerequisites without writing a profile. `init --data-root <folder>` creates `manifest.json` immediately if you do not already have a profile. Skip that line if you are using an existing profile folder. Selecting `codex` includes known settings such as `~/.codex/config.toml`.
 
@@ -50,13 +65,13 @@ If the save exits 3 with a preview, review it and paste the approval command it 
 agenv save --data-root ~/my-env --approve <digest>
 ```
 
-### Transfer the profile
+#### Transfer the profile
 
 With an explicit data root, `agenv save` updates the profile without committing or pushing it. For this transfer, use Git on both machines. Review and commit the profile files, push them to a private repository you control, then clone that repository on the destination. Pass the path of that clone to `--data-root`, not the path of the application checkout. The [save skill](skills/save/SKILL.md#steps) has a separate Git commit and push step; ask for a local-only save to skip it.
 
-### On the destination machine
+#### On the destination machine
 
-Install `agenv` on this machine first. The commands below assume you cloned the profile to `~/my-env`. A restore can replace existing settings and there is no rollback command. If `load` exits 3, review the preview and back up any settings you need before approving with the digest from this preview. If there are no changes, skip approval. An old digest cannot approve a changed plan. Check that `~/.codex/config.toml` has the settings you expected; `ui` opens the same comparison in your browser, as the picture at the top shows it.
+Install `agenv` on this machine first. The commands below assume you cloned the profile to `~/my-env`. A restore can replace existing settings and there is no rollback command. If `load` exits 3, review the preview and back up any settings you need before approving with the digest from this preview. If there are no changes, skip approval. An old digest cannot approve a changed plan. Check that `~/.codex/config.toml` has the settings you expected; `ui` opens the same comparison in your browser, as the picture below shows it.
 
 ```sh
 agenv load --data-root ~/my-env
@@ -64,25 +79,41 @@ agenv load --data-root ~/my-env --approve <digest>
 agenv ui --data-root ~/my-env
 ```
 
+![The agenv browser screen on an invented profile: Load from profile chosen, three files to apply, three scopes beside Whole profile with one refused, the Load plan with its digest, and the Approve button under the last row](references/window.jpg)
+
+[Capture record](references/readme-runs.md#window): `agenv ui` as it first opens, on an invented example profile and machine name. The ledger lists what a load would change on this machine, and its one Approve button, named with the first eight characters of the plan's digest, comes after the last row. The capture took 2,684 milliseconds; this is not a startup benchmark.
+
+## agenv or Git by hand?
+
+Both routes moved the same synthetic Codex setting from one disposable user home into another, empty one. Git by hand needs no agenv install; agenv gives you a plan tied to the proposed changes before it writes the setting. [Run record](references/readme-runs.md#one-setting-two-homes).
+
+| Route | What the run produced | Wall time |
+| --- | --- | ---: |
+| agenv | A save preview, a restore preview and the destination settings file after approval. | 2,169 milliseconds |
+| Git and a file copy | The same destination settings file; the copy writes directly, so checking the destination first is a separate step. | 420 milliseconds |
+
+The times describe one run, not a performance ranking. It did not measure tool installation, broad configuration coverage or operator time.
+
 ## Commands
 
 `agenv --help` lists flags and exit codes. The [run record](references/readme-runs.md) shows an example restore and the browser screen.
 
 | Command | What it does |
 | --- | --- |
+| `catalog` | List the published environments, what each installs, its support state here and the permissions it asks for. |
+| `adopt` | Preview a published environment on this computer, then apply the plan you approve. |
+| `follow` | Check an adopted environment for a newer revision, set how updates arrive, keep a setting yours or stop following. |
 | `doctor` | Report installed tools and other prerequisites or problems. |
 | `init` | Report prerequisites or start a profile with selected tools. |
 | `save` | Preview and save selected parts of this machine into a profile. |
 | `load` | Preview profile changes, then restore settings and install missing pinned tools after approval. |
+| `update` | Audit installed tools, then update them with `--apply`; see [the maintenance guide](docs/UPDATES.md). |
 | `lists` | Preview and add or remove an npm package, PATH folder or skill source the profile keeps, or start keeping a package list that save fills; see [profile lists](docs/LISTS.md). |
 | `tags` | List the profile repository's commit tags, tag the commits a push brought (its push workflow runs this), tag a chosen commit, or delete the tags beyond the kept number. |
-| `catalog` | List the example profiles, what they install and what they require. |
-| `adopt` | Preview and adopt a catalog profile. |
-| `follow` | Check a profile you follow for a new revision. |
 | `ignored` | Keep or restore ignored notes and evidence; see [the ignored-file guide](docs/IGNORED.md). |
 | `ui` | Open one local screen in your browser: the differences between this machine and the profile, a save or a load of them behind one approval, and sections for this machine, tags and runs, followed profiles, upkeep and machines; the [picture above](references/readme-runs.md#window) is this screen. |
 | `desktop` | Open the same screen in the installed native window, if available. |
-| `machine` | Set up or inspect a computer you own as a runner; see [the machine guide](docs/MACHINES.md). |
+| `machine` | Set up or inspect a computer you own as a runner; see [the machine guide](docs/MACHINES.md). `machine transfer` packs, checks and restores files and session history offline; see [offline transfer](references/offline-transfer.md). |
 | `run` | Run a job at a Git revision on another machine, or keep the [model routes](docs/MACHINES.md#the-model-routes) runner sessions use. |
 | `queue` | Moved out of `agenv`; the command only prints where it went. |
 | `hooks` | Inspect or repair Windows hooks for the supported hosts. |
@@ -176,6 +207,7 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 - The browser screen does part of what the CLI does; [the gap list](docs/UI-GAPS.md) has a row for each command and flag, with what the screen does for it today.
 - On Windows the native binary's first launch unpacks its payload and is slower than later launches, as [references/architecture.md](references/architecture.md) measures.
 - `load` installs a missing tool only at the version the profile pins. `init --select` pins a tool that is not installed at the version its adapter (the module that knows that tool) names; where the adapter names none, `init` says so and `load` reports that install as unsupported (exit 5) until the profile's `manifest.json` names a version.
+- The catalog ships one environment, `lilmgenius-agent-setup`, for Windows x64, and approving it ends with exit 5 and no recorded adoption, as [the Quickstart](#adopt-a-published-environment) explains.
 - When you follow a catalog profile, conflict detection covers only the tool settings that profile sets.
 
 ## Source of truth
