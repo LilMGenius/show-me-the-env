@@ -284,7 +284,7 @@ test('a load asks a person only for the names this computer does not keep', asyn
 });
 
 test('save refuses the locked records whatever a profile calls them', () => {
-  for (const root of ['C:\\Users\\example\\AppData\\Local', ['', 'home', 'example', '.local', 'state'].join('/')]) {
+  for (const root of [path.win32.join('profile', 'AppData', 'Local'), path.posix.join('profile', '.local', 'state')]) {
     const record = [root, 'show-me-the-env', 'secrets', 'a'.repeat(64) + '.json'].join(root.includes('\\') ? '\\' : '/');
     assert.match(neverSaved(record, 'secrets/agenv/x.json', { keyMaterial: true }), /locked to this computer/);
     assert.match(neverSaved(record, 'configs/x.json'), /locked to this computer/);
