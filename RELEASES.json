@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.145.4",
+      "tag": "v0.145.4",
+      "at": "2026-12-31T15:43:28+09:00",
+      "through": "03883180902f9cdbe83cf39e065b338fa2f33ed3",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "a rustup with no toolchain was saved as one named no",
+          "breaking": false,
+          "sha": "03883180902f9cdbe83cf39e065b338fa2f33ed3"
+        }
+      ]
+    },
+    {
       "version": "0.145.3",
       "tag": "v0.145.3",
       "at": "2026-12-31T15:33:12+09:00",

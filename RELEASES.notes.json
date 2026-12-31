@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.145.4": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "a rustup with no toolchain was saved as one named no",
+          "breaking": false,
+          "bullets": [
+            "Save and load read the toolchains through the reader the component list already used, which knows the sentence rustup prints for none"
+          ]
+        }
+      ]
+    },
     "0.145.3": {
       "commits": [
         {
