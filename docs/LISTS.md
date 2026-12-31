@@ -1,13 +1,13 @@
 # Profile lists
 
-A profile manifest's lists name what a load installs or sets one item at a time: npm and uv packages, PATH folders, skill sources, plugins, extensions. [`src/profiles/lists.mjs`](../src/profiles/lists.mjs) holds one reader and one installer per list, and its `COVERAGE` says for every top-level section what save and load do with it. This page owns who writes each list, the `agenv lists` command, what an approval covers, how each package list spells its items, the Windows settings, the repositories skills come from, the plugins load never installs, and how load adds a Codex plugin from a marketplace; the [contract](CONTRACT.md#snapshot-boundary) points here.
+A profile manifest's lists name what a load installs or sets one item at a time: npm and uv packages, PATH folders, skill sources, plugins, extensions. [`src/profiles/lists.mjs`](../src/profiles/lists.mjs) holds one reader and one installer per list, and its `COVERAGE` says for every top-level section what save and load do with it. This page owns who writes each list, the `agenv lists` command, what an approval covers, how each package list spells its items, the Windows settings, the repositories skills come from, the plugins load never installs, the items their makers replaced, and how load adds a Codex plugin from a marketplace; the [contract](CONTRACT.md#snapshot-boundary) points here.
 
 ## Who writes a list
 
 | Lists | Written by | How an item joins or leaves |
 | --- | --- | --- |
 | Each `packageLists.<manager>`, `ghExtensions`, `vscodeExtensions`, `windowsSettings`, `skillLinks.repositories`, the plugin, MCP, connector and Chrome extension lists | `agenv save` | Save reads the list from the program or file that owns it and writes it whole, once the manifest names the list. |
-| `npmGlobals`, `pathEntries`, `skillPackages`, `codexPlugins.marketplace` | the person, through `agenv lists` | Save never adds to them. It re-pins an `npmGlobals` item to the version npm reports and drops one npm no longer lists; the other three it leaves as written. |
+| `npmGlobals`, `pathEntries`, `skillPackages`, `codexPlugins.marketplace`, `keepSuperseded` | the person, through `agenv lists` | Save never adds to them. It re-pins an `npmGlobals` item to the version npm reports and drops one npm no longer lists; the others it leaves as written. |
 
 ## agenv lists
 
@@ -23,6 +23,7 @@ A list counts as empty only when the program that owns it says so. When the read
 - `pathEntries` takes a folder from a home token (`{HOME}/go/bin`) or an absolute path every machine shares. A relative path, or one under this machine's home, exits 2; the second names its `{HOME}` spelling. Slashes and a trailing separator do not make a second entry.
 - `skillPackages` takes a source address and stores `{ "source": <address> }`; two spellings of one repository (a `.git` suffix, letter case) are one source.
 - `codexPlugins.marketplace` takes `<plugin>@<marketplace>`, as `codex plugin add` takes it, and a profile without that list gets it inside its `codexPlugins` section.
+- `keepSuperseded` takes `<list>:<item>` without a version, the item load should install although [its maker replaced it](#superseded-items).
 - It exits 2 for an item the list already holds (add) or lacks (remove), an item for a list save fills, any other key with what keeps it (`tools` is `agenv save --select`), and a data root that is not a profile: no `manifest.json`, one that fails the profile schema, or agenv's own product manifest.
 
 ## What an approval covers
@@ -92,6 +93,22 @@ Load plans one change for each recorded repository with no checkout under any ro
 ## Chrome extensions
 
 Set `chromeExtensions.account` in a private profile to select the same Chrome account on save and load even if the profile display name changes. It matches the signed-in email address without regard to case. An explicit account must match exactly one profile, and the address is omitted from plan output. With no account specified, save reads the profile named by `chromeExtensions.profile`. Load prefers the same name and can use one signed-in profile when that name is absent. Duplicate matches, no eligible profile and missing preferences leave the list unread. Extensions match by store ID and missing extensions have store links in the plan.
+
+## Superseded items
+
+A package, extension or app its maker replaced is not put on a new machine. Load leaves it out, and the list line shows it after `left out:` with the maker's words or the successor and the command that keeps it. Save still records it, since this machine has it, and prints the same line as a warning. An item already installed is left alone. Load does not install the successor unless the profile lists it.
+
+[`src/superseded.mjs`](../src/superseded.mjs) is the one place that knows, and it asks whoever already publishes the answer:
+
+| Lists | Who says it was replaced |
+| --- | --- |
+| `npmGlobals`, `packageLists.bunGlobals`, `packageLists.pnpmGlobals` | The `deprecated` message on the package's `latest` release in the npm registry. The message is free text, so load leaves the package out whether or not it names a successor. A package the public registry does not hold is not checked. |
+| `vscodeExtensions` | The extension control file VS Code reads, when it names a replacement extension or the VS Code settings that do its work. An extension marked deprecated with neither is installed. |
+| `packageLists.wingetPackages` | A table in that file, since a winget manifest has no field for it. An entry needs the maker's own page saying the product was replaced. |
+
+Two products a maker still ships side by side are not superseded. `Google.Antigravity` and `Google.AntigravityIDE` are such a pair: Google's [download page](https://antigravity.google/download/) offered both on 2026-12-31, and its [changelog](https://antigravity.google/docs/changelog/) shows an IDE release of 2026-12-04. To keep only one, uninstall the other and save.
+
+To install a superseded item anyway, run `agenv lists add keepSuperseded <list>:<item>`, such as `vscodeExtensions:example.old-theme`. When the registry cannot be asked, load installs the item and the list line says it was not checked ([`test/superseded.test.mjs`](../test/superseded.test.mjs)).
 
 ## Retired plugins
 

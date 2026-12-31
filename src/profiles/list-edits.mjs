@@ -1,6 +1,6 @@
 // The lists of a profile manifest a person changes with agenv lists, and how one change is planned. Two kinds:
 // a list agenv save never adds to from the machine (DECLARED: npmGlobals, whose save only re-pins the packages
-// it already names, pathEntries, skillPackages and codexPlugins.marketplace), whose items a person adds and
+// it already names, pathEntries, skillPackages, codexPlugins.marketplace and keepSuperseded), whose items a person adds and
 // removes one at a time; and a list save fills whole from the machine (FILLED: each packageLists manager,
 // ghExtensions, vscodeExtensions, windowsSettings, skillLinks.repositories), which save reads only once the manifest names it, so a person starts
 // or stops one whole and never edits its items. Every other key is refused with what keeps it (COVERAGE in
@@ -11,6 +11,7 @@ import path from 'node:path';
 import { digest, sha256 } from '../canonical.mjs';
 import { appendItem, appendMember, at, removeItem, removeMember, spans, style } from '../json-text.mjs';
 import { COVERAGE, LISTS, npmName, npmPin, sourceKey } from './lists.mjs';
+import { SUPERSEDABLE } from '../superseded.mjs';
 
 export class ListChangeError extends Error {}
 
@@ -60,6 +61,14 @@ export const DECLARED = Object.freeze({
     shown: (v) => v,
     matches: (v, item) => v === item,
     refuse: (item) => (/^[^@\s]+@[^@\s]+$/.test(item) ? null : 'a codexPlugins.marketplace item is <plugin>@<marketplace>, as codex plugin add takes it: ' + item),
+  },
+  // An item load installs although its maker replaced it (src/superseded.mjs), as <list>:<item> without a version.
+  keepSuperseded: {
+    stored: (item) => item,
+    id: (v) => String(v).toLowerCase(),
+    shown: (v) => v,
+    matches: (v, item) => String(v).toLowerCase() === item.toLowerCase(),
+    refuse: (item) => (SUPERSEDABLE.some((list) => item.startsWith(list + ':') && item.length > list.length + 1) ? null : 'a keepSuperseded item is <list>:<item>, with the list one of ' + SUPERSEDABLE.join(', ') + ': ' + item),
   },
 });
 

@@ -53,7 +53,7 @@ function machine(t, state) {
   writeFileSync(stateFile, JSON.stringify({ calls: [], npm: [], claude: [], markets: [], git: {}, code: [], ...state }));
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'));
   const env = { ...base, PATH: bin + path.delimiter + path.dirname(process.execPath), FAKE_STATE: stateFile, FAKE_HOME: home };
-  const ctx = { env, platform: process.platform, arch: process.arch, home, applicationRoot: ROOT, userEnv: new Map(), userPath: () => '' };
+  const ctx = { env, platform: process.platform, arch: process.arch, home, applicationRoot: ROOT, userEnv: new Map(), userPath: () => '', fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }) };
   return { root, home, ctx, state: () => JSON.parse(readFileSync(stateFile, 'utf8')) };
 }
 

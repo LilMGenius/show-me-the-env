@@ -131,6 +131,16 @@
         ]
       }
     },
+    "keepSuperseded": {
+      "$comment": "Items load installs although their makers replaced them, each as <list>:<item> without a version (docs/LISTS.md, Superseded items; src/superseded.mjs).",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 512
+      }
+    },
     "snapshotTags": {
       "$comment": "The v<YY>.<MMDD>.<HHMMSS> tags the profile repository's push puts on every commit through agenv tags sync (docs/TAGS.md): keep is how many of the newest are kept, default 30; timeZone the IANA zone the names are written in, which naming requires (log days fall back to the machine's zone).",
       "type": "object",

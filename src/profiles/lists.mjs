@@ -25,6 +25,7 @@ import { createSkillRepositoriesList } from '../list-skill-repositories.mjs';
 import { createWindowsSettingsList } from '../list-windows-settings.mjs';
 import { isOwnHome } from '../platform/own-user.mjs';
 import { retiredReason } from '../retired-plugins.mjs';
+import { supersededItems } from '../superseded.mjs';
 import { expandTokens, run } from '../runtime.mjs';
 import { locateManagedCommand, managedEnv, pathKey, runManagedCommand } from '../managed-command.mjs';
 import { gpgProgram, NO_GPG } from '../signing.mjs';
@@ -63,6 +64,7 @@ export const COVERAGE = Object.freeze({
   cliProxyApi: { save: excluded('settings the cli-proxy-api adapter and its service task read; the release is pinned under tools'), load: excluded('settings the cli-proxy-api adapter and its service task read; the release is pinned under tools') },
   opencodex: { save: excluded('settings the opencodex adapter reads; the package is pinned under tools'), load: excluded('settings the opencodex adapter reads; the package is pinned under tools') },
   keepRunning: { save: handled('lists: each task this list registered that the profile lacks joins it (src/platform/keep-running.mjs)'), load: handled('lists: the hidden agenv-<id> logon task, a start until its health answers, and removal of a task whose entry left') },
+  keepSuperseded: { save: excluded('a person\'s choice, made with agenv lists; save reads it before it warns of an item its maker replaced'), load: handled('lists: an item named here is installed although its maker replaced it (src/superseded.mjs)') },
   snapshotTags: { save: excluded('settings a person writes; agenv tags reads them to name and keep the profile tags (src/profile-tags.mjs), and no program on the machine holds them'), load: excluded('settings of the profile repository tags, which agenv tags reads; nothing on the machine is restored from them') },
   derived: { save: excluded('a record of what re-installs reproduce, never captured'), load: excluded('a record of what re-installs reproduce; bootstrap.ps1 step 8b (slides-grab install-runtime) has no agenv port yet') },
 });
@@ -1126,6 +1128,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       continue;
     }
     restart.push(...(r.waiting ?? []));
+    const absent = [];
     for (const e of entries) {
       let there = r.ok && !e.block && spec.present(e, r);
       let unread = null;
@@ -1133,13 +1136,20 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       if (there) { row.present++; continue; }
       // What this machine cannot take is no action, and it is not there either: it is named with its reason.
       if (r.ok && r.cannot?.[e.item]) { row.cannot = (row.cannot ?? 0) + 1; unsupported.push({ target: spec.key + ' ' + e.item, reason: r.cannot[e.item] }); continue; }
+      absent.push(unread ? { ...e, block: unread } : e);
+    }
+    const { replaced, unread: unasked } = await supersededItems({ list: spec.key, items: absent.filter((e) => !e.block).map((e) => e.item), profile, ctx });
+    if (replaced.size) { row.skipped = [...skipped, ...replaced.values()]; row.declared -= replaced.size; }
+    if (unasked) row.note = [row.note, unasked].filter(Boolean).join('; ');
+    for (const e of absent) {
+      if (replaced.has(e.item)) continue;
       row.missing++;
       const key = spec.resource(e.item);
       if (taken.has(key)) continue;
       taken.add(key);
       const problem = r.ok ? spec.problem?.(e, r) : null;
       const failure = typeof problem === 'string' ? { status: 'failed', code: 'list-unreadable', reason: problem } : problem;
-      const block = e.block ?? unread ?? failure ?? (e.person ? { status: 'needs-consent', code: 'person-step', reason: e.person + (r.note ? ' ' + r.note : '') } : null);
+      const block = e.block ?? failure ?? (e.person ? { status: 'needs-consent', code: 'person-step', reason: e.person + (r.note ? ' ' + r.note : '') } : null);
       desired.push({ id: actionId(spec.key, e.item), adapterId: 'lists', operation: spec.operation, ...(spec.owner ? { owner: spec.owner } : {}), inputs: { list: spec.key, item: e.item, ...(e.version ? { version: e.version } : {}), ...e.inputs, ...(block ? {} : await fingerprint(spec, ctx, e)) }, writes: [key], afterLists: [...(e.after ?? []), ...(spec.owner ? ownerEntries(profile, spec.owner) : [])], permissions: e.permissions ?? spec.permissions ?? ['network', 'write-home'], ...(block ? { block } : {}) });
     }
     report.push(row);
@@ -1231,7 +1241,11 @@ export async function readLists({ profile, ctx, file }) {
     try {
       const next = spec.save(ctx, { declared: declaredAt(spec.key), have: r.have ?? [], file });
       if (next === null) skipped.push({ key: spec.key, reason: 'its source file is not in this save' });
-      else values[spec.key] = next;
+      else {
+        values[spec.key] = next;
+        const { replaced, unread } = await supersededItems({ list: spec.key, items: next, profile, ctx });
+        for (const note of [...replaced.values(), ...(unread ? [unread] : [])]) notes.push({ key: spec.key, note });
+      }
     } catch (e) { skipped.push({ key: spec.key, reason: e.message }); }
   }
   // MCP servers: one list per agent, derived from the config file each one names under sources. The
