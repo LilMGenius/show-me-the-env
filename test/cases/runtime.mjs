@@ -1,6 +1,6 @@
 // Task 3's runtime boundary as a repeatable case. A driver process imports src/runtime.mjs and
-// src/roots.mjs and reports what the shipped modules did. Happy runs a real executable through an application root
-// whose path has spaces, from two different working directories and homes. Failure starts a
+// src/roots.mjs and reports what the shipped modules did. Happy selects a profile root whose path has
+// spaces and runs a real executable, from two different working directories and homes. Failure starts a
 // missing executable, a process that outlives its deadline, a process whose JSON output is not
 // JSON, and arguments full of shell metacharacters; the first three must fail as results and the
 // metacharacters must arrive literally, with no file the shell would have created.
@@ -15,15 +15,13 @@ export const tier = "F"
 const DRIVER = [
   "const [mod, scenario, dir] = process.argv.slice(1)",
   "const { run } = await import(mod)",
-  "const { createRuntime } = await import(new URL('roots.mjs', mod))",
+  "const { APPLICATION_ROOT, selectDataRoot } = await import(new URL('roots.mjs', mod))",
   "const path = await import('node:path')",
   "const node = process.execPath",
   "const out = {}",
   "if (scenario === 'happy') {",
-  "  const app = path.join(dir, 'app root with spaces')",
-  "  const rt = createRuntime({ applicationRoot: app, dataRoot: path.join(dir, 'profile root') })",
-  "  out.resource = rt.resource('schemas/profile.schema.json')",
-  "  out.profile = rt.profilePath('configs/codex/config.toml')",
+  "  out.application = APPLICATION_ROOT",
+  "  out.profile = selectDataRoot({ flag: path.join(dir, 'profile root with spaces') })",
   "  const r = await run({ executable: node, args: ['-e', 'process.stdout.write(JSON.stringify({ args: process.argv.slice(1) }))', 'one arg', 'two'], parse: 'json' })",
   "  out.run = { status: r.status, exit: r.exit, args: r.parsed && r.parsed.args, sha256: r.stdout.sha256, bytes: r.stdout.bytes }",
   "} else {",
@@ -47,12 +45,11 @@ async function drive(ctx, scenario, dir, cwd) {
 
 export async function happy(ctx) {
   const dir = ctx.tmp("roots")
-  mkdirSync(path.join(dir, "app root with spaces"))
-  mkdirSync(path.join(dir, "profile root"))
-  writeFileSync(path.join(dir, "profile root", "manifest.json"), "{}")
+  mkdirSync(path.join(dir, "profile root with spaces"))
+  writeFileSync(path.join(dir, "profile root with spaces", "manifest.json"), "{}")
   const first = await drive(ctx, "happy", dir, ROOT)
   const second = await drive(ctx, "happy", dir, ctx.tmp("other cwd"))
-  ctx.check("resource-stable-across-cwd-and-home", first.resource === second.resource && first.profile === second.profile && first.resource.includes("app root with spaces"), { first: first.resource, second: second.resource })
+  ctx.check("roots-stable-across-cwd-and-home", first.application === second.application && first.profile === second.profile && first.profile.includes("profile root with spaces"), { first, second })
   ctx.check("process-satisfied", first.run.status === "satisfied" && first.run.exit === 0 && JSON.stringify(first.run.args) === JSON.stringify(["one arg", "two"]) && /^[0-9a-f]{64}$/.test(first.run.sha256) && first.run.bytes > 0, first.run)
 }
 
