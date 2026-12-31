@@ -99,7 +99,7 @@ export function createKeepRunningList({ exec, locate, item }) {
       if (!e.ownedBy && ctx.platform !== 'win32') return { id: e.id, ok: false, unsupported: true, why: unsupportedKeep(e, ctx) };
       return { id: e.id, ...keepState(e, r) };
     });
-    for (const t of orphans(r.tasks, listed.filter((e) => !e.error))) rows.push({ id: t.name, ...keepState({ remove: t.name }, r) });
+    for (const t of orphans(r.tasks, listed)) rows.push({ id: t.name, ...keepState({ remove: t.name }, r) });
     return rows;
   }
   const unsupportedKeep = (e, ctx) => 'keepRunning registers ' + e.id + ' as a logon task on Windows only; on ' + ctx.platform + ' keep it running with your own ' + (ctx.platform === 'darwin' ? 'launchd agent' : 'systemd user unit') + ', or name that owner in ownedBy so agenv only checks it';
@@ -108,12 +108,12 @@ export function createKeepRunningList({ exec, locate, item }) {
     key: 'keepRunning',
     // One entry per program; on Windows an entry with a start command is the hidden agenv-<id> logon
     // task, an entry ownedBy another owner is only checked, and elsewhere a start entry is unsupported.
-    items: (p, ctx) => keepEntries(p, ctx).map((e) => item('keepRunning', e.id, e.error ? { block: { status: 'failed', code: 'entry-invalid', reason: e.error } } : !e.ownedBy && ctx.platform !== 'win32' ? { ...e, block: { status: 'unsupported', code: 'platform', reason: unsupportedKeep(e, ctx) } } : e)),
+    items: (p, ctx) => keepEntries(p, ctx).map((e) => item('keepRunning', e.id, e.error ? { id: e.id, block: { status: 'failed', code: 'entry-invalid', reason: e.error } } : !e.ownedBy && ctx.platform !== 'win32' ? { ...e, block: { status: 'unsupported', code: 'platform', reason: unsupportedKeep(e, ctx) } } : e)),
     // A task this list registered whose entry left the profile is one more entry: its removal.
     refine: async (ctx, p, listed) => {
       if (ctx.platform !== 'win32') return listed;
       const tasks = await keepHost(ctx).tasks([]);
-      return [...listed, ...orphans(tasks, listed.filter((e) => !e.block)).map((t) => item('keepRunning', REMOVE + t.name, { remove: t.name }))];
+      return [...listed, ...orphans(tasks, listed).map((t) => item('keepRunning', REMOVE + t.name, { remove: t.name }))];
     },
     entryFor: (ctx, p, id) => (id.startsWith(REMOVE) ? item('keepRunning', id, { remove: id.slice(REMOVE.length) }) : null),
     read: (ctx, p) => readKeepRunning(ctx, p),

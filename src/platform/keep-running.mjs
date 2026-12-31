@@ -156,7 +156,8 @@ export function taskDifferences(have, want) {
 export const markedId = (task) => (typeof task?.description === 'string' && task.description.startsWith(MARK) && task.name === PREFIX + task.description.slice(MARK.length) ? task.description.slice(MARK.length) : null);
 
 // The registered tasks whose entry left the profile, or now names another owner (ownedBy): only
-// tasks this list registered.
+// tasks this list registered. entries are every declared one: an entry that could not be resolved (a
+// checkout not found here) is still wanted, so its task stays.
 export function orphans(tasks, entries) {
   const want = new Set(entries.filter((e) => !e.ownedBy).map((e) => e.id));
   return tasks.filter((t) => markedId(t) && !want.has(markedId(t)));

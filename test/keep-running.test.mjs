@@ -160,6 +160,17 @@ test('an entry removed from the profile unregisters its task, and no other task 
   assert.deepEqual(tasks.map((t) => t.name).sort(), ['agenv-cli-proxy-api', 'agenv-forged', 'bsk-daemon-0a1b']);
 });
 
+test('an entry whose checkout cannot be found keeps its registered task, and an entry that left still loses its own', async () => {
+  const { h, tasks } = host({ answers: { sample: true } });
+  await loadAll({ keepRunning: [sample, { id: 'old', start: ['node', '{HOME}/old.mjs'] }] }, ctxOf(h));
+  const moved = { keepRunning: [{ ...sample, start: ['node', '{CHECKOUT:moved}/server.mjs'] }] };
+  const { plan, results } = await loadAll(moved, ctxOf(h));
+  assert.deepEqual(plan.desired.map((d) => [d.inputs.item, d.block?.code]), [['sample', 'entry-invalid'], ['remove agenv-old', undefined]]);
+  assert.deepEqual(results.map((r) => r.status ?? r.blocked.status), ['failed', 'changed']);
+  assert.deepEqual(tasks.map((t) => t.name), ['agenv-sample']);
+  assert.deepEqual((await checkKeepRunning({ profile: moved, ctx: ctxOf(h) })).map((r) => [r.id, r.ok]), [['sample', false]]);
+});
+
 test('an entry that switches to its own service has its agenv task ended and unregistered', async () => {
   const { h, tasks } = host({ answers: { sample: true } });
   await loadAll({ keepRunning: [sample] }, ctxOf(h));
