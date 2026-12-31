@@ -2,6 +2,49 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.145.5",
+      "tag": "v0.145.5",
+      "at": "2026-12-31T15:47:43+09:00",
+      "through": "6ec039f6219c15f5c763033de08f5418f539fa33",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the contract said load registers the CLIProxyAPI task",
+          "breaking": false,
+          "sha": "6ec039f6219c15f5c763033de08f5418f539fa33"
+        },
+        {
+          "type": "fix",
+          "scope": "launchers",
+          "subject": "Restart CLIProxyAPI knew only release folders",
+          "breaking": false,
+          "sha": "5a2c1b7197993eea693abd2e60fe538dc8c61909"
+        },
+        {
+          "type": "fix",
+          "scope": "update",
+          "subject": "an empty root task folder read as a scheduler failure",
+          "breaking": false,
+          "sha": "934b1b154664b08767ed4100a4db0e3fbc7a2e5b"
+        },
+        {
+          "type": "fix",
+          "scope": "update",
+          "subject": "a listed Node.js was updated without a look at who held it",
+          "breaking": false,
+          "sha": "704452f7619d3ebb1bb0e40957e3c3cfaf4cec01"
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the window said an item its maker replaced was left to its tool",
+          "breaking": false,
+          "sha": "c1590b9cf17c631a9c8e3124704660cb505e7502"
+        }
+      ]
+    },
+    {
       "version": "0.145.4",
       "tag": "v0.145.4",
       "at": "2026-12-31T15:43:28+09:00",

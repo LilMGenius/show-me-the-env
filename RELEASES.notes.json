@@ -1,6 +1,182 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.145.5": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the contract said load registers the CLIProxyAPI task",
+          "breaking": false,
+          "bullets": [
+            "Load puts no CLIProxyAPI service on a machine, and the contract names the script that registers the Windows task and what runs it"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "launchers",
+          "subject": "Restart CLIProxyAPI knew only release folders",
+          "breaking": false,
+          "bullets": [
+            "Where the task starts agenv's own copy, the launcher reads the selected version and the config that version starts with, stops only copies agenv keeps, and needs no CLI_PROXY_API_HOME",
+            "A port under server: is read as well as one at the top level",
+            "A scheduler that cannot be read, or a selected version without its program, ends the restart before anything is stopped",
+            "The launcher runs in its test on an invented home, in place of a search through its text"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "update",
+          "subject": "an empty root task folder read as a scheduler failure",
+          "breaking": false,
+          "bullets": [
+            "The CLIProxyAPI audit and the OpenCodex startup check list every task and filter it, as the hook watcher does, so no task in the root folder means not registered",
+            "A scheduler that refuses the read fails the scope with its reason, where the startup check went on as if no old task were there",
+            "The CLIProxyAPI audit prints what its task starts, which the run used to end before writing"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "update",
+          "subject": "a listed Node.js was updated without a look at who held it",
+          "breaking": false,
+          "bullets": [
+            "The winget packages of a tool come from what its adapter declares, so a second package of the same program, such as OpenJS.NodeJS beside the LTS one, carries the folder whose processes are asked about first",
+            "No update step is planned at an invented version to read a name from it",
+            "A test holds the first package a shipped adapter declares to the one its routes install"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "ui",
+          "subject": "the window said an item its maker replaced was left to its tool",
+          "breaking": false,
+          "bullets": [
+            "A list item a load leaves out says so in words true of every reason, and the reason stands beside it"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "exports",
+          "subject": "modules offered names nothing outside them read",
+          "breaking": false,
+          "bullets": [
+            "An export here is a name another module, a script or a test reads, so 99 that only their own file used are private, the adapters' among them",
+            "Agenv adopt no longer passes on a function of the profile module, and a time limit nothing read is gone"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "ui",
+          "subject": "a script repeated what one DuckDB query answers",
+          "breaking": false,
+          "bullets": [
+            "docs/MAINTENANCE.md says where the screen's request log stands and carries the query, which gave the same counts, medians and 95th percentiles as the script on logs of 1 to 5,000 lines",
+            "scripts/ui-logs.mjs and its test are gone"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "suites",
+          "subject": "eleven files each held tests of several features",
+          "breaking": false,
+          "bullets": [
+            "Updates have one file each for the route a tool takes, the Winget scope, the other scopes and the desktop launchers",
+            "Restore migration is gone as a name, and its tests stand under Documents, Chrome extensions, Codex remote plugins, the Codex home, load prerequisites and home path tokens",
+            "Transfer, routes, tags, ignored files, inventory, executor and the local screen are split where one feature ends",
+            "What two files stage alike stands once in test/helpers, and no test changed its name or its assertions"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "one file held the tests of every hook case",
+          "breaking": false,
+          "bullets": [
+            "Each subject has a file in test/hooks/cases, and test/hooks/run.mjs runs every file there, so a new case needs no edit to the runner",
+            "What several of them stage in a sandbox stands in test/hooks/staging.mjs",
+            "The cases proved by a suite of their own are one table of suite and time limit",
+            "The case catalogue names the file that holds each test, without a count that no check kept true"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "checks",
+          "subject": "source text and file positions stood in for results",
+          "breaking": false,
+          "bullets": [
+            "The BrowserSkill daemon step runs against the objects Windows makes for a task, with only the two calls to Task Scheduler replaced, and what the task would start is run with a stand-in bsk",
+            "An invented version, port and task name show a step that types a value the manifest owns",
+            "CASE-33 runs every verb of hook repair on a Codex home with an unapproved and a lapsed hook and compares the file Codex keeps, in place of naming the modules that may mention it",
+            "Every Windows setting the profile schema takes is turned on and read back, so one the loader does not know fails too"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "engines",
+          "subject": "vendor records are read apart from judging them",
+          "breaking": false,
+          "bullets": [
+            "scripts/engine-installations/vendor-records.ps1 holds where Windows, Epic, Unity and Blender record or keep an installation, which changes when a vendor changes its files",
+            "scripts/engine-installations.ps1 keeps what counts as installed, duplicate or in conflict, and the report"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "verify",
+          "subject": "Repo checks and Live checks stand apart, by subject",
+          "breaking": false,
+          "bullets": [
+            "scripts/verify.ps1 keeps the modes, their order, the count and the exit code. scripts/verify/repo.ps1 holds what Repo mode checks, and each other file one subject of Live mode",
+            "-CheckTokenization ends the run from the entry script, where the order of the checks is read",
+            "The check for a temporary folder on the user PATH is a function its test calls, in place of source text the test cut out of verify.ps1"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "maintain",
+          "subject": "one file per kind of update, helpers by decision",
+          "breaking": false,
+          "bullets": [
+            "scripts/maintain.ps1 keeps the scopes, their order and the exit code, and each file in scripts/maintain/ holds how one kind of update is chosen and made",
+            "The process holders and the agenv tasks that end with them stand in one file, which the winget and npm updates both read",
+            "scripts/common.ps1 keeps the roots, tokens, task lookup and output. The CLIProxyAPI service, stale npm copies and user environment writes have files of their own, read only by the scripts that need them",
+            "The rule for a folder npm retired is one function for the update and the check",
+            "The PowerShell copy of the home path tokens is gone, since only its own test still called it",
+            "A folder of parts under scripts/ is covered by the roadmap row of the script it belongs to"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "transfer",
+          "subject": "a test failed on its own folder while other suites ran",
+          "breaking": false,
+          "bullets": [
+            "Removing the folder gave up 0.6 s after another program was still holding it, and now waits the 3 s the other test folders get"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "the hook suite counted CASE-56 as documented but untested",
+          "breaking": false,
+          "bullets": [
+            "The suite reads which CASE each of its tests names, and the test of CASE-56 stood outside it, so the full check failed on every Windows machine",
+            "The suite runs test/hook-watch.test.mjs for it, as it does for the other cases with a file of their own"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "hooks",
+          "subject": "two cases failed where the machine has no Python that runs",
+          "breaking": false,
+          "bullets": [
+            "CASE-09 and CASE-28 took whatever python3 the machine has on PATH, and a PC whose every one was a uv launcher without its Python or the Microsoft Store alias got the documented no-op",
+            "The sandbox brings a python3 that fails when started and one that runs behind it, and the tests expect the second by its path"
+          ]
+        }
+      ]
+    },
     "0.145.4": {
       "commits": [
         {
