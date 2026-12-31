@@ -1,6 +1,21 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.148.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "backup",
+          "subject": "two steps sent readers to skills they cannot install",
+          "breaking": false,
+          "bullets": [
+            "Say how to find a Codex rollout or a Claude Code transcript by its ID in a bundle, in place of a private skill's session reader",
+            "Stop the live verify from calling the Vercel, updater and global contract checks of private skills, which keep them",
+            "Regenerate the full text the web chat reads"
+          ]
+        }
+      ]
+    },
     "0.148.2": {
       "commits": [
         {

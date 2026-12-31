@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.148.3",
+      "tag": "v0.148.3",
+      "at": "2027-01-01T03:18:40+09:00",
+      "through": "3007d907678332fb2a80906c153d732861ab8d87",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "backup",
+          "subject": "two steps sent readers to skills they cannot install",
+          "breaking": false,
+          "sha": "3007d907678332fb2a80906c153d732861ab8d87"
+        }
+      ]
+    },
+    {
       "version": "0.148.2",
       "tag": "v0.148.2",
       "at": "2027-01-01T03:10:57+09:00",
