@@ -15,6 +15,7 @@ import { load } from '../src/commands/load.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { applyOperation } from '../src/lifecycle-apply.mjs';
 import { lifecycleAdapter, route, unsupported } from '../src/lifecycle.mjs';
+import { userToolRoot } from '../src/managers.mjs';
 import { planTools } from '../src/tool-plan.mjs';
 import { planLoad } from '../src/profiles/load.mjs';
 import { run } from '../src/runtime.mjs';
@@ -51,9 +52,12 @@ if (a[0] === 'ls') { console.log('{"dependencies":{}}'); process.exit(0); }
 console.error('the fixture npm installs nothing'); process.exit(9);
 `;
 
+const posix = ['linux', 'darwin'].includes(process.platform);
+const scopedTools = (...ids) => posix ? ['node', ...ids] : ids;
+const scopedTarget = (home, id, version, executable = id) => id + ' ' + version + (posix ? ' at ' + path.join(userToolRoot({ home }, 'node', process.versions.node), 'bin', executable) : '');
 const SCOPES = {
-  demo: { $comment: 'An invented machine image: two tools, three skills and one settings file.', tools: ['codex', 'opencodex'], skills: { 'alpha-kit': ['one', 'three'], 'beta-kit': ['four'] }, files: ['configs/alpha/settings.json'] },
-  other: { tools: ['codex'], skills: { 'alpha-kit': ['two'] } },
+  demo: { $comment: 'An invented machine image: two tools, three skills and one settings file.', tools: scopedTools('codex', 'opencodex'), skills: { 'alpha-kit': ['one', 'three'], 'beta-kit': ['four'] }, files: ['configs/alpha/settings.json'] },
+  other: { tools: scopedTools('codex'), skills: { 'alpha-kit': ['two'] } },
   partial: { skills: { 'alpha-kit': ['one', 'nope'], 'gamma-kit': ['six'] } },
   lists: { lists: { npmGlobals: ['example-cli@1.0.0'] } },
 };
@@ -98,6 +102,14 @@ async function world(t, { tools = false } = {}) {
     git: { config: { 'user.name': 'Fixture User', 'user.email': 'fixture@example.invalid' } },
     skillLinks: { sources: ['{HOME}/src/alpha-kit/skills', '{HOME}/src/beta-kit/skills', '{HOME}/src/gamma-kit/skills'] },
   };
+  // Scoped npm tools use agenv's Node on POSIX. Keep that pin already installed so these tests exercise the scope itself.
+  const toolBin = posix ? path.join(userToolRoot({ home }, 'node', process.versions.node), 'bin') : fixtureBin;
+  if (posix) {
+    manifest.tools.push({ id: 'node', version: process.versions.node });
+    mkdirSync(toolBin, { recursive: true });
+    symlinkSync(process.execPath, path.join(toolBin, 'node'));
+    fakeCommand(toolBin, 'npm', NPM);
+  }
   put(dataRoot, 'manifest.json', JSON.stringify(manifest, null, 2) + '\n');
   put(dataRoot, 'configs/codex/config.toml', 'model = "fixture"\n');
   put(dataRoot, 'configs/alpha/settings.json', '{"theme":"dark"}\n');
@@ -108,8 +120,8 @@ async function world(t, { tools = false } = {}) {
   for (const [name, doc] of Object.entries(SCOPES)) put(dataRoot, 'scopes/' + name + '.json', JSON.stringify(doc, null, 2) + '\n');
   fakeCommand(fixtureBin, 'npm', NPM);
   if (tools) {
-    fakeCommand(fixtureBin, 'codex', "console.log('codex-cli 0.166.0')");
-    fakeCommand(fixtureBin, 'ocx', "console.log('2.97.0')");
+    fakeCommand(toolBin, 'codex', "console.log('codex-cli 0.166.0')");
+    fakeCommand(toolBin, 'ocx', "console.log('2.97.0')");
   }
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH' && !k.startsWith('AGENV_')));
   const env = { ...base, PATH: [fixtureBin, path.dirname(gitExe), path.dirname(process.execPath)].join(path.delimiter), HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex') };
@@ -135,7 +147,9 @@ test('a scope naming two tools, three skills and one file plans exactly those an
   const ids = scoped.plan.actions.map((a) => a.adapterId).sort();
   assert.deepEqual(ids, ['codex', 'files', 'opencodex', 'skill-copies', 'skill-copies', 'skill-copies']);
   assert.deepEqual(scoped.plan.actions.filter((a) => a.adapterId === 'files').map((a) => a.target), ['configs/alpha/settings.json']);
-  assert.deepEqual(scoped.plan.actions.filter((a) => ['codex', 'opencodex'].includes(a.adapterId)).map((a) => a.operation + ' ' + a.target).sort(), ['install codex 0.166.0', 'install opencodex 2.97.0']);
+  const codex = scopedTarget(w.home, 'codex', '0.166.0');
+  const opencodex = scopedTarget(w.home, 'opencodex', '2.97.0', 'ocx');
+  assert.deepEqual(scoped.plan.actions.filter((a) => ['codex', 'opencodex'].includes(a.adapterId)).map((a) => a.operation + ' ' + a.target).sort(), ['install ' + codex, 'install ' + opencodex]);
   const skills = scoped.scope.skills.map((s) => s.set + '/' + s.name).sort();
   assert.deepEqual(skills, ['alpha-kit/one', 'alpha-kit/three', 'beta-kit/four']);
   for (const s of scoped.scope.skills) {
@@ -152,12 +166,14 @@ test('a scope naming two tools, three skills and one file plans exactly those an
 
 test('a scoped tool brings no settings file and no configure action unless the scope names them', async (t) => {
   const w = await world(t);
-  w.scope('bare', { tools: ['codex', 'opencodex'] });
+  const codex = scopedTarget(w.home, 'codex', '0.166.0');
+  const opencodex = scopedTarget(w.home, 'opencodex', '2.97.0', 'ocx');
+  w.scope('bare', { tools: scopedTools('codex', 'opencodex') });
   const bare = await w.agenv({ scope: 'bare' });
-  assert.deepEqual(what(bare.plan.actions), ['codex install codex 0.166.0', 'opencodex install opencodex 2.97.0']);
-  w.scope('named', { tools: ['codex'], files: ['configs/codex/config.toml'] });
+  assert.deepEqual(what(bare.plan.actions), ['codex install ' + codex, 'opencodex install ' + opencodex]);
+  w.scope('named', { tools: scopedTools('codex'), files: ['configs/codex/config.toml'] });
   const named = await w.agenv({ scope: 'named' });
-  assert.deepEqual(what(named.plan.actions), ['codex install codex 0.166.0', 'files configure configs/codex/config.toml']);
+  assert.deepEqual(what(named.plan.actions), ['codex install ' + codex, 'files configure configs/codex/config.toml']);
   // The configure action a profile's settings give a tool: planned for the whole profile, never under a scope.
   const fw = fakeWorld(path.join(w.root, 'fake'));
   const SRC = 'https://example.invalid/configurable';
