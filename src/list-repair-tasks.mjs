@@ -1,6 +1,7 @@
 // The hidden scheduled tasks a repair script owns: the ones load registers, and the ones it only names. A preview calls only a
 // script's read-only check.
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { digest } from './canonical.mjs';
 import { item, readJson } from './list-program.mjs';
 import { runManagedCommand } from './managed-command.mjs';
@@ -58,10 +59,12 @@ export const omoShimTaskList = {
 // The sections whose task a person registers with its script (docs/IGNORED.md), by the script's name.
 const SEPARATE = { ignoredSync: 'ignored-sync' };
 
-// What a check script threw: pwsh frames the message under the line that threw it, wrapped over lines that open with a bar.
+// What a check script threw: pwsh frames the message under the line that threw it, wrapped over lines that open with a bar, and
+// colours it where the terminal takes colours.
 function thrown(err) {
-  const framed = err.split(/\r?\n/).filter((l) => /^\s+\| (?!\s*~)/.test(l)).map((l) => l.replace(/^\s+\| /, '').trim());
-  return (framed.length ? framed.join(' ') : err.trim()).replace(/; run scripts\/[\w-]+\.ps1$/, '');
+  const text = stripVTControlCharacters(err);
+  const framed = text.split(/\r?\n/).filter((l) => /^\s+\| (?!\s*~)/.test(l)).map((l) => l.replace(/^\s+\| /, '').trim());
+  return (framed.length ? framed.join(' ') : text.trim()).replace(/; run scripts\/[\w-]+\.ps1$/, '');
 }
 
 // The sections of the profile load leaves to a script of their own and that script does not find in place, each with what it
