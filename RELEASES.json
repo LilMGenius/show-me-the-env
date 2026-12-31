@@ -2,6 +2,42 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.148.2",
+      "tag": "v0.148.2",
+      "at": "2027-01-01T03:10:57+09:00",
+      "through": "53229a803ce0ba04fe66d67eadf18023852a5db4",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "verify",
+          "subject": "accept profiles without Codex plugin declarations",
+          "breaking": false,
+          "sha": "53229a803ce0ba04fe66d67eadf18023852a5db4"
+        },
+        {
+          "type": "fix",
+          "scope": "doctor",
+          "subject": "Linux installs without ps failed the Windows scan",
+          "breaking": false,
+          "sha": "1b36597945d0bf09947164195cd479052629a1d3"
+        },
+        {
+          "type": "fix",
+          "scope": "follow",
+          "subject": "guidance sent Linux users back to Windows-only adoption",
+          "breaking": false,
+          "sha": "2de781b7c5d26629ae7a56d808011ab46300a841"
+        },
+        {
+          "type": "fix",
+          "scope": "adopt",
+          "subject": "Windows-only profiles could offer approval on Linux",
+          "breaking": false,
+          "sha": "d8fc83eb5b6857b1b6d7cad6d2664423b4bafc15"
+        }
+      ]
+    },
+    {
       "version": "0.148.1",
       "tag": "v0.148.1",
       "at": "2026-12-31T23:48:57+09:00",

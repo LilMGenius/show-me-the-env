@@ -1,6 +1,85 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.148.2": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "verify",
+          "subject": "accept profiles without Codex plugin declarations",
+          "breaking": false,
+          "bullets": [
+            "Read the optional remote plugin list before checking live parity",
+            "Preserve checks for missing declarations and unexpected remote installs"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "scope",
+          "subject": "Linux was compared with a Windows digest",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "test",
+          "scope": "restore",
+          "subject": "fixtures mixed Windows paths with POSIX files",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "test",
+          "scope": "scope",
+          "subject": "POSIX fixtures omitted the required Node pin",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "test",
+          "scope": "cli",
+          "subject": "Linux catalog checks expected Windows approval",
+          "breaking": false,
+          "bullets": []
+        },
+        {
+          "type": "fix",
+          "scope": "doctor",
+          "subject": "Linux installs without ps failed the Windows scan",
+          "breaking": false,
+          "bullets": [
+            "Run the orphaned Windows installer check only where it applies"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "follow",
+          "subject": "guidance sent Linux users back to Windows-only adoption",
+          "breaking": false,
+          "bullets": [
+            "Explain the platform mismatch before suggesting an adoption or update"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "adopt",
+          "subject": "Windows-only profiles could offer approval on Linux",
+          "breaking": false,
+          "bullets": [
+            "Use the catalog's OS and architecture check before planning an adoption",
+            "Verify that an incompatible profile offers no approval in the quickstart"
+          ]
+        },
+        {
+          "type": "ci",
+          "scope": "checks",
+          "subject": "jobs on several systems did not say why",
+          "breaking": false,
+          "bullets": [
+            "State on the qa, verify and hooks jobs which systems they promise and what each one caught, where repokit's system check reads it"
+          ]
+        }
+      ]
+    },
     "0.148.1": {
       "commits": [
         {
