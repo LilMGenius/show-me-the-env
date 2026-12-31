@@ -222,6 +222,7 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 - [docs/PRODUCT.md](docs/PRODUCT.md): who the product serves first and the rules its actions, profiles and contributions keep
 - [docs/UI-GAPS.md](docs/UI-GAPS.md): what the browser screen lacks against the CLI
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to bring a change, from a fork to `main`
+- [SECURITY.md](SECURITY.md): how to report a security problem without publishing it
 - [AGENTS.md](AGENTS.md): the working rules for agents and the checks behind this page
 
 ## Author and license

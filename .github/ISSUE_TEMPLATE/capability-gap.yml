@@ -1,7 +1,7 @@
 name: Capability gap
 description: A tool, operation or platform agenv does not handle yet, drafted by agenv contribute
 title: "gap(<adapter or profile>): <operation> on <os>"
-labels: ["capability"]
+labels: ["enhancement"]
 body:
   - type: markdown
     attributes:

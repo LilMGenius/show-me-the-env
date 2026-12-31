@@ -1,5 +1,6 @@
 <!-- For an adapter or capability change, fill this from the pull request draft agenv contribute printed. For anything else, keep What this changes and Checks and remove the rest.
-Setup, checks, signing, the title form and how it lands are in https://github.com/LilMGenius/show-me-the-env/blob/main/CONTRIBUTING.md -->
+Setup, checks, signing, the title form and how it lands are in https://github.com/LilMGenius/show-me-the-env/blob/main/CONTRIBUTING.md
+If this fixes a security problem, stop here and follow https://github.com/LilMGenius/show-me-the-env/blob/main/SECURITY.md first. -->
 
 ## What this changes
 

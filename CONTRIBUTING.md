@@ -10,6 +10,7 @@ How a change gets from your fork into `agenv`. [`AGENTS.md`](./AGENTS.md) owns t
 | A program `agenv` does not know | Open a blank issue with the program's name, its official install page and the platforms you use. `agenv contribute` refuses an id it does not register, so it cannot draft this one. |
 | A mistake in the documentation | Open a pull request with the fix, or a blank issue that names the file and the sentence. |
 | An environment of your own for the catalog | Open a pull request that adds `profiles/<id>/profile.json` and its entry in [`profiles/index.json`](./profiles/index.json). `node scripts/check-capability.mjs` checks both. Keep it apart from adapter changes. |
+| A security problem | Follow [`SECURITY.md`](./SECURITY.md) and keep the details out of public issues. |
 
 Never paste a journal, a settings file, a token, a home path or a host name into an issue or a pull request.
 
