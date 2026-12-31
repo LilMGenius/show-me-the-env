@@ -32,7 +32,7 @@ async function readRustupComponents(ctx) {
 }
 const rustupComponentAdd = (p) => { const [toolchain, component] = p.split(' '); return ['rustup', 'component', 'add', '--toolchain', toolchain, component]; };
 
-export const rustupToolchains = { exe: 'rustup', read: fromCommand(['rustup', 'toolchain', 'list'], (t) => lines(t).map((l) => l.split(' ')[0])), install: (p) => ['rustup', 'toolchain', 'install', p] };
+export const rustupToolchains = { exe: 'rustup', read: rustupToolchainNames, install: (p) => ['rustup', 'toolchain', 'install', p] };
 
 // '<toolchain> <component>' (readRustupComponents); a component waits for its toolchain's install in the same load.
 export const rustupComponents = { exe: 'rustup', read: readRustupComponents, install: rustupComponentAdd, after: (p) => ['packageLists.rustupToolchains:' + p.split(' ')[0]] };

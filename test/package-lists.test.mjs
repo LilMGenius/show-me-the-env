@@ -33,7 +33,7 @@ const cmd = args.join(' ');
 const NONE_FOUND = process.platform === 'win32' ? 0x8a150014 : 0;
 if (name === 'uv' && args[0] === 'tool' && args[1] === 'list') out(have.map((x) => x + ' v1.0.0' + (args.includes('--show-python') ? ' [CPython 3.12.1]' : '') + '\n- ' + x).join('\n') + '\n');
 else if (name === 'uv' && args[1] === 'install') have.push(args[2]);
-else if (name === 'rustup' && cmd === 'toolchain list') out(have.map((x, i) => x + (i === 0 ? ' (default)' : '')).join('\n') + '\n');
+else if (name === 'rustup' && cmd === 'toolchain list') out(have.length ? have.map((x, i) => x + (i === 0 ? ' (default)' : '')).join('\n') + '\n' : 'no installed toolchains\n');
 else if (name === 'rustup' && args[1] === 'install') have.push(args[2]);
 else if (name === 'choco' && args[0] === 'list') out(['chocolatey|2.4.0', ...have.map((x) => x + '|1.0.0')].join('\n') + '\n');
 else if (name === 'choco' && args[0] === 'install') have.push(args[2]);
@@ -131,6 +131,12 @@ test('save proposes each package list as its program reports it, remote plugins 
 
 // The user environment is a Windows list (a POSIX shell reads variables from its own startup files);
 // ctx.userEnv stands in for the user registry hive the real read and write go through.
+test('a rustup without a toolchain is an empty list, never its sentence saying so', async (t) => {
+  const m = machine(t, { rustup: [] });
+  const lists = await readLists({ profile: { packageLists: { rustupToolchains: ['stable'] } }, ctx: m.ctx, file: () => null });
+  assert.deepEqual(lists.values['packageLists.rustupToolchains'], []);
+});
+
 // Measured 2026-11-06 on the clean Windows guest: every remote plugin failed with chatgpt
 // authentication required, since a new PC has no Codex sign-in until a person makes it.
 test('a remote Codex plugin waits for a person while Codex is not signed in', async (t) => {
