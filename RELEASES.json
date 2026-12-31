@@ -2,6 +2,49 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.141.0",
+      "tag": "v0.141.0",
+      "at": "2026-12-31T09:15:13+09:00",
+      "through": "2445549335c40f4c555e7582ba751052d3281f2e",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "support",
+          "subject": "cite the WSL route revision",
+          "breaking": false,
+          "sha": "dc5cd4966c3364d2706a5529a14d99333da25125"
+        },
+        {
+          "type": "feat",
+          "scope": "wsl",
+          "subject": "load left installing and updating WSL to the person",
+          "breaking": false,
+          "sha": "008b602c64d9a837a488dc2a48b87d74cc4549c6"
+        },
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "Windows features and boot settings were lost on a new PC",
+          "breaking": false,
+          "sha": "cbdc73a44d3cbba808f7b83c8bb43b9cef816f04"
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a watcher running with more rights read as never started",
+          "breaking": false,
+          "sha": "e51e89e612df01c6488a134f27bf7b02656caee0"
+        },
+        {
+          "type": "fix",
+          "scope": "profiles",
+          "subject": "a path into a checkout held only on the machine it named",
+          "breaking": false,
+          "sha": "8cd4e2e5f202bd95e4895545e3419d66cea4d98e"
+        }
+      ]
+    },
+    {
       "version": "0.140.0",
       "tag": "v0.140.0",
       "at": "2026-12-31T07:30:04+09:00",

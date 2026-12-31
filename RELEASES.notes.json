@@ -1,6 +1,74 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.141.0": {
+      "commits": [
+        {
+          "type": "test",
+          "scope": "catalog",
+          "subject": "the WSL of the test machine hid it from planning",
+          "breaking": false,
+          "bullets": [
+            "Plan every adapter against a machine without WSL, since an installed newer WSL now meets the pin and leaves nothing to plan"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "support",
+          "subject": "cite the WSL route revision",
+          "breaking": false,
+          "bullets": [
+            "Point the Windows install and update cells at the commit that gave them a route"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "wsl",
+          "subject": "load left installing and updating WSL to the person",
+          "breaking": false,
+          "bullets": [
+            "Install a missing pinned WSL with wsl --install --no-distribution and update one older than its pin with wsl --update, each through one administrator prompt after approval",
+            "Count a WSL newer than the pin as meeting it, since neither command takes a version",
+            "Judge a change by the version WSL reports afterwards, and name the restart it waits for",
+            "Keep installing a distribution and removing WSL as the person's steps"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "Windows features and boot settings were lost on a new PC",
+          "breaking": false,
+          "bullets": [
+            "Keep a windowsSettings list of five Windows features, Hyper-V at boot, long paths and winget's tar extraction, filled by save once agenv lists add windowsSettings starts it",
+            "Turn on each missing setting as its own change, with one administrator prompt for all that a load approves",
+            "Name the settings that wait for a restart and count them as on until Windows restarts, without restarting it",
+            "Report a setting the machine cannot take as a note with its reason, and leave the boot setting alone unless BitLocker reads as off",
+            "Leave the saved list as it was, with the reason, when Windows gives no usable reading"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "a watcher running with more rights read as never started",
+          "breaking": false,
+          "bullets": [
+            "Know a watcher whose command line Windows hides by the line it wrote after it started, and its version by the pointer it started from",
+            "Name the elevated terminal a hidden watcher needs when it outlives its task and cannot be ended"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "profiles",
+          "subject": "a path into a checkout held only on the machine it named",
+          "breaking": false,
+          "bullets": [
+            "Read a missing discover root as another machine's, and alert only when none of the roots is here",
+            "Let the first root that holds a repository serve it, so an old copy under a later root no longer takes its skills",
+            "Read {CHECKOUT:<repository>} in a kept program, a git setting and the alarm folder as this machine's checkout, and block the item with the searched roots when there is none"
+          ]
+        }
+      ]
+    },
     "0.140.0": {
       "commits": [
         {
