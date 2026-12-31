@@ -1,6 +1,37 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.143.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "transfer",
+          "subject": "whole folders between drives had to be copied by hand",
+          "breaking": false,
+          "bullets": [
+            "Agenv machine transfer copy and move run FastCopy's fcp.exe on Windows after a preview of what goes, what is left out and why, which newer files it would replace and the free space",
+            "A file counts as copied only when FastCopy's log holds its verified hash; a move then compares every file with its copy and removes only the source files that matched and did not change",
+            "Online-only files, links, locked files and failed comparisons are named one by one and kept, and the run ends as incomplete with exit 5",
+            "fcp.exe is looked for on PATH, in its install folders and where its installer registered, from version 5.7.9 on; a missing one is named with its winget package, and macOS and Linux are told to use rsync",
+            "More exclusions than one FastCopy filter holds are split over several runs, since 5.12.1 stopped or crashed on filters from 1,924 characters",
+            "The backup and restore skills name both commands, the transfer reference states FastCopy's licence terms, and references/architecture.md holds the measured times beside the bundle route"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "transfer",
+          "subject": "bundles carried package caches, copies lost own folders",
+          "breaking": false,
+          "bullets": [
+            "src/rebuildable.mjs is the one list of what a machine can download or build again, each entry with its reason; the lists in the transfer and the ignored-file scan are gone",
+            "Dependency folders count by name at any depth, build output only beside the manifest of the tool that writes it, so a folder of one's own named build or dist is now kept",
+            "The downloads of npm, pnpm, Yarn, Bun, pip, uv, NuGet, Cargo, Go, Gradle and Maven are found through each tool's variable, settings file or default below any home folder",
+            "Plan, pack, restore and agenv ignored report what they left out by reason with counts; a restore leaves such folders of an older bundle where they are",
+            "A user's .gradle folder stays out of a bundle as private, since its gradle.properties can hold credentials"
+          ]
+        }
+      ]
+    },
     "0.142.0": {
       "commits": [
         {
