@@ -2,6 +2,8 @@
 
 Owner of the `check` every `agenv load` reports: when this machine matches the profile, and what keeps it from matching. [`src/load-check.mjs`](../src/load-check.mjs) sorts the findings and [`src/commands/load-plan.mjs`](../src/commands/load-plan.mjs) reads the machine. The CLI's text, its `--json` and `agenv ui` all carry the same `check`.
 
+A full Windows load also previews the [old paths of moved personal folders](WINDOWS-SETTINGS.md#personal-folders). It names any path it must leave in place under the same `check.differs` used for blocked changes.
+
 A preview reads the machine once. After an approved load that ran at least one change, load reads and plans the same scope again with the same readers and planner, on the PATH a new terminal gets, and reports that second reading. Its `lists` counts come from it too. `plan` stays the plan that was approved.
 
 `check.matches` is true only when every part below is empty.

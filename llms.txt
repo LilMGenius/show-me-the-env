@@ -30,6 +30,7 @@ If you already have a profile, use its directory as the data root, not the appli
 
 ## Optional
 
+- [Windows settings and personal folders](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/WINDOWS-SETTINGS.md): Preview Windows settings and keep old paths for redirected personal folders.
 - [Machine and runner contract](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md): Machine roles, runner setup, and job dispatch.
 - [Repository guide](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/AGENTS.md): Source owners and working rules for contributors.
 - [README run records](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/readme-runs.md): See the sample restore and the screenshot capture.

@@ -28,6 +28,24 @@ The WSL package belongs to the `wsl` pin under `tools`. An approved load install
 
 On macOS and Linux the list does nothing and a save keeps it as written. Developer Mode is not part of it.
 
+## Personal folders
+
+Windows decides where Desktop, Documents, Pictures, Music, Videos and Downloads live. `agenv load` reads each current location, including localized names, and offers a separate `known-folders` change for each plain home path that needs a junction. Choose a row by its printed name with `--pick` or `--defer`. A scoped load skips this machine-wide check. On macOS and Linux there is no personal-folder check.
+
+| What Windows and the old path show | What agenv does |
+| --- | --- |
+| The path is a regular directory and Windows still uses it, or it already links to the Windows folder | No change |
+| Windows uses an existing local folder and the old path is absent | Create a junction at the old path |
+| Windows uses an existing local folder and the old path is empty | Replace the empty directory with a junction. A plain `desktop.ini` and the hidden system compatibility links `My Music`, `My Pictures` and `My Videos` under Documents count as shell metadata. If present, the metadata stays in a named sibling folder. |
+| The old path has other entries, has a different link, or is itself a link where Windows still expects the old path | Keep it and report the entries or link target |
+| The Windows location is missing, remote, unreadable or would point the old path back into itself | Keep the old path and report the reason |
+
+The check reads directory entries, Windows attributes and link targets. File contents stay unopened, including online-only OneDrive files. The replacement rechecks what the preview found and removes the old directory only with a nonrecursive operation. If a file arrives before removal, Windows refuses to remove the directory.
+
+The existing [`agenv-skill-links` pass](SKILL-LINKS.md#the-pass-on-this-machine) also checks these paths at logon and hourly. This catches a backup enabled after the first load. It creates junctions for missing or empty paths and reports the rest through the task's log. Run `node scripts/link-skills.mjs --known-folders` for a read-only preview of these folders alone.
+
+Microsoft documents the current path API, the folder identifiers and the backup settings. [SHGetKnownFolderPath](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetknownfolderpath), [KNOWNFOLDERID](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid), [OneDrive folder backup](https://support.microsoft.com/en-us/onedrive/back-up-your-folders-with-onedrive).
+
 [`test/windows-settings.test.mjs`](../test/windows-settings.test.mjs) checks these rules against a stand-in for Windows. The readings were also run on one Windows 11 Pro machine, build 26200, where every setting was already on. These points are unconfirmed:
 
 - No load has turned these settings on through a real administrator prompt yet.

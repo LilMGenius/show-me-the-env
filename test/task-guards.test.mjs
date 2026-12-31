@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -154,6 +154,7 @@ test('Windows load refreshes both skill task actions when the profile drops a so
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const scripts = path.join(root, 'scripts');
   const dataRoot = path.join(root, 'test profile');
+  cpSync(path.resolve(import.meta.dirname, '../src'), path.join(root, 'src'), { recursive: true });
   const retained = path.join(root, 'kept checkout');
   const dropped = path.join(root, 'retired checkout');
   for (const dir of [scripts, dataRoot, retained, dropped, path.join(root, 'launchers')]) mkdirSync(dir);
@@ -193,6 +194,8 @@ test('Windows load refreshes both skill task actions when the profile drops a so
   assert.equal(taskFiles.some(existsSync), false, 'preview does not create tasks');
   await apply(initial);
   for (const args of actions()) assert.ok(args.includes(dropped));
+  assert.match(actions()[0], /--known-folders/);
+  assert.doesNotMatch(actions()[1], /--known-folders/);
   for (const args of actions()) assert.match(args, /; exit \$LASTEXITCODE$/, 'the scheduler must see a failed sync');
   assert.equal(registrations().length, 2);
   for (const [index, file] of taskFiles.entries()) {

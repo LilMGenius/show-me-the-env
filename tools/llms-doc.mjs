@@ -27,6 +27,7 @@ const sections = [
     ['skills/contribute/SKILL.md', 'agenv:contribute', 'Triage a product gap or draft an adapter contribution.'],
   ]],
   ['Optional', [
+    ['docs/WINDOWS-SETTINGS.md', 'Windows settings and personal folders', 'Preview Windows settings and keep old paths for redirected personal folders.'],
     ['docs/MACHINES.md', 'Machine and runner contract', 'Machine roles, runner setup, and job dispatch.'],
     ['AGENTS.md', 'Repository guide', 'Source owners and working rules for contributors.'],
     ['references/readme-runs.md', 'README run records', 'See the sample restore and the screenshot capture.'],

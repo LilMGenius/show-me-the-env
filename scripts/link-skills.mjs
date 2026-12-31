@@ -34,6 +34,7 @@ const { values } = parseArgs({ options: {
   prune: { type: 'boolean', default: false }, skip: { type: 'string', multiple: true },
   'retire-source': { type: 'string', multiple: true },
   'runner-root': { type: 'string' }, keep: { type: 'string', multiple: true }, 'retire-mirrors': { type: 'boolean', default: false },
+  'known-folders': { type: 'boolean', default: false },
   'data-root': { type: 'string' }, status: { type: 'string' }, 'status-check': { type: 'string' },
 } });
 const defaultTargets = () => [path.join(os.homedir(), '.agents/skills'), path.join(os.homedir(), '.claude/skills')];
@@ -60,6 +61,25 @@ async function retireSources(sources) {
     if (values.apply) await applyOne(op);
     else console.log('would prune ' + op.directory);
   }
+}
+
+// The scheduled pass can run alongside either form of profile. Runner deployments and
+// single-source loads do not ask it to maintain the current account's folders.
+async function knownFolderPass(showIdle = false) {
+  const installed = new URL('./src/platform/known-folders.mjs', import.meta.url);
+  const { maintainKnownFolders } = await import(existsSync(installed)
+    ? installed.href : '../src/platform/known-folders.mjs');
+  const ctx = { home: os.homedir(), env: process.env, platform: process.platform };
+  const { alerts, updates } = await maintainKnownFolders(ctx, values.apply);
+  for (const line of updates) console.log(line);
+  if (showIdle && !alerts.length && !updates.length && process.platform === 'win32') console.log('Windows personal folders: nothing to change');
+  return alerts;
+}
+
+async function standaloneKnownFolders() {
+  const alerts = await knownFolderPass(true);
+  for (const a of alerts) console.log('alert ' + a.kind + ': ' + a.message);
+  return alerts.length ? 1 : 0;
 }
 
 // The --source pass: exactly the named sources, which stop it on any conflict.
@@ -117,8 +137,9 @@ async function profilePass(dataRoot) {
   const targets = (values.target ?? defaultTargets()).map(p => path.resolve(p));
   let manifest;
   try { manifest = JSON.parse(readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8').replace(/^\uFEFF/, '')); } catch (e) { console.error(`Cannot read the profile manifest in ${dataRoot}: ${e.message}`); return 2; }
+  const folders = values['known-folders'] ? await knownFolderPass() : [];
   const found = await discover({ skillLinks: manifest.skillLinks ?? {}, home: os.homedir() });
-  const alerts = [...found.alerts];
+  const alerts = [...found.alerts, ...folders];
   for (const repository of found.missing) alerts.push({ kind: 'uncloned', repository, message: `${repository} is recorded in skillLinks.repositories and has no checkout under ${found.roots.join(', ')}, so its skills are missing here; agenv load clones it` });
   // Both names of each root: a link keeps the configured path, and once its folder is gone only that text is left to compare.
   const pruneRoots = (await Promise.all(found.roots.map(async r => [path.resolve(r), await fs.realpath(r).catch(() => r)]))).flat();
@@ -207,4 +228,7 @@ if (values['status-check']) process.exitCode = statusCheck(values['status-check'
 else if (values['data-root']) process.exitCode = await profilePass(values['data-root']);
 else if (values['retire-source']) await retireSources(values['retire-source']);
 else if (values['runner-root']) process.exitCode = await runnerPass(values['runner-root']);
-else await sourcePass();
+else if (values['known-folders']) {
+  process.exitCode = await standaloneKnownFolders();
+  if (values.source?.length) await sourcePass();
+} else await sourcePass();

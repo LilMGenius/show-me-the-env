@@ -10,6 +10,7 @@ import { compare, endedBy } from '../load-check.mjs';
 import { locateManagedCommand, managedEnv } from '../managed-command.mjs';
 import { ownCopies, ownGlobals } from '../own-copy.mjs';
 import { settlePackages, toolPackages } from '../package-owners.mjs';
+import { surveyKnownFolders } from '../platform/known-folders.mjs';
 import { profileDocuments } from '../profiles/files.mjs';
 import { planLists } from '../profiles/lists.mjs';
 import { missingSources, planLoad, profileCoverage } from '../profiles/load.mjs';
@@ -94,10 +95,11 @@ export async function survey({ whole, dataRoot, includeSecrets, runner }, { ctx,
   // journal, which a preview opens only when it already exists, since opening it makes the state root. A
   // scoped load plans no launcher, no retired-plugin removal and only the list items its scope names.
   const operations = path.join(m.stateRoot, 'journal', 'operations.jsonl');
-  const [lists, launchers, skills] = await Promise.all([
+  const [lists, launchers, skills, knownFolders] = await Promise.all([
     planLists({ profile: listed, ctx: itemCtx, installing, only: scopedLists }),
     scope ? [] : planDesktopLaunchers({ applicationRoot: APPLICATION_ROOT, profile, home: m.home, platform: m.platform, env: m.env, receipts: () => (existsSync(operations) ? m.journal().operations() : []) }),
     scope ? planSkills({ scope, profile: whole, ctx: itemCtx, lists: scopedLists }) : [],
+    scope ? [] : surveyKnownFolders(ctx),
   ]);
   // A list item's file (--tool-archive uv:<name>=<wheel>) is checked against the item's action, and its
   // sha256 joins that action's inputs, so the digest binds the file.
@@ -105,7 +107,7 @@ export async function survey({ whole, dataRoot, includeSecrets, runner }, { ctx,
   for (const c of checkedLists) if (!c.unused) { const d = lists.desired.find((x) => x.id === c.id); d.inputs = { ...d.inputs, archive: c.inputs }; }
   const documents = await profileDocuments(profile, m);
   const retired = scope ? [] : findRetiredPlugins(ctx);
-  const plan = (leftOut) => planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, documents, includeSecrets, runner, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired, launchers, skills, scope, leftOut });
+  const plan = (leftOut) => planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, documents, includeSecrets, runner, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired, launchers, skills, knownFolders, scope, leftOut });
   return { listed, select, inventory, checked, signing, lists, checkedLists, skills, plan };
 }
 
@@ -135,5 +137,6 @@ export function targetOf(action, m) {
   const at = i.own ? ' at ' + i.own.replaceAll('{HOME}', m.home) : '';
   if (action.adapterId === 'desktop-launchers') return describeLauncher(i, { home: m.home, applicationRoot: APPLICATION_ROOT });
   if (action.adapterId === 'skill-copies') return describeSkill(i);
+  if (action.adapterId === 'known-folders') return 'known-folders ' + i.folder + (i.target ? ' → ' + i.target.replace('{HOME}', m.home) : '');
   return i.repo ?? i.plugin ?? (i.list ? i.list + (i.item ? ' ' + i.item : '') + at : action.adapterId + (i.version ? ' ' + i.version : '') + at);
 }

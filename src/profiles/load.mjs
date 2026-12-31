@@ -10,9 +10,10 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { PUBLIC, TRUST } from '../signing.mjs';
-import { sha256 } from '../canonical.mjs';
+import { digest, sha256 } from '../canonical.mjs';
 import { desktopLaunchersAdapter, launcherKey } from '../desktop-launchers.mjs';
 import { execute } from '../executor.mjs';
+import { applyKnownFolder, surveyKnownFolders } from '../platform/known-folders.mjs';
 import { compilePlan } from '../planner.mjs';
 import { expandTokens, fromPortable, TEXT_EXTENSIONS } from '../portable.mjs';
 import { CODEX_CONFIG, CODEX_HOOKS, codexSettings, runnerCodexDefaults } from './codex.mjs';
@@ -151,7 +152,7 @@ function wanted({ dataRoot, profile, home, platform, includeSecrets, runner, ski
 // skills it names, and scope ({ name, sha256 }) goes into the plan, so its digest names the scope.
 // leftOut holds the tools whose install this load defers (src/load-selection.mjs): their settings files
 // keep the drift check.
-export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, documents, includeSecrets = false, runner = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [], launchers = [], skills = [], scope = null, leftOut = new Set() }) {
+export function planLoad({ dataRoot, profile, home, platform = process.platform, arch = process.arch, cliProxyApiHome, documents, includeSecrets = false, runner = false, inventory = null, toolPlan = null, support, profileRevision = null, overrides = [], signing = null, lists = [], retired = [], launchers = [], skills = [], knownFolders = [], scope = null, leftOut = new Set() }) {
   const os = { win32: 'windows', darwin: 'macos', linux: 'linux' }[platform];
   const expand = (live) => expandTokens(live, { home, cliProxyApiHome, windows: platform === 'win32' });
   const files = new Map();
@@ -298,14 +299,26 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     const after = (s.after ?? []).filter((a) => listIds.has(a));
     desired.push({ id: 'skill:' + s.set + '/' + s.name, adapterId: 'skill-copies', operation: 'configure', inputs: s.inputs, writes: [key], ...(after.length ? { after } : {}), permissions: ['write-home'], ...(s.block ? { block: s.block } : {}) });
   }
+  const folderEntries = new Map();
+  for (const row of knownFolders) {
+    const key = 'path:known-folders/' + row.folder;
+    if (!row.reason) {
+      folderEntries.set(key, row);
+      observed[key] = { digest: digest(row) };
+    }
+    desired.push({ id: key, adapterId: 'known-folders', operation: 'configure',
+      inputs: { folder: row.folder, ...(row.target ? { target: row.target, change: row.oldId ? 'replace-empty' : 'create' } : {}) },
+      writes: [key], permissions: ['write-home'],
+      ...(row.reason ? { block: { status: 'conflict', code: 'known-folder-kept', reason: (row.legacy + ': ' + row.reason).slice(0, 1024) } } : {}) });
+  }
   const compiled = compilePlan({ profileRevision, platform: { os, arch: arch === 'arm64' ? 'arm64' : 'x64' }, desired, observed, support, approvedPermissions: ['write-home'], overrides, home, scope });
-  return { ...compiled, files, unchecked, derived, launchers: launcherEntries, skills: skillEntries };
+  return { ...compiled, files, unchecked, derived, launchers: launcherEntries, skills: skillEntries, knownFolders: folderEntries };
 }
 
 // onProgress receives every executor event (start, running, end) as it happens, for a person
 // watching the command; the load log under the state root receives the same events, filed by the
 // day in timeZone (the profile's snapshotTags.timeZone; this machine's zone when none is given).
-export async function applyLoad({ planned, approval, stateRoot, journal, jobs = 1, signal, adapters = {}, runId, actionTimeoutMs, heartbeatMs, timeZone, onProgress = () => {} }) {
+export async function applyLoad({ planned, approval, stateRoot, journal, knownFolderContext, jobs = 1, signal, adapters = {}, runId, actionTimeoutMs, heartbeatMs, timeZone, onProgress = () => {} }) {
   if (approval !== planned.digest) throw new LoadError('approval-mismatch', 'approval does not name this plan');
   const id = runId ?? 'load-' + planned.digest.slice(0, 12) + '-' + Date.now();
   const filesAdapter = {
@@ -320,7 +333,18 @@ export async function applyLoad({ planned, approval, stateRoot, journal, jobs = 
   const log = runLog(stateRoot, id, timeZone);
   const launchers = desktopLaunchersAdapter({ entries: planned.launchers ?? new Map(), journal, stateRoot, runId: id });
   const skillCopies = skillCopiesAdapter({ entries: planned.skills ?? new Map(), journal, stateRoot, runId: id });
-  const run = await execute({ plan: planned.plan, adapters: { ...adapters, files: filesAdapter, 'desktop-launchers': launchers, 'skill-copies': skillCopies }, jobs, lockRoot: path.join(stateRoot, 'locks'), signal, consented: true, ...(actionTimeoutMs ? { actionTimeoutMs } : {}), ...(heartbeatMs ? { heartbeatMs } : {}), onEvent: (e) => { log.write(e); onProgress(e); } });
+  const folders = {
+    async observe([key]) {
+      const [row] = await surveyKnownFolders(knownFolderContext, [planned.knownFolders.get(key).folder]);
+      return { [key]: row ? digest(row) : null };
+    },
+    async apply(action) {
+      const [key] = action.resourceKeys;
+      const result = await applyKnownFolder(knownFolderContext, planned.knownFolders.get(key));
+      return { ...result, changedResources: result.status === 'changed' ? [key] : [] };
+    },
+  };
+  const run = await execute({ plan: planned.plan, adapters: { ...adapters, files: filesAdapter, 'desktop-launchers': launchers, 'skill-copies': skillCopies, 'known-folders': folders }, jobs, lockRoot: path.join(stateRoot, 'locks'), signal, consented: true, ...(actionTimeoutMs ? { actionTimeoutMs } : {}), ...(heartbeatMs ? { heartbeatMs } : {}), onEvent: (e) => { log.write(e); onProgress(e); } });
   return { ...run, runId: id, ...log.kept() };
 }
 

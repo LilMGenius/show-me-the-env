@@ -50,6 +50,10 @@ if ($discover) {
     $passArgs = (($sources | ForEach-Object { '--source ' + (ConvertTo-PowerShellLiteral $_) }) -join ' ') + ' --link-mode junction --prune --apply'
     $what = 'manifest sources'
 }
+foreach ($name in 'src/runtime.mjs', 'src/platform/desktop.mjs', 'src/platform/known-folders.mjs', 'src/platform/own-user.mjs', 'src/platform/posix-process-tree.mjs', 'src/platform/windows-process-tree.mjs') {
+    $installs[(Join-Path (Split-Path -Parent $runner) $name)] = Join-Path (Split-Path -Parent $PSScriptRoot) $name
+}
+$passArgs += ' --known-folders'
 # Last, so a run that starts while the files are being replaced finds what it imports.
 $installs[$runner] = Join-Path $PSScriptRoot 'link-skills.mjs'
 $log = Expand-Token $spec.log $manifest
@@ -73,7 +77,11 @@ function Test-SkillLinkTask($Task) {
 
 if (-not $Check) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $runner) -Force | Out-Null
-    foreach ($installed in $installs.Keys) { $null = Copy-FileIfChanged -Source $installs[$installed] -Destination $installed }
+    foreach ($installed in $installs.Keys) {
+        $parent = Split-Path -Parent $installed
+        if (-not (Test-Path -LiteralPath $parent -PathType Container)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+        $null = Copy-FileIfChanged -Source $installs[$installed] -Destination $installed
+    }
     if (-not $task -or -not (Test-SkillLinkTask $task)) {
         $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
         $hour = (Get-Date).Date.AddHours((Get-Date).Hour + 1)

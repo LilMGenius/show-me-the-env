@@ -106,7 +106,7 @@ async function apply({ job, part, held, planned, actions, deferred, found, repor
   if (signing) adapters['signing-keys'] = signingAdapter({ ...ctx, dataRoot: job.dataRoot, gpg: signing.gpg, configuredGpg: m.platform === 'win32' ? profile.git?.gpgProgram?.windows : null });
   adapters.lists = listAdapter({ profile: held.listed, ctx: itemCtx, archives: placed, planned: planned.plan.actions });
   adapters['retired-plugins'] = retiredPluginsAdapter(ctx);
-  const run = await applyLoad({ planned, approval: job.values.approve, stateRoot: m.stateRoot, journal: m.journal(), jobs: parallel, adapters, signal: m.signal, timeZone, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });
+  const run = await applyLoad({ planned, approval: job.values.approve, stateRoot: m.stateRoot, journal: m.journal(), knownFolderContext: ctx, jobs: parallel, adapters, signal: m.signal, timeZone, onProgress: m.progress ? progressLines(actions, m.progress) : undefined });
   const results = run.results.map((r) => ({ actionId: r.actionId, operation: r.operation, status: r.status, summary: r.evidence[0]?.summary, ...(r.evidence.length > 1 ? { steps: r.evidence.slice(1).map((e) => e.summary) } : {}) }));
   const outcome = new Map(results.map((r) => [r.actionId, r.status]));
   const afterApply = (a) => outcome.get(a.action.actionId) ?? 'planned';

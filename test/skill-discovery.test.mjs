@@ -8,7 +8,7 @@
 // gh on PATH answers each GitHub read.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -403,6 +403,7 @@ function taskWorld(w) {
   mkdirSync(path.dirname(path.join(app, launcher)), { recursive: true });
   copyFileSync(path.join(ROOT, launcher), path.join(app, launcher));
   for (const name of ['repair-skill-links-task.ps1', 'repair-runner-skills-task.ps1', 'link-skills.mjs', 'skill-sources.mjs', 'runner-roots.mjs', 'runner-skills.mjs', 'runner-plan.mjs', 'runner-deploy.mjs', 'runner-log.mjs', 'skill-link-plan.mjs', 'skill-link-plugins.mjs', 'skill-link-apply.mjs', 'skill-link-status.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'checkouts.mjs', 'task-alarms.mjs']) if (existsSync(path.join(ROOT, 'scripts', name))) copyFileSync(path.join(ROOT, 'scripts', name), path.join(scripts, name));
+  cpSync(path.join(ROOT, 'src'), path.join(app, 'src'), { recursive: true });
   copyFileSync(path.join(ROOT, 'scripts', 'common.ps1'), path.join(scripts, 'product-common.ps1'));
   writeFileSync(path.join(scripts, 'common.ps1'), String.raw`
 . (Join-Path $PSScriptRoot 'product-common.ps1')
@@ -458,7 +459,7 @@ test('with discover, the skill link task runs the profile-mode pass from its dat
   const checked = tw.repair('skill-links', '-Check');
   assert.equal(checked.status, 0, checked.stdout + checked.stderr);
   // Started from where the task runs it, so a module the repair left out would show as a failed import.
-  const audit = spawnSync(process.execPath, [path.join(tw.installed, 'link-skills.mjs'), '--data-root', w.dataRoot], { encoding: 'utf8', windowsHide: true, env: w.env });
+  const audit = spawnSync(process.execPath, [path.join(tw.installed, 'link-skills.mjs'), '--data-root', w.dataRoot, '--known-folders'], { encoding: 'utf8', windowsHide: true, env: w.env });
   assert.match(audit.stdout, /^skill sources under /, audit.stderr);
   writeFileSync(path.join(tw.installed, 'skill-sources.mjs'), '// edited by hand\n');
   assert.notEqual(tw.repair('skill-links', '-Check').status, 0, 'an installed discovery module that differs fails the check');
