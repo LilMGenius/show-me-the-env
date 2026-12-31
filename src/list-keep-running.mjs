@@ -39,13 +39,13 @@ export function createKeepRunningList({ exec, locate, item }) {
   function keepState(e, r) {
     if (e.remove) return r.tasks.some((t) => t.name === e.remove) ? { ok: false, why: e.remove + ' is registered and its entry left the profile' } : { ok: true };
     const answer = e.health ? r.answers[e.id] : { ok: true };
-    if (e.ownedBy) return answer?.ok ? { ok: true } : { ok: false, owned: true, why: e.id + ' does not answer ' + e.health.join(' ') + (answer?.reason ? ' (' + answer.reason + ')' : '') + '; ' + e.ownedBy + ' keeps it running, so agenv registers nothing for it' };
+    if (e.ownedBy) return answer?.ok ? { ok: true } : { ok: false, owned: true, why: e.id + ' does not answer ' + e.health[0] + (answer?.reason ? ' (' + answer.reason + ')' : '') + '; ' + e.ownedBy + ' keeps it running, so agenv registers nothing for it' };
     const program = r.programs[e.id];
     if (!program) return { ok: false, missing: true, why: e.start[0] + ' is not on PATH, so the task for ' + e.id + ' has no program to start' };
     const diff = taskDifferences(r.tasks.find((t) => t.name === e.name), desiredTask(e, program, r.launcher.path));
     if (diff.length) return { ok: false, why: e.name + ': ' + diff.join(', ') };
     if (!r.launcher.current) return { ok: false, why: 'the hidden launcher ' + r.launcher.path + ' is missing or differs from the product copy' };
-    if (!answer?.ok) return { ok: false, why: e.id + ' does not answer ' + e.health.join(' ') + (answer?.reason ? ' (' + answer.reason + ')' : '') };
+    if (!answer?.ok) return { ok: false, why: e.id + ' does not answer ' + e.health[0] + (answer?.reason ? ' (' + answer.reason + ')' : '') };
     const left = e.replaces.filter((n) => r.tasks.some((t) => t.name === n));
     if (left.length) return { ok: false, why: e.name + ' replaces ' + left.join(', ') + ', still registered' };
     return { ok: true };
@@ -80,7 +80,7 @@ export function createKeepRunningList({ exec, locate, item }) {
         answers = await host.health(e.health);
       }
     }
-    if (e.health && !answers.ok) return { status: 'failed', reason: e.name + ' is registered and started, but ' + e.health.join(' ') + ' does not answer' + (answers.reason ? ': ' + answers.reason : '') };
+    if (e.health && !answers.ok) return { status: 'failed', reason: e.name + ' is registered and started, but its health command ' + e.health[0] + ' does not answer' + (answers.reason ? ': ' + answers.reason : '') };
     // A hand-made task this entry replaces goes only once the agenv- task is there and answering.
     for (const n of e.replaces) {
       if (!tasks.some((t) => t.name === n)) continue;
@@ -115,6 +115,8 @@ export function createKeepRunningList({ exec, locate, item }) {
       const tasks = await keepHost(ctx).tasks([]);
       return [...listed, ...orphans(tasks, listed).map((t) => item('keepRunning', REMOVE + t.name, { remove: t.name }))];
     },
+    // The approval covers the program a bare name stands for here as well as the words of the entry.
+    resolves: async (ctx, e) => (registers(e, ctx) && e.start ? { program: await keepHost(ctx).resolve(e.start[0]) } : {}),
     entryFor: (ctx, p, id) => (id.startsWith(REMOVE) ? item('keepRunning', id, { remove: id.slice(REMOVE.length) }) : null),
     read: (ctx, p) => readKeepRunning(ctx, p),
     saveRead: (ctx, p) => readKeepRunning(ctx, p, { health: false }),

@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { npmScriptFlags, ownPackageTrust } from '../npm-install.mjs';
 import { pathToFileURL } from 'node:url';
-import { digest } from '../canonical.mjs';
+import { digest, portable } from '../canonical.mjs';
 import { runArgv, runSteps } from '../lifecycle.mjs';
 import { createKeepRunningList } from '../list-keep-running.mjs';
 import { createSkillRepositoriesList } from '../list-skill-repositories.mjs';
@@ -646,7 +646,7 @@ const marketplaceAddress = (value) => (typeof value === 'string' && /[\\/]/.test
 // A skill package is added by the skills CLI with skillInstall's arguments; one given its archive
 // (--tool-archive skills:<source>=<file>, entry.archive) is installed from that file instead, with no npx
 // and no request (src/skill-archive.mjs).
-const skillsCli = manager('skills', (e) => skillArgv(e.profile, e.item), { owner: 'node', resource: (id) => 'config:skills/' + sourceKey(id) });
+const skillsCli = manager('skills', (e) => e.argv, { owner: 'node', resource: (id) => 'config:skills/' + sourceKey(id) });
 async function addSkillPackage(ctx, entry) {
   if (!entry.archive) return skillsCli.apply(ctx, entry);
   const { installSkillArchive } = await import('../skill-archive.mjs');
@@ -847,7 +847,7 @@ export const LISTS = [
     key: 'skillPackages',
     owner: 'node',
     // A source the skills lock records is kept; moving it to a newer version is skillInstall.update.
-    items: (p) => (p.skillPackages ?? []).map((s) => item('skillPackages', s.source)),
+    items: (p) => (p.skillPackages ?? []).map((s) => item('skillPackages', s.source, { argv: skillArgv(p, s.source) })),
     read: async (ctx) => {
       const lock = path.join(ctx.home, '.agents', '.skill-lock.json');
       if (!existsSync(lock)) return { ok: true, have: [] };
@@ -1028,6 +1028,15 @@ function repairOmoShimTask(ctx, check) {
 
 const actionId = (list, id) => 'list:' + list + ':' + id;
 
+// What an entry runs or sets beyond the name a person sees (a start command, a variable's value, a checkout's place), as
+// one digest in its action's inputs, so an approval covers it and no value is printed. A field a list adds to its
+// entries is covered without being named here, name and version aside, which the item already says; spec.resolves(ctx, entry)
+// adds what only the machine can answer.
+async function fingerprint(spec, ctx, { list, item: said, name, version, inputs, profile, after, block, person, permissions, ...values }) {
+  const bound = { ...values, ...(await spec.resolves?.(ctx, values)) };
+  return Object.keys(bound).length ? { fingerprint: digest(portable(bound, ctx.home)) } : {};
+}
+
 // The winget packages that install a list's owner program. A list waits for such an entry of the
 // same load, since the program reaches a new terminal's PATH only once that installer ran (measured
 // 2026-11-06 on the clean guest: VS Code's bin folder joined the user PATH with the winget entry,
@@ -1081,7 +1090,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       const problem = r.ok ? spec.problem?.(e, r) : null;
       const failure = typeof problem === 'string' ? { status: 'failed', code: 'list-unreadable', reason: problem } : problem;
       const block = e.block ?? failure ?? (e.person ? { status: 'needs-consent', code: 'person-step', reason: e.person + (r.note ? ' ' + r.note : '') } : null);
-      desired.push({ id: actionId(spec.key, e.item), adapterId: 'lists', operation: spec.operation, ...(spec.owner ? { owner: spec.owner } : {}), inputs: { list: spec.key, item: e.item, ...(e.version ? { version: e.version } : {}), ...e.inputs }, writes: [key], afterLists: [...(e.after ?? []), ...(spec.owner ? ownerEntries(profile, spec.owner) : [])], permissions: e.permissions ?? spec.permissions ?? ['network', 'write-home'], ...(block ? { block } : {}) });
+      desired.push({ id: actionId(spec.key, e.item), adapterId: 'lists', operation: spec.operation, ...(spec.owner ? { owner: spec.owner } : {}), inputs: { list: spec.key, item: e.item, ...(e.version ? { version: e.version } : {}), ...e.inputs, ...(block ? {} : await fingerprint(spec, ctx, e)) }, writes: [key], afterLists: [...(e.after ?? []), ...(spec.owner ? ownerEntries(profile, spec.owner) : [])], permissions: e.permissions ?? spec.permissions ?? ['network', 'write-home'], ...(block ? { block } : {}) });
     }
     report.push(row);
   }
@@ -1127,6 +1136,7 @@ export function listAdapter({ profile, ctx, archives = new Map(), planned = [] }
       const local = expandTokens(action.inputs.item, { home: ctx.home, cliProxyApiHome: ctx.cliProxyApiHome, windows: ctx.platform === 'win32' });
       const entry = spec?.items(profile, ctx).find((e) => e.item === action.inputs.item || e.item === local) ?? spec?.entryFor?.(ctx, profile, action.inputs.item);
       if (!spec?.apply || !entry) return { status: 'failed', summary: 'no list entry ' + action.inputs.list + ' ' + action.inputs.item + ' in this profile' };
+      if ((await fingerprint(spec, ctx, entry)).fingerprint !== action.inputs.fingerprint) return { status: 'conflict', summary: action.inputs.list + ' ' + entry.item + ': what it runs or sets here changed after the plan was made; preview the load again' };
       const archive = action.inputs.archive ? archives.get(action.inputs.list + '\n' + entry.item) : null;
       if (action.inputs.archive && !archive) return { status: 'failed', summary: action.inputs.list + ' ' + entry.item + ': the plan installs it from an archive this run was not given' };
       const approved = planned.filter((a) => !a.blocked && a.action.inputs.list === spec.key).map((a) => a.action.inputs.item);

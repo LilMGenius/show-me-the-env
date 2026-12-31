@@ -1,6 +1,6 @@
 # Profile lists
 
-A profile manifest's lists name what a load installs or sets one item at a time: npm and uv packages, PATH folders, skill sources, plugins, extensions. [`src/profiles/lists.mjs`](../src/profiles/lists.mjs) holds one reader and one installer per list, and its `COVERAGE` says for every top-level section what save and load do with it. This page owns who writes each list, the `agenv lists` command, how each package list spells its items, the Windows settings, the repositories skills come from, and how load adds a Codex plugin from a marketplace; the [contract](CONTRACT.md#snapshot-boundary) points here.
+A profile manifest's lists name what a load installs or sets one item at a time: npm and uv packages, PATH folders, skill sources, plugins, extensions. [`src/profiles/lists.mjs`](../src/profiles/lists.mjs) holds one reader and one installer per list, and its `COVERAGE` says for every top-level section what save and load do with it. This page owns who writes each list, the `agenv lists` command, what an approval covers, how each package list spells its items, the Windows settings, the repositories skills come from, and how load adds a Codex plugin from a marketplace; the [contract](CONTRACT.md#snapshot-boundary) points here.
 
 ## Who writes a list
 
@@ -22,6 +22,10 @@ When machines share a profile but install different packages, `agenv save --pres
 - `skillPackages` takes a source address and stores `{ "source": <address> }`; two spellings of one repository (a `.git` suffix, letter case) are one source.
 - `codexPlugins.marketplace` takes `<plugin>@<marketplace>`, as `codex plugin add` takes it, and a profile without that list gets it inside its `codexPlugins` section.
 - It exits 2 for an item the list already holds (add) or lacks (remove), an item for a list save fills, any other key with what keeps it (`tools` is `agenv save --select`), and a data root that is not a profile: no `manifest.json`, one that fails the profile schema, or agenv's own product manifest.
+
+## What an approval covers
+
+A preview names a list entry by its item, which for some lists leaves out what the entry runs or sets: a `keepRunning` command and the program its bare name finds here, an `env` value, a marketplace's address, the `skillInstall` arguments, the folder a `{CHECKOUT:<repository>}` stands for. The plan holds a digest of those values, so an approval given before one of them changed exits 3 and applies nothing. Load reads them again just before it applies the entry, and an entry that changed in between ends as a `conflict`. Load prints neither the values nor a command's arguments, since either may hold a secret ([`test/load-approval.test.mjs`](../test/load-approval.test.mjs)).
 
 ## Package list spellings
 

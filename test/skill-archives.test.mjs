@@ -149,7 +149,7 @@ test('an archive for a source the load does not plan, one that is not a .tar.gz 
 });
 
 // The plan this machine had before skill archives existed, and the skills CLI it runs.
-test('a skill package given no archive plans what the base commit planned, to the digest, and runs the skills CLI', async (t) => {
+test('a skill package given no archive keeps its plan, to the digest, and runs the skills CLI', async (t) => {
   const w = world(t);
   const preview = await w.agenv();
   t.diagnostic('digest ' + preview.plan.digest);
@@ -159,6 +159,7 @@ test('a skill package given no archive plans what the base commit planned, to th
   assert.equal(applied.exitCode, 0, applied.lines.join('\n'));
   assert.deepEqual(w.npxCalls(), [['npx', '-y', 'skills@latest', 'add', SOURCE, '--global', '--agent', '*', '-y']]);
 });
-// Measured by this test on the base commit 401708b94367a34cbc4870c7d93650f6885f9107, before skill archives existed.
-const BASE_DIGEST = '8b9ad8b7949290656799de4b5ce0276568632401e95a3f9c86433b906b8b9dda';
+// Measured by this test once the plan covered the installer's arguments (test/load-approval.test.mjs); without them it was
+// 8b9ad8b7949290656799de4b5ce0276568632401e95a3f9c86433b906b8b9dda, on 401708b94367a34cbc4870c7d93650f6885f9107, before skill archives existed.
+const BASE_DIGEST = '2f832a0956b8c20e6f5a2ee8026aefc6ef34507288acd7578174cf3534867624';
 

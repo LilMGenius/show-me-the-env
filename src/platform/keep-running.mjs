@@ -143,7 +143,7 @@ export function taskDifferences(have, want) {
   if (!have) return ['not registered'];
   const out = [];
   const eq = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
-  if (have.actions !== 1 || !eq(have.execute, want.execute) || have.arguments !== want.arguments) out.push('action ' + have.execute + ' ' + have.arguments);
+  if (have.actions !== 1 || !eq(have.execute, want.execute) || have.arguments !== want.arguments) out.push('action'); // its words may hold a secret
   if (have.description !== want.description) out.push('description');
   if (!have.hidden) out.push('not hidden');
   if (!have.logon) out.push('no logon trigger');
