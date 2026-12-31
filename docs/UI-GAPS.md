@@ -90,7 +90,7 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `--show` | run: shows the lanes of a machine | no | none |
 | `--routes` | run: keeps the relays and runner tunnels the fleet settings name, until stopped | no | none |
 | `--fleet` | run: the fleet settings file `--routes` reads | no | none |
-| `--key-file` | machine: the public key to accept, or the signing key | no | none |
+| `--key-file` | machine: the public key to accept | no | none |
 | `--also-allow` | machine: another network allowed to connect | no | none |
 | `--rule-name` | machine: the firewall rule name | no | none |
 | `--minutes` | machine serve: how long the script is served | no | none |
