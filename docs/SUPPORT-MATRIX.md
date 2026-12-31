@@ -180,6 +180,7 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | Terraform | 🗓️ Planned | not installed here |
 | rhwp | 👀 Detected | installed; version detected and release installation available |
 | ripgrep | 👀 Detected | installed; no RIPGREP_CONFIG_PATH here |
+| rclone | 👀 Detected | compares the files of a bulk copy or move on Windows; its remotes hold sign-ins and are not saved |
 | fzf | 🗓️ Planned | not installed here |
 | Podman | 🗓️ Planned | not installed here |
 | bat | 🗓️ Planned | not installed here |
@@ -265,7 +266,6 @@ Every program show-me-the-env knows, by category, most widely known first. ✅ F
 | Wispr Flow | 🗓️ Planned | voice dictation into agents |
 | Superwhisper | 🗓️ Planned | voice dictation, macOS |
 | Mouse Wheel Accelerator | 👀 Detected | installed; settings not saved yet |
-| FastCopy | 👀 Detected | runs the bulk copy and move on Windows; its settings are not saved |
 | OBS Studio | 🗓️ Planned | profiles and scenes; stream keys are secret |
 
 ### Creative tool

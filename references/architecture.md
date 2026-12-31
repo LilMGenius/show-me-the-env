@@ -38,27 +38,36 @@ Tauri's binary is a hundredth of Electron's and its slowest start is a quarter o
 
 From [packaging/benchmark-decision.json](../packaging/benchmark-decision.json): a full init, save and load journey over a 24-file profile, 30 runs per cohort on each clean guest. Median on Ubuntu 24.04.5 (2 vCPU) was 2647 ms cold and 2988 ms warm; on Windows 11 (4 vCPU) 7968 ms cold and 6924 ms warm. Running four independent changes at once was not faster on every cohort, so `--jobs` stays 1 by default.
 
-## Bulk copies on Windows: FastCopy
+## Bulk copies on Windows: robocopy and rclone
 
-The bulk copy and move of [`agenv machine transfer`](offline-transfer.md#copy-or-move-whole-folders-on-windows) run FastCopy's command line program, `fcp.exe`. The repository owner chose it after a real reinstall, where copying hundreds of thousands of small files with ordinary tools took far longer. The offline bundle stays the route for a drive that travels and for macOS and Linux.
+The bulk copy and move of [`agenv machine transfer`](offline-transfer.md#copy-or-move-whole-folders-on-windows) run `robocopy`, which Windows brings, and then `rclone check`, which reads each file and its copy. FastCopy did both jobs before, picked during a real reinstall without a comparison. It was compared on 2026-12-31 and replaced.
 
-Both routes were timed on one tree through the CLI on 2026-12-31, five rounds in alternating order. Each figure is the median wall time of a whole command, with the fastest and slowest round after it.
+Each row copied the same frozen tree of 22,733 files (696 MB) five times. The rows took turns, and the order rotated each round. Every figure is a median with the fastest and slowest run after it, and a row that proves contents ends when every file was compared.
 
-| Route | Step | Wall time |
+| What ran | Between two drives | On one drive |
 | --- | --- | --- |
-| Bulk copy with FastCopy 5.12.1 | preview | 1.1 s (1.1 to 1.4) |
-| Bulk copy with FastCopy 5.12.1 | approved run, every file verified | 17.8 s (13.7 to 22.4) |
-| Offline bundle | `pack`, every file hashed | 20.1 s (18.1 to 21.9) |
-| Offline bundle | `restore` preview | 8.4 s (8.3 to 8.6) |
-| Offline bundle | approved `restore` | 23.9 s (22.5 to 25.6) |
+| robocopy, then rclone (a copy) | 26.7 s (20.1 to 39.5) | 12.8 s (11.7 to 13.4) |
+| robocopy writing past Windows' memory, then rclone (a move, before it removes a file) | 22.7 s (22.4 to 34.8) | 14.4 s (13.8 to 16.8) |
+| FastCopy 5.12.1 with its verification (a copy) | 32.2 s (28.7 to 199.1) | 24.5 s (17.6 to 28.9) |
+| robocopy alone | 3.8 s (3.5 to 4.0) | 9.1 s (7.7 to 10.6) |
+| FastCopy alone | 16.5 s (14.6 to 22.1) | 14.6 s (11.8 to 17.8) |
 
-With these medians a usable folder at the destination takes about 19 seconds with the bulk copy and about 52 seconds with a bundle. Packing alone takes about as long as the bulk copy.
+On one drive the new pair was quicker in every round. Between two drives the ranges of the two proven copies overlap, so neither is called quicker there. A FastCopy move compared every file a second time before the source went, and its one timed run between the drives took 356 seconds.
 
-The tree held 5,853 files, of which both routes left out 2,500 in `node_modules` and 300 in a `build` folder beside its `package.json`. The other 3,053 files came to 3.2 MB. They include 50 files in a `build` folder without a manifest and one path of more than 400 characters. A file held open by another program was closed for the timing, since `pack` stops at one while the bulk copy names it and goes on.
+The licence decides where the times do not. FastCopy is [free within a household](https://fastcopy.jp/help/fastcopy_eng.htm#license) and needs a paid [Pro licence](https://fastcopy.jp/pro/) for each PC of a workplace. robocopy comes with Windows, and rclone is free under the MIT licence.
 
-The PC ran Windows 11 build 26200 with 24 processor threads and 63 GB of memory. Source and destination were on its NVMe system drive with real-time virus protection on, and other work kept the processor between 78 and 96 percent busy. Verification takes most of FastCopy's time. On the same tree and PC, with the 300 build files included, FastCopy itself reported 17.3 and 20.8 seconds with it and 2.9 and 3.3 seconds without. Larger trees, larger files and a copy between two drives were not measured.
+The PC ran Windows 11 build 26200 with 24 processor threads, 63 GB of memory, two NTFS drives and real-time virus protection on. Other work kept its processor between 64 and 100 percent busy, which is why the rows took turns. One file of 4.3 GB was timed only without a comparison of contents and not in turns. FastCopy took 2.8 seconds there and robocopy 3.6.
 
-FastCopy 5.12.1 stopped or crashed when a filter reached 1,924 characters, while every filter up to 1,900 worked. [`fastcopy.mjs`](../src/machines/transfer/fastcopy.mjs) therefore splits a tree with many separate exclusions into several runs.
+Two other ways were run and dropped. `rclone copy` followed by the same check took 34.9 seconds between the drives in its one run. `rclone check --download`, which compares bytes instead of hashes, took 21.5 and 30.4 seconds where the hashes took 21.8 and 20.6.
+
+What the pair cannot do, and what agenv does about it:
+
+- rclone compares the main contents of a file. Alternate streams travel between NTFS drives without being compared.
+- After a copy, Windows may answer the comparison from its memory. A move therefore writes past it, and the drive itself is read before a source file goes.
+- robocopy reads its exclusions from a command line of at most 32,767 characters, and a job file only in the PC's own code page, so [`robocopy.mjs`](../src/machines/transfer/robocopy.mjs) splits a tree with many separate exclusions into several runs.
+- rclone's list is exact about capitals and quotes a few characters, so [`contents.mjs`](../src/machines/transfer/contents.mjs) asks again about a copy that kept an older spelling.
+
+Look at this choice again by 2027-01-14, or sooner when a tree of large files is timed in turns.
 
 ## How the numbers were taken
 

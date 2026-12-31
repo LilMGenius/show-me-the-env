@@ -1,6 +1,6 @@
 ---
 name: restore
-description: "Bring whole folders back from an old or external drive with FastCopy on Windows, or restore selected files and coding-agent session history from a verified SMTE offline bundle into the destination account's original layout."
+description: "Bring whole folders back from an old or external drive with every file compared on Windows, or restore selected files and coding-agent session history from a verified SMTE offline bundle into the destination account's original layout."
 ---
 
 # Restore

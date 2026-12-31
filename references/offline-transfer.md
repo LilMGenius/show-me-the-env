@@ -52,33 +52,33 @@ agenv machine transfer copy E:/new --root D:/old/Pictures --root D:/old/Projects
 agenv machine transfer move E:/new --root D:/old/Pictures
 ```
 
-Use these when both drives are attached to one Windows PC, for example after a reinstall. They run [FastCopy](https://fastcopy.jp/) and leave out [what can be had again](#what-can-be-had-again). Each chosen folder lands below the destination under its own name. A `--root` without a drive is read from your home. Every other file goes, credentials and Git folders included, so choose a drive you control. [Architecture decisions](architecture.md#bulk-copies-on-windows-fastcopy) records the measured times beside those of a bundle.
+Use these when both drives are attached to one Windows PC, for example after a reinstall. Windows' own [robocopy](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/robocopy) copies the files, and [rclone](https://rclone.org/commands/rclone_check/) then reads each file and its copy and compares their contents. Both commands leave out [what can be had again](#what-can-be-had-again). Each chosen folder lands below the destination under its own name. A `--root` without a drive is read from your home. Every other file goes, credentials and Git folders included, so choose a drive you control. [Architecture decisions](architecture.md#bulk-copies-on-windows-robocopy-and-rclone) records why these two were chosen, with the measured times.
 
 The first run is a preview. It writes nothing and reads only folder listings, file times and the manifest beside a build folder. It shows the files to copy, how many go over an older copy, how many are already at the destination, each newer file there that would be replaced, each folder left out with its reason, each entry that is not read, and the free and needed space. Check the list and repeat the command with the printed `--approve` value. The approval covers the chosen folders, the destination, the folders left out and the newer files that would be replaced. A change in one of those needs a new preview. A file that changes in between is copied as it is when the run starts. A preview shows the first 40 entries of a long list and `--json` carries all of them.
 
-FastCopy reads each file it wrote back and compares its hash. agenv counts a file as copied only when FastCopy's log holds that verified hash and names no error for it. A second run copies only files whose size or time differs.
+agenv counts a file as copied only when rclone reports its contents equal to the copy and robocopy named no error for it. A second run copies and compares only files whose size or time differs.
 
-A move copies in the same way. FastCopy then compares every source file with its copy, including files an earlier run had copied. agenv removes a source file only when that comparison matched and the file has not changed since the run started. The folders left out stay at the source.
+A move copies in the same way and then compares every source file with its copy, including files an earlier run had copied. Its copies are written past Windows' memory, so the comparison reads the drive. agenv removes a source file only when the comparison matched and the file has not changed since the run started. The folders left out stay at the source.
 
 These files also stay at the source, and the result names each one with its reason.
 
-- An online-only file, whose contents a cloud client has not downloaded. Copying it would make the client fetch it, so neither agenv nor FastCopy opens it.
+- An online-only file, whose contents a cloud client has not downloaded. Copying it would make the client fetch it, so no part of the command opens it.
 - A link or junction. It is neither followed nor copied.
-- A file FastCopy could not open or confirm, such as one that another program holds.
+- A file robocopy could not open or rclone could not confirm, such as one that another program holds.
 
-While one of them is left, the status is `incomplete` and the exit code is 5, even when everything else was copied. When a file failed, the result also names the folder that holds FastCopy's logs. A copy that was damaged but kept its size and time shows as `Verify Error`. Delete that copy and preview again.
+While one of them is left, the status is `incomplete` and the exit code is 5, even when everything else was copied. When a file failed, the result also names the folder that holds the logs. A copy that was damaged but kept its size and time shows as `its contents differ from the copy`. Delete that copy and preview again.
 
-Alternate file streams travel only between NTFS drives, so a move to an exFAT drive loses them. Access control lists do not travel. FastCopy waits while another FastCopy run uses the same disk, and it adds each run to its own history.
+Alternate file streams travel only between NTFS drives, so a move to an exFAT drive loses them. rclone compares the main contents of a file and leaves its streams out. Access control lists do not travel. After a copy, Windows may answer the comparison from its memory where a move reads the drive.
 
 On macOS and Linux both commands stop and name `rsync`, which does this work there.
 
-### FastCopy and its licence
+### Install rclone
 
-agenv looks for `fcp.exe` on PATH, in a `FastCopy` folder below your home or Program Files, and where FastCopy's installer registered itself. It accepts version 5.7.9 or newer, because 5.7.7 and 5.7.8 [recorded a zero source hash](https://fastcopy.jp/help/fastcopy_eng.htm#history) when a verified copy carried alternate streams. When FastCopy is missing, the command stops before reading your folders. agenv does not bundle it and uses no other copier in its place.
+robocopy is part of Windows. agenv looks for `rclone.exe` on PATH and in the folder winget unpacks it to. When rclone is missing, the command stops before reading your folders, since robocopy compares sizes and times only. agenv does not bundle rclone and never copies without the comparison. It hides your own rclone settings from the comparison, because one of them could make rclone compare sizes alone.
 
-Install it with `winget install --id FastCopy.FastCopy --exact`. A profile brings it to each Windows PC when its `packageLists.wingetPackages` holds `FastCopy.FastCopy`. [Profile lists](../docs/LISTS.md) explains how `agenv save` fills that list from a PC that has it.
+Install it with `winget install --id Rclone.Rclone --exact`. A profile brings it to each Windows PC when its `packageLists.wingetPackages` holds `Rclone.Rclone`. [Profile lists](../docs/LISTS.md) explains how `agenv save` fills that list from a PC that has it.
 
-FastCopy is proprietary. Its [licence](https://fastcopy.jp/help/fastcopy_eng.htm#license), read on 2026-12-31, lets individuals use it free of charge within the household and not for profit. Use at a workplace needs a [Pro licence](https://fastcopy.jp/pro/) for each PC after a two-week trial. It comes without a warranty. Where that does not fit, the bundle described above needs no other program.
+rclone is free under the [MIT licence](https://github.com/rclone/rclone/blob/master/COPYING), at a workplace too.
 
 ## Verify and recover
 

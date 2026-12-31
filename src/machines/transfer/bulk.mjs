@@ -1,6 +1,6 @@
-// The bulk copy and move of agenv machine transfer: what of the chosen folders goes, what stays and why, then FastCopy's run and what
-// its log proves. A file counts as copied only when FastCopy verified it, and a move removes a source file only after FastCopy compared
-// it with its copy.
+// The bulk copy and move of agenv machine transfer: what of the chosen folders goes, what stays and why, then robocopy's run and
+// rclone's comparison of it. A file counts as copied, and a move removes a source file, only after rclone found its contents equal to
+// its copy.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto';
 import { EXIT } from '../../exit-codes.mjs';
 import { rebuildableBelow } from '../../rebuildable.mjs';
 import { TransferError, contains } from './bundle.mjs';
-import { fastCopyRuns, keyOf, runFastCopy } from './fastcopy.mjs';
+import { unproven } from './contents.mjs';
+import { keyOf, robocopyRuns, runRobocopy } from './robocopy.mjs';
 
 const at = (file) => fs.lstatSync(file, { throwIfNoEntry: false });
 const add = (counts, reason) => { counts[reason] = (counts[reason] ?? 0) + 1; };
@@ -73,8 +74,8 @@ function readTree({ source, target }, again, move) {
   return tree;
 }
 
-// Whether the destination already holds the file as FastCopy's Size/Date rule reads it. A drive that keeps times to 2 seconds or 10
-// milliseconds (FAT, exFAT) shows a round time, and FastCopy allows for it.
+// Whether the destination already holds the file as robocopy judges it, by size and time. A drive that keeps times to 2 seconds or 10
+// milliseconds (FAT, exFAT) shows a round time, which robocopy allows for when it is told to.
 const alreadyThere = (file, there) => there.size === file.size && Math.abs(there.mtimeMs - file.mtime) <= (there.mtimeMs % 10 === 0 ? 2000 : 0);
 
 // Sorts each file into new, same, updates (an older copy is there) and replaces (what is there is newer, or as new with another size).
@@ -85,6 +86,7 @@ function compare(tree) {
     const there = at(path.join(tree.target, file.rel));
     if (there && !there.isFile()) blocked(file.rel);
     file.state = !there ? 'new' : alreadyThere(file, there) ? 'same' : there.mtimeMs < file.mtime ? 'updates' : 'replaces';
+    tree.coarse ||= file.state === 'same' && there.mtimeMs !== file.mtime;
     file.needs = file.state === 'same' ? 0 : Math.max(0, file.size - (there?.size ?? 0));
   }
 }
@@ -125,38 +127,45 @@ export async function planBulk({ move, roots, destination, home, again, onlineOn
   return plan;
 }
 
-// Runs FastCopy over the wanted files of one tree and gathers what the logs prove. The logs themselves can lie in the tree, below the
-// temporary folder of a home that is copied whole, and are kept out of it.
-async function pass(mode, tree, wanted, { fastCopy, logs, signal, progress }) {
-  const proof = { verified: new Set(), errors: new Map() };
+// Copies the wanted files of one tree and returns robocopy's errors by path. The logs can lie in the tree, below the temporary folder of
+// a home that is copied whole, and are kept out of it.
+async function copyFiles(tree, wanted, { move, run, env, logs, signal, progress }) {
+  const errors = new Map();
   const [top, own] = [realPath(tree.source), realPath(logs)];
   const ownLogs = contains(top, own) ? [{ rel: path.relative(top, own).split(path.sep).join('/'), directory: true }] : [];
-  for (const run of fastCopyRuns({ folders: tree.folders, files: wanted, out: [...tree.leftOut, ...tree.unread, ...ownLogs] })) {
+  for (const { dir, args } of robocopyRuns({ source: tree.source, folders: tree.folders, files: wanted, out: [...tree.leftOut, ...tree.unread, ...ownLogs] })) {
     if (signal?.aborted) break;
-    const source = path.join(tree.source, run.dir);
-    progress?.((mode === 'diff' ? 'copying ' : 'comparing ') + source);
-    const log = path.join(logs, String(fs.readdirSync(logs).length + 1) + '-' + mode + '.log');
-    const { verified, errors } = await runFastCopy(fastCopy, { mode, source, into: path.dirname(path.join(tree.target, run.dir)), exclude: run.exclude, include: run.include, log });
-    for (const file of verified) proof.verified.add(file);
-    for (const [key, error] of errors) proof.errors.set(key, error);
+    const [source, target] = [tree.source, tree.target].map((root) => path.join(root, dir));
+    progress?.('copying ' + source);
+    // A move removes the only other copy, so what is compared has to come back from the drive.
+    for (const [key, error] of await runRobocopy({ run, env }, { source, target, args, coarse: tree.coarse, unbuffered: move, log: nextLog(logs, 'robocopy.log') })) errors.set(key, error);
   }
-  return proof;
+  return errors;
 }
 
-// Splits the wanted files into those FastCopy verified and those it did not, each of the latter with its words for why. An error about
-// anything else, such as a folder, is kept as its own line.
-function settle(tree, wanted, { verified, errors }, otherwise) {
-  const settled = { proven: [], failed: [] };
-  for (const file of wanted) {
+const nextLog = (logs, name) => path.join(logs, fs.readdirSync(logs).length + 1 + '-' + name);
+
+// Splits files into those rclone found equal to their copy and those it did not, each of the latter with why: robocopy's own words where
+// it has some. An error of robocopy about anything else, such as a folder, is kept as its own line.
+async function prove(tree, files, errors, { run, env, rclone, logs, signal, progress }) {
+  const result = { proven: [], failed: [] };
+  let differing = new Map();
+  if (signal?.aborted) differing = new Map(files.map(({ rel }) => [rel, 'the run was stopped before its copy was compared']));
+  else if (files.length) {
+    progress?.('comparing ' + tree.source);
+    differing = await unproven({ exe: rclone, run, env }, { source: tree.source, target: tree.target, files: files.map(({ rel }) => rel), named: nextLog(logs, 'rclone') });
+  }
+  for (const file of files) {
     const [source, target] = [tree.source, tree.target].map((root) => path.join(root, file.rel));
     const error = [source, target].map(keyOf).map((key) => { const found = errors.get(key); errors.delete(key); return found; }).find(Boolean);
-    if (!error && verified.has(keyOf(target))) settled.proven.push(file); else settled.failed.push({ path: source, why: error?.why ?? otherwise });
+    const why = error?.why ?? differing.get(file.rel);
+    if (why) result.failed.push({ path: source, why }); else result.proven.push(file);
   }
-  settled.failed.push(...errors.values());
-  return settled;
+  result.failed.push(...errors.values());
+  return result;
 }
 
-// Removes one source file whose copy FastCopy just compared with it, unless it changed since the run read it or is that copy itself, seen
+// Removes one source file whose copy rclone just compared with it, unless it changed since the run read it or is that copy itself, seen
 // through a second path. Gives the reason it was kept, or null.
 function removeSource(tree, file) {
   const source = path.join(tree.source, file.rel);
@@ -172,39 +181,33 @@ function removeSource(tree, file) {
 
 // Carries out a reviewed plan. Every file ends up copied, already there or under failed with a reason, and every file a move could not
 // prove stays where it was.
-export async function runBulk(plan, { fastCopy, signal, progress }) {
+export async function runBulk(plan, { rclone, run, env, signal, progress }) {
   if (plan.neededBytes > plan.availableBytes) throw new TransferError('The destination has ' + plan.availableBytes + ' bytes free and the copy needs ' + plan.neededBytes + '. Nothing was copied.', EXIT.failure);
-  const logs = fs.mkdtempSync(path.join(os.tmpdir(), 'agenv-fastcopy-'));
-  const context = { fastCopy, logs, signal, progress };
-  const done = { copied: 0, copiedBytes: 0, removed: 0 };
-  // The comparison can meet a file the copy already failed on, so each path keeps its first reason.
-  const failed = new Map();
-  const fail = (entries) => { for (const entry of entries) if (!failed.has(keyOf(entry.path))) failed.set(keyOf(entry.path), entry); };
+  const logs = fs.mkdtempSync(path.join(os.tmpdir(), 'agenv-transfer-'));
+  const context = { move: plan.move, rclone, run, env, logs, signal, progress };
+  const done = { copied: 0, copiedBytes: 0, removed: 0, failed: [] };
   for (const tree of plan.trees) {
     const wanted = tree.files.filter((file) => file.state !== 'same');
-    const copy = settle(tree, wanted, await pass('diff', tree, wanted, context), 'FastCopy did not copy it');
-    done.copied += copy.proven.length;
-    done.copiedBytes += copy.proven.reduce((sum, file) => sum + file.size, 0);
-    fail(copy.failed);
+    const errors = await copyFiles(tree, wanted, context);
+    const { proven, failed } = await prove(tree, plan.move ? tree.files : wanted, errors, context);
+    const copied = proven.filter((file) => file.state !== 'same');
+    done.copied += copied.length;
+    done.copiedBytes += copied.reduce((sum, file) => sum + file.size, 0);
+    done.failed.push(...failed);
     if (signal?.aborted) break;
     for (const rel of tree.folders) fs.mkdirSync(path.join(tree.target, rel), { recursive: true });
     if (!plan.move) continue;
-    const held = [...copy.proven, ...tree.files.filter((file) => file.state === 'same')];
-    const compared = settle(tree, held, await pass('verify', tree, held, context), 'FastCopy could not confirm its copy');
-    fail(compared.failed);
-    if (signal?.aborted) break;
-    for (const file of compared.proven) {
+    for (const file of proven) {
       const why = removeSource(tree, file);
-      if (why) fail([{ path: path.join(tree.source, file.rel), why }]); else done.removed++;
+      if (why) done.failed.push({ path: path.join(tree.source, file.rel), why }); else done.removed++;
     }
     for (const rel of tree.folders.toSorted((a, b) => b.length - a.length)) {
       try { fs.rmdirSync(path.join(tree.source, rel)); } catch (error) {
-        if (error.code !== 'ENOTEMPTY') fail([{ path: path.join(tree.source, rel), why: 'the emptied folder could not be removed (' + error.code + ')' }]);
+        if (error.code !== 'ENOTEMPTY') done.failed.push({ path: path.join(tree.source, rel), why: 'the emptied folder could not be removed (' + error.code + ')' });
       }
     }
   }
-  done.failed = [...failed.values()];
-  // The logs hold the path and hash of every file, so they stay only where they explain a failure.
+  // The logs hold the path of every file, so they stay only where they explain a failure.
   if (done.failed.length) done.logs = logs; else fs.rmSync(logs, { recursive: true, force: true });
   return done;
 }

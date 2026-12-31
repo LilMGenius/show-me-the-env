@@ -1,11 +1,11 @@
 ---
 name: backup
-description: "Copy or move whole folders to another drive with FastCopy on Windows, or build and verify an offline SMTE bundle of selected files and coding-agent session history, for a machine move or reinstall."
+description: "Copy or move whole folders to another drive with every file compared on Windows, or build and verify an offline SMTE bundle of selected files and coding-agent session history, for a machine move or reinstall."
 ---
 
 # Backup
 
-When both drives are attached to one Windows PC, use the [bulk copy or move](../../references/offline-transfer.md#copy-or-move-whole-folders-on-windows). Preview `agenv machine transfer copy <destination> --root <folder>` for each folder that matters, or `move` when the source should be emptied. Go through the newer files it would replace, the folders left out and the entries not read with the person, then repeat the command with the printed `--approve` value. An `incomplete` result is not a backup yet. Report each file it names, and run it again once that file can be read. When FastCopy is missing, show the person its [licence terms](../../references/offline-transfer.md#fastcopy-and-its-licence) before installing it.
+When both drives are attached to one Windows PC, use the [bulk copy or move](../../references/offline-transfer.md#copy-or-move-whole-folders-on-windows). Preview `agenv machine transfer copy <destination> --root <folder>` for each folder that matters, or `move` when the source should be emptied. Go through the newer files it would replace, the folders left out and the entries not read with the person, then repeat the command with the printed `--approve` value. An `incomplete` result is not a backup yet. Report each file it names, and run it again once that file can be read. When the command says rclone is missing, [install it](../../references/offline-transfer.md#install-rclone) and preview again.
 
 For a bundle that travels or holds only selected personal files, start with [route selection and the pack plan](../../references/offline-transfer.md#choose-the-route-before-copying) for the selected home-relative roots. Ask for a physical handoff when the plan shows it is the faster available route and only the user can make it. Inventory requested data outside the home separately. For capturing settings into an environment profile, use the save skill.
 

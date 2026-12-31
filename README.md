@@ -181,13 +181,13 @@ These counts say what a profile can capture. Whether an operation was tested on 
 | [Terminal](docs/SUPPORT-MATRIX.md#terminal) | 1 |  |  | 10 |
 | [Shell and prompt](docs/SUPPORT-MATRIX.md#shell-and-prompt) | 1 |  |  | 7 |
 | [Runtime and package manager](docs/SUPPORT-MATRIX.md#runtime-and-package-manager) | 5 | 1 | 6 | 10 |
-| [Tooling](docs/SUPPORT-MATRIX.md#tooling) | 2 | 4 | 5 | 13 |
+| [Tooling](docs/SUPPORT-MATRIX.md#tooling) | 2 | 4 | 6 | 13 |
 | [Cloud CLI](docs/SUPPORT-MATRIX.md#cloud-cli) |  | 1 |  | 10 |
 | [Secret manager](docs/SUPPORT-MATRIX.md#secret-manager) |  |  |  | 2 |
 | [API and database client](docs/SUPPORT-MATRIX.md#api-and-database-client) |  |  |  | 7 |
 | [Browser](docs/SUPPORT-MATRIX.md#browser) |  |  | 4 | 6 |
 | [Collaboration](docs/SUPPORT-MATRIX.md#collaboration) |  | 2 | 1 | 2 |
-| [Desktop utility](docs/SUPPORT-MATRIX.md#desktop-utility) |  |  | 2 | 5 |
+| [Desktop utility](docs/SUPPORT-MATRIX.md#desktop-utility) |  |  | 1 | 5 |
 | [Creative tool](docs/SUPPORT-MATRIX.md#creative-tool) |  | 1 | 2 | 2 |
 | [Game engine](docs/SUPPORT-MATRIX.md#game-engine) |  |  | 5 | 1 |
 

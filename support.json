@@ -1020,6 +1020,13 @@
       "captures": []
     },
     {
+      "name": "rclone",
+      "category": "Tooling",
+      "level": "detect",
+      "what": "compares the files of a bulk copy or move on Windows; its remotes hold sign-ins and are not saved",
+      "captures": []
+    },
+    {
       "name": "fzf",
       "category": "Tooling",
       "level": "planned",
@@ -1413,13 +1420,6 @@
       "category": "Desktop utility",
       "level": "detect",
       "what": "installed; settings not saved yet",
-      "captures": []
-    },
-    {
-      "name": "FastCopy",
-      "category": "Desktop utility",
-      "level": "detect",
-      "what": "runs the bulk copy and move on Windows; its settings are not saved",
       "captures": []
     },
     {

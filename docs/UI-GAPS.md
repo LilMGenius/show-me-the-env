@@ -40,7 +40,7 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `machine register` | Keeps a computer's row in the register of machines | no | none; Machines shows its command line |
 | `machine skills pack` | Packs and signs a skill folder as a bundle | no | none; Machines shows its command line |
 | `machine skills install` | Installs a signed skill bundle after checking its signer | no | none; Machines shows its command line |
-| `machine transfer copy` | Copies whole folders to another drive with FastCopy after approval | no | none |
+| `machine transfer copy` | Copies whole folders to another drive and compares each copied file after approval | no | none |
 | `machine transfer move` | Copies them, compares each file and removes the matched source files after approval | no | none |
 | `machine transfer pack` | Copies selected personal folders to a new offline transfer | no | none |
 | `machine transfer verify` | Checks a transfer against its receipt | no | none |
