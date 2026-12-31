@@ -1,6 +1,32 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.142.0": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "skills",
+          "subject": "the hourly pass said nothing of a repository not cloned",
+          "breaking": false,
+          "bullets": [
+            "Raise an alert in the skill link pass for each repository skillLinks.repositories records with no checkout or deployment here, so the status check and the alarm list name it",
+            "Stay silent about them while a root that is there cannot be read, since it may hold any of them"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a new machine lacked the skills of repositories not cloned",
+          "breaking": false,
+          "bullets": [
+            "Record the repositories skill discovery links as skillLinks.repositories, filled by save once agenv lists add skillLinks.repositories starts it",
+            "Clone each recorded repository with no checkout here into the first discover root this machine has or can make, and link its skills in the same load",
+            "Leave a folder that is already there alone, and make a repository the GitHub sign-in cannot reach a step for the person",
+            "Leave the saved list as it was, with the reason, when GitHub, a root or git gives no answer"
+          ]
+        }
+      ]
+    },
     "0.141.0": {
       "commits": [
         {
