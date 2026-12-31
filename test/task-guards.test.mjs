@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -130,7 +130,8 @@ test('fresh Windows launch refuses a foreign home before creating a probe task',
 });
 
 test('recurring actions reject staging directories, including a profile nested beneath one', { skip: process.platform !== 'win32' }, (t) => {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-task-profile-'));
+  // The profile comes back by its long name, and TEMP can hold the short 8.3 one.
+  const root = mkdtempSync(path.join(realpathSync.native(os.tmpdir()), 'agenv-task-profile-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const common = path.resolve(import.meta.dirname, '../scripts/common.ps1').replaceAll("'", "''");
   for (const [folder, expected] of [['profile', 0], ['agenv-secrets.local', 1], ['restore.local/profile', 1]]) {
