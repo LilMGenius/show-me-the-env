@@ -142,6 +142,7 @@ export function commands(platform, { name, file }) {
       stop: [schtasks, "/End", "/TN", name],
       query: [schtasks, "/Query", "/TN", name, "/XML"],
       unregister: [schtasks, "/Delete", "/TN", name, "/F"],
+      registered: windowsQuery("Get-ScheduledTask -TaskPath '\\' | Where-Object TaskName -eq '" + name + "' | ForEach-Object TaskName"),
     }
   }
   if (platform === "linux") {
@@ -152,21 +153,33 @@ export function commands(platform, { name, file }) {
       stop: ["systemctl", "--user", "stop", name + ".service"],
       query: ["systemctl", "--user", "cat", name + ".service"],
       unregister: ["/bin/sh", "-c", "systemctl --user disable " + name + ".service; rm -f " + unit + " && systemctl --user daemon-reload"],
+      registered: ["/bin/sh", "-c", "if [ -e " + unit + " ]; then echo " + name + "; fi"],
     }
   }
   throw new Error("no service manager commands for " + platform)
 }
 
+// A Windows PowerShell read whose failure is exit 1 with its reason in plain text on stderr, never an
+// empty answer. A caller lists the whole folder or table and filters it, so nothing found and a refused
+// read stay distinct. A process without a console cannot set its output encoding and keeps the default.
+export function windowsQuery(script) {
+  const text = "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }\n"
+    + "try {\n" + script + "\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+  return ["C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(text, "utf16le").toString("base64")]
+}
+
+// args is null where Windows hides the command line, as it does for a process with more rights than the reader.
 export function processListCommand(platform) {
   if (platform === "win32") {
-    const ps = "Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; ppid = [int]$_.ParentProcessId; args = [string]$_.CommandLine } } | ConvertTo-Json -Compress"
-    return ["C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(ps, "utf16le").toString("base64")]
+    return windowsQuery("Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; ppid = [int]$_.ParentProcessId; name = $_.Name; args = $_.CommandLine } } | ConvertTo-Json -Compress")
   }
   return ["/bin/ps", "-eo", "pid=,ppid=,args="]
 }
 
 export function parseProcessList(platform, stdout) {
-  if (platform === "win32") return [].concat(JSON.parse(stdout || "[]"))
+  // The reader is a process itself, so a list with nothing in it was not read.
+  if (!String(stdout).trim()) throw new Error("the process list came back empty")
+  if (platform === "win32") return [].concat(JSON.parse(stdout))
   return String(stdout).trim().split("\n").filter(Boolean).map((l) => {
     const m = l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/)
     return { pid: Number(m[1]), ppid: Number(m[2]), args: m[3] }
@@ -175,7 +188,8 @@ export function parseProcessList(platform, stdout) {
 
 // Owned: a process whose command line carries the entry's owner flag, and everything below it.
 // External: any other process running something from the owned versions directory.
-export function ownedProcesses(procs, { name, versionsDir }) {
+// Unreadable: a process of the program's own image name whose command line is hidden, so it may be either.
+export function ownedProcesses(procs, { name, versionsDir, image }) {
   const has = (args, needle) => String(args ?? "").toLowerCase().includes(needle.toLowerCase())
   const owned = new Set(procs.filter((p) => has(p.args, ownerFlag(name))).map((p) => p.pid))
   let grew = true
@@ -184,7 +198,8 @@ export function ownedProcesses(procs, { name, versionsDir }) {
     for (const p of procs) if (!owned.has(p.pid) && owned.has(p.ppid)) { owned.add(p.pid); grew = true }
   }
   const external = procs.filter((p) => !owned.has(p.pid) && has(p.args, versionsDir)).map((p) => p.pid)
-  return { owned: [...owned], external }
+  const unreadable = procs.filter((p) => image && !owned.has(p.pid) && p.args === null && p.name.toLowerCase() === image.toLowerCase()).map((p) => p.pid)
+  return { owned: [...owned], external, unreadable }
 }
 
 export function killCommand(platform, pids) {
@@ -192,8 +207,9 @@ export function killCommand(platform, pids) {
   return ["/bin/kill", "-9", ...pids.map(String)]
 }
 
-export function classifyStop({ ownedAfter, external }) {
+export function classifyStop({ ownedAfter, external, unreadable = [] }) {
   if (ownedAfter.length) return { status: "failed", reason: "owned processes outlived the stop", ownedAfter }
+  if (unreadable.length) return { status: "failed", reason: "pid " + unreadable.join(", ") + " runs this program with its command line hidden from this terminal, so whether agenv started it is unknown; run the same command from an elevated terminal", unreadable }
   if (external.length) return { status: "conflict", reason: "another session runs this program; it was left running", external }
   return { status: "satisfied" }
 }

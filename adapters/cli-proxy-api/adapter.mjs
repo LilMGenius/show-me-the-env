@@ -9,8 +9,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { whichAll } from '../../src/adapters.mjs';
 import { probe, run } from '../../src/runtime.mjs';
-import { classifyStop, commands, definition, killCommand, layout, ownedName, ownedProcesses, parseProcessList, processListCommand, reconcileVersion, shimText } from '../../src/platform/startup.mjs';
-import { lifecycleAdapter, notApplicable, osOf, route, runArgv, userAuth } from '../../src/lifecycle.mjs';
+import { classifyStop, commands, definition, killCommand, layout, ownedName, ownedProcesses, parseProcessList, processListCommand, reconcileVersion, shimText, windowsQuery } from '../../src/platform/startup.mjs';
+import { LifecycleError, lifecycleAdapter, notApplicable, osOf, route, runArgv, userAuth } from '../../src/lifecycle.mjs';
 import { isOwnHome, underTemp } from '../../src/platform/own-user.mjs';
 import { powershellProbe, readIfPresent } from '../probes.mjs';
 
@@ -173,6 +173,7 @@ export function systemManager(ctx) {
     },
     async start() { return runArgv(c.start, ctx); },
     async query() { return runArgv(c.query, ctx); },
+    async registered() { return (await ask(ctx, 'the startup entry ' + NAME, c.registered)).trim() === NAME; },
     async unregister() {
       if (!ownTaskTarget()) throw new Error('refusing to unregister a user task for another home or a temporary action');
       return runArgv(c.unregister, ctx);
@@ -180,11 +181,17 @@ export function systemManager(ctx) {
   };
 }
 
+// What a query printed. One that failed throws with its reason, so it never passes for an empty answer.
+// lsof alone exits 1 in silence when it finds nothing.
+async function ask(ctx, what, argv) {
+  const r = await runArgv(argv, ctx.platform === 'win32' ? powershellProbe(ctx) : ctx, { timeoutMs: 30_000 });
+  const said = (r.stderr.text || r.stdout.text).trim();
+  if (r.status === 'satisfied' || (path.basename(argv[0]) === 'lsof' && r.exit === 1 && !said)) return r.stdout.text;
+  throw new LifecycleError('probe-failed', what + ' could not be read (' + (said.slice(-300) || (r.error ?? 'exit ' + r.exit)) + '), so what ' + NAME + ' is doing is unknown');
+}
+
 function listenerCommand(platform, port) {
-  if (platform === 'win32') {
-    const ps = 'Get-NetTCPConnection -State Listen -LocalPort ' + Number(port) + ' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique';
-    return [path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')];
-  }
+  if (platform === 'win32') return windowsQuery('Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq ' + Number(port) + ' | Select-Object -ExpandProperty OwningProcess -Unique');
   if (platform === 'linux') return ['ss', '-Hltnp', 'sport = :' + Number(port)];
   return ['lsof', '-nP', '-iTCP:' + Number(port), '-sTCP:LISTEN', '-t'];
 }
@@ -198,14 +205,14 @@ export function parseListener(platform, stdout) {
 }
 
 async function listener(ctx, port) {
-  const r = await runArgv(listenerCommand(ctx.platform, port), ctx.platform === 'win32' ? powershellProbe(ctx) : ctx, { timeoutMs: 30_000 });
-  return parseListener(ctx.platform, r.stdout.text);
+  return parseListener(ctx.platform, await ask(ctx, 'who listens on port ' + port, listenerCommand(ctx.platform, port)));
 }
 
 async function processes(ctx) {
-  const r = await runArgv(processListCommand(ctx.platform), ctx.platform === 'win32' ? powershellProbe(ctx) : ctx, { timeoutMs: 30_000 });
-  return parseProcessList(ctx.platform, r.stdout.text);
+  return parseProcessList(ctx.platform, await ask(ctx, 'the process list', processListCommand(ctx.platform)));
 }
+
+const ownedOf = (ctx, procs) => ownedProcesses(procs, { name: NAME, versionsDir: layoutFor(ctx).versionsDir, image: exeName(ctx.platform) });
 
 // Who holds the port, read before anything starts: an owned tree means already running; anyone
 // else is a conflict reported with its pid and command line, never stopped.
@@ -219,12 +226,11 @@ export function classifyPort({ listening, pids }, procs, owned) {
 }
 
 // The listener is read first and the process list after it, so every listening pid is in the list.
-async function portState(ctx, port, l) {
+async function portState(ctx, port) {
   for (let i = 0; i < 3; i++) {
     const seen = await listener(ctx, port);
     const procs = await processes(ctx);
-    const own = ownedProcesses(procs, { name: NAME, versionsDir: l.versionsDir });
-    const state = classifyPort(seen, procs, own.owned);
+    const state = classifyPort(seen, procs, ownedOf(ctx, procs).owned);
     if (state.state !== 'unknown') return state;
   }
   return { state: 'foreign', holders: (await listener(ctx, port)).pids.map((pid) => ({ pid, args: null })) };
@@ -239,14 +245,17 @@ async function serviceApply(ctx, inputs, { runSteps }) {
   const config = inputs.config;
   const port = inputs.port ?? (config && existsSync(config) ? configPort(readFileSync(config, 'utf8')) : DEFAULT_PORT);
   const records = [];
-  const owned = async () => ownedProcesses(await processes(ctx), { name: NAME, versionsDir: l.versionsDir });
   if (want === 'stopped' || want === 'absent') {
-    const before = await owned();
+    const before = ownedOf(ctx, await processes(ctx));
     if (before.owned.length) records.push(...(await runSteps([{ run: killCommand(ctx.platform, before.owned), allowFailure: true }], ctx)));
     // macOS has no entry to remove: agenv never registers one there (see the service route).
-    if (want === 'absent' && (ctx.serviceManager || ctx.platform !== 'darwin')) { await manager().unregister(); records.push({ unregister: NAME }); }
-    const after = await owned();
-    const verdict = classifyStop({ ownedAfter: after.owned, external: after.external });
+    if (want === 'absent' && (ctx.serviceManager || ctx.platform !== 'darwin') && (await manager().registered())) {
+      const gone = await manager().unregister();
+      records.push({ unregister: NAME, exit: gone.exit });
+      if (gone.status !== 'satisfied') return { status: 'failed', summary: 'removing the startup entry ' + NAME + ' failed: ' + (gone.stderr?.text || gone.stdout?.text || 'exit ' + gone.exit).trim().slice(-300), records };
+    }
+    const after = ownedOf(ctx, await processes(ctx));
+    const verdict = classifyStop({ ownedAfter: after.owned, ...after });
     if (verdict.status === 'conflict') return { status: 'conflict', summary: verdict.reason, detail: verdict, records };
     if (verdict.status === 'failed') return { status: 'failed', summary: verdict.reason, detail: verdict, records };
     // The OS releases a killed listener's port a moment later; a restart waits for it.
@@ -255,8 +264,8 @@ async function serviceApply(ctx, inputs, { runSteps }) {
   }
   const pointer = readPointer(ctx);
   if (!pointer || !ownedVersions(ctx).some((v) => v.version === pointer && v.executable)) return { status: 'failed', summary: 'no owned version is selected; run install or repair first', records };
-  const port0 = await portState(ctx, port, l);
-  if (port0.state === 'foreign') return { status: 'conflict', summary: 'port ' + port + ' is held by ' + port0.holders.map((h) => 'pid ' + h.pid + (h.args ? ' (' + h.args.slice(0, 200) + ')' : '')).join(', ') + '; it was left running', detail: { port, ...port0 }, records };
+  const port0 = await portState(ctx, port);
+  if (port0.state === 'foreign') return { status: 'conflict', summary: 'port ' + port + ' is held by ' + (port0.holders.map((h) => 'pid ' + h.pid + (h.args ? ' (' + h.args.slice(0, 200) + ')' : '')).join(', ') || 'a process this account cannot see') + '; it was left running', detail: { port, ...port0 }, records };
   if (port0.state === 'owned') return { status: 'satisfied', summary: NAME + ' already listens on ' + port, detail: { port, ...port0 }, records };
   const def = definition(ctx.platform, { name: NAME, shim: l.shim, user: inputs.user });
   const shim = Buffer.from(shimText(ctx.platform, l, NAME));
@@ -277,7 +286,7 @@ async function serviceApply(ctx, inputs, { runSteps }) {
   records.push({ start: NAME, exit: st.exit });
   const deadline = Date.now() + (inputs.startTimeoutMs ?? 30_000);
   while (Date.now() < deadline) {
-    const now = await portState(ctx, port, l);
+    const now = await portState(ctx, port);
     if (now.state === 'owned') return { status: 'changed', summary: NAME + ' listens on ' + port + ' from version ' + pointer, detail: { port, version: pointer, pids: now.pids }, records };
     if (now.state === 'foreign') return { status: 'conflict', summary: 'port ' + port + ' was taken by another process while ' + NAME + ' started', detail: { port, ...now }, records };
     await sleep(500);
@@ -286,14 +295,17 @@ async function serviceApply(ctx, inputs, { runSteps }) {
 }
 
 async function updateApply(ctx, inputs, { runSteps }) {
-  const l = layoutFor(ctx);
   inputs = await resolveInputs(ctx, inputs);
-  const records = await runSteps(installSteps(ctx, inputs), ctx);
   // A running owned session keeps the version it started with until it is restarted through the
-  // stable entry; only owned processes are stopped, an external one is reported.
-  const procs = await processes(ctx);
-  const own = ownedProcesses(procs, { name: NAME, versionsDir: l.versionsDir });
-  if (own.owned.length && inputs.restart !== false) {
+  // stable entry; only owned processes are stopped, an external one is reported. What runs is read
+  // before the version is swapped, so an update that could not finish has changed nothing.
+  const running = inputs.restart === false ? null : ownedOf(ctx, await processes(ctx));
+  if (running?.unreadable.length) {
+    const verdict = classifyStop({ ownedAfter: [], ...running });
+    return { status: verdict.status, summary: verdict.reason, detail: verdict, records: [] };
+  }
+  const records = await runSteps(installSteps(ctx, inputs), ctx);
+  if (running?.owned.length) {
     const stop = await serviceApply(ctx, { ...inputs, state: 'stopped' }, { runSteps });
     records.push(...stop.records);
     if (stop.status !== 'changed') return { status: stop.status, summary: stop.summary, detail: stop.detail, records };

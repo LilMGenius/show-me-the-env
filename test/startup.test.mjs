@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { classifyStop, definition, ownedName, ownedProcesses, reconcileVersion } from "../src/platform/startup.mjs"
+import { classifyStop, definition, ownedName, ownedProcesses, parseProcessList, reconcileVersion } from "../src/platform/startup.mjs"
 
 test("every registered name carries the agenv- prefix and nothing else is accepted", () => {
   assert.equal(ownedName("cli-proxy-api"), "agenv-cli-proxy-api")
@@ -41,4 +41,21 @@ test("stopping with an external session alive is a conflict that leaves it runni
   assert.equal(classifyStop({ ownedAfter: [], external: [20] }).status, "conflict")
   assert.equal(classifyStop({ ownedAfter: [], external: [] }).status, "satisfied")
   assert.equal(classifyStop({ ownedAfter: [11], external: [] }).status, "failed")
+})
+
+test("an instance whose command line Windows hides is no proof that the program stopped", () => {
+  const hidden = JSON.stringify([
+    { pid: 4, ppid: 0, name: "System", args: null },
+    { pid: 40, ppid: 4, name: "Example-Proxy.exe", args: null },
+    { pid: 50, ppid: 1, name: "powershell.exe", args: "powershell.exe -NoProfile" },
+  ])
+  const r = ownedProcesses(parseProcessList("win32", hidden), { name: "agenv-qa", versionsDir: "C:\\agenv\\versions", image: "example-proxy.exe" })
+  assert.deepEqual(r, { owned: [], external: [], unreadable: [40] })
+  const verdict = classifyStop({ ownedAfter: r.owned, ...r })
+  assert.equal(verdict.status, "failed")
+  assert.match(verdict.reason, /40/)
+})
+
+test("a process list with nothing in it is a failed read, since the reader is a process too", () => {
+  for (const platform of ["win32", "linux"]) assert.throws(() => parseProcessList(platform, "\n"), /empty/, platform)
 })

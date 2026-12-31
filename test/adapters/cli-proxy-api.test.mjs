@@ -1,11 +1,13 @@
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import os from "node:os"
 import { spawnSync } from "node:child_process"
 import { test } from "node:test"
-import { adapter, assetName, classifyPort, configPort, launcherText, parseChecksums, parseListener, resolveInputs, systemManager } from "../../adapters/cli-proxy-api/adapter.mjs"
+import { adapter, assetName, classifyPort, configPort, launcherText, layoutFor, NAME, parseChecksums, parseListener, resolveInputs, systemManager } from "../../adapters/cli-proxy-api/adapter.mjs"
 import { isOwnHome, realHome } from "../../src/platform/own-user.mjs"
-import { planOperation } from "../../src/lifecycle.mjs"
+import { applyOperation, planOperation } from "../../src/lifecycle.mjs"
 
 const root = path.resolve("/agenv-owned/cli-proxy-api")
 test("unknown homes and sandbox task actions cannot write per-user state", () => {
@@ -98,4 +100,85 @@ test("a port held by another process is reported with its pid, an owned listener
   assert.equal(classifyPort({ listening: true, pids: [] }, procs, []).state, "foreign")
   // A listener newer than the process list is unknown, never blamed on another owner.
   assert.equal(classifyPort({ listening: true, pids: [9001] }, procs, []).state, "unknown")
+})
+
+// A machine whose programs are answers: answer({ executable, args }) returns { exit, stdout, stderr }
+// for each one started, and the owned root is a real folder holding one selected version.
+function machine(t, answer, platform = "linux") {
+  const home = mkdtempSync(path.join(os.tmpdir(), "agenv-cpa-"))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const installRoot = path.join(home, "owned")
+  const text = (s) => ({ text: s, sha256: "", bytes: s.length })
+  const run = async ({ executable, args }) => {
+    const { exit = 0, stdout = "", stderr = "" } = answer({ executable, args }) ?? {}
+    return { executable, args, exit, status: exit === 0 ? "satisfied" : "failed", error: null, timedOut: false, stdout: text(stdout), stderr: text(stderr) }
+  }
+  const ctx = { platform, arch: "x64", home, installRoot, env: { PATH: "" }, cacheDir: path.join(home, "cache"), freshWhich: async (c) => "/usr/bin/" + c, run }
+  const l = layoutFor(ctx)
+  mkdirSync(path.join(l.versionsDir, "8.0.52"), { recursive: true })
+  for (const f of [l.executable, "cli-proxy-api"]) writeFileSync(path.join(l.versionsDir, "8.0.52", f), "")
+  writeFileSync(l.pointer, "8.0.52\n")
+  return { ctx, l, config: path.join(home, "config.yaml") }
+}
+const denied = { exit: 1, stderr: "permission denied" }
+const is = (name) => ({ executable }) => path.basename(executable) === name
+const table = "    1     0 /sbin/init\n  900     1 /bin/ps -eo pid=,ppid=,args=\n"
+
+test("a stop is reported done only when the process list was read", async (t) => {
+  const refused = machine(t, (c) => (is("ps")(c) ? denied : {}))
+  const r = await applyOperation(adapter, "service", refused.ctx, { state: "stopped" })
+  assert.equal(r.status, "failed")
+  assert.match(r.summary, /process list could not be read.*permission denied/)
+  const clean = machine(t, (c) => (is("ps")(c) ? { stdout: table } : {}))
+  assert.equal((await applyOperation(adapter, "service", clean.ctx, { state: "stopped" })).status, "changed")
+})
+
+test("an update leaves the selected version alone when it cannot tell what is running", async (t) => {
+  const bytes = Buffer.from("release archive")
+  const { ctx, l, config } = machine(t, (c) => (is("ps")(c) ? denied : {}))
+  ctx.fetchImpl = async () => new Response(bytes)
+  const download = { url: "https://example.test/release.tar.gz", sha256: createHash("sha256").update(bytes).digest("hex"), file: "release.tar.gz" }
+  const r = await applyOperation(adapter, "update", ctx, { version: "8.0.53", download, config })
+  assert.equal(r.status, "failed")
+  assert.equal(readFileSync(l.pointer, "utf8").trim(), "8.0.52")
+})
+
+test("a port that cannot be read is not free, so nothing is registered or started", async (t) => {
+  const started = []
+  const { ctx, config } = machine(t, (c) => {
+    if (is("ps")(c)) return { stdout: table }
+    if (is("ss")(c)) return denied
+    started.push([c.executable, ...c.args].join(" "))
+    return {}
+  })
+  const r = await applyOperation(adapter, "service", ctx, { state: "running", config, startTimeoutMs: 1 })
+  assert.equal(r.status, "failed")
+  assert.match(r.summary, /port 8317.*could not be read/)
+  assert.deepEqual(started, [])
+})
+
+test("an uninstall whose startup entry would not go keeps the files that entry starts", async (t) => {
+  const scheduler = (entry, removal) => (c) => {
+    if (is("ps")(c)) return { stdout: table }
+    if (is("sh")(c)) return c.args.at(-1).includes("rm -f") ? removal : { stdout: entry }
+    return {}
+  }
+  const stuck = machine(t, scheduler(NAME + "\n", denied))
+  const r = await applyOperation(adapter, "uninstall", stuck.ctx, {})
+  assert.equal(r.status, "failed")
+  assert.match(r.summary, /permission denied/)
+  assert.equal(existsSync(stuck.l.versionsDir), true)
+  const never = machine(t, scheduler("", denied))
+  assert.equal((await applyOperation(adapter, "uninstall", never.ctx, {})).status, "changed")
+  assert.equal(existsSync(never.l.versionsDir), false)
+})
+
+test("lsof finding no listener is an empty port, although it exits 1", async (t) => {
+  let killed = false
+  const { ctx } = machine(t, (c) => {
+    if (is("ps")(c)) return { stdout: table + (killed ? "" : "  901     1 /bin/sh app --agenv-owner " + NAME + "\n") }
+    if (is("kill")(c)) killed = true
+    return is("lsof")(c) ? { exit: 1 } : {}
+  }, "darwin")
+  assert.equal((await applyOperation(adapter, "uninstall", ctx, {})).status, "changed")
 })
