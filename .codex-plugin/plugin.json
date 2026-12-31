@@ -1,7 +1,7 @@
 {
   "name": "agenv",
   "version": "0.144.0",
-  "description": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan.",
+  "description": "Adopt a published AI work environment and keep it current, and back up your own, from a plan you approve first.",
   "author": {
     "name": "LilMGenius",
     "url": "https://github.com/LilMGenius"
@@ -35,8 +35,8 @@
   "hooks": "./hook-dispatch/codex-hooks.json",
   "interface": {
     "displayName": "agenv",
-    "shortDescription": "Save and restore your agent environment",
-    "longDescription": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan. On Windows, agenv checks plugin hooks at session start and checks for changes on later prompts. It handles shell scripts that cmd.exe cannot execute, missing Unix commands, UTF-8 BOMs, path handling, and plugin folders removed by an upgrade while a session still uses them.",
+    "shortDescription": "Adopt a published AI environment or save yours",
+    "longDescription": "Adopt a published AI work environment and keep it current, and back up your own, from a plan you approve first. On Windows, agenv checks plugin hooks at session start and checks for changes on later prompts. It handles shell scripts that cmd.exe cannot execute, missing Unix commands, UTF-8 BOMs, path handling, and plugin folders removed by an upgrade while a session still uses them.",
     "developerName": "LilMGenius",
     "category": "Developer Tools",
     "capabilities": [

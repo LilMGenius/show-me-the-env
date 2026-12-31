@@ -1,7 +1,7 @@
 {
   "name": "agenv",
   "version": "0.144.0",
-  "description": "Save your coding-agent setup in a Git profile and restore it from a reviewed plan.",
+  "description": "Adopt a published AI work environment and keep it current, and back up your own, from a plan you approve first.",
   "keywords": [
     "claude",
     "claude-code",

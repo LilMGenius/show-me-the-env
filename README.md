@@ -2,7 +2,7 @@
 
 ### `agenv` sets up a published AI work environment on your own computer
 
-Pick a coding-agent environment its creator published, read how far each tool in it has been verified on your platform, and approve the exact list of changes before your computer gets them.
+Adopt a published AI work environment and keep it current, and back up your own, from a plan you approve first. You see how far each tool has been verified on your platform before you decide.
 
 | Step | Command | What it answers |
 | --- | --- | --- |

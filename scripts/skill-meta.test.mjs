@@ -52,6 +52,14 @@ test('skill folders, host manifests and the README index agree', () => {
   assert.deepEqual(index.map(([, , name]) => name).sort(), skills);
 });
 
+test('every place a store or a host shows the product says what README opens with', () => {
+  const said = JSON.parse(read('package.json')).description;
+  const claude = JSON.parse(read('.claude-plugin/plugin.json')), codex = JSON.parse(read('.codex-plugin/plugin.json')), market = JSON.parse(read('.claude-plugin/marketplace.json'));
+  assert.deepEqual([claude.description, codex.description, market.metadata.description, ...market.plugins.map((p) => p.description)], Array(3 + market.plugins.length).fill(said));
+  assert.ok(codex.interface.longDescription.startsWith(said), 'the Codex listing opens with it');
+  assert.ok(read('README.md').split(/\r?\n/).find((l) => /^[A-Za-z]/.test(l)).startsWith(said), 'README opens with it');
+});
+
 test('every skill has a matching frontmatter name and readable openai.yaml', () => {
   for (const name of skills) {
     assert.match(name, /^[a-z0-9-]{1,63}$/);
