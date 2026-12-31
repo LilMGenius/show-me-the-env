@@ -2,6 +2,42 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.143.1",
+      "tag": "v0.143.1",
+      "at": "2026-12-31T12:17:57+09:00",
+      "through": "b2f3561b80780feba0388b4e5cff1a9688e80496",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a Windows feature not possible here read as restored",
+          "breaking": false,
+          "sha": "b2f3561b80780feba0388b4e5cff1a9688e80496"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a load said it matched with files missing or drift left",
+          "breaking": false,
+          "sha": "7489e730621f7828bbaaecadd85ed99e5fac2c79"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "an old approval could run a command nobody had seen",
+          "breaking": false,
+          "sha": "59fb9ef811196f176c59d748b3d3c2e733717635"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a checkout not found here got its running task removed",
+          "breaking": false,
+          "sha": "8d59bebba6bd12cdf2e0e78c36b480098673ec95"
+        }
+      ]
+    },
+    {
       "version": "0.143.0",
       "tag": "v0.143.0",
       "at": "2026-12-31T11:30:29+09:00",

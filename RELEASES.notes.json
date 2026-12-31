@@ -1,6 +1,55 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.143.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a Windows feature not possible here read as restored",
+          "breaking": false,
+          "bullets": [
+            "A listed Windows setting this machine cannot take is named under check.unsupported with its reason, and load exits 5 instead of saying the machine matches; it is still no action, and a load limited with --pick to other changes ends well",
+            "A setting that waits for a restart is named under check.restart, and a preview with nothing else to change ends as needs-restart with exit code 3",
+            "Two tests that expected both to read as satisfied now expect this"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a load said it matched with files missing or drift left",
+          "breaking": false,
+          "bullets": [
+            "A preview names each file, folder or signing record the profile requires and lacks, and each skill repository or tool it could not read; with nothing else to change it ends as failed with exit code 5 and no longer says the machine matches",
+            "After an apply the chosen scope is read and planned again by the same planner, on the PATH a new terminal gets, and the result's check says whether the machine matches, still differs, could not be read, waits for a restart or was left for later. The JSON, the text and the window carry the same check",
+            "The exit code follows that second reading, so a step that undid another no longer ends as success; changes outside --pick are named and decide nothing",
+            "The result names the run's log file, one file per run, and says when it could not be written",
+            "docs/LOAD-RESULT.md owns these rules"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "an old approval could run a command nobody had seen",
+          "breaking": false,
+          "bullets": [
+            "An approval now covers what each list entry runs or sets, held in the plan as a digest: a kept program's start, health and replaced tasks and the program its bare name finds here, an environment value, a marketplace address, the skills installer's arguments and the folder a checkout token stands for",
+            "An entry whose values changed between the plan and its step ends as a conflict and changes nothing",
+            "Reasons for a kept program that differs or does not answer name its program only, since the arguments they printed may hold a secret"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a checkout not found here got its running task removed",
+          "breaking": false,
+          "bullets": [
+            "A keepRunning entry load cannot resolve is still declared, so its registered task is no longer planned for removal; the entry itself stays blocked as entry-invalid with its reason",
+            "The live check reports that entry once and no longer calls its task left over; an entry deleted from the profile or handed to an ownedBy owner still loses its task"
+          ]
+        }
+      ]
+    },
     "0.143.0": {
       "commits": [
         {
