@@ -1,5 +1,6 @@
-// What a machine can download or build again, so that no backup, restore or bulk copy carries it, each entry with the reason a
-// person reads. The offline transfer, the ignored-file store and the bulk copy all ask here and hold no list of their own.
+// What a machine can download or build again, so that no save, backup, restore or bulk copy carries it, each entry with the reason a
+// person reads. The profile save, the offline transfer, the ignored-file store and the bulk copy all ask here and hold no list of
+// their own.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

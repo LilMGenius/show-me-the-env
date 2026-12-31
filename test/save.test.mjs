@@ -53,6 +53,13 @@ test('a save previews, commits only with its approval, and restores the captured
   assert.equal(again.status, 'satisfied');
 });
 
+test('a folder a save takes whole leaves out what the machine can have again', async (t) => {
+  const { home, dataRoot } = machine(t, { '.tool/settings.json': '{}', '.tool/rules/a.rules': 'x', '.tool/rules/node_modules/dep/b.rules': 'x', '.tool/rules/.venv/c.rules': 'x' });
+  writeManifest(dataRoot);
+  const { preview: { changes } } = await prepareSave({ dataRoot, profile, home });
+  assert.deepEqual(changes.map((c) => c.path), ['configs/tool/rules/a.rules', 'configs/tool/settings.json']);
+});
+
 test('a save can retain a selected list from machines with different packages', async (t) => {
   const { home, dataRoot } = machine(t, { '.tool/settings.json': '{}', '.tool/rules/a.rules': 'allow x' });
   const key = 'packageLists.wingetPackages';

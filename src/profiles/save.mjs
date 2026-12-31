@@ -22,6 +22,7 @@ import { CPA_CONFIG, cpaOutputCapViolations } from './cpa-output-cap.mjs';
 import { neverSaved } from './save-policy.mjs';
 import { redactString } from '../redact.mjs';
 import { writeAtomic } from '../rollback.mjs';
+import { rebuildable } from '../rebuildable.mjs';
 
 export class SaveError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -48,11 +49,12 @@ function readStable(file, retries, io) {
 
 const matchesInclude = (name, include) => !include || [].concat(include).some((p) => (p.startsWith('*') ? name.endsWith(p.slice(1)) : name === p));
 
-function listTree(root, include, rel = '') {
+// The files below root, by their paths, without entering a folder the machine can have again.
+function listTree(root, include, again, rel = '') {
   const out = [];
   for (const e of readdirSync(path.join(root, rel), { withFileTypes: true })) {
     const r = path.join(rel, e.name);
-    if (e.isDirectory()) out.push(...listTree(root, include, r));
+    if (e.isDirectory()) { if (!again(path.join(root, r))) out.push(...listTree(root, include, again, r)); }
     else if (e.isFile() && matchesInclude(e.name, include)) out.push(r);
   }
   return out.sort();
@@ -123,12 +125,13 @@ function capture({ dataRoot, profile, home, includeSecrets = false, lists = {}, 
     }
     try { take(f.repo, live, Boolean(f.rewritePaths), f.omit, f.only, Boolean(f.keyMaterial)); } catch (e) { failures.push({ repo: f.repo, reason: e.code ?? e.message }); }
   }
+  const again = rebuildable({ home });
   for (const d of profile.dirs ?? []) {
     if (d.repo.startsWith('secrets/') && !includeSecrets) { authRequirements.push({ repo: d.repo, adapterId: d.repo.split('/')[1], kind: 'login' }); continue; }
     const live = expand(d.live);
     if (!existsSync(live)) { if (!d.optional) failures.push({ repo: d.repo, reason: 'missing live directory ' + d.live }); continue; }
     try {
-      for (const rel of listTree(live, d.include)) take(path.posix.join(d.repo, rel.split(path.sep).join('/')), path.join(live, rel), TEXT_EXTENSIONS.has(path.extname(rel).toLowerCase()), [], [], Boolean(d.keyMaterial));
+      for (const rel of listTree(live, d.include, again)) take(path.posix.join(d.repo, rel.split(path.sep).join('/')), path.join(live, rel), TEXT_EXTENSIONS.has(path.extname(rel).toLowerCase()), [], [], Boolean(d.keyMaterial));
     } catch (e) { failures.push({ repo: d.repo, reason: e.code ?? e.message }); }
   }
   // The snapshot is coherent only if every captured file still holds what was read once all of
