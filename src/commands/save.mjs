@@ -6,7 +6,8 @@ import path from 'node:path';
 import { whichAll } from '../adapters.mjs';
 import { sha256 } from '../canonical.mjs';
 import { builtinRegistry, inspect, toolEnv } from '../inventory.mjs';
-import { pinConflicts, readLists, toolOwnedPackages } from '../profiles/lists.mjs';
+import { toolPackages } from '../package-owners.mjs';
+import { pinConflicts, readLists } from '../profiles/lists.mjs';
 import { profileDocuments, signingAgent } from '../profiles/files.mjs';
 import { expandTokens, run } from '../runtime.mjs';
 import { commitSave, prepareSave, preview, SaveError } from '../profiles/save.mjs';
@@ -35,7 +36,7 @@ export async function save(values, m) {
   // m.ctx stands in for the programs the lists are read from (ctx.freshWhich), in tests, as it does for load.
   const listCtx = { ...m.ctx, env: m.env, platform: m.platform, arch: m.arch, home: m.home, applicationRoot: APPLICATION_ROOT, cliProxyApiHome: cliProxyApiHome(saved, m.home, m.platform) };
   const checkPins = (profile) => {
-    listCtx.ownedPackages = toolOwnedPackages(profile, registry, listCtx);
+    listCtx.ownedPackages = toolPackages(profile, registry, 'npm');
     const conflicts = pinConflicts(profile, listCtx.ownedPackages);
     if (conflicts.length) throw new UsageError(manifest + ' has invalid tool pins: ' + conflicts.join('; '));
   };

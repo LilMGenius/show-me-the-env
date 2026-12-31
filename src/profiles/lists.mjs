@@ -321,23 +321,6 @@ async function wingetHas(ctx, p) {
 }
 export const sourceKey = (s) => norm(String(s).replace(/\.git$/i, '').replace(/\/+$/, ''));
 
-// A package another selected tool's adapter installs through npm (opencodex, codex, opencode) is
-// pinned under tools, so npmGlobals leaves it to that adapter and two pins never fight.
-export function toolOwnedPackages(profile, registry, ctx) {
-  const owned = new Map();
-  for (const t of profile.tools ?? []) {
-    const a = registry?.get?.(t.id);
-    for (const s of a?.sources ?? []) { const m = String(s).match(/npmjs\.com\/package\/((?:@[^/]+\/)?[^/?#]+)/); if (m) owned.set(m[1], t.id); }
-    for (const d of a?.operations?.install ?? []) {
-      let steps = [];
-      // A route whose plan needs more of the machine than ctx gives names no package here.
-      try { steps = d.supported && d.kind === 'route' ? d.plan(ctx, { version: t.version ?? '0.0.0' }) : []; } catch { steps = []; }
-      for (const s of steps) if (s.run?.[0] === 'npm' && s.run[1] === 'install') for (const spec of s.run.slice(3)) owned.set(npmName(spec), t.id);
-    }
-  }
-  return owned;
-}
-
 // Check declarations, not installed versions, paths or activation pointers. Equal versions still
 // have two owners, so report both manifest locations rather than picking a winner.
 export function pinConflicts(profile, ownedPackages) {

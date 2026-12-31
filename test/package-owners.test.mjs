@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { lists } from '../src/commands/lists.mjs';
 import { load } from '../src/commands/load.mjs';
 import { save } from '../src/commands/save.mjs';
 import { openJournal } from '../src/journal.mjs';
@@ -90,6 +91,11 @@ test('a Store package behind an alias nothing can read still reports its version
   const seen = await (await builtinRegistry()).get('pwsh').detect({ ...w.m, env: { ...process.env, PATH: aliases } });
   assert.deepEqual([seen.route.manager, seen.executable], ['msix', true]);
   assert.match(seen.route.version, /^\d+\.\d+\.\d+/);
+});
+
+test('a program pinned as a tool is refused as an npm global whatever route its adapter takes', async (t) => {
+  const w = machine(t, { tools: [{ id: 'claude-code', version: '2.1.347' }] });
+  await assert.rejects(lists({ 'data-root': w.dataRoot }, { ...w.m, args: ['add', 'npmGlobals', '@anthropic-ai/claude-code@2.1.347'] }), /owned by tools\[0\] \(claude-code\)/);
 });
 
 test('save pins the version a Store app reports, though it is read and never started', windows, async (t) => {

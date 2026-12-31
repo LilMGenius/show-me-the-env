@@ -16,8 +16,8 @@ import { applyLoad, LoadError, missingSources, planLoad, profileCoverage } from 
 import { builtinRegistry, inspect, loadSupport, toolEnv } from '../inventory.mjs';
 import { checkLines, compare, endedBy, idle, notRead, restartLines } from '../load-check.mjs';
 import { executorAdapter, planTools } from '../lifecycle.mjs';
-import { settlePackages } from '../package-owners.mjs';
-import { listAdapter, planLists, toolOwnedPackages } from '../profiles/lists.mjs';
+import { settlePackages, toolPackages } from '../package-owners.mjs';
+import { listAdapter, planLists } from '../profiles/lists.mjs';
 import { localMachineRole } from '../machines/register.mjs';
 import { locateManagedCommand, managedEnv } from '../managed-command.mjs';
 import { EXIT, worstExit } from '../schema.mjs';
@@ -48,7 +48,7 @@ async function loadContext(whole, dataRoot, m) {
   // does not have it, and a second copy was planned beside it.
   const ctx = { ...m.ctx, env: await toolEnv(m), platform: m.platform, arch: m.arch, home: m.home, installRoot: m.installRoot, restartNeeded: new Set(), ...m.toolCtx };
   const cpaHome = cliProxyApiHome(whole, m.home, m.platform);
-  const listCtx = { ...ctx, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, registry, ownedPackages: toolOwnedPackages(whole, registry, ctx) };
+  const listCtx = { ...ctx, dataRoot, cliProxyApiHome: cpaHome, applicationRoot: APPLICATION_ROOT, registry, ownedPackages: toolPackages(whole, registry, 'npm') };
   return { registry, ctx, cpaHome, listCtx };
 }
 

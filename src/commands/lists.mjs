@@ -27,7 +27,7 @@ export async function lists(values, m) {
   const after = JSON.parse(plan.text);
   const { ok, errors } = validate('profile-manifest', after);
   if (!ok) throw new UsageError('the change would leave ' + file + ' an invalid profile manifest: ' + errors.map((x) => (x.path || '/') + ' ' + x.message).join('; '));
-  if (verb === 'add' && key === 'npmGlobals') await mustNotBePinned(JSON.parse(text), after, m);
+  if (verb === 'add' && key === 'npmGlobals') await mustNotBePinned(JSON.parse(text), after);
   const what = plan.item === null ? (verb === 'add' ? 'start keeping ' : 'stop keeping ') + key : verb + ' ' + plan.item + (verb === 'add' ? ' to ' : ' from ') + key;
   const preview = { verb, key, item: plan.item, change: plan.change, before: plan.before, after: plan.after, digest: plan.digest };
   const base = { dataRoot, preview };
@@ -43,11 +43,10 @@ export async function lists(values, m) {
 
 // A package a pinned tool installs keeps its version in that pin alone (pinConflicts in src/profiles/lists.mjs), which
 // save refuses to run past, so an npmGlobals item that would add such a conflict is refused here.
-async function mustNotBePinned(before, after, m) {
-  const [{ builtinRegistry }, { pinConflicts, toolOwnedPackages }] = await Promise.all([import('../inventory.mjs'), import('../profiles/lists.mjs')]);
+async function mustNotBePinned(before, after) {
+  const [{ builtinRegistry }, { pinConflicts }, { toolPackages }] = await Promise.all([import('../inventory.mjs'), import('../profiles/lists.mjs'), import('../package-owners.mjs')]);
   const registry = await builtinRegistry();
-  const ctx = { env: m.env, platform: m.platform, arch: m.arch, home: m.home };
-  const had = new Set(pinConflicts(before, toolOwnedPackages(before, registry, ctx)));
-  const added = pinConflicts(after, toolOwnedPackages(after, registry, ctx)).filter((c) => !had.has(c));
+  const had = new Set(pinConflicts(before, toolPackages(before, registry, 'npm')));
+  const added = pinConflicts(after, toolPackages(after, registry, 'npm')).filter((c) => !had.has(c));
   if (added.length) throw new UsageError(added.join('; '));
 }

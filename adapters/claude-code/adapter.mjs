@@ -163,7 +163,7 @@ const native = route({
 export const adapters = [
   lifecycleAdapter({
     id: 'claude-code',
-    packages: { winget: ['Anthropic.ClaudeCode'] },
+    packages: { winget: ['Anthropic.ClaudeCode'], npm: ['@anthropic-ai/claude-code'] },
     commands: ['claude'],
     parseVersion,
     detect,

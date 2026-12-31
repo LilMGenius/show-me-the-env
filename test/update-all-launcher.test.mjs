@@ -26,7 +26,7 @@ const copy = (manager, realPath, version = '1.0.0') => ({ installed: true, route
 const absent = { installed: false, route: null };
 const win = { platform: 'win32', arch: 'x64', home: 'C:\\Profiles\\example', env: { ProgramFiles: 'C:\\Program Files', 'ProgramFiles(x86)': 'C:\\Program Files (x86)', LOCALAPPDATA: 'C:\\Profiles\\example\\AppData\\Local', SystemRoot: 'C:\\Windows' } };
 const wingetRoute = (verb, id) => route({ os: ['windows'], manager: 'winget', owner: 'vendor-installer', pin: 'exact', source: SRC, plan: (ctx, { version }) => winget(verb, id, version) });
-const npmRoute = route({ os: ['windows', 'macos', 'linux'], manager: 'npm', owner: 'npm', pin: 'exact', source: SRC, plan: (ctx, { version }) => [{ run: ['npm', 'install', '-g', 'example-tool@' + version] }] });
+const npmRoute = route({ os: ['windows', 'macos', 'linux'], manager: 'npm', owner: 'npm', pin: 'exact', source: SRC, npmPackage: 'example-tool', plan: (ctx, { version }) => [{ run: ['npm', 'install', '-g', 'example-tool@' + version] }] });
 const tableRoute = route({ os: ['windows', 'macos', 'linux'], name: 'fixture archive', manager: 'tar', owner: 'agenv', pin: 'table', source: SRC, plan: () => [] });
 const ROW_KEYS = ['id', 'pin', 'version', 'path', 'owner', 'route', 'package', 'source', 'root', 'steps', 'reason'];
 
