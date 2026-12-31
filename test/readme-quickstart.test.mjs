@@ -1,19 +1,46 @@
+// What a reader does by pasting the Quickstart's lines in order: nothing is written before its preview, an
+// approval approves the preview just shown, and the machine a profile is saved on is never the block that
+// loads it. The wording, the section names and how many commands there are may change freely.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { quickstart } from './cases/release-docs.mjs';
 
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-const quickstartSection = readme.split(/^## Quickstart\s*$/m)[1]?.split(/^## /m)[0] ?? '';
 
-test('the quickstart assigns each command to the source or the destination', () => {
-  const phases = quickstartSection.split(/^### (.+)$/m);
-  assert.deepEqual(phases.filter((_, index) => index % 2), [
-    'On the source machine', 'Transfer the profile', 'On the destination machine',
-  ]);
-  const commands = (body) => quickstart(`## Quickstart\n${body}`).map(([name]) => name);
-  assert.deepEqual(commands(phases[2]), ['doctor', 'init', 'init', 'save', 'save']);
-  assert.deepEqual(commands(phases[4]), []);
-  assert.deepEqual(commands(phases[6]), ['load', 'load', 'ui']);
-  assert.equal(quickstart(readme).length, 8);
+// Each fenced block is one sitting at one machine; its commands keep the order a reader pastes them in.
+const sittings = (text) => ((text.split(/^## Quickstart\s*$/m)[1] ?? '').split(/^## /m)[0].match(/^```sh\r?\n[\s\S]*?^```/gm) ?? [])
+  .map((block) => quickstart('## Quickstart\n' + block));
+
+function orderProblems(blocks) {
+  const problems = [];
+  let shown = null;
+  for (const args of blocks.flat()) {
+    const at = args.indexOf('--approve');
+    const command = args.filter((_, i) => at < 0 || (i !== at && i !== at + 1)).join(' ');
+    if (at >= 0 && command !== shown) problems.push('approved without its own preview just before: ' + args.join(' '));
+    shown = at < 0 ? command : null;
+  }
+  for (const block of blocks) {
+    const names = block.map(([name]) => name);
+    if (names.includes('save') && names.includes('load')) problems.push('one block saves and loads, so the source is its own destination');
+  }
+  const order = blocks.flat().map(([name]) => name);
+  if (order.includes('load') && order.lastIndexOf('save') > order.indexOf('load')) problems.push('a load comes before the save it restores');
+  return problems;
+}
+
+test('every quickstart approval follows its own preview, and saving and loading are two machines', () => {
+  const blocks = sittings(readme);
+  assert.ok(blocks.flat().some((args) => args.includes('--approve')), 'the quickstart approves something');
+  assert.deepEqual(orderProblems(blocks), []);
+});
+
+test('the order check catches an approval with no preview, another folder approved and one machine for both', () => {
+  const save = ['save', '--data-root', '~/a'], load = ['load', '--data-root', '~/a'], digest = ['--approve', '<digest>'];
+  assert.deepEqual(orderProblems([[save, [...save, ...digest]], [load, [...load, ...digest]]]), []);
+  assert.equal(orderProblems([[[...save, ...digest], save]]).length, 1);
+  assert.equal(orderProblems([[save, ['save', '--data-root', '~/b', ...digest]]]).length, 1);
+  assert.equal(orderProblems([[save, [...save, ...digest], load, [...load, ...digest]]]).length, 1);
+  assert.equal(orderProblems([[load, [...load, ...digest]], [save, [...save, ...digest]]]).length, 1);
 });
