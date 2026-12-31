@@ -576,7 +576,8 @@ async function profilePass(dataRoot) {
   const found = await discover({ skillLinks: manifest.skillLinks ?? {}, home: os.homedir() });
   const alerts = [...found.alerts];
   for (const repository of found.missing) alerts.push({ kind: 'uncloned', repository, message: `${repository} is recorded in skillLinks.repositories and has no checkout under ${found.roots.join(', ')}, so its skills are missing here; agenv load clones it` });
-  const pruneRoots = await Promise.all(found.roots.map(r => fs.realpath(r).catch(() => r)));
+  // Both names of each root: a link keeps the configured path, and once its folder is gone only that text is left to compare.
+  const pruneRoots = (await Promise.all(found.roots.map(async r => [path.resolve(r), await fs.realpath(r).catch(() => r)]))).flat();
   const excludedSkills = new Set(found.excluded.filter(x => x.reason.trim()).flatMap(x =>
     x.checkouts.flatMap(checkout => skillFolders(checkout).flatMap(findSkills))).map(linkKey));
   const deployed = localRunnerRoots(manifest.skillLinks?.runners).map(root => path.join(path.resolve(root), 'skill-src'));

@@ -102,7 +102,8 @@ export function fakeGh(bin, repos) {
 // A home holding a Desktop root, a bin folder first on PATH with the fake gh, and a profile folder; git variables a hook exported are
 // left out so no fixture writes into the checkout running the tests.
 export function discoveryWorld(t) {
-  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'agenv-skill-discovery-')));
+  // The name the file system gives it, since the scripts resolve paths and a TEMP can hold an 8.3 alias.
+  const root = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'agenv-skill-discovery-')));
   t?.after(() => rmSync(root, { recursive: true, force: true }));
   const home = path.join(root, 'home');
   const desktop = path.join(home, 'Desktop');

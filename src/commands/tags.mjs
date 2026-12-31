@@ -45,7 +45,7 @@ function snapshotRoot(m) {
 async function mustBeRepository(dataRoot, env) {
   const git = await gitAt(dataRoot, env);
   const top = await git(['rev-parse', '--show-toplevel'], { allowFail: true });
-  if (!top.ok || realpathSync(path.resolve(top.out.trim())) !== realpathSync(dataRoot)) throw new UsageError(dataRoot + ' is not the top of a git repository; profile tags live in the profile repository');
+  if (!top.ok || realpathSync.native(path.resolve(top.out.trim())) !== realpathSync.native(dataRoot)) throw new UsageError(dataRoot + ' is not the top of a git repository; profile tags live in the profile repository');
 }
 
 function settingLines(dataRoot, origin, settings) {

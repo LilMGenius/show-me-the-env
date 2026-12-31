@@ -32,7 +32,8 @@ function parseRegister(file, text) {
 // Only load may consult the index. A sparse checkout must not turn a runner into an
 // unregistered machine, and reading its role must not put the register on disk.
 async function skippedRegister(dataRoot, file, env) {
-  const root = realpathSync(dataRoot);
+  // git answers with the long path, which the native call gives for an 8.3 alias too.
+  const root = realpathSync.native(dataRoot);
   if (!lstatSync(path.join(root, '.git'), { throwIfNoEntry: false })) return [];
   const clean = Object.fromEntries(Object.entries(env).filter(([key]) => !/^GIT_/i.test(key)));
   const git = await findGit(clean);
@@ -42,7 +43,7 @@ async function skippedRegister(dataRoot, file, env) {
     return result.out;
   };
   const top = (await read('rev-parse', '--show-toplevel')).trimEnd();
-  if (path.relative(root, realpathSync(top))) throw new Error('the profile is not the root of its Git checkout');
+  if (path.relative(root, realpathSync.native(top))) throw new Error('the profile is not the root of its Git checkout');
   const relative = path.relative(dataRoot, file).split(path.sep).join('/');
   const entry = await read('ls-files', '-t', '--stage', '-z', '--', relative);
   if (!entry) return [];

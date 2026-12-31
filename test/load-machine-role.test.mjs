@@ -9,6 +9,7 @@ import { load } from '../src/commands/load.mjs';
 import { runnerCodexDefaults } from '../src/profiles/codex.mjs';
 import { profileEntries } from '../src/profiles/files.mjs';
 import { run } from '../src/runtime.mjs';
+import { shortPath } from './helpers/short-path.mjs';
 
 const bin = fileURLToPath(new URL('../bin/agenv.mjs', import.meta.url));
 const register = 'secrets/machines.json';
@@ -194,6 +195,15 @@ test('a profile without a register keeps its ordinary settings plan both outside
   assert.ok((await preview()).includes(codex));
   execFileSync('git', ['init', '-q'], { cwd: dataRoot, env, windowsHide: true });
   assert.ok((await preview()).includes(codex));
+});
+
+test('a profile in Git named by its 8.3 path is still the root of its checkout', async (t) => {
+  const { dataRoot, preview, env } = fixture(t);
+  rmSync(path.join(dataRoot, register));
+  execFileSync('git', ['init', '-q'], { cwd: dataRoot, env, windowsHide: true });
+  const short = shortPath(path.dirname(dataRoot));
+  if (!short) return t.skip('this volume keeps no 8.3 names');
+  assert.ok((await preview('--data-root', path.join(short, 'profile'))).includes(codex));
 });
 
 test('a broken sparse register or a missing tracked file stops load before it can plan an overwrite', async (t) => {

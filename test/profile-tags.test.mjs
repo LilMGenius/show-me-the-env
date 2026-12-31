@@ -13,6 +13,7 @@ import { main } from '../bin/agenv.mjs';
 import { save } from '../src/commands/save.mjs';
 import { dayIn, tagName } from '../src/profile-tags.mjs';
 import { publishSnapshot } from '../src/profiles/snapshot.mjs';
+import { shortPath } from './helpers/short-path.mjs';
 
 // 2026-12-11 01:02:03 UTC is 2026-12-10 15:02:03 in Honolulu, a zone ten hours behind UTC with no daylight time,
 // so a name taken in UTC or in the machine's own zone would differ from the one the profile's zone gives.
@@ -240,6 +241,14 @@ test('naming a tag needs snapshotTags.timeZone: create exits 2 naming the key, a
   assert.equal(sync.exit, 2, sync.note);
   assert.match(sync.note, /snapshotTags\.timeZone/);
   assert.deepEqual(w.remoteTags(), []);
+});
+
+test('tags lists a profile repository named by its 8.3 path', { timeout: 120_000 }, async (t) => {
+  const w = world(t);
+  const short = shortPath(w.home);
+  if (!short) return t.skip('this volume keeps no 8.3 names');
+  const list = await main(['tags', '--data-root', path.join(short, '.agenv')], w.env);
+  assert.equal(list.exitCode, 0, list.text);
 });
 
 // 01:02:03 UTC on 11 December is still 10 December in the profile's zone, so a name taken in UTC would differ.

@@ -82,6 +82,26 @@ test("the 10:20 miss: a checkout renamed in place is linked by the next pass, an
   assert.deepEqual(w.status().linked.map((l) => l.repository), ['example-person/newbox']);
 });
 
+test('links into a renamed checkout are pruned when the discover root is reached through another name', (t) => {
+  const w = discoveryWorld(t);
+  const old = checkout(w.desktop, 'oldbox', { origin: github('example-person', 'oldbox'), skills: ['box-gone'] });
+  w.gh({ 'example-person/oldbox': {}, 'example-person/newbox': {} });
+  w.profile({ discover: { roots, owners: ['example-person'] } });
+  const alias = path.join(w.root, 'alias');
+  symlinkSync(w.home, alias, 'junction');
+  const home = { HOME: alias, USERPROFILE: alias };
+  const first = w.pass(['--apply'], home);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.deepEqual(w.resolved('box-gone'), w.targets.map(() => w.real(path.join(old, 'skills', 'box-gone'))));
+  const renamed = path.join(w.desktop, 'newbox');
+  renameSync(old, renamed);
+  setOrigin(renamed, github('example-person', 'newbox'));
+  renameSync(path.join(renamed, 'skills', 'box-gone'), path.join(renamed, 'skills', 'box-here'));
+  const r = w.pass(['--apply'], home);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const target of w.targets) assert.throws(() => lstatSync(path.join(target, 'box-gone')), /ENOENT/, 'the link into the folder that is gone is pruned');
+});
+
 test('explicit repository exclusions remove only junctions pointing to the excluded skills', (t) => {
   const w = discoveryWorld(t);
   const kit = checkout(w.desktop, 'kit', { origin: github('ExampleOrg', 'kit'), skills: ['read', 'write', 'check'] });
