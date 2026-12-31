@@ -7,7 +7,7 @@ import { RETIRED_TASK_NAME, RETIRED_WATCHER, RETIRED_WATCH_DIR } from '../hooks/
 import { WATCH_LOG } from '../hooks/root-log.mjs';
 import { WATCH_INSTALL_FILE } from '../hooks/watch-install.mjs';
 import { realHome } from '../platform/own-user.mjs';
-import { layout, shimText, windowsTaskAction } from '../platform/startup.mjs';
+import { layout, shimText, windowsQuery, windowsTaskAction } from '../platform/startup.mjs';
 import { watcherVersion } from './hook-watch-version.mjs';
 
 export const statusLog = (home, host) => join(home, '.' + host, 'agenv-hooks', WATCH_LOG);
@@ -36,15 +36,14 @@ export function readText(file) {
 }
 
 function readWindowsState(script) {
-  const exe = join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const prefix = "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ";
-  const result = requireSuccess([exe, '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(prefix + script, 'utf16le').toString('base64')]);
+  const result = requireSuccess(windowsQuery(script));
   return result ? JSON.parse(result) : null;
 }
 
 export function readTask(name) {
-  // Query the task folder so a missing task and a scheduler error are distinct.
-  return readWindowsState("$task = Get-ScheduledTask -TaskPath '\\' | Where-Object TaskName -eq '" + name + "'; "
+  // List every task and filter, so a missing task and a scheduler error are distinct: asked for one folder,
+  // Get-ScheduledTask answers a root folder that holds no task with an error.
+  return readWindowsState("$task = Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\\' -and $_.TaskName -eq '" + name + "' }; "
     + "if ($null -eq $task) { exit 0 }; $p = $task.Principal; $sid = $p.UserId; "
     + "if ($sid -notmatch '^S-1-') { $sid = ([Security.Principal.NTAccount] $sid).Translate([Security.Principal.SecurityIdentifier]).Value }; "
     + "[pscustomobject]@{sid=$sid; logon=$p.LogonType.ToString(); runLevel=[int]$p.RunLevel; running=$task.State -eq 'Running'; "
