@@ -2,6 +2,56 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.143.3",
+      "tag": "v0.143.3",
+      "at": "2026-12-31T13:01:26+09:00",
+      "through": "2892d17961c97dabea5001b472176fe51dae4a31",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "an approved gpg path was refused as changed on another PC",
+          "breaking": false,
+          "sha": "2892d17961c97dabea5001b472176fe51dae4a31"
+        },
+        {
+          "type": "fix",
+          "scope": "cpa",
+          "subject": "maintenance could point the proxy's startup task elsewhere",
+          "breaking": false,
+          "sha": "599952bc938cf6b43c29970934397ae5420bd09e"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "another machine's gpg path left commits unsigned in silence",
+          "breaking": false,
+          "sha": "317961a86cc99cfa8d77456fa96e067714b3f3a2"
+        },
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "a failed winget or Git read was taken for an empty list",
+          "breaking": false,
+          "sha": "5028b1891fb7d77cdcc2b1d9ed2940dc77d58616"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a refused or switched-off scheduled task read as fine",
+          "breaking": false,
+          "sha": "567e0e6cad6b91fc84766317cc31d0767f4dce0e"
+        },
+        {
+          "type": "fix",
+          "scope": "cpa",
+          "subject": "a stop read as done when Windows refused the process list",
+          "breaking": false,
+          "sha": "8b18288ca7c7eb8345d1c519cc87a25e6b4cb527"
+        }
+      ]
+    },
+    {
       "version": "0.143.2",
       "tag": "v0.143.2",
       "at": "2026-12-31T12:33:17+09:00",

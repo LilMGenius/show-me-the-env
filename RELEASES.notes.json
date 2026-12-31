@@ -1,6 +1,80 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.143.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "an approved gpg path was refused as changed on another PC",
+          "breaking": false,
+          "bullets": [
+            "The approval check reads the gpg this machine has in the spelling the plan used, so load sets it instead of ending in a conflict"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "cpa",
+          "subject": "maintenance could point the proxy's startup task elsewhere",
+          "breaking": false,
+          "bullets": [
+            "Ask the cli-proxy-api adapter who runs the service, read from the registered startup entry, before agenv update, the service repair or live verification acts on it",
+            "Update a service the adapter runs in the adapter's own folder and move only its pin, leaving the running process and the release-folder launcher alone",
+            "Refuse to replace or remove a startup entry that runs another program, and name what it runs",
+            "Check what the next sign-in starts apart from the port that answers now, a missing or switched-off entry included"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "another machine's gpg path left commits unsigned in silence",
+          "breaking": false,
+          "bullets": [
+            "Use the gpg of this machine when the declared path is not there, looking at git's gpg.program, the folder of Git for Windows and PATH, and show the path in the plan",
+            "Look the gpg up again once Git for Windows is installed, instead of writing the declared path unchecked",
+            "Block the setting with where load looked when no gpg is found, and use the same lookup for the signing keys",
+            "Start Task Scheduler, PowerShell and the task script host from the Windows folder of this machine instead of drive C"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "save",
+          "subject": "a failed winget or Git read was taken for an empty list",
+          "breaking": false,
+          "bullets": [
+            "Count a winget export only when the command succeeded, so a half-written file no longer becomes the profile's list or a load's plan",
+            "Block a package whose winget search failed with the reason, instead of planning an install over it",
+            "Block the git list when the global configuration cannot be opened or parsed, and read a missing one as empty",
+            "Name each list a finished save kept because its read failed, and stop calling the profile matched when a list was not compared"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a refused or switched-off scheduled task read as fine",
+          "breaking": false,
+          "bullets": [
+            "Report a failed Task Scheduler read with its reason in load, verification and every task repair script, instead of a machine without tasks, a finished repair or a PASS",
+            "Register a task again when it or its logon trigger is switched off, and fail its check until then",
+            "Start a kept program without a health command when its task has never run or its last run failed, and say on its line that whether it answers was not checked",
+            "Leave a task of the same name that another account registered alone and name it",
+            "Refuse a start command whose absolute program path does not exist, before a task is made for it"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "cpa",
+          "subject": "a stop read as done when Windows refused the process list",
+          "breaking": false,
+          "bullets": [
+            "Fail a stop, update, uninstall or start with the reason when the process list, the port or the startup entry cannot be read, instead of taking the refused answer as nothing running",
+            "Name a running cli-proxy-api whose command line Windows hides and ask for an elevated terminal, since it cannot be told from the one agenv started",
+            "Read what is running before an update changes the selected version, so an update that cannot tell leaves the version alone",
+            "Keep the installed files when the startup entry that runs them could not be removed"
+          ]
+        }
+      ]
+    },
     "0.143.2": {
       "commits": [
         {
