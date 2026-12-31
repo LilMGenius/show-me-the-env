@@ -19,7 +19,7 @@
       "status": "unverified",
       "reason": "an approved load runs wsl --install --no-distribution through one administrator prompt; no receipt on windows yet",
       "source": "https://learn.microsoft.com/en-us/windows/wsl/install",
-      "revision": "93cc7cba48d1"
+      "revision": "008b602c64d9"
     },
     {
       "adapter": "wsl",
@@ -39,7 +39,7 @@
       "status": "unverified",
       "reason": "an approved load runs wsl --update through one administrator prompt; no receipt on windows yet",
       "source": "https://learn.microsoft.com/en-us/windows/wsl/install",
-      "revision": "93cc7cba48d1"
+      "revision": "008b602c64d9"
     },
     {
       "adapter": "wsl",
