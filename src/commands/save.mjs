@@ -91,14 +91,14 @@ export async function save(values, m) {
   const advice = modelAdvice(m);
   report.preview.modelAdvice = advice;
   lines.push(...adviceLines(advice));
-  if (prepared.status === 'satisfied') return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listNote, ...adviceLines(advice), 'nothing to save; the profile matches this machine'] };
+  if (prepared.status === 'satisfied') return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listNote, ...adviceLines(advice), lists.skipped.length ? 'nothing to save; everything this save could read matches the profile, and each list left as it is was not compared' : 'nothing to save; the profile matches this machine'] };
   if (p.blocked) return { status: prepared.status, exitCode: prepared.status === 'conflict' ? EXIT.conflict : EXIT.failure, ...report, lines };
   const next = approveCommand('save', values, ['data-root', 'state-root', 'select', 'include-secrets', 'preserve-list'], p.digest);
   if (!values.approve) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [...lines, 'to write these changes run: ' + next.line] };
   try {
     const done = commitSave(prepared, { approval: values.approve });
     const pushed = snapshot && done.written.length ? await publishSnapshot(dataRoot, m, done.written) : null;
-    return { status: done.status, exitCode: EXIT.ok, ...report, written: done.written, ...(pushed ? { pushed } : {}), lines: [...done.written.map((w) => 'wrote ' + w), ...(pushed ? ['pushed ' + pushed.commit.slice(0, 12) + ' to ' + snapshot.repository + ' (' + snapshot.visibility + ')'] : [])] };
+    return { status: done.status, exitCode: EXIT.ok, ...report, written: done.written, ...(pushed ? { pushed } : {}), lines: [...done.written.map((w) => 'wrote ' + w), ...listNote, ...(pushed ? ['pushed ' + pushed.commit.slice(0, 12) + ' to ' + snapshot.repository + ' (' + snapshot.visibility + ')'] : [])] };
   } catch (e) {
     if (e instanceof SaveError) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [e.message + '; to write the current preview run: ' + next.line] };
     throw e;

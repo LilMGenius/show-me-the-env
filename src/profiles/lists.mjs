@@ -108,15 +108,19 @@ export const pnpmEnv = (ctx) => {
 };
 
 // winget export is the inventory winget itself can reinstall from; a package from a source other
-// than winget keeps the source as a prefix.
+// than winget keeps the source as a prefix. It writes its file only after the search, but a run that
+// failed may leave part of one, so the file counts only with exit 0.
 async function readWinget(ctx) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-winget-'));
   try {
     const out = path.join(dir, 'export.json');
     const r = await runManagedCommand(ctx, ['winget', 'export', '--output', out, '--accept-source-agreements', '--disable-interactivity'], { fresh: true, timeoutMs: 300_000 });
     if (r.missing) return { ok: false, missing: true, reason: 'winget is not on PATH' };
-    if (!existsSync(out)) return { ok: false, reason: r.reason ?? 'winget export wrote no file' };
-    return { ok: true, have: (readJson(out).Sources ?? []).flatMap((s) => (s.Packages ?? []).map((p) => (s.SourceDetails?.Name === 'winget' ? p.PackageIdentifier : s.SourceDetails?.Name + ':' + p.PackageIdentifier))) };
+    if (r.status !== 'satisfied') return { ok: false, reason: r.reason };
+    if (!existsSync(out)) return { ok: false, reason: 'winget export wrote no file' };
+    const { Sources } = readJson(out);
+    if (!Array.isArray(Sources)) return { ok: false, reason: 'winget export wrote a file without its sources' };
+    return { ok: true, have: Sources.flatMap((s) => (s.Packages ?? []).map((p) => (s.SourceDetails?.Name === 'winget' ? p.PackageIdentifier : s.SourceDetails?.Name + ':' + p.PackageIdentifier))) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -291,6 +295,9 @@ const manager = (key, argvOf, { owner = null, operation = 'configure', resource 
 } });
 
 const wingetId = (p) => (p.includes(':') ? p.split(/:(.*)/s) : ['winget', p]);
+// What winget list exits with once it searched and found nothing (APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND);
+// any other failure says nothing about the package.
+const WINGET_NONE_FOUND = 0x8a150014;
 // winget export leaves out some installed packages (measured 2026-11-06 on the clean guest:
 // Unity.Unity.6000, SlackTechnologies.Slack and Anthropic.Claude installed and absent from it), so
 // an entry export does not show is asked of winget list by its id before it counts as missing.
@@ -305,6 +312,7 @@ async function wingetHas(ctx, p) {
     if ((await runManagedCommand(ctx, ['dotnet', '--version'], { fresh: true })).status === 'satisfied') return true;
   } else if (exe && (await locateManagedCommand(ctx, exe, true))) return true;
   const r = await runManagedCommand(ctx, ['winget', 'list', '--id', id, '--exact', '--source', source, '--accept-source-agreements', '--disable-interactivity'], { fresh: true, timeoutMs: 120_000 });
+  if (r.status !== 'satisfied' && r.exit !== WINGET_NONE_FOUND) throw new Error('whether ' + p + ' is installed is unknown: ' + r.reason);
   return r.status === 'satisfied' && norm(r.text).includes(norm(id));
 }
 export const sourceKey = (s) => norm(String(s).replace(/\.git$/i, '').replace(/\/+$/, ''));
@@ -699,11 +707,13 @@ export const LISTS = [
       return out;
     },
     read: async (ctx, p) => {
-      const r = await runManagedCommand(ctx, ['git', 'config', '--global', '--list'], { fresh: true });
+      const r = await runManagedCommand(ctx, ['git', 'config', '--global', '-z', '--get-regexp', '.'], { fresh: true });
       if (r.missing) return { ok: false, missing: true, reason: 'git is not on PATH' };
-      // git config --list exits 1 when the global file does not exist yet, which is an empty list.
+      // Without a global file or a value in it git exits 1 in silence; a file it cannot open or parse is
+      // named on stderr, with exit 1 or 128 (git 2.56).
+      if (r.status !== 'satisfied' && !(r.exit === 1 && !r.err.trim())) return { ok: false, reason: r.reason };
       const values = {};
-      if (r.status === 'satisfied') for (const l of lines(r.text)) { const at = l.indexOf('='); if (at > 0) values[norm(l.slice(0, at))] = l.slice(at + 1); }
+      for (const l of r.text.split('\0').filter(Boolean)) { const at = l.indexOf('\n'); values[norm(at < 0 ? l : l.slice(0, at))] = at < 0 ? 'true' : l.slice(at + 1); }
       const gpg = ctx.platform === 'win32' && !ctx.runner ? p.git?.gpgProgram?.windows : null;
       const dirOn = gpg ? await onUserPath(ctx, path.win32.dirname(gpg.replaceAll('/', '\\'))) : false;
       return { ok: true, values, dirOn };
@@ -1089,7 +1099,10 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
     }
     restart.push(...(r.waiting ?? []));
     for (const e of entries) {
-      if (r.ok && !e.block && (spec.present(e, r) || (await spec.confirm?.(ctx, e)))) { row.present++; continue; }
+      let there = r.ok && !e.block && spec.present(e, r);
+      let unread = null;
+      if (r.ok && !e.block && !there && spec.confirm) try { there = await spec.confirm(ctx, e); } catch (err) { unread = { status: 'failed', code: 'list-unreadable', reason: err.message }; }
+      if (there) { row.present++; continue; }
       // What this machine cannot take is no action, and it is not there either: it is named with its reason.
       if (r.ok && r.cannot?.[e.item]) { row.cannot = (row.cannot ?? 0) + 1; unsupported.push({ target: spec.key + ' ' + e.item, reason: r.cannot[e.item] }); continue; }
       row.missing++;
@@ -1098,7 +1111,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       taken.add(key);
       const problem = r.ok ? spec.problem?.(e, r) : null;
       const failure = typeof problem === 'string' ? { status: 'failed', code: 'list-unreadable', reason: problem } : problem;
-      const block = e.block ?? failure ?? (e.person ? { status: 'needs-consent', code: 'person-step', reason: e.person + (r.note ? ' ' + r.note : '') } : null);
+      const block = e.block ?? unread ?? failure ?? (e.person ? { status: 'needs-consent', code: 'person-step', reason: e.person + (r.note ? ' ' + r.note : '') } : null);
       desired.push({ id: actionId(spec.key, e.item), adapterId: 'lists', operation: spec.operation, ...(spec.owner ? { owner: spec.owner } : {}), inputs: { list: spec.key, item: e.item, ...(e.version ? { version: e.version } : {}), ...e.inputs, ...(block ? {} : await fingerprint(spec, ctx, e)) }, writes: [key], afterLists: [...(e.after ?? []), ...(spec.owner ? ownerEntries(profile, spec.owner) : [])], permissions: e.permissions ?? spec.permissions ?? ['network', 'write-home'], ...(block ? { block } : {}) });
     }
     report.push(row);
@@ -1159,11 +1172,12 @@ export function listAdapter({ profile, ctx, archives = new Map(), planned = [] }
       // updater finishes, measured 2026-11-06 on the clean guest) shows up a little later, so a
       // confirm is asked again for up to two minutes.
       let there = after.ok && spec.present(entry, after);
+      let unread = after.ok ? '' : ': ' + after.reason;
       for (let i = 0; !there && spec.confirm && i < 9; i++) {
         if (i) await new Promise((r) => setTimeout(r, ctx.settleMs ?? 15_000));
-        there = await spec.confirm(ctx, entry);
+        try { there = await spec.confirm(ctx, entry); unread = ''; } catch (e) { unread = ': ' + e.message; }
       }
-      if (!there) return { status: 'failed', summary: action.inputs.list + ' ' + entry.item + ' ran, but reading the list again does not show it' + (after.ok ? '' : ': ' + after.reason) };
+      if (!there) return { status: 'failed', summary: action.inputs.list + ' ' + entry.item + ' ran, but reading the list again does not show it' + unread };
       return { status: 'changed', summary: 'added ' + entry.item + ' to ' + action.inputs.list + (out.note ? '; ' + out.note : ''), changedResources: action.resourceKeys };
     },
   };

@@ -29,6 +29,8 @@ st.calls.push([name, ...args].join(' '));
 const have = st.have[name];
 const out = (s) => process.stdout.write(s);
 const cmd = args.join(' ');
+// What winget list exits with when nothing matches; a POSIX exit code cannot carry it.
+const NONE_FOUND = process.platform === 'win32' ? 0x8a150014 : 0;
 if (name === 'uv' && args[0] === 'tool' && args[1] === 'list') out(have.map((x) => x + ' v1.0.0' + (args.includes('--show-python') ? ' [CPython 3.12.1]' : '') + '\n- ' + x).join('\n') + '\n');
 else if (name === 'uv' && args[1] === 'install') have.push(args[2]);
 else if (name === 'rustup' && cmd === 'toolchain list') out(have.map((x, i) => x + (i === 0 ? ' (default)' : '')).join('\n') + '\n');
@@ -46,12 +48,16 @@ else if (name === 'bun' && cmd === 'pm ls -g') out(process.env.FAKE_HOME + ' nod
 else if (name === 'bun' && args[0] === 'add') have.push(args[2]);
 else if (name === 'pnpm' && args[0] === 'ls') out(JSON.stringify([{ dependencies: Object.fromEntries(have.map((x) => [x, { version: '1.0.0' }])) }]));
 else if (name === 'pnpm' && args[0] === 'add') have.push(args[2]);
-else if (name === 'winget' && args[0] === 'export') fs.writeFileSync(args[args.indexOf('--output') + 1], JSON.stringify({ Sources: [{ SourceDetails: { Name: 'winget' }, Packages: have.map((x) => ({ PackageIdentifier: x })) }] }));
+else if (name === 'winget' && args[0] === 'export') {
+  fs.writeFileSync(args[args.indexOf('--output') + 1], JSON.stringify({ Sources: [{ SourceDetails: { Name: 'winget' }, Packages: have.map((x) => ({ PackageIdentifier: x })) }] }));
+  if (st.have.wingetFails === 'export') { process.stderr.write('Failed when opening source(s)\n'); process.exit(1); }
+}
+else if (name === 'winget' && args[0] === 'list' && st.have.wingetFails === 'list') { out('No sources match the given value\n'); process.exit(process.platform === 'win32' ? 0x8a150012 : 1); }
 else if (name === 'winget' && args[0] === 'install' && args[args.indexOf('--id') + 1] === 'Slow.Register') { st.have.slow = 3; fs.writeFileSync(process.env.FAKE_STATE, JSON.stringify(st)); }
 else if (name === 'winget' && args[0] === 'install' && args[args.indexOf('--id') + 1] === 'Broken.Manifest') { fs.writeFileSync(process.env.FAKE_STATE, JSON.stringify(st)); process.exit(0x8a150011); }
 else if (name === 'winget' && args[0] === 'install') { const id = args[args.indexOf('--id') + 1]; const hidden = st.have.wingetHidden ?? []; if (have.includes(id) || hidden.includes(id)) { fs.writeFileSync(process.env.FAKE_STATE, JSON.stringify(st)); process.exit(process.platform === 'win32' ? 0x8a15002b : 0); } if (/^Hidden\./.test(id)) { hidden.push(id); st.have.wingetHidden = hidden; } else have.push(id); }
-else if (name === 'winget' && args[0] === 'list' && args[args.indexOf('--id') + 1] === 'Slow.Register') { const n = st.have.slow ?? -1; if (n > 0) st.have.slow = n - 1; fs.writeFileSync(process.env.FAKE_STATE, JSON.stringify(st)); if (n !== 0 && n !== 1) { out('No installed package found\n'); process.exit(1); } out('Slow.Register 1.0\n'); }
-else if (name === 'winget' && args[0] === 'list') { const id = args[args.indexOf('--id') + 1]; if (![...have, ...(st.have.wingetHidden ?? [])].includes(id)) { out('No installed package found matching input criteria.\n'); fs.writeFileSync(process.env.FAKE_STATE, JSON.stringify(st)); process.exit(1); } out('Name Id Version\n' + id + ' ' + id + ' 1.0\n'); }
+else if (name === 'winget' && args[0] === 'list' && args[args.indexOf('--id') + 1] === 'Slow.Register') { const n = st.have.slow ?? -1; if (n > 0) st.have.slow = n - 1; fs.writeFileSync(process.env.FAKE_STATE, JSON.stringify(st)); if (n !== 0 && n !== 1) { out('No installed package found\n'); process.exit(NONE_FOUND); } out('Slow.Register 1.0\n'); }
+else if (name === 'winget' && args[0] === 'list') { const id = args[args.indexOf('--id') + 1]; if (![...have, ...(st.have.wingetHidden ?? [])].includes(id)) { out('No installed package found matching input criteria.\n'); fs.writeFileSync(process.env.FAKE_STATE, JSON.stringify(st)); process.exit(NONE_FOUND); } out('Name Id Version\n' + id + ' ' + id + ' 1.0\n'); }
 else if (name === 'code' && args[0] === '--list-extensions') out(have.join('\n') + '\n');
 else if (name === 'code' && args[0] === '--install-extension') have.push(args[1]);
 fs.writeFileSync(process.env.FAKE_STATE, JSON.stringify(st));
@@ -365,5 +371,21 @@ test('connectors and Chrome extensions are saved from their owners\' files and a
   assert.deepEqual(planned.desired.map((x) => [x.inputs.list, x.inputs.item, x.block?.code].join(' ')).sort(), ['chatgptConnectors.list Linear person-step', 'chromeExtensions.list ccc Notes person-step']);
 });
 
+test('a winget export that failed after writing part of its file is no list, for load or save', async (t) => {
+  const m = machine(t, { winget: ['Example.Part'], wingetFails: 'export' });
+  const p = { packageLists: { wingetPackages: ['Example.Part', 'Example.Rest'] } };
+  const { desired } = await planLists({ profile: p, ctx: m.ctx });
+  assert.deepEqual(desired.map((d) => d.block?.code), ['list-unreadable']);
+  assert.match(desired[0].block.reason, /Failed when opening source/);
+  const lists = await readLists({ profile: p, ctx: m.ctx, file: () => null });
+  assert.deepEqual(lists.values, {});
+  assert.deepEqual(lists.skipped.map((x) => x.key), ['packageLists.wingetPackages']);
+});
 
-
+test('a winget search that failed blocks its package instead of planning an install over it', async (t) => {
+  const m = machine(t, { winget: ['Example.Here'], wingetFails: 'list' });
+  const { desired, report } = await planLists({ profile: { packageLists: { wingetPackages: ['Example.Here', 'Example.Unknown'] } }, ctx: m.ctx });
+  assert.deepEqual(desired.map((d) => [d.inputs.item, d.block?.code]), [['Example.Unknown', 'list-unreadable']]);
+  assert.match(desired[0].block.reason, /No sources match/);
+  assert.equal(report[0].present, 1);
+});

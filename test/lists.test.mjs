@@ -35,7 +35,7 @@ else if (name === 'claude' && args.join(' ') === 'plugin list --json') out(JSON.
 else if (name === 'claude' && args.join(' ') === 'plugin marketplace list --json') out(JSON.stringify(st.markets.map((name) => ({ name }))));
 else if (name === 'claude' && args[1] === 'install') st.claude.push(args[2]);
 else if (name === 'npx') { const src = args[args.indexOf('add') + 1]; const lock = path.join(process.env.FAKE_HOME, '.agents', '.skill-lock.json'); fs.mkdirSync(path.dirname(lock), { recursive: true }); const l = fs.existsSync(lock) ? JSON.parse(fs.readFileSync(lock, 'utf8')) : { skills: {} }; l.skills[src] = { sourceUrl: src + '.git' }; fs.writeFileSync(lock, JSON.stringify(l)); }
-else if (name === 'git' && args.includes('--list')) { if (!Object.keys(st.git).length) process.exit(1); out(Object.entries(st.git).map(([k, v]) => k + '=' + v).join('\n') + '\n'); }
+else if (name === 'git' && args.includes('--get-regexp')) { if (!Object.keys(st.git).length) process.exit(1); out(Object.entries(st.git).map(([k, v]) => k + '\n' + v + '\0').join('')); }
 else if (name === 'git' && args[0] === 'config') st.git[args[2]] = args[3];
 else if (name === 'code' && args[0] === '--list-extensions') out(st.code.join('\n') + '\n');
 save();
@@ -77,10 +77,26 @@ test('load plans only the missing list entries, runs each owner program, and a s
   assert.deepEqual(first.lists.report.find((r) => r.key === 'claudePlugins.enabled').skipped, ['cc@builtin ships with Claude Code']);
   const run = await applyLoad({ planned: first.planned, approval: first.planned.digest, stateRoot: path.join(m.root, 'state'), journal: openJournal({ stateRoot: path.join(m.root, 'state'), home: m.home }), adapters: { lists: listAdapter({ profile, ctx: m.ctx }) } });
   assert.deepEqual(run.results.map((r) => r.status), ['changed', 'changed', 'changed', 'changed'], JSON.stringify(run.results.map((r) => r.evidence[0].summary)));
-  const calls = m.state().calls.filter((c) => !['ls', 'list', '--list'].some((v) => c.includes(v)));
+  const calls = m.state().calls.filter((c) => !['ls', 'list', '--get-regexp'].some((v) => c.includes(v)));
   assert.deepEqual(calls.map((c) => c.join(' ')).filter((c) => c !== 'npm --version').sort(), ['claude plugin install new@official', 'git config --global user.name Fixture User', 'npm install -g want@2.0.0 --ignore-scripts', 'npx -y skills@latest add https://github.com/example/skills --global --agent * --skill * -y']);
   const second = await loadOnce(m);
   assert.deepEqual(second.planned.plan.actions, []);
+});
+
+// The real git, whose global file the test names.
+test('a global Git configuration that cannot be read blocks the list, and one that is not there is empty', async (t) => {
+  const m = machine(t, {});
+  const p = { git: { config: { 'user.name': 'Fixture User', 'core.editor': 'vi' } } };
+  const file = path.join(m.root, 'gitconfig');
+  const plan = () => planLists({ profile: p, ctx: { ...m.ctx, env: { ...process.env, GIT_CONFIG_GLOBAL: file } } });
+  assert.deepEqual((await plan()).desired.map((d) => [d.inputs.item, d.block ?? null]), [['user.name=Fixture User', null], ['core.editor=vi', null]]);
+  writeFileSync(file, '[user]\n\tname = Fixture User\n[alias]\n\tx = "!f() {\\n}"\n');
+  assert.deepEqual((await plan()).desired.map((d) => d.inputs.item), ['core.editor=vi']);
+  writeFileSync(file, '{ "not": "a git config" }\n');
+  const { desired: [broken], report } = await plan();
+  assert.equal(broken.block.code, 'list-unreadable');
+  assert.match(broken.block.reason, /bad config line 1/);
+  assert.equal(report[0].present, 0);
 });
 
 // Measured 2026-11-06 on the clean Windows guest: gpg.exe was not there yet when the load planned, so

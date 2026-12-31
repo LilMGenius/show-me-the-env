@@ -110,3 +110,21 @@ test('a single CPA pin allows a no-write save regardless of local activation sta
   assert.equal(readFileSync(shim, 'utf8'), 'fixture shim\n');
   assert.equal(existsSync(m.stateRoot), false);
 });
+
+test('a finished save names the list it kept because the read failed, and never calls the profile matched', async (t) => {
+  const { bin, dataRoot, manifest, values, m } = saveFixture(t);
+  fakeCommand(bin, 'winget', "require('fs').writeFileSync(process.argv[process.argv.indexOf('--output') + 1], JSON.stringify({ Sources: [] })); process.stderr.write('Failed when opening source(s)'); process.exit(1);");
+  fakeCommand(bin, 'code', "process.stdout.write('example.theme');");
+  writeFileSync(manifest, JSON.stringify({ tools: [], packageLists: { wingetPackages: ['Kept.One'] }, vscodeExtensions: [] }));
+  const first = await save(values, m);
+  assert.equal(first.status, 'needs-consent', first.lines.join('\n'));
+  const done = await save({ ...values, approve: first.preview.digest }, m);
+  assert.equal(done.exitCode, EXIT.ok);
+  const kept = (r) => r.lines.filter((l) => l.startsWith('list packageLists.wingetPackages left as it is: ') && /Failed when opening source/.test(l)).length;
+  assert.equal(kept(done), 1, done.lines.join('\n'));
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dataRoot, 'manifest.json'), 'utf8')).packageLists.wingetPackages, ['Kept.One']);
+  const again = await save(values, m);
+  assert.equal(again.status, 'satisfied');
+  assert.equal(kept(again), 1);
+  assert.doesNotMatch(again.lines.at(-1), /the profile matches this machine/);
+});
