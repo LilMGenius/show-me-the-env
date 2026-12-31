@@ -21,7 +21,6 @@ Each job is weighed from the lightest rung up, and the verdict names what the ru
 | --- | --- | --- |
 | `agenv run` | Sends the commit, runs a command in a free lane, keeps a receipt | shipped |
 | `agenv run --routes` | Keeps the model relays on this machine and the tunnels that bring them to the runners, until stopped; see [The model routes](#the-model-routes) | shipped |
-| `agenv run --queue` | Prints one line: the queue, the sessions it starts and the quota guard moved to the machinekit skill | moved |
 | `agenv machine serve` | Serves the one-line bootstrap on the local subnet for a bounded time, to that subnet only | shipped |
 | `agenv machine bootstrap` | Writes the script the new machine runs: SSH server, a firewall rule limited to the subnet, one public key | shipped |
 | `agenv machine specs` and `register` | A single local or SSH reading supplies board, GPU memory, volume-to-disk mapping, physical ports including disconnected ones and the selected IPv4 and IPv6 paths. Registration keeps capabilities and route names in `hardware`. Free space and negotiated rates stay in the live reading. A nonphysical route is `other`, a missing or unreadable selection is `unknown`. Attaching grants no workload or signing role. | shipped |
@@ -145,7 +144,3 @@ Check model availability on each route separately. A listening port tells you no
 Triangulate by request time through the calling runtime, relay and next proxy. Read the typed outcome before changing sign-in, quota or routes. A relay-created 502 carries `relay_upstream_connection_failed` and logs `connection-failed` with the local socket code. A completed HTTP response from the next proxy, including a 502 or 429, passes through unchanged and logs `upstream-response`. An interrupted stream logs `stream-interrupted` with the status already sent. A request refused at this relay logs `rejected`.
 
 When the same route returns an error and later succeeds, record each attempt separately. Before moving work to a restored route, verify one completed inference from the runtime that will call it, as [runtime preflight](./RUNTIME-PREFLIGHT.md) describes. If the original request may have reached its destination, resume the recorded work from its checkpoint after checking for effects. Keep route logs and any locally seen request details private.
-
-## The queue moved
-
-The queue, the sessions it starts, carry, model selection and the Claude quota guard run from the machinekit skill (`node scripts/queue/run.mjs --queue <file> [--watch]`, `--session`, `--sessions`, `--fetch`; its references hold the settings, decisions and model rules). `agenv queue`, and any command given one of their old options such as `--queue`, `--watch` or `--effort`, prints one line saying so, exits 2 and starts nothing.

@@ -35,4 +35,3 @@ These jobs need one command and no skill of their own. The guide linked in a row
 | A package, PATH folder or skill source should join or leave the profile | `agenv lists add <key> <item>` or `agenv lists remove <key> <item>` ([profile lists](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/LISTS.md)) |
 | Notes, ledgers and evidence Git ignores should travel with the profile | `agenv ignored` ([ignored files](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/IGNORED.md)) |
 | An earlier state of the person's profile is needed by date | `agenv tags list` ([profile tags](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/TAGS.md)) |
-| A queue of agent sessions should run | `agenv queue` only says where it went, the machinekit skill. |

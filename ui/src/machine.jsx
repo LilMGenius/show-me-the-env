@@ -61,7 +61,7 @@ export function Machines() {
     <Fold id="machines" title="Machines" summary="from the CLI only">
       <p>agenv works on other computers over ssh. This screen does not drive them; each line below is the command that does, with the values it needs in angle brackets.</p>
       <ul class="commands">{MACHINE.map(([line, what]) => <li key={line}><p>{what}</p><CliLine line={line} name={line.split(/ --| </)[0]} /></li>)}</ul>
-      <p class="dim">agenv machine detach undoes what bootstrap set up on this computer; run it from a terminal. The queue moved to the machinekit skill.</p>
+      <p class="dim">agenv machine detach undoes what bootstrap set up on this computer; run it from a terminal.</p>
     </Fold>
   )
 }

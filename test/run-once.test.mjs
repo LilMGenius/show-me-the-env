@@ -35,16 +35,3 @@ test('a second routes keeper exits before it touches a port or the log, and the 
   assert.equal(first.exitCode, null, 'the first keeper still runs');
   assert.equal(readFileSync(s.routesLog, 'utf8').match(/ start: /g).length, 1, 'only the first keeper wrote its start');
 });
-
-test('agenv run --queue prints one line that points at machinekit and starts nothing', () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-queue-moved-'));
-  try {
-    for (const args of [['run', '--queue', path.join(dir, 'queue.json'), '--watch'], ['run', '--session', 'x', '--runner', 'auto', '--prompt', 'p'], ['run', '--sessions'], ['run', '--fetch', 'x', '--runner', 'r'], ['queue', 'add', '--queue', path.join(dir, 'queue.json'), '--from', 'row.json']]) {
-      const r = spawnSync(process.execPath, [AGENV, ...args, '--state-root', path.join(dir, 'state')], { encoding: 'utf8', windowsHide: true, timeout: 60_000 });
-      assert.equal(r.status, 2, args.join(' '));
-      assert.equal((r.stdout + r.stderr).trim().split(/\r?\n/).length, 1, 'one line');
-      assert.match(r.stderr, /machinekit/);
-    }
-    assert.equal(existsSync(path.join(dir, 'state')), false, 'nothing was created');
-  } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
-});

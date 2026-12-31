@@ -2,7 +2,7 @@
 
 Every agenv feature is meant to be operable from the browser screen (`agenv ui`, and the same screen in `agenv desktop`) as well as from the CLI. This list is the gap: each command and flag `agenv --help` prints (`bin/agenv.mjs`), with the subcommands each command's own usage names, against the screen in [`ui/src/`](../ui/src/) and the routes in [`src/ui/server.mjs`](../src/ui/server.mjs). Yes means the screen does what the CLI does; partly means it does part of it, or the value is fixed when `agenv ui` starts and cannot be changed on the screen; no means only the CLI does it, even where the screen shows the command line that does. The [roadmap](./ROADMAP.md#work) carries the work that closes it.
 
-The screen is one page. Its first view is the ledger of what differs between this machine and the profile, in the direction chosen (Load from profile, which it opens on, or Save to profile), with the plan's one approval after the ledger's last line and the plan sheet beside it holding the digest and the plan's details. Five sections open from it with one click: This machine, Profile tags and runs, Following profiles, Upkeep and Machines. Of 114 rows, 17 are yes, 9 partly and 88 no (39 commands and subcommands, 75 flags).
+The screen is one page. Its first view is the ledger of what differs between this machine and the profile, in the direction chosen (Load from profile, which it opens on, or Save to profile), with the plan's one approval after the ledger's last line and the plan sheet beside it holding the digest and the plan's details. Five sections open from it with one click: This machine, Profile tags and runs, Following profiles, Upkeep and Machines. Of 111 rows, 17 are yes, 9 partly and 85 no (40 commands and subcommands, 71 flags).
 
 When a command or flag is added to the help or a screen or route is added, its row changes in the same commit.
 
@@ -30,7 +30,6 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `ui` | Opens the screen in the default browser, on 127.0.0.1 only | yes | it starts the screen |
 | `desktop` | Opens the same screen in agenv's own window | yes | the same screen |
 | `run` | Runs a command at a commit on another machine, in a free lane there, and keeps a receipt | no | none; Machines shows its command line |
-| `queue` | Prints where the queue moved (the machinekit skill) | no | none; Machines says where it moved |
 | `ignored` | Keeps ignored ledgers, evidence and notes in the private profile, or puts them back | no | none; Upkeep shows its command lines |
 | `machine bootstrap` | Writes the setup script another computer runs to accept this one's key | no | none; Machines shows its command line |
 | `machine serve` | Hands that script over on this network for a limited time | no | none; Machines shows its command line |
@@ -91,11 +90,6 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `--wait` | run: minutes to wait for a free lane | no | none |
 | `--system-temp` | run: uses the system temp folder | no | none |
 | `--show` | run: shows the lanes of a machine | no | none |
-| `--queue` | run: moved to the machinekit skill; prints where | no | none |
-| `--watch` | the queue: moved to the machinekit skill; prints where | no | none |
-| `--session` | run: moved to the machinekit skill; prints where | no | none |
-| `--sessions` | run: moved to the machinekit skill; prints where | no | none |
-| `--fetch` | run: moved to the machinekit skill; prints where | no | none |
 | `--routes` | run: keeps the relays and runner tunnels the fleet settings name, until stopped | no | none |
 | `--fleet` | run: the fleet settings file `--routes` reads | no | none |
 | `--key-file` | machine: the public key to accept, or the signing key | no | none |

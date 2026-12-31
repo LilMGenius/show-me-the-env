@@ -115,7 +115,6 @@ The times are one run, not a ranking. Tool installation, wider configuration and
 | `desktop` | Open the same screen in the installed native window, if available. |
 | `machine` | Set up or inspect a computer you own as a runner; see [the machine guide](docs/MACHINES.md). `machine transfer` packs, checks and restores files and session history offline; see [offline transfer](references/offline-transfer.md). |
 | `run` | Run a job at a Git revision on another machine, or keep the [model routes](docs/MACHINES.md#the-model-routes) runner sessions use. |
-| `queue` | Moved out of `agenv`; the command only prints where it went. |
 | `hooks` | Inspect or repair Windows hooks for the supported hosts. |
 | `contribute` | Draft and review a report about a tool agenv could not install, configure or detect. |
 

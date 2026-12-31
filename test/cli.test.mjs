@@ -52,17 +52,14 @@ test('help explains every command and malformed input exits 2', async (t) => {
   assert.equal((await cli('load', '--jobs', '99')).exit, 2);
 });
 
-test('an option of the queue that moved never passes for a finished command, whichever command it came with', async (t) => {
+test('an option of the queue that left never passes for a finished command, whichever command it came with', async (t) => {
   const { cli } = world(t);
   const gone = { watch: null, shadow: null, skip: 'a', hold: 'a', release: 'a', retry: 'a', only: 'a', cap: '1', effort: 'high', runner: 'a', prompt: 'a', write: null, model: 'a', inputs: 'a', also: 'a', queue: 'a', session: 'a', sessions: null, fetch: 'a' };
   for (const [name, value] of Object.entries(gone)) {
     const r = await cli('catalog', '--' + name, ...(value ? [value] : []));
     assert.equal(r.exit, 2, '--' + name);
-    assert.match(r.err, /^agenv run no longer .*machinekit/, '--' + name);
+    assert.match(r.err, new RegExp("Unknown option '--" + name + "'"), '--' + name);
   }
-  const run = await cli('run', '--watch');
-  assert.equal(run.exit, 2);
-  assert.match(run.err, /^agenv run no longer .*machinekit/, 'run --watch says where the queue went before it asks for a host');
   assert.equal((await cli('catalog', '--json')).exit, 0, 'the same command without them still answers');
 });
 

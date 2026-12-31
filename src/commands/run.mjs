@@ -1,6 +1,6 @@
 // agenv run: runs a command at your commit on another machine, in a free lane there, and keeps a receipt. The machine holds no sign-in,
 // signing key or token: your commit goes to a bare copy of the repository on it, and the command runs in a checkout of that commit.
-// --routes keeps the relays and tunnels that runner sessions reach their model through (routes.mjs). The queue and the sessions it starts belong to machinekit.
+// --routes keeps the relays and tunnels that runner sessions reach their model through (routes.mjs).
 import path from 'node:path';
 import { RunRefusal } from '../machines/snapshot-commit.mjs';
 import { transportFactory } from '../machines/transport.mjs';
@@ -19,12 +19,6 @@ function positive(label, value, fallback) {
   if (!(n > 0)) throw new UsageError(label + ' takes a number above 0, got ' + value);
   return n;
 }
-
-// The queue, the sessions it starts and the quota guard run from the machinekit skill now. agenv queue says so in one line,
-// and bin/agenv.mjs sends every option they had here.
-const MOVED_TO_MACHINEKIT = 'agenv run no longer runs the queue or its sessions: use the machinekit skill (node scripts/queue/run.mjs --queue <file> [--watch], --session, --sessions, --fetch); agenv run --routes stays here.';
-
-export async function queueMoved() { throw new UsageError(MOVED_TO_MACHINEKIT); }
 
 export async function runCommand(values, m) {
   if (values.routes) return routesCommand(values, m);
