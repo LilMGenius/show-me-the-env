@@ -49,6 +49,19 @@ An unattended host also needs restart protection outside Windows Update: check t
 
 The Claude quota guard is no longer a product task: its script, its scheduled task and its alerts moved to the machinekit skill, which registers `machinekit-quota-guard` with its own repair script. `scripts/retire-quota-guard-task.ps1` removes the `agenv-quota-guard` task and the guard copy this product installed (`tasks.retiredQuotaGuard` names both); run it by hand on a machine that still has that task (agenv load does not yet), and `verify.ps1 -Mode Live -HostChecks` fails while that task or copy remains. It leaves the guard's state folder, its log and `launchers/cli-proxy-api-quota.cmd`, which the new task reads.
 
+## Screen log
+
+`agenv ui` writes one JSON line per request to `logs/ui/ui-<YYYY-MM-DD>.jsonl` under the state root (`--state-root`, else `AGENV_STATE_ROOT`, else `show-me-the-env` in `%LOCALAPPDATA%` or `$XDG_STATE_HOME`), by the day in the profile's `snapshotTags.timeZone`. This [DuckDB](https://duckdb.org) query gives each route its requests, statuses, median and 95th-percentile latency, and the causes of its errors and refusals. Put `ui-*.jsonl` in place of one day to read them all.
+
+```sql
+select method || ' ' || route as route, count(*) as requests, histogram(status) as statuses,
+  quantile_disc(durationMs, 0.5) as p50Ms, quantile_disc(durationMs, 0.95) as p95Ms,
+  histogram(error) filter (outcome = 'error') as errors, histogram(error) filter (outcome = 'refused') as refusals
+from read_json('<state root>/logs/ui/ui-<YYYY-MM-DD>.jsonl', format = 'newline_delimited', ignore_errors = true,
+  columns = {method: 'VARCHAR', route: 'VARCHAR', status: 'INTEGER', durationMs: 'DOUBLE', outcome: 'VARCHAR', error: 'VARCHAR'})
+where route is not null group by all order by requests desc;
+```
+
 ## Memory pressure during shared work
 
 Before scheduling hourly maintenance, compare the same long-lived process across two samples: executable version, PID, start time, private bytes, working set and connections, alongside host available memory. Record the runner VM's startup requirement separately. Trimming working sets can temporarily free RAM for a runner, but does not release private allocations. An increase over one interval alone does not establish a leak.
