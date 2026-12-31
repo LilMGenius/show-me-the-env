@@ -5,7 +5,7 @@
 // covers, docs/hook-cases/ carries the CASEs that exist, and `summarize` compares the
 // two. Adding a CASE section without a test fails the suite.
 
-import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -20,6 +20,12 @@ const SYSTEM32 = join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 const results = [];
 const CASE = /CASE-\d\d/g;
 
+// This node under another program's name, for a test that needs that program to exist and start.
+function nodeNamed(exe) {
+  try { linkSync(process.execPath, exe); } catch { copyFileSync(process.execPath, exe); }
+  return exe;
+}
+
 // -- Open sessions -----------------------------------------------------
 
 // A replaced version is kept for the sessions that were open before it was replaced (CASE-51), so a suite about what those sessions
@@ -29,9 +35,7 @@ const CASE = /CASE-\d\d/g;
 export function openSessions() {
   const dir = mkdtempSync(join(tmpdir(), 'agenv-sessions-'));
   const sessions = ['codex', 'claude'].map((host) => {
-    const exe = join(dir, host + '.exe');
-    try { linkSync(process.execPath, exe); } catch { copyFileSync(process.execPath, exe); }
-    return spawn(exe, ['-e', "process.stdin.resume(); process.stdin.on('end', () => process.exit())"], { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
+    return spawn(nodeNamed(join(dir, host + '.exe')), ['-e', "process.stdin.resume(); process.stdin.on('end', () => process.exit())"], { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
   });
   for (const session of sessions) assert(session.pid, 'the stand-in session did not start: ' + session.spawnfile);
   process.on('exit', () => {
@@ -203,6 +207,7 @@ function makeSandbox() {
   writeFileSync(join(dir, 'codex-plugins.json'), JSON.stringify({ installed: codexPlugins }));
   writeFileSync(join(dir, 'codex.mjs'), CODEX_STUB);
   writeFileSync(join(dir, 'codex.cmd'), '@"' + process.execPath + '" "' + join(dir, 'codex.mjs') + '" %*\r\n');
+  let searchPath = dir + ';' + process.env.PATH;
   // The per-prompt guard hands its heal to a background worker (CASE-44); a
   // test reads what the heal did once every worker it started has ended.
   const stateDirs = [join(home, '.claude/agenv-hooks'), join(home, '.codex/agenv-hooks')];
@@ -289,6 +294,18 @@ function makeSandbox() {
     stallCodex: (ms) => writeFileSync(join(dir, 'codex-stall.txt'), String(ms)),
     breakCodex: () => writeFileSync(join(dir, 'codex-broken.txt'), 'Error: failed to load plugins\n'),
 
+    // Put two python3 programs ahead of the machine's own and return the one that runs. The first is there but fails when it is
+    // started, as the Microsoft Store alias does and as a uv launcher does once its Python is removed (CASE-09). Which Python the
+    // machine has decides nothing then: on 2026-12-31 a PC whose every python3 was one of those two failed CASE-09 and CASE-28.
+    // The other is node, which answers the probe's `-c ""` with exit 0 as Python does.
+    installPython() {
+      const [dead, live] = ['python-dead', 'python-live'].map((name) => join(dir, name));
+      for (const folder of [dead, live]) mkdirSync(folder);
+      copyFileSync(join(SYSTEM32, 'where.exe'), join(dead, 'python3.exe'));
+      searchPath = [dead, live, searchPath].join(';');
+      return realpathSync.native(nodeNamed(join(live, 'python3.exe'))).replace(/\\/g, '/'); // where.exe answers with the long path when TEMP is a short one
+    },
+
     // Dispatch a hook over a synthetic plugin layout with PATH under the
     // test's control. The hardcoded Git for Windows paths are redirected to a
     // drive that cannot exist, so what is left is exactly the PATH resolution
@@ -313,14 +330,14 @@ function makeSandbox() {
       runHook(join(pluginRoot, hookDir), hook, process.env.PATH),
 
     // Run the real CLI against this sandbox.
-    run: (...args) => cli(args, dir + ';' + process.env.PATH),
+    run: (...args) => cli(args, searchPath),
 
     // The same, returning as the host sees it, before any background heal ends.
-    prompt: (...args) => cli(args, dir + ';' + process.env.PATH, CLI, { wait: false }),
+    prompt: (...args) => cli(args, searchPath, CLI, { wait: false }),
 
     // The same, from a copy of the engine installed elsewhere: a host's plugin
     // cache, where the root it runs from is itself under test (CASE-36).
-    runAt: (root, ...args) => cli(args, dir + ';' + process.env.PATH, join(root, 'src/hooks/cli.mjs')),
+    runAt: (root, ...args) => cli(args, searchPath, join(root, 'src/hooks/cli.mjs')),
 
     // The same, with PATH cut down to the system directory: where.exe still
     // resolves, no interpreter does, so no working Python exists (CASE-21).

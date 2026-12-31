@@ -171,11 +171,12 @@ test('CASE-07: a patched .sh hook runs end to end', (sb) => {
 });
 
 test('CASE-09: a bare python3 hook is wrapped with a resolved interpreter', (sb) => {
+  const python = sb.installPython();
   const plugin = sb.install('barePython', 'case09');
   sb.run('heal', 'claude');
   const entry = hookMap(plugin).x;
   assert(entry.target === 'hooks/x.py', 'the descriptor should still target the script: ' + JSON.stringify(entry));
-  assert(/[\\/]/.test(entry.exec || ''), 'and name a probed absolute interpreter, not a bare one: ' + entry.exec);
+  assert(entry.exec === python, 'and name the first python3 that runs, by its absolute path: ' + entry.exec);
   healthy(sb, 'claude');
 });
 
@@ -504,17 +505,19 @@ const installCodexPython = (sb, name) => {
 };
 
 test('CASE-28: a Codex python3 hook gains commandWindows and a real descriptor', (sb) => {
+  const python = sb.installPython();
   const { plugin, hooks } = installCodexPython(sb, 'codexdemo');
   sb.run('heal', 'codex');
   assertContains(hooks, '"commandWindows"');
   assertContains(hooks, '"command"');
   const entry = hookMap(plugin, '_codex_hooks').x;
-  assert(entry.target === 'hooks/x.py' && /[\\/]/.test(entry.exec || ''),
+  assert(entry.target === 'hooks/x.py' && entry.exec === python,
     'a Codex python hook gets the same probed interpreter as Claude: ' + JSON.stringify(entry));
   healthy(sb, 'codex');
 });
 
 test('CASE-28: a deleted Codex descriptor is rebuilt from the backup', (sb) => {
+  sb.installPython();
   const { plugin } = installCodexPython(sb, 'codexrebuild');
   sb.run('heal', 'codex');
   rmSync(join(plugin, '_codex_hooks', MAP_FILE));
