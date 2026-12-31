@@ -175,15 +175,6 @@ function Copy-FileIfChanged {
     return Set-FileBytes -Path $Destination -Bytes ([System.IO.File]::ReadAllBytes($Source))
 }
 
-# Codex prints one row per plugin, "<name>@<marketplace>  installed, enabled  ...";
-# the ids installed for the signed-in account are what verify compares
-# with manifest.codexPlugins.remote. Returns $null when codex is not on PATH.
-function Get-CodexInstalledPlugins {
-    if (-not (Get-Command 'codex' -ErrorAction SilentlyContinue)) { return $null }
-    $list = & codex plugin list 2>&1 | Out-String
-    return ,@([regex]::Matches($list, '(?m)^(\S+@\S+)\s+installed') | ForEach-Object { $_.Groups[1].Value })
-}
-
 # The registered task, or nothing once Task Scheduler answers that it has none by that name. A refused or
 # failed read is thrown, since it says nothing about the task. The ScheduledTasks functions do not inherit
 # a script's error preference, so each call names Stop.

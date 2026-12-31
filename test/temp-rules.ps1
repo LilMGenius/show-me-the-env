@@ -1,6 +1,7 @@
 param([Parameter(Mandatory)][string]$ShortTarget)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../scripts/common.ps1')
+. (Join-Path $PSScriptRoot '../scripts/verify/tooling.ps1')
 $profileDir = [Environment]::GetFolderPath('UserProfile')
 $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
 try {
@@ -9,13 +10,6 @@ try {
     if ($line.Count -ne 1) { throw 'installer temp roots declaration not found exactly once' }
     . ([scriptblock]::Create($line[0]))
     $installRoots = @($temps | ForEach-Object { [IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($_)).TrimEnd('\', '/') + '\' })
-    $envKey = $key
-    $raw = { param($n) [string]$envKey.GetValue($n, '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) -ireplace '%USERPROFILE%', $profileDir }
-    $verify = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../scripts/verify.ps1'))
-    $match = [regex]::Match($verify, '(?ms)^\s*\$tempRoots = .*?(?=^\s*\$tempEntries = )')
-    if (-not $match.Success) { throw 'verify temp roots declaration not found' }
-    . ([scriptblock]::Create($match.Value))
-    $verifyRoots = @($tempRoots)
 } finally { $key.Close() }
 Add-Type -Namespace AgenvTempTest -Name Native -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern uint GetShortPathName(string path, System.Text.StringBuilder output, uint length);'
 $profileTemp = Join-Path $profileDir 'AppData\Local\Temp'
@@ -25,7 +19,7 @@ $paths = @((Join-Path ([Environment]::GetFolderPath('Windows')) 'Temp\agenv-rule
 $results = foreach ($path in $paths) {
     $entry = [IO.Path]::GetFullPath($path).TrimEnd('\', '/') + '\'
     $installer = @($installRoots | Where-Object { $entry.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
-    $verifyResult = @($verifyRoots | Where-Object { $entry.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+    $verifyResult = @(Get-TempPathEntries $path (Get-UserTempRoots)).Count -gt 0
     $common = -not (Test-UserEnvWrite -Path $path 6>$null)
     [pscustomobject]@{ path = $path; installer = $installer; verify = $verifyResult; common = $common }
 }
