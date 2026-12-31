@@ -1,6 +1,83 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.144.0": {
+      "commits": [
+        {
+          "type": "test",
+          "scope": "save",
+          "subject": "a run left a Profiles folder in the root of drive D",
+          "breaking": false,
+          "bullets": [
+            "The PowerShell the home token test starts gets a home inside the test's own temp folder, where it writes its startup profile"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "paths",
+          "subject": "a folder named by its short 8.3 path was taken for another",
+          "breaking": false,
+          "bullets": [
+            "A profile in Git named through a path such as ADMINI~1 loads, and agenv tags reads it, instead of both calling it no checkout root",
+            "The skill link pass removes a dead link whose folder it knew by another name, such as an 8.3 alias or a junction",
+            "The skill discovery tests pass whichever way TEMP spells the folder"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "a pinned Claude Code could be added again as an npm global",
+          "breaking": false,
+          "bullets": [
+            "Which npm packages a pinned tool owns is read from what its adapter declares",
+            "Working it out from documentation links and an install planned at version 0.0.0 is gone",
+            "Save, load, agenv lists and the update routes read that one declaration"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "one program was installed twice, or taken back to an old pin",
+          "breaking": false,
+          "bullets": [
+            "A program named both as a tool and as a winget package gets one install, by its pin or, when agenv cannot install that version, by winget",
+            "Git for Windows and the OpenCodex app are the one install of git and ocx when the profile lists them",
+            "An edition that runs beside the tool, such as VS Code Insiders, is still installed",
+            "A copy newer than the pin is left alone, and no load plans a step to a lower version",
+            "Load and save look tools up on the PATH a new terminal gets, so an old shell no longer hides a program",
+            "Save moves the pin of an app whose version comes from its package record, and reads PowerShell from the Microsoft Store"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a new machine got products their makers had replaced",
+          "breaking": false,
+          "bullets": [
+            "A load leaves out a package, extension or app its maker replaced, and names the successor or the maker's words with the reason",
+            "The npm registry and VS Code's extension control file are asked; a winget app needs the maker's own page in src/superseded.mjs",
+            "Classic Teams is the first app there, replaced by the new Teams on Microsoft's word",
+            "A save still records such an item and warns of it",
+            "keepSuperseded in the profile keeps an item anyway, through agenv lists add keepSuperseded <list>:<item>",
+            "A registry that cannot be asked leaves the item in the plan and the list line says it was not checked"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "an old profile put a retired plugin back on a new machine",
+          "breaking": false,
+          "bullets": [
+            "A load leaves both plugins agenv@show-me-the-env replaced, and a marketplace only they used, out of the plugin lists with the reason",
+            "Claude Code and Codex settings are written without the entries that would turn a retired plugin on again",
+            "Removing a retired plugin fails with the host's reason while its registry still names the plugin, and its files stay",
+            "show-me-the-env@show-me-the-env is removed too, and the marketplace it shares with the current plugin stays",
+            "A folder the hook watcher restored for an open session no longer counts as an install",
+            "A host counts as having the hooks only by the current plugin, so a load never leaves it with neither"
+          ]
+        }
+      ]
+    },
     "0.143.3": {
       "commits": [
         {

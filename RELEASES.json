@@ -2,6 +2,49 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.144.0",
+      "tag": "v0.144.0",
+      "at": "2026-12-31T13:11:17+09:00",
+      "through": "dae21d4688e8c1a47d1ed0e8fd89d13886490d6a",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "paths",
+          "subject": "a folder named by its short 8.3 path was taken for another",
+          "breaking": false,
+          "sha": "c5c0af43e66dd2c2d1b71a70845454bb24e3cf83"
+        },
+        {
+          "type": "fix",
+          "scope": "lists",
+          "subject": "a pinned Claude Code could be added again as an npm global",
+          "breaking": false,
+          "sha": "e920dc8fe6485829d324fbc782f628f054f369c4"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "one program was installed twice, or taken back to an old pin",
+          "breaking": false,
+          "sha": "b5eb9c5cece5c06bd9c369f40e1d4c13fb2dbca5"
+        },
+        {
+          "type": "feat",
+          "scope": "load",
+          "subject": "a new machine got products their makers had replaced",
+          "breaking": false,
+          "sha": "ed8f62c1d039832f84b5f2822c57ae3d8d1547e7"
+        },
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "an old profile put a retired plugin back on a new machine",
+          "breaking": false,
+          "sha": "04e04ab819accb798ea3fca7acb4bdb13eb096f2"
+        }
+      ]
+    },
+    {
       "version": "0.143.3",
       "tag": "v0.143.3",
       "at": "2026-12-31T13:01:26+09:00",
