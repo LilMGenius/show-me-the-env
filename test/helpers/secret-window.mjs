@@ -10,6 +10,8 @@ import { promisify } from 'node:util';
 import { askWindow, wordsFor } from '../../src/secret/ask.mjs';
 
 const [out, pictures] = process.argv.slice(2);
+// node --test also discovers this helper without the private desktop or its result file.
+if (!out) process.exit(0);
 const start = promisify(execFile);
 const person = async (...args) => (await start('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(import.meta.dirname, 'window-person.ps1'), ...args], { windowsHide: true })).stdout.trim();
 
