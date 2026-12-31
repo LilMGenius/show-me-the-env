@@ -87,6 +87,16 @@ export async function askWindow(ctx, request) {
   throw new AskError('the password window failed' + (r.exit === null ? ' to start' : ' (exit ' + r.exit + ')') + '; pass the value on standard input with --stdin');
 }
 
+// Windows warns while a person types. The other dialogs can warn only when asking again.
+export function checkEntry(value, { words, platform, signature, asksAgain }) {
+  if (!value.length) return { refused: words.empty };
+  const foreign = /[^\x20-\x7e]/.test(value.toString('utf8'));
+  if (signature && !signature.ok) return { refused: [signature.wrong ? words.wrong : signature.reason, foreign && words.ascii].filter(Boolean).join(' ') };
+  if (foreign && asksAgain && (!signature || platform !== 'win32')) return { refused: words.ascii + ' ' + words.again };
+  if (signature) return { verified: true, notes: ['verified: it opened the key and signed'] };
+  return { verified: false, notes: ['not verified: agenv has no way to try this value, only that it was kept and opens again', ...(foreign ? ['it holds characters outside ASCII'] : [])] };
+}
+
 // The value piped in, less the one line end a shell adds; at a terminal, one line that is not echoed.
 export async function readInput(input = process.stdin) {
   if (input.isTTY) {

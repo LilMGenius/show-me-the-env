@@ -21,11 +21,11 @@ A name holds letters, digits and `. _ : @ + -`. The name `signing-key` is the pa
 
 A password window that does not say who opened it cannot be told from a stranger's. It therefore shows four lines: the program that asks, whose password it is, why it is needed and where it will be kept. The caller gives the first three in words a person understands. If one is missing, no window opens and the command exits 2.
 
-The box is a window because a terminal leaves an input method on, and a passphrase typed under a Korean one arrives as Hangul. The window warns as soon as the entry holds a character outside ASCII. Its text is Korean or English, after the system's language. It waits 20 minutes. Closing it saves nothing and exits 3.
+The box is a window because a terminal leaves an input method on, and a passphrase typed under a Korean one arrives as Hangul. Windows warns about characters outside ASCII while you type. The macOS and Linux dialogs warn after you submit the entry and ask you to confirm it. Its text is Korean or English, after the system's language. It waits 20 minutes. Closing it saves nothing and exits 3.
 
 ## Checking
 
-- `signing-key`: gpg first tries the passphrase with `--dry-run --passwd`, then signs. The first step matters because an agent that already holds the key signs whatever passphrase comes with the request.
+- `signing-key`: gpg first tries the passphrase with `--dry-run --passwd`, then signs. The first step matters because an agent that already holds the key signs whatever passphrase comes with the request. A passphrase must fit on one line and contain no null byte because gpg reads only the first part otherwise.
 - Any other name: agenv has no way to try the value and says `not verified`. A value with characters outside ASCII is asked for a second time in the window.
 
 ## Where a value is kept

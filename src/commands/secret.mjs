@@ -12,7 +12,7 @@ import { digest } from '../canonical.mjs';
 import { redactValue } from '../redact.mjs';
 import { run } from '../runtime.mjs';
 import { EXIT } from '../schema.mjs';
-import { AskError, askWindow, checkRequest, readInput, wordsFor } from '../secret/ask.mjs';
+import { AskError, askWindow, checkEntry, checkRequest, readInput, wordsFor } from '../secret/ask.mjs';
 import { heldFor, openKey, signer, SIGNING_KEY, SigningKeyError } from '../secret/signing-key.mjs';
 import { forget, keep, open, recordOf, records, validName } from '../secret/store.mjs';
 import { installUnlock, removeUnlock, TASK_NAME, UnlockTaskError } from '../secret/unlock-task.mjs';
@@ -68,7 +68,8 @@ async function set(values, ctx, name) {
   for (;;) {
     const value = request ? await askWindow(ctx, { ...request, error }) : await readInput(ctx.input);
     if (value === null) return { status: 'needs-consent', exitCode: EXIT.userAction, name, lines: ['the window was closed, so nothing was saved'] };
-    const verdict = await judge(ctx, { key, value, words, asksAgain: Boolean(request) && !last?.equals(value) });
+    const signature = key && value.length ? await openKey(ctx, key, value) : null;
+    const verdict = checkEntry(value, { words, platform: ctx.platform, signature, asksAgain: Boolean(request) && !last?.equals(value) });
     if (!verdict.refused) {
       const { savedAt } = await keep(ctx, name, value);
       return { status: 'changed', exitCode: EXIT.ok, name, savedAt, verified: verdict.verified, lines: ['kept ' + name + ' in ' + vault.label + ', for this account on this computer only', ...verdict.notes, ...(key ? ['to open it at each sign-in run: agenv secret install-unlock'] : [])] };
@@ -77,20 +78,6 @@ async function set(values, ctx, name) {
     error = verdict.refused;
     last = value;
   }
-}
-
-// Whether a value may be kept, or the reason a person reads for typing it again. Only the signing key can be tried; any other value with
-// characters outside ASCII, which an input method left on produces, is asked for a second time instead.
-async function judge(ctx, { key, value, words, asksAgain }) {
-  if (!value.length) return { refused: words.empty };
-  const foreign = /[^\x20-\x7e]/.test(value.toString('utf8'));
-  if (key) {
-    const r = await openKey(ctx, key, value);
-    if (!r.ok) return { refused: [r.wrong ? words.wrong : r.reason, foreign && words.ascii].filter(Boolean).join(' ') };
-    return { verified: true, notes: ['verified: it opened the key and signed'] };
-  }
-  if (foreign && asksAgain) return { refused: words.ascii + ' ' + words.again };
-  return { verified: false, notes: ['not verified: agenv has no way to try this value, only that it was kept and opens again', ...(foreign ? ['it holds characters outside ASCII'] : [])] };
 }
 
 async function list(values, ctx) {
