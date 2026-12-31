@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.145.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "an MCP server switched off on purpose read as not restored",
+          "breaking": false,
+          "bullets": [
+            "A CodexClaw server Codex lists as off counts as restored, since Codex registers it on and only the person turns it off; a missing one still asks for review"
+          ]
+        }
+      ]
+    },
     "0.145.0": {
       "commits": [
         {

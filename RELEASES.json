@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.145.1",
+      "tag": "v0.145.1",
+      "at": "2026-12-31T13:58:12+09:00",
+      "through": "7b828ea72ff90bc5e4995392d44facae5af8584b",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "an MCP server switched off on purpose read as not restored",
+          "breaking": false,
+          "sha": "7b828ea72ff90bc5e4995392d44facae5af8584b"
+        }
+      ]
+    },
+    {
       "version": "0.145.0",
       "tag": "v0.145.0",
       "at": "2026-12-31T13:25:45+09:00",
