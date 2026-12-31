@@ -1,6 +1,112 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.145.2": {
+      "commits": [
+        {
+          "type": "refactor",
+          "scope": "load",
+          "subject": "the load command also read, planned and worded itself",
+          "breaking": false,
+          "bullets": [
+            "src/commands/load-plan.mjs reads the chosen part of the profile and the machine into one plan, before an apply and again after it",
+            "src/commands/load-report.mjs words the actions, scope, warnings and results, and src/commands/load-login.mjs owns the sign-in review of --recover-login",
+            "src/commands/load.mjs is left with the order of the steps and the approval between them"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "an empty root task folder read as a scheduler failure",
+          "breaking": false,
+          "bullets": [
+            "On a Windows account whose root task folder holds no task, agenv hooks install-watch and hooks status, and a load that keeps the watcher, stopped with an error instead of reading that no watcher is registered yet",
+            "The read lists every task and filters it, as the keepRunning list does, so a scheduler that refuses the read is still a failure",
+            "A failed read gives its reason as plain text instead of PowerShell's XML"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "hooks",
+          "subject": "reading the watcher and changing it shared one file",
+          "breaking": false,
+          "bullets": [
+            "src/commands/hook-watch-state.mjs reads the scheduled task, the watcher processes, the installed version and the log, and judges their health",
+            "src/commands/hook-watch.mjs registers, starts, replaces and retires the task from what that file reads"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "hooks",
+          "subject": "the heal also held the lock of its background worker",
+          "breaking": false,
+          "bullets": [
+            "src/hooks/background-heal.mjs alone claims, takes over and releases heal.lock and writes last-heal.txt, and src/hooks/heal.mjs keeps the repair itself",
+            "The command line and the Codex upkeep take the report from its owner"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "hooks",
+          "subject": "one file planned, recorded and restored plugin versions",
+          "breaking": false,
+          "bullets": [
+            "src/hooks/root-plan.mjs decides what each version root needs, from src/hooks/plugin-cache.mjs (what the cache holds) and src/hooks/root-records.mjs (what was seen before)",
+            "src/hooks/stale.mjs only carries that plan out",
+            "src/hooks/root-log.mjs both writes and reads the restore line of root-watch.log, which two files had to keep in step",
+            "src/hooks/versions.mjs orders versions, so a module that only compares two no longer loads the repair",
+            "hook-dispatch/server.mjs is built again and drops the repair code it carried for that comparison; the shipped build had fallen behind its source"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "hooks",
+          "subject": "keeping, placing and restoring a bundle shared one file",
+          "breaking": false,
+          "bullets": [
+            "src/hooks/retention.mjs decides what is kept outside the plugin cache, where it lies and what its receipts and claims are called",
+            "src/hooks/restore-bundles.mjs puts vacant roots back on its threads, and src/hooks/root-placement.mjs puts one tree in and takes it back out",
+            "src/hooks/bundle-tree.mjs compares and copies trees for all three",
+            "The hook repair pages name the file each fix lives in now"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "lifecycle",
+          "subject": "declaring a route and running it shared one file",
+          "breaking": false,
+          "bullets": [
+            "src/lifecycle.mjs keeps what an adapter declares and which route an operation takes, and starts nothing",
+            "src/lifecycle-apply.mjs runs the planned steps and checks the postcondition, and src/fresh-launch.mjs finds what a new terminal starts",
+            "src/tool-plan.mjs decides which tools a load installs and in which order, with the waiting rules and the settings step as functions of their own",
+            "The test that keeps a real scheduled task from being registered replaces the module that now runs the command"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "runtime",
+          "subject": "root helpers no command called were kept for tests",
+          "breaking": false,
+          "bullets": [
+            "createRuntime and uniqueRoots had no caller in the product, so they go with the tests that only held them up",
+            "selectDataRoot states its three path checks itself, and a test now covers a data root that does not exist",
+            "The runtime QA case checks the roots the CLI reads across working folders and homes"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "runtime",
+          "subject": "one file held roots, path tokens and process kills",
+          "breaking": false,
+          "bullets": [
+            "src/roots.mjs decides where the package and a profile are, and src/runtime.mjs only starts processes",
+            "src/platform/windows-process-tree.mjs and posix-process-tree.mjs each end a whole process tree their own way",
+            "expandTokens joins the other portable tokens in src/portable.mjs",
+            "commands/context.mjs no longer passes APPLICATION_ROOT on, so the seven modules that took it there name its owner"
+          ]
+        }
+      ]
+    },
     "0.145.1": {
       "commits": [
         {

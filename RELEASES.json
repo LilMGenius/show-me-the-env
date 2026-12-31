@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.145.2",
+      "tag": "v0.145.2",
+      "at": "2026-12-31T15:19:51+09:00",
+      "through": "526805daeb512422c0f3576562857504c6c3c315",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "hooks",
+          "subject": "an empty root task folder read as a scheduler failure",
+          "breaking": false,
+          "sha": "0ee603cf6a036c6c0adcf2e78161e5c01c5fcb2a"
+        }
+      ]
+    },
+    {
       "version": "0.145.1",
       "tag": "v0.145.1",
       "at": "2026-12-31T13:58:12+09:00",
