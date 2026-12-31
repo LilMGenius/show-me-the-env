@@ -84,7 +84,7 @@ export async function askWindow(ctx, request) {
   if (r.status === 'satisfied') return read(r.stdout.text);
   if (r.exit === closed && (!closedText || closedText.test(r.stderr.text))) return null;
   if (r.timedOut) throw new AskError('nobody answered the window within ' + PERSON_MS / 60_000 + ' minutes', EXIT.userAction);
-  throw new AskError('the password window did not open (' + (r.stderr.text.trim().split(/\r?\n/)[0] || r.error || 'exit ' + r.exit).slice(0, 300) + '); pass the value on standard input with --stdin');
+  throw new AskError('the password window failed' + (r.exit === null ? ' to start' : ' (exit ' + r.exit + ')') + '; pass the value on standard input with --stdin');
 }
 
 // The value piped in, less the one line end a shell adds; at a terminal, one line that is not echoed.
