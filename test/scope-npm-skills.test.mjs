@@ -190,6 +190,11 @@ test('without an npm: set the same machine plans what the base commit planned, t
   t.diagnostic('unscoped ' + whole.plan.digest + ' plain ' + plain.plan.digest);
   assert.deepEqual([whole.plan.digest, plain.plan.digest], [BASE.whole, BASE.plain]);
 });
-// Measured by this test on the base commit 401708b94367a34cbc4870c7d93650f6885f9107, before npm: sets existed.
-const BASE = { whole: '7b305f98aedd37477158feba4852b41751d10f1be40ca3766fc22fd8407eb01a', plain: 'f4a62ef18775ba11b2b86616846adde9d4ab29f201bb51f5df0fcafaad76e982' };
+// Measured on both Windows and Linux at 401708b94367a34cbc4870c7d93650f6885f9107, before npm: sets existed.
+const BASE = {
+  whole: '7b305f98aedd37477158feba4852b41751d10f1be40ca3766fc22fd8407eb01a',
+  plain: process.platform === 'win32'
+    ? 'f4a62ef18775ba11b2b86616846adde9d4ab29f201bb51f5df0fcafaad76e982'
+    : 'f5ce3889e45085aad32f33fd461f98ad15a4f7b51a852f259925cd26cf8999cc',
+};
 
