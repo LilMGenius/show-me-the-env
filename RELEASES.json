@@ -2,6 +2,84 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.145.0",
+      "tag": "v0.145.0",
+      "at": "2026-12-31T13:25:45+09:00",
+      "through": "d34de6067eea9c37d38ae89492f2ad7fe8fcd6c0",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the profile lists page outgrew its size with package owners",
+          "breaking": false,
+          "sha": "d34de6067eea9c37d38ae89492f2ad7fe8fcd6c0"
+        },
+        {
+          "type": "fix",
+          "scope": "package",
+          "subject": "npm and both plugin listings described only a backup",
+          "breaking": false,
+          "sha": "4f2ea928c53bc6b199c70f3e76f874c8661f0cd9"
+        },
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the contract outgrew its size once two branches had landed",
+          "breaking": false,
+          "sha": "97ba1a42e5e6b353d57398c77fde6fe39ce1e775"
+        },
+        {
+          "type": "fix",
+          "scope": "adopt",
+          "subject": "approving the published setup exited 5 and was not kept",
+          "breaking": false,
+          "sha": "cd7df9a8c2d802f725e9f85e4182dfe7e27c2775"
+        },
+        {
+          "type": "fix",
+          "scope": "cli",
+          "subject": "queue options that moved away were ignored with exit 0",
+          "breaking": false,
+          "sha": "0c0f8bf75f8b1ded17e607859492175ac163b681"
+        },
+        {
+          "type": "feat",
+          "scope": "skills",
+          "subject": "five commands and the published setups had no route",
+          "breaking": false,
+          "sha": "7e119077a357d009536915644ab30a3c264bfb7b"
+        },
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the document size check failed on a clean clone",
+          "breaking": false,
+          "sha": "f3855af90c6d9414663ff2d50d0a1381998592b6"
+        },
+        {
+          "type": "fix",
+          "scope": "security",
+          "subject": "private reports had no route and issues a missing label",
+          "breaking": false,
+          "sha": "423025541caaf151c6a9789ebe15ee29b8a662a5"
+        },
+        {
+          "type": "fix",
+          "scope": "contributing",
+          "subject": "a first pull request had no route from fork to main",
+          "breaking": false,
+          "sha": "98e8e73e5548b6a6b05723645bc29db7f6a192c2"
+        },
+        {
+          "type": "fix",
+          "scope": "readme",
+          "subject": "newcomers met backup steps before any published setup",
+          "breaking": false,
+          "sha": "f6c561b57cc8d4031e136c4e6ab2b83439de250a"
+        }
+      ]
+    },
+    {
       "version": "0.144.0",
       "tag": "v0.144.0",
       "at": "2026-12-31T13:11:17+09:00",

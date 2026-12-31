@@ -1,6 +1,182 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.145.0": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the profile lists page outgrew its size with package owners",
+          "breaking": false,
+          "bullets": [
+            "docs/WINDOWS-SETTINGS.md owns the windowsSettings list, and docs/SKILL-LINKS.md owns skillLinks.repositories beside the discovery it records",
+            "docs/LISTS.md keeps both headings with a pointer, so every link to them still opens"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "package",
+          "subject": "npm and both plugin listings described only a backup",
+          "breaking": false,
+          "bullets": [
+            "The npm package, the Claude and Codex plugins, their marketplace and llms.txt say what README opens with: adopt a published environment, keep it current, back up your own, each from an approved plan",
+            "scripts/skill-meta.test.mjs fails a listing or a README opening that says something else"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "security",
+          "subject": "the page said private reporting was switched off",
+          "breaking": false,
+          "bullets": [
+            "GitHub's private report form is on for this repository, so SECURITY.md names it as the one route and drops the two ways around it"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "docs",
+          "subject": "the README check failed on cited pages and on advice",
+          "breaking": false,
+          "bullets": [
+            "A public document may link a public https page, such as the licence and history that FastCopy's rules rest on, and a link to another GitHub repository, a plain http or file address and a missing file still fail",
+            "The offline transfer guide says which drive takes less time in words that claim no measured speed",
+            "The README case names the QA case that adopts and follows the shipped environment"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the contract outgrew its size once two branches had landed",
+          "breaking": false,
+          "bullets": [
+            "docs/UPDATES.md owns who runs the CLIProxyAPI startup entry and when a stop, update or uninstall counts as done",
+            "docs/MAINTENANCE.md owns removing the retired quota guard task",
+            "The contract keeps the runtime chain heading and links both"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "adopt",
+          "subject": "approving the published setup exited 5 and was not kept",
+          "breaking": false,
+          "bullets": [
+            "The shipped profile pins hook repair at the agenv it was made with, where it named version 1 of a retired project that no agenv reaches, and it lists the service permission its hook watcher uses",
+            "A profile that needs a newer hook repair than the running agenv carries stays blocked with its reason and is not recorded",
+            "Hook repair registers with Claude Code and Codex after the same plan installs them, where it ran first on an empty computer and found no claude command",
+            "Agenv follow now answers for an adopted lilmgenius-agent-setup, and README, the adopt skill and docs/HOOKS.md no longer say it cannot",
+            "The QA case journey-adopt-published adopts and follows it with the real CLI on a disposable home where every install is a stand-in",
+            "journey-follow-conflict runs again, since the package copy it stages now carries the scripts folder the engine imports"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "cli",
+          "subject": "queue options that moved away were ignored with exit 0",
+          "breaking": false,
+          "bullets": [
+            "Every option the queue and its sessions had (--watch, --effort, --model, --prompt and the rest) answers in one line that they moved to the machinekit skill, exits 2 and starts nothing, whichever command it is given to",
+            "Agenv run --watch says so before it asks for a host",
+            "The help, the machine guide and the UI gap list name the rule"
+          ]
+        },
+        {
+          "type": "feat",
+          "scope": "skills",
+          "subject": "five commands and the published setups had no route",
+          "breaking": false,
+          "bullets": [
+            "agenv:adopt chooses, previews, adopts and follows a published environment, and says that the one shipped environment ends at exit 5 with no recorded adoption",
+            "The entry skill routes to backup and restore, names machine, run and hooks beside the skills that drive them, and gives doctor, ui, desktop, lists, ignored, tags and queue a row each",
+            "Attach shows how a job runs on the attached machine and which receipt proves it, init hands published environments to adopt, and load approves with the command the preview returns",
+            "llms.txt lists adopt, backup and restore",
+            "scripts/skill-meta.test.mjs fails a command in the CLI's dispatch table no skill reaches, and a skill that names a command or skill that does not exist"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "contract",
+          "subject": "it denied the Linux runs the support page lists",
+          "breaking": false,
+          "bullets": [
+            "Platform coverage names the Linux effects clean-guest receipts hold (settings written, tools found by a fresh login shell, a systemd service) and the ones no receipt names",
+            "The evidence per tool, operation and platform is linked in references/support.md, its one owner",
+            "The preconditions no longer ask every install route for Node, Git and PowerShell 7, and link the install reference that owns them",
+            "The verify runs cited are the last ones before the workflow was switched off"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "docs",
+          "subject": "the document size check failed on a clean clone",
+          "breaking": false,
+          "bullets": [
+            "docs/SNAPSHOT.md owns what a save writes and refuses, docs/SIGN-IN.md sign-in after a restore, docs/RUNNER-SKILLS.md skills on runners, and docs/hook-cases/restore-stages.md CASE-48 and CASE-49",
+            "docs/MAINTENANCE.md takes the Desktop launchers, the host checks and the memory notes of a shared PC, and each heading other files link stays where it was with a pointer",
+            "README leaves the details of scoped loads, tool archives and tags to the documents that own them",
+            "test/docs.test.mjs fails a tracked document over its size and a link whose file or section is gone, which found one dead link in plugin-cache-recovery.md"
+          ]
+        },
+        {
+          "type": "docs",
+          "scope": "agents",
+          "subject": "the guide promised checks from workflows that are off",
+          "breaking": false,
+          "bullets": [
+            "AGENTS.md says only release.yml runs, that nothing is required to land, and gives the local command beside each disabled workflow",
+            "The commit form and openness rules no longer claim a check on every push",
+            "capability.yml says it imports adapter modules from the pull request, where it claimed to read metadata as data only, and what it must never be given",
+            "MAINTENANCE.md, HOOK-CASES.md and CONTRIBUTING.md point to that one table for the state"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "security",
+          "subject": "private reports had no route and issues a missing label",
+          "breaking": false,
+          "bullets": [
+            "SECURITY.md gives GitHub's private report form, says it was off on 2026-12-31, and names what to do until it is on without inventing a mailbox",
+            "README, AGENTS.md, CONTRIBUTING.md and the pull request template link it",
+            "The capability gap form applies the enhancement label, which this repository has, where it named a capability label that does not exist"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "contributing",
+          "subject": "a first pull request had no route from fork to main",
+          "breaking": false,
+          "bullets": [
+            "CONTRIBUTING.md covers where each kind of change goes, setup, adding an adapter with tmux as the example, evidence tiers, each check with its measured time, the known failures, signing, the pull request title and how the maintainer lands it",
+            "README, AGENTS.md and the pull request template link it, and the template says which sections a documentation change leaves out",
+            "The roadmap names adapters/ and support.json where it named a scripts/adapters/ folder that does not exist",
+            "A roadmap row whose landing path is not in the repository fails test/roadmap-scripts.test.mjs"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "readme",
+          "subject": "newcomers met backup steps before any published setup",
+          "breaking": false,
+          "bullets": [
+            "The first screen shows choosing, previewing, approving and following a published environment, each with the command that does it and what it answers",
+            "The Quickstart starts with catalog, adopt and follow, and backing up one's own setup is the second path with its steps unchanged",
+            "The README says the one shipped environment ends at exit 5 with no recorded adoption, since its hook-repair line is always blocked",
+            "The command table lists update and the offline machine transfer",
+            "The release-docs case previews an adoption and never approves one on the host, since that would install the creator's tools"
+          ]
+        },
+        {
+          "type": "test",
+          "scope": "readme",
+          "subject": "the Quickstart test passed an approval before its preview",
+          "breaking": false,
+          "bullets": [
+            "The test follows the order a reader pastes the commands in: every approval comes right after its own preview, with the same folder, and no block both saves and loads",
+            "Section names, wording and the number of commands are free to change",
+            "Planted orders (no preview, another folder approved, one machine for both, load before save) each fail"
+          ]
+        }
+      ]
+    },
     "0.144.0": {
       "commits": [
         {
