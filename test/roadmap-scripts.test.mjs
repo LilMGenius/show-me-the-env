@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 // agenv save and agenv load are the one capture and restore, so a PowerShell script under scripts/
@@ -21,6 +21,14 @@ test('every PowerShell script under scripts/ has a row saying why it stays and w
   const table = rows();
   assert.deepEqual(scripts.filter((s) => !table.get(s)?.why || !table.get(s)?.leaves), [], 'scripts without a reason and a leaving condition');
   assert.deepEqual([...table.keys()].filter((k) => !scripts.includes(k)), [], 'rows naming a script that is gone');
+});
+
+// A contributor opens the path a roadmap row says its work lands in, so each one is there to open.
+test('every path the roadmap says work lands in exists', () => {
+  const work = readFileSync(path.join(ROOT, 'docs', 'ROADMAP.md'), 'utf8').split(/^## /m).find((s) => s.startsWith('Work'));
+  const lands = work.split(/\r?\n/).filter((l) => /^\| \d+ \|/.test(l)).flatMap((l) => [...l.split('|').at(-2).matchAll(/`([^`]+)`/g)].map((m) => m[1])).filter((p) => /\/|\.(md|mjs|json)$/.test(p));
+  assert.ok(lands.length > 0, 'the Work table names paths');
+  assert.deepEqual(lands.filter((p) => !existsSync(path.join(ROOT, p))), []);
 });
 
 test('the restore entry runs agenv load and nothing else', () => {

@@ -5,6 +5,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Fact | Owner |
 | --- | --- |
 | What the product is and the first steps for a new user | [`README.md`](./README.md) |
+| How an outside change arrives: fork, setup, adding an adapter, evidence, check times, signing, landing | [`CONTRIBUTING.md`](./CONTRIBUTING.md) |
 | Install route prerequisites, native artifacts and source setup | [`references/install.md`](./references/install.md) |
 | Plain-text entry points for web chat | [`tools/llms-doc.mjs`](./tools/llms-doc.mjs) generates `llms.txt` and `llms-full.txt` |
 | Product values: command, data-root variable, `agenv-` task identities, launchers, snapshot defaults, the profile layout a profile may carry | [`manifest.json`](./manifest.json) |

@@ -61,7 +61,7 @@ No repository star target is set. A target number needs a source, so it stays bl
 | 7 | MCP servers and ChatGPT connectors as manifest lists; connectors are recorded and reconnected by a person | 🔨 In progress | | `manifest.json`, `src/profiles/lists.mjs` |
 | 8 | Local model runners (Ollama model list, `OLLAMA_*` variables, LM Studio settings) and CLI tool configs (gh and its extensions, Vercel, AWS, gcloud) | 🔨 In progress | | `support.json`, `manifest.json` |
 | 9 | Claude's `~/.claude.json` MCP block, extracted apart from its account and session state | ⏭️ Next | | `src/profiles/save.mjs`, `src/profiles/files.mjs` |
-| 10 | One adapter per program: detect, capture, restore and verify together, and `support.json` generated from the adapters | ⏭️ Next | | `scripts/adapters/` |
+| 10 | One adapter per program: detect, capture, restore and verify together, and `support.json` generated from the adapters | ⏭️ Next | | `adapters/`, `support.json` |
 | 11 | Chrome extension list for the working profile, and Aside settings that are not account state | ⏭️ Next | | `manifest.json` |
 | 12 | Preferences of the game engines and creative tools installed here: Unity, Unreal Engine, Godot, GameMaker, Visual Studio, Photoshop, Illustrator | ⏭️ Next | | `manifest.json` files |
 | 13 | macOS terminals and shells (Ghostty, iTerm2, tmux, cmux, Zsh, Bash, Starship) before the first Mac restore | 🗓️ Later | | `manifest.json` files with a macOS flag |

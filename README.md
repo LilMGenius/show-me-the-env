@@ -221,7 +221,8 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 - [docs/ROADMAP.md](docs/ROADMAP.md): restore levels, coverage, milestones and how adoption is counted
 - [docs/PRODUCT.md](docs/PRODUCT.md): who the product serves first and the rules its actions, profiles and contributions keep
 - [docs/UI-GAPS.md](docs/UI-GAPS.md): what the browser screen lacks against the CLI
-- [AGENTS.md](AGENTS.md): the contributor contract and the checks behind this page
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to bring a change, from a fork to `main`
+- [AGENTS.md](AGENTS.md): the working rules for agents and the checks behind this page
 
 ## Author and license
 

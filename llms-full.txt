@@ -229,7 +229,8 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 - [docs/ROADMAP.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/ROADMAP.md): restore levels, coverage, milestones and how adoption is counted
 - [docs/PRODUCT.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/PRODUCT.md): who the product serves first and the rules its actions, profiles and contributions keep
 - [docs/UI-GAPS.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/UI-GAPS.md): what the browser screen lacks against the CLI
-- [AGENTS.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/AGENTS.md): the contributor contract and the checks behind this page
+- [CONTRIBUTING.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/CONTRIBUTING.md): how to bring a change, from a fork to `main`
+- [AGENTS.md](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/AGENTS.md): the working rules for agents and the checks behind this page
 
 ## Author and license
 
@@ -1387,6 +1388,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Fact | Owner |
 | --- | --- |
 | What the product is and the first steps for a new user | [`README.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/README.md) |
+| How an outside change arrives: fork, setup, adding an adapter, evidence, check times, signing, landing | [`CONTRIBUTING.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/CONTRIBUTING.md) |
 | Install route prerequisites, native artifacts and source setup | [`references/install.md`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/install.md) |
 | Plain-text entry points for web chat | [`tools/llms-doc.mjs`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/tools/llms-doc.mjs) generates `llms.txt` and `llms-full.txt` |
 | Product values: command, data-root variable, `agenv-` task identities, launchers, snapshot defaults, the profile layout a profile may carry | [`manifest.json`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/manifest.json) |

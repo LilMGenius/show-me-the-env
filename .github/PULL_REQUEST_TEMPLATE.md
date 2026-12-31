@@ -1,4 +1,5 @@
-<!-- Fill this from the pull request draft agenv contribute printed. -->
+<!-- For an adapter or capability change, fill this from the pull request draft agenv contribute printed. For anything else, keep What this changes and Checks and remove the rest.
+Setup, checks, signing, the title form and how it lands are in https://github.com/LilMGenius/show-me-the-env/blob/main/CONTRIBUTING.md -->
 
 ## What this changes
 
