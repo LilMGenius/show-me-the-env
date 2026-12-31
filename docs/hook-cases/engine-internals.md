@@ -64,3 +64,10 @@
 - **Reported as unread**: a run whose listing gave nothing checked no hook file, so `status` and `patch` list an `unread list` row instead of `healthy`, and the session-start line says `plugin list unread, no hook file checked` instead of `0 hook file(s) checked, 0 repaired, 0 issue(s) open`, the line the 2026-11-19 report read as a healthy machine.
 - **Regression gate**: three tests in `test/hooks/run.mjs`. With the stub `codex` stalled 8 s after a config change, the guard must return within 4 s and the heal it left running must still log `plugins=1`; with the stub failing, `seen.json` must stay as it was, and neither `status` nor the session-start line may report the run as healthy. On the code before this case all three fail: the guard took 8180 ms, `seen.json` shrank to the registry, and `status` printed `healthy`.
 - **Note**: no issue type. The heal's own `dur` in `last-run.log` may now exceed the hook timeout without harm, since the worker runs outside the hook.
+
+## CASE-56: a watcher that was running read as never started, and its install was undone
+
+- **Symptom**: `agenv load` or `agenv hooks install-watch` in the built-in Administrator account fails with `it did not start within 20 s; restoring the old watcher failed`, while `root-watch.log` shows `state=watching` a second after each start. The next load plans the watcher again.
+- **Root cause**: Windows gives a scheduled task of that account full rights and a terminal of it standard ones, and hides a process's command line from a reader with fewer rights. install-watch knew its watcher only by the command line, so it counted none.
+- **Fix**: a node process whose command line is hidden is the watcher when it wrote its own line to `root-watch.log` after it started, and its version is the one `versions/current` named by then, which the task reads as it starts. A hidden watcher that outlives its task and cannot be ended is reported with the elevated terminal it needs.
+- **Regression gate**: `test/hook-watch.test.mjs`, with a watcher started after and before the pointer moved, a process that reuses an ended watcher's number and a node process that wrote no line.

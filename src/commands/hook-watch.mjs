@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { EXIT } from '../exit-codes.mjs';
@@ -51,13 +51,26 @@ function readTask(name) {
     + "actions=@($task.Actions | ForEach-Object { @{execute=$_.Execute; arguments=$_.Arguments} })} | ConvertTo-Json -Depth 4 -Compress");
 }
 
+// Windows hides the command line of a process that runs with more rights than the reader: the task of
+// the built-in Administrator account runs with full rights while a terminal of that account does not
+// (2026-12-31: a watcher that had finished its first scan read as never started, and the install was
+// undone). Such a node process is the watcher when it wrote its own receipt to root-watch.log after it
+// started, and its version is the one the pointer named by then, which the task reads as it starts.
+export function hiddenWatcher({ ProcessId, started }, { receipts, pointer }) {
+  const wrote = receipts.some((line) => receiptPid(line) === ProcessId && Date.parse(line.split('\t')[0] + 'Z') >= started - 1000);
+  return wrote ? [{ pid: ProcessId, revision: pointer.at <= started ? pointer.revision : null }] : [];
+}
+
 // The watchers whose command line names a version tree under paths.versionsDir: this release's by
 // default, or an earlier release's by the three patterns that describe its command.
 function watcherProcesses(paths, { like = WATCHER_COMMAND, script = WATCHER_SCRIPT, revision = WATCHER_REVISION } = {}) {
   const rows = readWindowsState("$watchers = @(Get-CimInstance Win32_Process -Filter \"Name = 'node.exe'\" "
-    + "| Where-Object { $_.CommandLine -like '" + like + "' } "
-    + "| Select-Object ProcessId, CommandLine); ConvertTo-Json -InputObject $watchers -Compress");
-  return rows.flatMap(({ ProcessId, CommandLine }) => {
+    + "| Where-Object { $null -eq $_.CommandLine -or $_.CommandLine -like '" + like + "' } "
+    + "| ForEach-Object { [pscustomobject]@{ ProcessId=$_.ProcessId; CommandLine=$_.CommandLine; started=[DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } }); ConvertTo-Json -InputObject $watchers -Compress");
+  const known = paths.logs && { receipts: paths.logs.flatMap(readLog), pointer: { revision: readText(paths.pointer).trim(), at: statSync(paths.pointer, { throwIfNoEntry: false })?.mtimeMs ?? Infinity } };
+  return rows.flatMap((row) => {
+    const { ProcessId, CommandLine } = row;
+    if (CommandLine === null) return known ? hiddenWatcher(row, known) : [];
     const file = CommandLine.match(script)?.[1];
     const found = file && relative(paths.versionsDir, file).match(revision)?.[1];
     return found ? [{ pid: ProcessId, revision: found }] : [];
@@ -68,7 +81,10 @@ function stopWatchers(watchers) {
   // schtasks /End may leave the Node child of the headless console alive.
   // Only terminate a watcher whose command names our installed version tree.
   for (const { pid } of watchers) {
-    try { process.kill(pid); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+    try { process.kill(pid); } catch (error) {
+      if (error.code === 'EPERM') throw new Error('the watcher ' + pid + ' runs with more rights than this terminal; run the same command from an elevated terminal');
+      if (error.code !== 'ESRCH') throw error;
+    }
   }
 }
 
@@ -194,7 +210,7 @@ function registration() {
   const whoami = join(process.env.SystemRoot, 'System32', 'whoami.exe');
   const user = requireSuccess([whoami, '/user', '/fo', 'csv', '/nh']).match(/S-1-(?:\d+-)*\d+/)?.[0];
   if (!user) throw new Error('could not resolve the Windows account SID');
-  const paths = layout({ root: join(home, '.local', 'share', 'show-me-the-env', 'hook-watch'), name, platform: 'win32' });
+  const paths = { ...layout({ root: join(home, '.local', 'share', 'show-me-the-env', 'hook-watch'), name, platform: 'win32' }), logs: ['claude', 'codex'].map((host) => statusLog(home, host)) };
   return { home, name, user, paths, existing: readTask(name) };
 }
 

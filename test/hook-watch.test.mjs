@@ -3,7 +3,7 @@
 // handed in, so the steps run against a stand-in machine and never touch a real scheduler.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { retireEarlierWatcher, watchHealth, watchResult } from '../src/commands/hook-watch.mjs';
+import { hiddenWatcher, retireEarlierWatcher, watchHealth, watchResult } from '../src/commands/hook-watch.mjs';
 import { RETIRED_TASK_NAME } from '../src/hooks/retired.mjs';
 
 test('a task needs its current watcher and receipt, with no previous task left behind', () => {
@@ -17,6 +17,17 @@ test('a task needs its current watcher and receipt, with no previous task left b
   assert.equal(result.exitCode, 3);
   assert.equal(result.code, 'watch-retirement-pending');
   assert.match(result.text, /replacement is watching[\s\S]*access denied/);
+});
+
+test('a watcher whose command line Windows hides is known by its own receipt, and its version by the pointer it started from', () => {
+  const at = (time) => Date.parse(time + 'Z');
+  const receipts = ['2026-01-02T03:04:00\tpid=23\tstate=watching', '2026-01-02T03:04:10\tpid=42\tstate=starting'];
+  const pointer = { revision: 'new', at: at('2026-01-02T03:04:05') };
+  const seen = (ProcessId, started) => hiddenWatcher({ ProcessId, started: at(started) }, { receipts, pointer });
+  assert.deepEqual(seen(42, '2026-01-02T03:04:09'), [{ pid: 42, revision: 'new' }]);
+  assert.deepEqual(seen(23, '2026-01-02T03:03:59'), [{ pid: 23, revision: null }], 'it started before the pointer moved, so its version is not known');
+  assert.deepEqual(seen(42, '2026-01-02T03:05:00'), [], 'a process that took the number of an ended watcher is not one');
+  assert.deepEqual(seen(7, '2026-01-02T03:04:09'), [], 'a node process that wrote no receipt belongs to somebody else');
 });
 
 function machine({ task = null, watchers = [], tree = true } = {}) {
