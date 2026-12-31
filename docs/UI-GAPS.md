@@ -2,7 +2,7 @@
 
 Every agenv feature is meant to be operable from the browser screen (`agenv ui`, and the same screen in `agenv desktop`) as well as from the CLI. This list is the gap: each command and flag `agenv --help` prints (`bin/agenv.mjs`), with the subcommands each command's own usage names, against the screen in [`ui/src/`](../ui/src/) and the routes in [`src/ui/server.mjs`](../src/ui/server.mjs). Yes means the screen does what the CLI does; partly means it does part of it, or the value is fixed when `agenv ui` starts and cannot be changed on the screen; no means only the CLI does it, even where the screen shows the command line that does. The [roadmap](./ROADMAP.md#work) carries the work that closes it.
 
-The screen is one page. Its first view is the ledger of what differs between this machine and the profile, in the direction chosen (Load from profile, which it opens on, or Save to profile), with the plan's one approval after the ledger's last line and the plan sheet beside it holding the digest and the plan's details. Five sections open from it with one click: This machine, Profile tags and runs, Following profiles, Upkeep and Machines. Of 111 rows, 17 are yes, 9 partly and 85 no (40 commands and subcommands, 71 flags).
+The screen is one page. Its first view is the ledger of what differs between this machine and the profile, in the direction chosen (Load from profile, which it opens on, or Save to profile), with the plan's one approval after the ledger's last line and the plan sheet beside it holding the digest and the plan's details. Five sections open from it with one click: This machine, Profile tags and runs, Following profiles, Upkeep and Machines. Of 107 rows, 17 are yes, 9 partly and 81 no (39 commands and subcommands, 68 flags).
 
 When a command or flag is added to the help or a screen or route is added, its row changes in the same commit.
 
@@ -37,7 +37,6 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `machine lanes` | Measures how many jobs a machine carries at once | no | none; Machines shows its command line |
 | `machine specs` | Reads a computer's hardware and system facts | no | none; Machines shows its command line |
 | `machine browser-skill` | Installs and checks BrowserSkill on a machine | no | none; Machines shows its command line |
-| `machine fetch` | Brings a write session's branch home at the commit it reported | no | none; Machines shows its command line |
 | `machine register` | Keeps a computer's row in the register of machines | no | none; Machines shows its command line |
 | `machine skills pack` | Packs and signs a skill folder as a bundle | no | none; Machines shows its command line |
 | `machine skills install` | Installs a signed skill bundle after checking its signer | no | none; Machines shows its command line |
@@ -81,7 +80,6 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `--host` (run) | run: the ssh host, or local | no | none |
 | `--runner-root` | run: the folder on that machine holding its copies and lanes | no | none |
 | `--lanes` | run: how many lanes the machine has | no | none |
-| `--repo` | run and machine fetch: the repository | no | none |
 | `--commit` (run) | run: the commit to run at | no | none |
 | `--holder` | run: the name the lane is held under | no | none |
 | `--install` | run: the install steps before the command | no | none |
@@ -106,16 +104,14 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `--classes` | ignored: a classes file of the person's own | no | none |
 | `--restore` | ignored: puts kept copies back | no | none |
 | `--settled-before` | ignored: the time a file must have last changed by | no | none |
-| `--host` (machine) | machine specs, register, lanes, browser-skill and fetch: the computer to reach | no | none |
+| `--host` (machine) | machine specs, register, lanes and browser-skill: the computer to reach | no | none |
 | `--id` | machine register: the row's name | no | none |
 | `--place` | machine register: where the computer is | no | none |
 | `--role` (machine register) | machine register: what the computer does | no | none |
 | `--reach` | machine register: how it is reached | no | none |
 | `--state` | machine register: its state | no | none |
 | `--register` | machine register: the register file | no | none |
-| `--from` | machine fetch: the write session's clone | no | none |
-| `--branch` | machine fetch: its branch | no | none |
-| `--sha` | machine fetch: the full commit id it reported | no | none |
+| `--sha` | ignored --archive --restore: the SHA-256 the original file had | no | none |
 | `--print` | machine browser-skill: shows the steps without running them | no | none |
 | `--create` | save: makes the snapshot repository when it is missing | no | none; the ledger shows save's refusal in its own words when there is none |
 | `--commit <rev>` (tags create) | tags create: the profile commit to tag | no | none |

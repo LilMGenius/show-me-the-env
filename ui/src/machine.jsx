@@ -50,7 +50,6 @@ const MACHINE = [
   ["agenv machine lanes --host <ssh host | local> --runner-root <folder> --counts <1,3,6> <worktree> -- <command and arguments>", "Measure how many jobs a machine carries at once."],
   ["agenv machine register --host <ssh host | local> --id <name>", "Keep the computer's row in your register of machines."],
   ["agenv machine browser-skill --host <ssh host | local>", "Install and check BrowserSkill on a machine."],
-  ["agenv machine fetch --host <ssh host | local> --from <the session clone on that machine> --branch <name> --sha <full commit id>", "Bring a write session's branch home at the commit it reported."],
   ["agenv machine skills pack <skill folder> --key-file <signing key>", "Pack and sign a skill folder as a bundle."],
   ["agenv machine skills install <bundle file> <allowed signers file>", "Install a signed skill bundle after checking its signer."],
   ["agenv run --host <ssh host | local> --runner-root <folder on that machine> <worktree> -- <command and arguments>", "Run a command at your commit on another machine, in a free lane there, and keep a receipt."],

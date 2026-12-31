@@ -26,7 +26,6 @@ Each job is weighed from the lightest rung up, and the verdict names what the ru
 | `agenv machine specs` and `register` | A single local or SSH reading supplies board, GPU memory, volume-to-disk mapping, physical ports including disconnected ones and the selected IPv4 and IPv6 paths. Registration keeps capabilities and route names in `hardware`. Free space and negotiated rates stay in the live reading. A nonphysical route is `other`, a missing or unreadable selection is `unknown`. Attaching grants no workload or signing role. | shipped |
 | `agenv machine lanes` | Runs one command in 1, 3, 6 ... lanes at once while sampling the machine, and reports the largest count measured with every job passing | shipped |
 | `agenv machine browser-skill` | Sets up the pinned BrowserSkill CLI, per-user `agenv-bsk-daemon-<hash>` task and store shortcut; checks the daemon and the extension in each configured agent Chrome profile. `--print` shows the steps and runs nothing | shipped |
-| `agenv machine fetch` | Brings a write session's branch home by the full commit id it reported, into `refs/agenv/handback/<12 hex>`; checks out, merges and signs nothing, and keeps nothing when the branch has moved past that id | shipped |
 | `agenv machine detach` | Stops the temporary server, removes the firewall rule it opened with --open-firewall and reads back that both are gone | shipped |
 | `agenv machine transfer` | [Copy, verify and restore selected folders offline, or copy and move whole folders between drives on Windows](../references/offline-transfer.md), without a profile or a runner | shipped |
 
@@ -43,7 +42,6 @@ One module owns each operation, so a second place that needs it asks the owner.
 | How a machine is reached | [src/machines/transport.mjs](../src/machines/transport.mjs) |
 | The half that runs on the machine: lanes, checkout, install, command | [src/machines/runner-job.mjs](../src/machines/runner-job.mjs) |
 | BrowserSkill on a machine: the steps and their pinned values (`machineKit.browserSkill` in [manifest.json](../manifest.json)) | [src/machines/browserskill.mjs](../src/machines/browserskill.mjs) |
-| Taking a write session's commits home, and reading the last line of its `STATUS.md` (`DONE`, `BLOCKED` or still open) | [src/machines/handback.mjs](../src/machines/handback.mjs) |
 | Sending, streaming and the receipt | [src/machines/remote-run.mjs](../src/machines/remote-run.mjs) |
 | The model relays and runner tunnels `agenv run --routes` keeps, and the settings it reads | [src/machines/routes.mjs](../src/machines/routes.mjs), [src/machines/route-settings.mjs](../src/machines/route-settings.mjs) |
 | The command a person types | [src/commands/run.mjs](../src/commands/run.mjs) |
