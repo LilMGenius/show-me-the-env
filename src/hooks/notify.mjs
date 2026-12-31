@@ -3,7 +3,7 @@
 // to start. Each such path is moved to the installed version.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { compareVersions } from './stale.mjs';
+import { compareVersions } from './versions.mjs';
 
 const PACKAGED = /\\WindowsApps\\([^\\_]+)_([\d.]+)_([^\\]+)\\/;
 const PACKAGES = 'HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages';

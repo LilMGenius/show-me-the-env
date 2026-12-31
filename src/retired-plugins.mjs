@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { CURRENT_PLUGIN, readCopyMark, RETIRED_PLUGINS } from './hooks/retired.mjs';
 import { isRetainedRoot } from './hooks/retention.mjs';
-import { COPY_MARK } from './hooks/stale.mjs';
+import { COPY_MARK } from './hooks/plugin-cache.mjs';
 import { at, removeMember, spans } from './json-text.mjs';
 import { runManagedCommand } from './managed-command.mjs';
 

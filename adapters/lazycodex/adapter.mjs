@@ -11,7 +11,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { whichAll } from '../../src/adapters.mjs';
-import { compareVersions } from '../../src/hooks/stale.mjs';
+import { compareVersions } from '../../src/hooks/versions.mjs';
 import { reconcileVersion } from '../../src/platform/startup.mjs';
 import { freshWhich } from '../../src/fresh-launch.mjs';
 import { lifecycleAdapter, notApplicable, route, unsupported } from '../../src/lifecycle.mjs';

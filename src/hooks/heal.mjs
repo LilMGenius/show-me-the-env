@@ -17,8 +17,11 @@ import { ensureWindowGuard } from './window-guard-install.mjs';
 import { HOSTS } from './hosts.mjs';
 import { findIncompatible, patchAll } from './patch.mjs';
 import { migrateStateDir } from './retired.mjs';
+import { readVacancies, WATCH_LOG } from './root-log.mjs';
 import { fixSettings, fixUserHooks } from './settings.mjs';
-import { FOUND_GONE, installedEngine, RESTORED_BY, restoreStaleRoots, STAGES, staleRoots } from './stale.mjs';
+import { restoreStaleRoots } from './stale.mjs';
+import { installedEngine } from './plugin-cache.mjs';
+import { staleRoots } from './root-plan.mjs';
 import { recordSkills, restoreSkills, staleSkills } from './skills.mjs';
 import { verify } from './verify.mjs';
 
@@ -26,7 +29,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TEMPLATE_CMD = join(ROOT, 'hook-dispatch/run-hook.cmd');
 
 const stateFile = (host, name) => join(host.stateDir, name);
-const WATCH_LOG = 'root-watch.log';
 
 // Every skills root either host lists: a skill one host lost is linked to its
 // install in any of them (CASE-37).
@@ -109,33 +111,6 @@ export function watchPass(host, { starting, processes, changed, capture = true, 
   const result = maintainPluginRoots(host, { capture, reap: Boolean(processes), processes, changed, progress, dispose, onLine: (line) => say({ event: line }) });
   if (starting) say({ state: 'watching' });
   return result;
-}
-
-// Every hook a session ran from a root while the root was vacant failed, and
-// Codex keeps no record of those runs, so once the watcher has put the root
-// back its own restore lines are all that tells of the gap (CASE-46). One entry
-// per vacant root restored in the last 24 hours: when the scan found it gone,
-// how many milliseconds later it was back, and from what when the line says. A
-// line also carries when its root was found gone and when its restore started
-// and was checked (CASE-48); one written before then is dated back from the
-// time it was logged, which a line a restore thread finished late puts too late.
-const VACANCY_WINDOW_MS = 24 * 60 * 60 * 1000;
-const VACANCY = new RegExp('^(\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)\\tpid=\\d+\\tevent='
-  + '(?:restored original plugin bundle|restored removed root|recopied) (\\S+) .*\\(([^()]+)\\), (\\d+)' + FOUND_GONE
-  + '(?:, (' + Object.values(RESTORED_BY).join('|') + '))?(?:' + STAGES + ')?$');
-
-function readVacancies(host, now = Date.now()) {
-  let text;
-  try { text = readFileSync(stateFile(host, WATCH_LOG), 'utf8'); } catch { return []; }
-  return text.split('\n').flatMap((line) => {
-    const match = line.trimEnd().match(VACANCY);
-    const back = match && Date.parse(match[1] + 'Z');
-    if (!match || !(now - back < VACANCY_WINDOW_MS)) return [];
-    const ms = Number(match[4]);
-    const found = Date.parse(match[6]);
-    return [{ root: match[2], marketplace: match[3], foundGone: Number.isFinite(found) ? found : back - ms, ms, how: match[5],
-      started: match[7] && Number(match[7]), checked: match[8] && Number(match[8]), confirmed: match[10] && Number(match[10]) }];
-  });
 }
 
 // Can this run be skipped? A plugin update reinstalls hooks.json in its

@@ -70,7 +70,12 @@ src/hooks/verify.mjs   post-patch health checks and auto-repair (the issue-type 
 src/hooks/settings.mjs user-level hook-command rewrites: ~/.claude/settings.json, ~/.codex/hooks.json
 src/hooks/rules.mjs    what is incompatible, hook names, descriptor shapes
 src/hooks/hosts.mjs    Claude and Codex descriptors and plugin enumeration
-src/hooks/stale.mjs    restores a plugin version an open session still runs from (CASE-35, 36, 38, 39)
+src/hooks/stale.mjs    puts back or takes away the plugin versions the plan names, for the sessions still running from them (CASE-35, 36, 39)
+src/hooks/root-plan.mjs       decides which versions those are (CASE-36, 45, 51)
+src/hooks/plugin-cache.mjs    reads what a host's plugin cache holds: installs, copies, leftovers (CASE-38, 45)
+src/hooks/root-records.mjs    remembers the versions seen, replaced and gone
+src/hooks/root-log.mjs        writes and reads the restore lines of root-watch.log (CASE-46, 48, 49)
+src/hooks/versions.mjs        orders versions as a host does
 src/hooks/retention.mjs       keeps each version's original bundle and its spare outside the plugin cache (CASE-40, 43)
 src/hooks/restore-bundles.mjs puts removed versions back from those, many at once (CASE-47, 48, 49)
 src/hooks/root-placement.mjs  puts a staged tree into a vacant root and takes it back out (CASE-46)

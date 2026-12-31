@@ -3,7 +3,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { readJson, readText } from './env.mjs';
-import { compareVersions } from './stale.mjs';
+import { compareVersions } from './versions.mjs';
 import { declarationHash, eventLabel, hookTimeout, readApprovals } from './dispatch-trust.mjs';
 
 // What each event's matcher is compared with (codex-rs/hooks/src/events/*.rs), the tool aliases included

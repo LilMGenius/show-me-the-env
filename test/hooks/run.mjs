@@ -17,7 +17,8 @@ import { DISPATCHER_FILES, isDispatchable, isIncompatible, MAP_FILE, orphanHookF
 import { watchPass } from '../../src/hooks/heal.mjs';
 import { RETIRED_BACKUP_SUFFIXES, RETIRED_COPY_MARK, RETIRED_HOOK_NAME, RETIRED_LAYOUTS, RETIRED_PLUGINS, RETIRED_STATE_DIR } from '../../src/hooks/retired.mjs';
 import { eachHook, HOSTS } from '../../src/hooks/hosts.mjs';
-import { compareVersions, restoreStaleRoots } from '../../src/hooks/stale.mjs';
+import { compareVersions } from '../../src/hooks/versions.mjs';
+import { restoreStaleRoots } from '../../src/hooks/stale.mjs';
 
 const healthy = (sb, host) => {
   const { out } = sb.run('status', host);

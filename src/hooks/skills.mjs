@@ -17,7 +17,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { toPosix } from './env.mjs';
-import { RECORD_TTL_MS } from './stale.mjs';
+import { RECORD_TTL_MS } from './root-records.mjs';
 
 const RECORDS = 'skills.json';
 

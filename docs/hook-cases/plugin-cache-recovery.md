@@ -24,7 +24,7 @@ Version roots and recovery for open sessions whose plugins are updated. See also
 
 ## CASE-38: the plugin moved to another name, and sessions opened under the earlier one lost their hooks
 - **Symptom**: Hook repair shipped as the plugin `show-me-the-env@show-me-the-env`, and before that as a plugin of its own, and then moved into agenv's own plugin, `agenv@show-me-the-env`, at the root of the same repository (founder ruling 2026-12-05). Once a host removes the earlier plugin, every session opened under it runs hooks from a `show-me-the-env/show-me-the-env/<version>` root that no longer exists, and no version of that plugin is installed to restore it from.
-- **Fix**: `src/hooks/stale.mjs` names each earlier plugin of hook repair and where its files live now (`RENAMED`). A recorded root of the earlier name, with no version of it installed, is restored the CASE-35 way from the newest installed agenv version: a real copy of that folder (CASE-39), so `${PLUGIN_ROOT}/hooks/run-hook.cmd` of the earlier manifest runs the current engine. A heal run from inside a version root records that version root.
+- **Fix**: `src/hooks/plugin-cache.mjs` names each earlier plugin of hook repair and where its files live now (`RENAMED`). A recorded root of the earlier name, with no version of it installed, is restored the CASE-35 way from the newest installed agenv version: a real copy of that folder (CASE-39), so `${PLUGIN_ROOT}/hooks/run-hook.cmd` of the earlier manifest runs the current engine. A heal run from inside a version root records that version root.
 - **Note**: no issue type; the repair prints `restored removed root` like CASE-36.
 
 ## CASE-39: Codex refused a restored root that held junctions

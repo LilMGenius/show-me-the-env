@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { compareVersions } from './stale.mjs';
+import { compareVersions } from './versions.mjs';
 import { RESCAN_MS } from './watch.mjs';
 
 export const WATCH_INSTALL_FILE = 'watch-install.json';

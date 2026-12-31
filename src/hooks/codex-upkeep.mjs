@@ -14,7 +14,7 @@ import { waitingHooks } from './dispatch-waiting.mjs';
 import { recordReport } from './heal.mjs';
 import { failedRuns, outcomeLines, readOutcomes } from './outcomes.mjs';
 import { repairAppPaths } from './notify.mjs';
-import { compareVersions } from './stale.mjs';
+import { compareVersions } from './versions.mjs';
 import { readWatchInstall, WATCH_INSTALL_FILE } from './watch-install.mjs';
 
 const APP_FILE = /[A-Za-z]:\\{1,2}Program Files\\{1,2}WindowsApps\\{1,2}[^'"\r\n;]+/g;
