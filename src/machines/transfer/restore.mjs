@@ -5,7 +5,7 @@ import { EXIT } from '../../exit-codes.mjs';
 import { rebuildable, rebuildableBelow } from '../../rebuildable.mjs';
 import { TransferError, checksum, contains, fileStreams, localFolder, nodeAt, openBundle, place, under, verifiedRecords } from './bundle.mjs';
 
-export async function checkBundle({ folder, out, approve, retire = false, physicalDesktop, resolveDesktop, home, env }) {
+export async function checkBundle({ folder, out, approve, retire = false, physicalDesktop, home, env }) {
   const dir = localFolder(folder);
   const target = out && localFolder(out);
   if (target && (contains(dir, target) || contains(target, dir))) throw new TransferError('Restore outside the transfer folder.');
@@ -15,11 +15,11 @@ export async function checkBundle({ folder, out, approve, retire = false, physic
   try {
     // Read against the payload, which holds the manifests that prove a build folder.
     const again = rebuildableBelow(bundle.data, rebuildable({ home, env }));
-    return await inspect(bundle, streams, { dir, target, approve, retire, physicalDesktop, resolveDesktop, again });
+    return await inspect(bundle, streams, { dir, target, approve, retire, physicalDesktop, home, again });
   } finally { streams.close(); }
 }
 
-async function inspect(bundle, streams, { dir, target, approve, retire, physicalDesktop, resolveDesktop, again }) {
+async function inspect(bundle, streams, { dir, target, approve, retire, physicalDesktop, home, again }) {
   const { receipt, data } = bundle;
   const sessions = receipt.kind === 'sessions';
   if (retire && sessions) throw new TransferError('Keep session bundles until the destination app and its history have been verified.');
@@ -30,10 +30,9 @@ async function inspect(bundle, streams, { dir, target, approve, retire, physical
   if (bundle.legacy) result.streamVerification = 'unverified';
   const pending = [];
   const destinations = new Set();
-  const desktopName = physicalDesktop && path.basename(physicalDesktop);
-  const restoreToHome = target && physicalDesktop && !path.relative(target, path.dirname(physicalDesktop));
+  const restoreToHome = target && physicalDesktop && home && !path.relative(target, home);
   let shownDesktop;
-  const desktopRow = rel => rel.split('/', 1)[0].toLowerCase() === desktopName?.toLowerCase();
+  const desktopRow = rel => rel.split('/', 1)[0].toLowerCase() === 'desktop';
   const destination = (rel, create = false) => {
     if (!shownDesktop || !desktopRow(rel)) return under(target, rel, create);
     const tail = rel.split('/').slice(1).join('/');
@@ -51,10 +50,8 @@ async function inspect(bundle, streams, { dir, target, approve, retire, physical
       result.leftOutByReason[reason] = (result.leftOutByReason[reason] ?? 0) + 1;
       continue;
     }
-    if (!shownDesktop && !sessions && restoreToHome && resolveDesktop && desktopRow(rel)) {
-      const shown = await resolveDesktop();
-      if (!shown || !path.isAbsolute(shown)) throw new TransferError('Windows did not return a local Desktop folder.');
-      shownDesktop = localFolder(shown, false, { knownDesktop: true });
+    if (!shownDesktop && !sessions && restoreToHome && desktopRow(rel)) {
+      shownDesktop = localFolder(physicalDesktop, false, { knownDesktop: true });
       if (contains(dir, shownDesktop) || contains(shownDesktop, dir) || contains(shownDesktop, target)) {
         throw new TransferError('The Windows Desktop overlaps the transfer or destination root.');
       }
@@ -84,7 +81,7 @@ async function inspect(bundle, streams, { dir, target, approve, retire, physical
     }
   }
   if (!target) return result;
-  const redirected = shownDesktop && path.relative(physicalDesktop, shownDesktop) ? [shownDesktop] : [];
+  const redirected = shownDesktop && path.relative(path.join(home, 'Desktop'), shownDesktop) ? [shownDesktop] : [];
   if (retire) {
     if (result.conflicts) throw new TransferError('The destination has missing or different paths, contents or file streams. No transfer files were removed.', EXIT.conflict);
     result.remaining = pending.length;

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { transfer } from '../src/commands/transfer.mjs';
 import { checkBundle } from '../src/machines/transfer/restore.mjs';
 import { fixture } from './helpers/transfer.mjs';
 
@@ -13,7 +14,7 @@ test('restore identifies a recorded path landing on the physical Desktop', async
   fs.mkdirSync(desktop);
   fs.writeFileSync(path.join(desktop, 'notes.txt'), 'keep me');
   run(0, 'pack', folder, '--root', 'Desktop');
-  const preview = await checkBundle({ folder, out: home, physicalDesktop: desktop });
+  const preview = await checkBundle({ folder, out: home, home, physicalDesktop: desktop });
   assert.equal(preview.restoredDesktop, desktop);
   assert.equal(preview.same, 1);
   const staging = await checkBundle({ folder, out: target, physicalDesktop: desktop });
@@ -31,17 +32,17 @@ test('a home restore and retirement use the redirected Desktop for recorded Desk
   fs.writeFileSync(path.join(desktop, 'notes.txt'), 'original payload');
   run(0, 'pack', folder, '--root', 'Desktop');
   fs.writeFileSync(path.join(desktop, 'notes.txt'), 'keep old folder untouched');
-  const options = { folder, out: home, physicalDesktop: desktop, resolveDesktop: async () => redirected };
+  const options = { folder, out: home, home, physicalDesktop: redirected };
   const preview = await checkBundle(options);
   assert.equal(preview.restoredDesktop, redirected);
   assert.equal(preview.missing, 1);
   const changed = path.join(home, 'AnotherDesktop');
   fs.mkdirSync(changed);
-  await assert.rejects(checkBundle({ ...options, approve: preview.approval, resolveDesktop: async () => changed }), /Restore preview changed/);
+  await assert.rejects(checkBundle({ ...options, approve: preview.approval, physicalDesktop: changed }), /Restore preview changed/);
   assert.deepEqual(fs.readdirSync(changed), []);
   const privateFolder = path.join(redirected, '.ssh');
   fs.mkdirSync(privateFolder);
-  await assert.rejects(checkBundle({ ...options, resolveDesktop: async () => privateFolder }), /Choose a separate local folder/);
+  await assert.rejects(checkBundle({ ...options, physicalDesktop: privateFolder }), /Choose a separate local folder/);
   const staging = await checkBundle({ ...options, out: target });
   assert.equal(staging.restoredDesktop, undefined);
   const remapped = await checkBundle({ ...options, approve: preview.approval });
@@ -200,4 +201,24 @@ test('restore leaves in the bundle what an earlier version packed and this one c
   const retire = ['retire', folder, '--out', target];
   run(0, ...retire, '--approve', run(3, ...retire).approval);
   assert.deepEqual(fs.readdirSync(path.join(payload, 'dist')), ['out.js']);
+});
+
+test('the transfer command uses the Windows Desktop in a home restore', async (t) => {
+  const { home, folder, run } = fixture(t);
+  const old = path.join(home, 'Desktop');
+  const actual = path.join(home, 'OneDrive', 'Arbeitsfläche');
+  fs.mkdirSync(old);
+  fs.mkdirSync(actual, { recursive: true });
+  fs.writeFileSync(path.join(old, 'notes.txt'), 'original payload');
+  run(0, 'pack', folder, '--root', 'Desktop');
+  fs.writeFileSync(path.join(old, 'notes.txt'), 'keep the old folder untouched');
+  const m = { home, platform: 'win32', env: process.env, ctx: {
+    knownFolders: { readFolders: async () => ({ Desktop: actual }) },
+  } };
+  const preview = await transfer({ out: home }, m, ['restore', folder]);
+  assert.equal(preview.restoredDesktop, actual);
+  assert.equal(preview.missing, 1);
+  assert.equal((await transfer({ out: home, approve: preview.approval }, m, ['restore', folder])).copied, 1);
+  assert.equal(fs.readFileSync(path.join(actual, 'notes.txt'), 'utf8'), 'original payload');
+  assert.equal(fs.readFileSync(path.join(old, 'notes.txt'), 'utf8'), 'keep the old folder untouched');
 });

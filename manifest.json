@@ -184,7 +184,7 @@
       },
       {
         "repo": "configs/shell/powershell-profile.ps1",
-        "live": "{HOME}/Documents/PowerShell/Microsoft.PowerShell_profile.ps1"
+        "live": "{DOCUMENTS}/PowerShell/Microsoft.PowerShell_profile.ps1"
       },
       {
         "repo": "configs/wsl/.wslconfig",

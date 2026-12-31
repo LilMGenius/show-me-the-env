@@ -44,6 +44,8 @@ The check reads directory entries, Windows attributes and link targets. File con
 
 The existing [`agenv-skill-links` pass](SKILL-LINKS.md#the-pass-on-this-machine) also checks these paths at logon and hourly. This catches a backup enabled after the first load. It creates junctions for missing or empty paths and reports the rest through the task's log. Run `node scripts/link-skills.mjs --known-folders` for a read-only preview of these folders alone.
 
+On Windows, agenv saves and restores the PowerShell profile under the Documents folder Windows reports. New profiles use `{DOCUMENTS}` for that file and older profiles keep working with their saved `{HOME}/Documents` entry. Restore still limits profile writes to the managed home. An offline transfer restored to the home uses the Windows Desktop for recorded Desktop paths.
+
 Microsoft documents the current path API, the folder identifiers and the backup settings. [SHGetKnownFolderPath](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetknownfolderpath), [KNOWNFOLDERID](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid), [OneDrive folder backup](https://support.microsoft.com/en-us/onedrive/back-up-your-folders-with-onedrive).
 
 [`test/windows-settings.test.mjs`](../test/windows-settings.test.mjs) checks these rules against a stand-in for Windows. The readings were also run on one Windows 11 Pro machine, build 26200, where every setting was already on. These points are unconfirmed:

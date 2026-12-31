@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { load } from '../src/commands/load.mjs';
@@ -171,4 +172,33 @@ test('hourly maintenance replaces a completely empty old folder', async (t) => {
   const result = await maintainKnownFolders(ctx, true);
   assert.deepEqual(result.alerts, []);
   assert.equal(realpathSync.native(f.legacy.Videos), realpathSync.native(f.folders.Videos));
+});
+
+test('a junction cannot make the old path reachable through itself', async (t) => {
+  const f = fixture(t);
+  for (const [name, folder] of Object.entries(f.legacy)) if (name !== 'Desktop') mkdirSync(folder);
+  f.folders.Desktop = f.home;
+  f.folders.Documents = path.join(f.legacy.Documents, 'descendant');
+  mkdirSync(f.folders.Documents);
+  const ctx = { ...f, platform: 'win32', knownFolders: { readFolders: async () => f.folders } };
+  const done = await maintainKnownFolders(ctx, true);
+  assert.deepEqual(done.alerts.map((a) => a.skill), ['Desktop', 'Documents']);
+  assert.equal(exists(f.legacy.Desktop), undefined);
+  assert.equal(exists(f.legacy.Documents).isSymbolicLink(), false);
+});
+
+test('Windows recognizes a compatibility junction by its hidden system attributes', { skip: process.platform !== 'win32' }, async (t) => {
+  const f = fixture(t);
+  for (const folder of Object.values(f.legacy)) mkdirSync(folder);
+  f.folders.Documents = path.join(f.home, 'OneDrive', '문서');
+  mkdirSync(f.folders.Documents, { recursive: true });
+  const compatibility = path.join(f.legacy.Documents, 'My Music');
+  symlinkSync(f.legacy.Music, compatibility, 'junction');
+  const attrib = path.join(process.env.SystemRoot, 'System32', 'attrib.exe');
+  execFileSync(attrib, ['+h', '+s', compatibility, '/l'], { windowsHide: true });
+  const ctx = { ...f, platform: 'win32', env: process.env, knownFolders: { readFolders: async () => f.folders } };
+  const result = await maintainKnownFolders(ctx, true);
+  assert.deepEqual(result.alerts, []);
+  assert.equal(realpathSync.native(f.legacy.Documents), realpathSync.native(f.folders.Documents));
+  assert.equal(exists(f.legacy.Music).isSymbolicLink(), false);
 });

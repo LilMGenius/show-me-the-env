@@ -61,7 +61,8 @@ async function inspect(ctx, folders, folder) {
   }
   if (old && !old.isDirectory()) return status(folder, legacy, 'the old path is occupied by a file');
   if (same(legacy, resolved) && old?.isDirectory()) return null;
-  if (!local(resolved) || unchanged || same(legacy, resolved) || inside(legacy, target) || inside(legacy, resolved)) {
+  if (!local(resolved) || unchanged || same(legacy, resolved) || inside(legacy, target)
+    || inside(legacy, resolved) || inside(resolved, legacy)) {
     return status(folder, legacy, 'the Windows folder is remote or overlaps the old path: ' + target);
   }
   const entries = old ? await entriesIn(ctx, folders, legacy, folder) : [];

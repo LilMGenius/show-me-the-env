@@ -6,6 +6,7 @@ import path from 'node:path';
 import { applyLoad, planLoad } from '../src/profiles/load.mjs';
 import { commitSave, prepareSave } from '../src/profiles/save.mjs';
 import { profileLivePath } from '../src/profiles/files.mjs';
+import { parse } from '../src/schema.mjs';
 import { openJournal } from '../src/journal.mjs';
 import { machine, put } from './helpers/restore.mjs';
 
@@ -48,4 +49,17 @@ test('a PowerShell profile round-trips between different Windows Documents folde
   assert.equal(readFileSync(targetProfile, 'utf8'), '# Active profile\n');
   assert.equal(readFileSync(inactiveProfile, 'utf8'), '# Unmanaged profile\n');
   assert.deepEqual(planLoad(options).plan.actions, []);
+});
+
+test('new and saved PowerShell profile mappings reach the same localized Windows folder', () => {
+  const repo = 'configs/shell/powershell-profile.ps1';
+  const ctx = { platform: 'win32', home: 'C:\\Profiles\\Example', documents: 'C:\\Profiles\\Example\\OneDrive\\문서' };
+  const expected = ctx.documents + '\\PowerShell\\Microsoft.PowerShell_profile.ps1';
+  for (const root of ['{DOCUMENTS}', '{HOME}/Documents']) {
+    const live = root + '/PowerShell/Microsoft.PowerShell_profile.ps1';
+    const [entry] = parse('profile-manifest', { files: [{ repo, live, windowsOnly: true }] }).files;
+    assert.equal(profileLivePath(entry.repo, entry.live, ctx), expected);
+  }
+  assert.throws(() => parse('profile-manifest', { files: [{ repo: 'configs/shell/other.ps1',
+    live: '{DOCUMENTS}/PowerShell/Microsoft.PowerShell_profile.ps1', windowsOnly: true }] }), /profile-manifest failed validation/);
 });

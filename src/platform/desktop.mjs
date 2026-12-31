@@ -13,9 +13,10 @@ export async function windowsPowerShell(env, script, vars = {}, options = {}) {
   return r.stdout.text.trim();
 }
 
-export async function desktopFolder({ home, platform, env }) {
+export async function desktopFolder(ctx) {
+  const { home, platform, env } = ctx;
   // A run acting for another home uses that home's Desktop, not the process owner's known folder.
-  if (platform === 'win32') return windowsKnownFolder({ home, platform, env }, 'Desktop');
+  if (platform === 'win32') return windowsKnownFolder(ctx, 'Desktop');
   if (platform === 'linux') {
     const file = path.join(env.XDG_CONFIG_HOME && isOwnHome(home) ? env.XDG_CONFIG_HOME : path.join(home, '.config'), 'user-dirs.dirs');
     const value = existsSync(file) ? readFileSync(file, 'utf8').match(/^XDG_DESKTOP_DIR="([^"]*)"/m)?.[1] : undefined;
@@ -65,7 +66,7 @@ export async function windowsKnownFolders(ctx, names = personalFolders) {
 }
 
 export async function windowsKnownFolder(ctx, name) {
-  const folders = await windowsKnownFolders(ctx, [name]);
+  const folders = await (ctx.knownFolders?.readFolders ?? windowsKnownFolders)(ctx, [name]);
   if (!folders) return path.join(ctx.home, name);
   const folder = folders[name];
   if (typeof folder !== 'string' || !path.win32.isAbsolute(folder) || /[\r\n]/.test(folder)) {

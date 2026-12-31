@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { EXIT } from '../exit-codes.mjs';
 import { TransferError } from '../machines/transfer/bundle.mjs';
 import { pack, planPack } from '../machines/transfer/pack.mjs';
@@ -19,7 +18,6 @@ export async function transfer(values, m, [verb, folder, ...extra]) {
     || (command.requiresOut && !values.out)) {
     throw new UsageError('Usage:\n' + transferUsage.join('\n'));
   }
-  const physicalDesktop = command.requiresOut && process.platform === 'win32' ? path.resolve(home, 'Desktop') : undefined;
   let result;
   try {
     if (bulk) return await transferBulk(verb, values, m, folder);
@@ -35,10 +33,12 @@ export async function transfer(values, m, [verb, folder, ...extra]) {
       lines.push('Metadata only. No file contents were read and no bundle was written.');
       return { status: 'planned', exitCode: EXIT.ok, ...plan, lines };
     }
+    const physicalDesktop = command.requiresOut && m.platform === 'win32'
+      ? await desktopFolder({ ...m, knownFolders: m.ctx?.knownFolders }).catch((err) => { throw new TransferError(err.message); })
+      : undefined;
     result = verb === 'pack' || verb === 'pack-sessions'
       ? await pack(home, folder, values.root, { sessions: verb === 'pack-sessions', env }) : await checkBundle({
         folder, out: values.out, approve: values.approve, retire: verb === 'retire', physicalDesktop, home, env,
-        resolveDesktop: physicalDesktop ? () => desktopFolder({ home, platform: process.platform, env }) : undefined,
       });
   } catch (e) {
     if (e instanceof TransferError) throw new UsageError(e.message, e.exitCode);

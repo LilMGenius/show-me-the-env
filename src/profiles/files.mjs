@@ -5,31 +5,28 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digest } from '../canonical.mjs';
-import { isOwnHome } from '../platform/own-user.mjs';
+import { windowsKnownFolder } from '../platform/desktop.mjs';
 import { expandTokens } from '../portable.mjs';
-import { run } from '../runtime.mjs';
 
-const powershellProfile = '{HOME}/Documents/PowerShell/Microsoft.PowerShell_profile.ps1';
+const powershellFile = 'PowerShell/Microsoft.PowerShell_profile.ps1';
+const powershellProfile = '{DOCUMENTS}/' + powershellFile;
+const oldPowershellProfile = '{HOME}/Documents/' + powershellFile;
 const powershellRepo = 'configs/shell/powershell-profile.ps1';
+const isPowerShellProfile = (repo, live) => repo === powershellRepo && [powershellProfile, oldPowershellProfile].includes(live);
 
-export async function profileDocuments(profile, { home, platform, env }, execute = run) {
-  if (platform !== 'win32' || !profile.files?.some((file) => file.repo === powershellRepo && file.live === powershellProfile) || !isOwnHome(home)) return;
-  const executable = path.win32.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const result = await execute({ executable, args: ['-NoProfile', '-NonInteractive', '-Command', "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Environment]::GetFolderPath('MyDocuments')"], env, timeoutMs: 15_000 });
-  const documents = result.stdout.text.trim();
-  if (result.status !== 'satisfied' || result.stdout.truncated || !path.win32.isAbsolute(documents) || /[\r\n]/.test(documents)) {
-    throw new Error('Cannot resolve the Windows Documents folder for the PowerShell profile.');
-  }
-  return documents;
+export async function profileDocuments(profile, { home, platform, env, ctx }) {
+  if (platform !== 'win32' || !profile.files?.some((file) => isPowerShellProfile(file.repo, file.live))) return;
+  return windowsKnownFolder({ home, platform, env, knownFolders: ctx?.knownFolders }, 'Documents');
 }
 
 export function profileLivePath(repo, live, { home, cliProxyApiHome, platform, documents }) {
-  if (platform === 'win32' && documents && repo === powershellRepo && live === powershellProfile) {
+  if (platform === 'win32' && isPowerShellProfile(repo, live)) {
+    documents ??= path.win32.join(home, 'Documents');
     const relative = path.win32.relative(home, documents);
     if (relative === '..' || relative.startsWith('..\\') || path.win32.isAbsolute(relative)) {
       throw new Error('The Windows Documents folder is outside the home managed by this profile.');
     }
-    return path.win32.join(documents, 'PowerShell', 'Microsoft.PowerShell_profile.ps1');
+    return path.win32.join(documents, powershellFile);
   }
   return expandTokens(live, { home, cliProxyApiHome, windows: platform === 'win32' });
 }
@@ -42,7 +39,8 @@ export function readProfileFiles(file = TABLE) {
   for (const [id, v] of Object.entries(t.adapters)) for (const e of [...v.files, ...v.dirs]) {
     if (Boolean(e.secret) !== e.repo.startsWith('secrets/')) throw new Error(id + ': ' + e.repo + ' must sit under secrets/ exactly when it is a secret');
     if (!/^(configs|secrets)\/[A-Za-z0-9._/-]+$/.test(e.repo) || e.repo.includes('..')) throw new Error(id + ': not a profile path: ' + e.repo);
-    if (!/^\{(HOME|CLI_PROXY_API_HOME)\}\//.test(e.live)) throw new Error(id + ': a live path starts at {HOME} or {CLI_PROXY_API_HOME}: ' + e.live);
+    const knownDocuments = e.live === powershellProfile && e.repo === powershellRepo && e.windowsOnly;
+    if (!knownDocuments && !/^\{(HOME|CLI_PROXY_API_HOME)\}\//.test(e.live)) throw new Error(id + ': unsupported live path: ' + e.live);
     if (e.omit !== undefined && !(Array.isArray(e.omit) && e.omit.every((p) => /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(p)))) throw new Error(id + ': omit lists dotted JSON field paths: ' + e.repo);
     if (e.appWrites !== undefined && !(e.appWrites && typeof e.appWrites === 'object' && (e.appWrites.generated === undefined || /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(e.appWrites.generated)) && (e.appWrites.unordered ?? []).every((p) => /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(p)))) throw new Error(id + ': appWrites names a generated array path and unordered array paths: ' + e.repo);
     if (e.only !== undefined && !(Array.isArray(e.only) && e.only.length && e.only.every((p) => /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(p)))) throw new Error(id + ': only lists dotted JSON field paths: ' + e.repo);
