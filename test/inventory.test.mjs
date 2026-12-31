@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { architectureOf, classifyManager, createRegistry, defineAdapter, commandAdapter, whichAll } from '../src/adapters.mjs';
 import { builtinRegistry, inspect, loadSupport, supportCell, SUPPORT_STATUSES, OPERATIONS } from '../src/inventory.mjs';
-import { orphanedInstallers } from '../src/diagnostics.mjs';
+import { orphanedInstallers, processTable } from '../src/diagnostics.mjs';
 import { tmp } from './helpers/inventory.mjs';
 
 const win = process.platform === 'win32';
@@ -170,4 +170,10 @@ test('an installer whose launcher died is reported with its process identity', (
     { pid: 1300, parentPid: 700, name: 'setup.exe' },
   ];
   assert.deepEqual(orphanedInstallers(table), [{ pid: 1200, name: 'UpdaterSetup.exe', parentPid: 1100, path: 'C:\\Windows\\Temp\\UpdaterSetup.exe' }]);
+});
+
+test('the Windows installer process scan is not applicable on Linux or macOS', async () => {
+  for (const platform of ['linux', 'darwin']) {
+    assert.equal((await processTable({ platform, env: {} })).status, 'not-applicable', platform);
+  }
 });

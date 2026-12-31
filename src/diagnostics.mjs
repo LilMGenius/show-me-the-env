@@ -18,17 +18,12 @@ export function orphanedInstallers(processes) {
 }
 
 export async function processTable({ platform = process.platform, env = process.env } = {}) {
-  if (platform === 'win32') {
-    const ps = path.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const r = await probe(env, (scratchEnv) => run({ executable: ps, args: ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine | ConvertTo-Json -Compress'], env: scratchEnv, timeoutMs: 30_000, parse: 'json' }));
-    if (r.status !== 'satisfied') return { status: 'failed', error: r.error ?? 'exit ' + r.exit, processes: [] };
-    const rows = Array.isArray(r.parsed) ? r.parsed : [r.parsed];
-    return { status: 'satisfied', processes: rows.map((p) => ({ pid: p.ProcessId, parentPid: p.ParentProcessId, name: p.Name, path: p.ExecutablePath, commandLine: p.CommandLine })) };
-  }
-  const r = await run({ executable: '/bin/ps', args: ['-A', '-o', 'pid=,ppid=,comm='], timeoutMs: 30_000 });
+  if (platform !== 'win32') return { status: 'not-applicable', processes: [] };
+  const ps = path.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const r = await probe(env, (scratchEnv) => run({ executable: ps, args: ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine | ConvertTo-Json -Compress'], env: scratchEnv, timeoutMs: 30_000, parse: 'json' }));
   if (r.status !== 'satisfied') return { status: 'failed', error: r.error ?? 'exit ' + r.exit, processes: [] };
-  const processes = r.stdout.text.split('\n').map((l) => l.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/)).filter(Boolean).map((m) => ({ pid: Number(m[1]), parentPid: Number(m[2]), name: path.basename(m[3]), path: m[3] }));
-  return { status: 'satisfied', processes };
+  const rows = Array.isArray(r.parsed) ? r.parsed : [r.parsed];
+  return { status: 'satisfied', processes: rows.map((p) => ({ pid: p.ProcessId, parentPid: p.ParentProcessId, name: p.Name, path: p.ExecutablePath, commandLine: p.CommandLine })) };
 }
 
 // What a name lookup of agenv meets on PATH: folders named agenv that hold no agenv program (a leftover that makes the engine look installed
