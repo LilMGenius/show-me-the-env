@@ -1,6 +1,50 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.146.0": {
+      "commits": [
+        {
+          "type": "refactor",
+          "scope": "startup",
+          "subject": "one company's chat watcher had a task of its own",
+          "breaking": true,
+          "bullets": [
+            "The pingAdmin section, its agenv-ping-admin-watch task and the repair script are gone; a profile's keepRunning list keeps any program running",
+            "It was the only task agenv registered to run without the person signed in, which that list does not offer"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "machine",
+          "subject": "signed skill bundles had no caller left",
+          "breaking": true,
+          "bullets": [
+            "Agenv machine skills pack and install are gone with scripts/skill-bundle.mjs",
+            "scripts/runner-skills.mjs already carries every skill source, private ones included, to a runner as a pushed commit"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "machine",
+          "subject": "machine fetch repeated what machinekit's fetch does",
+          "breaking": true,
+          "bullets": [
+            "Agenv machine fetch and its module are gone: no repository called it, and the queue that starts write sessions brings their commits home itself",
+            "Git fetch <host>:<clone> <branch> does the same by hand"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "cli",
+          "subject": "agenv still answered for a queue that left on 12-09",
+          "breaking": false,
+          "bullets": [
+            "Agenv queue and run --queue, --session, --sessions and --fetch only printed that the queue moved to the machinekit skill",
+            "19 options the parser accepted and no command read are refused as unknown"
+          ]
+        }
+      ]
+    },
     "0.145.5": {
       "commits": [
         {

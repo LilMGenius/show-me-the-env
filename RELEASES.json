@@ -2,6 +2,35 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.146.0",
+      "tag": "v0.146.0",
+      "at": "2026-12-31T16:53:56+09:00",
+      "through": "4e2f802f8188c15561d9b94f934dd1a9d838a472",
+      "entries": [
+        {
+          "type": "refactor",
+          "scope": "startup",
+          "subject": "one company's chat watcher had a task of its own",
+          "breaking": true,
+          "sha": "4e2f802f8188c15561d9b94f934dd1a9d838a472"
+        },
+        {
+          "type": "refactor",
+          "scope": "machine",
+          "subject": "signed skill bundles had no caller left",
+          "breaking": true,
+          "sha": "0b3380a3e1867460c4671ccab1c75c3eedeb9fa2"
+        },
+        {
+          "type": "refactor",
+          "scope": "machine",
+          "subject": "machine fetch repeated what machinekit's fetch does",
+          "breaking": true,
+          "sha": "03c313cce3616af436395c23b2826eda38aa5607"
+        }
+      ]
+    },
+    {
       "version": "0.145.5",
       "tag": "v0.145.5",
       "at": "2026-12-31T15:47:43+09:00",
