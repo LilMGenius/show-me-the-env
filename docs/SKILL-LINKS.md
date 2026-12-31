@@ -10,7 +10,23 @@ The checkouts every session loads while they are being written are found, not li
 
 A source outlives its checkout. On a machine that holds a runner folder of its own, a deployed worktree (`<root>/skill-src/<name>` over the bare repository `<root>/<name>.git`) stays a source when its checkout under a discover root is gone, or ships no skill any more: the repository is the deployment's own `origin`, which the runner task records when it publishes there, or the origin of a checkout of the same folder name. The runner task then fetches into the deployment itself, so a removed checkout stops no update and a skill the repository deleted leaves. Measured 2026-12-24: five deployments had no checkout left to be published from, one of them already behind its repository, and a sixth had served a skill for a week after its repository deleted it. A deployment nothing names a repository for is an alert that gives the command to record it.
 
-Discovery links only the checkouts a machine has. The profile's [`skillLinks.repositories`](LISTS.md#skill-repositories) records the repositories it links, and `agenv load` clones a recorded one this machine lacks and links its skills. Until it is here, every hourly pass raises an alert that names it, and `link-skills.mjs --status-check` prints it.
+Discovery links only the checkouts a machine has. The profile's [`skillLinks.repositories`](#skill-repositories) records the repositories it links, and `agenv load` clones a recorded one this machine lacks and links its skills. Until it is here, every hourly pass raises an alert that names it, and `link-skills.mjs --status-check` prints it.
+
+## Skill repositories
+
+`skillLinks.repositories` records, as `<owner>/<name>`, the GitHub repositories whose skills [discovery](#sources) links on the machine a save runs on. Start it with `agenv lists add skillLinks.repositories`, which takes no item, and approve the preview. Every later save fills it from this machine. Until the profile names the list, a save changes nothing. When machines that share a profile link different repositories, `agenv save --preserve-list skillLinks.repositories` keeps the names already there.
+
+Save leaves the list as it was, with `list skillLinks.repositories left as it is: <reason>`, when discovery could not decide what this machine links. That is a repository GitHub would not describe, a root that cannot be read, no root on this machine, several checkouts of one repository with none chosen, or a missing git.
+
+Load plans one change for each recorded repository with no checkout under any root on this machine, whatever that checkout's folder is called. A deployment that serves the repository counts as one. The change clones `https://github.com/<owner>/<name>.git` with `git clone` into `<root>/<name>` and links the repository's skills in the same load. The root is the first of `skillLinks.discover.roots` that is on this machine, or the first this machine can make when none is. The list line names it. `--pick "skillLinks.repositories <owner>/<name>"` and `--defer` work per repository, and a scoped load clones only a repository its scope names under `lists`.
+
+- A folder that is already at `<root>/<name>` is never overwritten or moved. The change is blocked and names the folder.
+- A repository this machine's GitHub sign-in cannot reach is a step for a person. It names the repository, `gh auth login` and `gh auth setup-git`. GitHub gives the same answer for a repository that was renamed or deleted. Git opens no prompt or sign-in window for any of this.
+- Any other failed read, such as no connection, is reported with git's own message.
+- A repository `skillLinks.exclude` names, or whose owner `discover.owners` lacks, is left out, and the list line says so.
+- A clone whose skills discovery does not link, such as an archived repository, stays and the result says why.
+
+[`test/skill-repositories.test.mjs`](../test/skill-repositories.test.mjs) checks these rules with real git against repositories in a temporary folder. No load has cloned from GitHub onto another machine yet.
 
 ## A path into a checkout
 

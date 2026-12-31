@@ -16,13 +16,14 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | What `agenv save` captures and refuses, held records, keys and secrets | [`docs/SNAPSHOT.md`](./docs/SNAPSHOT.md) |
 | Sign-ins and browsers after `agenv load --recover-login` | [`docs/SIGN-IN.md`](./docs/SIGN-IN.md) |
 | The `keepRunning` list: the tasks load registers, what save adds, the live check | [`docs/KEEP-RUNNING.md`](./docs/KEEP-RUNNING.md) |
-| Which lists save fills and which a person writes, `agenv lists`, how each package list spells its items, and the `windowsSettings` and `skillLinks.repositories` lists | [`docs/LISTS.md`](./docs/LISTS.md) |
+| Which lists save fills and which a person writes, `agenv lists` and how each package list spells its items | [`docs/LISTS.md`](./docs/LISTS.md) |
+| The `windowsSettings` list: each setting, its administrator prompt, restarts and what a machine cannot take | [`docs/WINDOWS-SETTINGS.md`](./docs/WINDOWS-SETTINGS.md) |
 | Profile tags: the push workflow that tags every commit (`templates/tag-commits.yml`), tag names, retention, the `snapshotTags` keys and `agenv tags` | [`docs/TAGS.md`](./docs/TAGS.md) |
 | What a scope names for `agenv load --scope`, what it never restores, its skill copies and receipt | [`docs/SCOPES.md`](./docs/SCOPES.md) |
 | `agenv load --tool-archive`: the digest a brought file is checked against and its exit 2 cases | [`docs/TOOL-ARCHIVE.md`](./docs/TOOL-ARCHIVE.md) |
 | Repository kit, desktop launchers, omo shims, host checks, memory pressure and Codex hook timing | [`docs/MAINTENANCE.md`](./docs/MAINTENANCE.md) |
 | Global package and CPA updates, who owns the CLIProxyAPI service, npm lifecycle payload replay | [`docs/UPDATES.md`](./docs/UPDATES.md) |
-| Skill links on this machine, which host lists a skill from where, where a failed hourly task is read | [`docs/SKILL-LINKS.md`](./docs/SKILL-LINKS.md) |
+| Skill links on this machine, the `skillLinks.repositories` list, which host lists a skill from where, where a failed hourly task is read | [`docs/SKILL-LINKS.md`](./docs/SKILL-LINKS.md) |
 | How runners get skills and what each run proves | [`docs/RUNNER-SKILLS.md`](./docs/RUNNER-SKILLS.md) |
 | Language-server configuration, recovery and live diagnostics | [`docs/LANGUAGE-SERVERS.md`](./docs/LANGUAGE-SERVERS.md) |
 | Windows hook repair: how it is built, its cases and their tests, the watcher task and what an upgrade retires | [`docs/HOOKS.md`](./docs/HOOKS.md), [`docs/HOOK-CASES.md`](./docs/HOOK-CASES.md), [`docs/hook-cases/`](./docs/hook-cases/) |

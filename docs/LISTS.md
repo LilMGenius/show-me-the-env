@@ -40,55 +40,11 @@ A preview names a list entry by its item, which for some lists leaves out what t
 
 ## Windows settings
 
-`windowsSettings` holds the names of the Windows settings below that are on. Start it with `agenv lists add windowsSettings`, which takes no item, and approve the preview. Every later save fills it from this machine. Until the profile names the list, a save reads none of these settings and changes nothing. When machines that share a profile hold different settings, `agenv save --preserve-list windowsSettings` keeps the names already there.
-
-| Name | What load turns on | When it reads as on |
-| --- | --- | --- |
-| `Microsoft-Windows-Subsystem-Linux`, `VirtualMachinePlatform`, `Microsoft-Hyper-V-All`, `Containers-DisposableClientVM` (Windows Sandbox), `Containers` | The Windows optional feature of that name and the features it needs | `Win32_OptionalFeature` gives it `InstallState` 1 |
-| `hypervisor-at-boot` | `bcdedit /set hypervisorlaunchtype auto` | The options Windows started with (`SystemStartOptions`) say `HYPERVISORLAUNCHTYPE=AUTO` and `Win32_ComputerSystem.HypervisorPresent` is true |
-| `long-paths` | `LongPathsEnabled` = 1 under `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem` | The value is 1 |
-| `winget-tar` | `installBehavior.archiveExtractionMethod` = `tar` in the current user's winget `settings.json`, with every other key and comment kept | The key is `tar` |
-
-Reading them needs no administrator rights. When one of the readings cannot be made, save leaves the whole list with `list windowsSettings left as it is: <reason>`, and load reports the list as unreadable with that reason.
-
-Load plans each missing setting as its own change, so `--pick "windowsSettings long-paths"` and `--defer "windowsSettings hypervisor-at-boot"` work as for any list. The first one that needs administrator rights starts one elevated process with every such setting this load approved ([`src/platform/windows-settings.ps1`](../src/platform/windows-settings.ps1)), so the list shows one administrator prompt at most. `winget-tar` needs none. An approval given with another account is refused. A declined prompt fails those settings for this load, and the next load offers them again. When a load is cancelled while the elevated process runs, settings already handed to it can still be turned on, and the next preview shows which are.
-
-Load never restarts Windows. Its last line names the settings that take effect after a restart. Each of them is kept under the registry key `HKLM\SOFTWARE\agenv-restart-pending`, which lives in memory only, so Windows drops it when it restarts. While a setting is named there, load plans no change for it, save keeps it, and load's list line says `waiting for a restart`. Load does not call the machine matching until that restart ([what a load says](LOAD-RESULT.md)). A program started before `long-paths` was turned on may not see it.
-
-A setting this machine cannot take is no change, so no plan holds it. The machine does not match the profile while the list names it: load reports it under `check.unsupported` and exits 5. The list line says `not possible here` with the reason:
-
-- The Windows edition does not have the feature, or Windows reports the feature as absent.
-- No hypervisor is running and virtualization is turned off in the firmware. This holds back `VirtualMachinePlatform`, `Microsoft-Hyper-V-All`, `Containers-DisposableClientVM` and `hypervisor-at-boot`.
-- The shell property `System.Volume.BitLockerProtection` of the system drive is anything but 2 (off). This holds back `hypervisor-at-boot` alone. Some machines answer 0, which has no documented meaning and counts as unreadable.
-- winget has no settings folder for this user, which holds back `winget-tar`.
-
-The WSL package belongs to the `wsl` pin under `tools`. An approved load installs a missing WSL with `wsl --install --no-distribution` and updates one older than the pin with `wsl --update`. Each runs in an elevated process of its own, so it can show a prompt beside the list's. Neither command takes a version, so the pin is the version to reach and a newer WSL meets it. agenv installs no distribution, never runs `wsl --shutdown` and never removes WSL ([`test/wsl.test.mjs`](../test/wsl.test.mjs)).
-
-On macOS and Linux the list does nothing and a save keeps it as written. Developer Mode is not part of it.
-
-[`test/windows-settings.test.mjs`](../test/windows-settings.test.mjs) checks these rules against a stand-in for Windows. The readings were also run on one Windows 11 Pro machine, build 26200, where every setting was already on. These points are unconfirmed:
-
-- No load has turned these settings on through a real administrator prompt yet.
-- Whether a shutdown with Fast Startup clears the pending restarts. Use Restart.
-- What `wsl.exe` exits with when it needs a restart, so the version WSL reports afterwards decides whether the step worked. Whether `wsl --update` stops running distributions is also unconfirmed. Save work in them first.
-- How BitLocker reacts to the boot change, which is why load makes it only when BitLocker reads as off.
-- The winget settings location, `%LOCALAPPDATA%\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\settings.json`, is the one found on that machine and was not checked against winget's documentation.
+`windowsSettings` holds the Windows features, the Hyper-V boot setting, long paths and winget's tar setting this machine has on, which save finds and load turns on. [Windows settings](WINDOWS-SETTINGS.md) owns each setting, its administrator prompt, restarts and what a machine cannot take.
 
 ## Skill repositories
 
-`skillLinks.repositories` records, as `<owner>/<name>`, the GitHub repositories whose skills [discovery](SKILL-LINKS.md#sources) links on the machine a save runs on. Start it with `agenv lists add skillLinks.repositories`, which takes no item, and approve the preview. Every later save fills it from this machine. Until the profile names the list, a save changes nothing. When machines that share a profile link different repositories, `agenv save --preserve-list skillLinks.repositories` keeps the names already there.
-
-Save leaves the list as it was, with `list skillLinks.repositories left as it is: <reason>`, when discovery could not decide what this machine links. That is a repository GitHub would not describe, a root that cannot be read, no root on this machine, several checkouts of one repository with none chosen, or a missing git.
-
-Load plans one change for each recorded repository with no checkout under any root on this machine, whatever that checkout's folder is called. A deployment that serves the repository counts as one. The change clones `https://github.com/<owner>/<name>.git` with `git clone` into `<root>/<name>` and links the repository's skills in the same load. The root is the first of `skillLinks.discover.roots` that is on this machine, or the first this machine can make when none is. The list line names it. `--pick "skillLinks.repositories <owner>/<name>"` and `--defer` work per repository, and a scoped load clones only a repository its scope names under `lists`.
-
-- A folder that is already at `<root>/<name>` is never overwritten or moved. The change is blocked and names the folder.
-- A repository this machine's GitHub sign-in cannot reach is a step for a person. It names the repository, `gh auth login` and `gh auth setup-git`. GitHub gives the same answer for a repository that was renamed or deleted. Git opens no prompt or sign-in window for any of this.
-- Any other failed read, such as no connection, is reported with git's own message.
-- A repository `skillLinks.exclude` names, or whose owner `discover.owners` lacks, is left out, and the list line says so.
-- A clone whose skills discovery does not link, such as an archived repository, stays and the result says why.
-
-[`test/skill-repositories.test.mjs`](../test/skill-repositories.test.mjs) checks these rules with real git against repositories in a temporary folder. No load has cloned from GitHub onto another machine yet.
+`skillLinks.repositories` holds, as `<owner>/<name>`, the GitHub repositories this machine links skills from. [Skill links](SKILL-LINKS.md#skill-repositories) owns when save fills it and how load clones one.
 
 ## Chrome extensions
 
