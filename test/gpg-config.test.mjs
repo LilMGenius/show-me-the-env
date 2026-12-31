@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { whichAll } from '../src/adapters.mjs';
 import { load } from '../src/commands/load.mjs';
 import { save } from '../src/commands/save.mjs';
 import { openJournal } from '../src/journal.mjs';
@@ -11,6 +12,7 @@ import { applyLoad, planLoad } from '../src/profiles/load.mjs';
 import { profileEntries } from '../src/profiles/files.mjs';
 import { run } from '../src/runtime.mjs';
 import { commitSave, prepareSave } from '../src/profiles/save.mjs';
+import { gpgProgram } from '../src/signing.mjs';
 
 const agent = { repo: 'configs/gnupg/gpg-agent.conf', live: '{HOME}/.gnupg/gpg-agent.conf', optional: true };
 const config = 'default-cache-ttl 600\nmax-cache-ttl 1800\n';
@@ -122,6 +124,19 @@ test('load reports missing signing settings in both the plan and the human resul
     assert.ok(!result.lines.some((l) => l.includes('already matches')));
   }
   assert.equal((await commands(world(t, { files: [] })).load()).warnings, undefined);
+});
+
+// Git's installer puts only its cmd folder on PATH, so the gpg git signs with there is one no lookup finds.
+test('gpg is the one Git ships when a Windows machine names none and has none on PATH', { skip: process.platform !== 'win32' }, async (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv-gpg-shipped-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const [git] = await whichAll('git');
+  const env = { SystemRoot: process.env.SystemRoot, PATHEXT: '.EXE', PATH: path.dirname(git), GIT_CONFIG_GLOBAL: path.join(root, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' };
+  const shipped = path.join(path.dirname(git), '..', 'usr', 'bin', 'gpg.exe');
+  if (!existsSync(shipped) || (await whichAll('gpg', { env, platform: 'win32' })).length) return t.skip('this Git ships no gpg, or keeps it on PATH');
+  assert.equal(path.resolve((await gpgProgram({ env, platform: 'win32' })) ?? ''), shipped);
+  writeFileSync(path.join(root, 'gitconfig'), '[gpg]\n\tprogram = ' + JSON.stringify(process.execPath) + '\n');
+  assert.equal(path.resolve(await gpgProgram({ env, platform: 'win32' })), process.execPath, 'a program git names comes first');
 });
 
 test('automatic enrollment still refuses a hard link to the key store', async (t) => {
