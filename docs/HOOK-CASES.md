@@ -6,7 +6,9 @@ Where each case of Windows plugin-hook repair lives in this repository: its runt
 - G2 (closed): agenv initially ran an older npm release for detection and repair. It now starts the same bundled CLI as the plugin hooks.
 - G3 (closed 2026-12-09): the engine no longer sits in a plugin folder of its own. It is `src/hooks`, the dispatcher is `hook-dispatch`, the command is `agenv hooks`, and `agenv load` removes the earlier plugin's cache from a machine that still has it.
 
-| Case | What breaks | Runtime here | Proof in this repository's CI | agenv route | Gap | Pull request |
+The proof column names tests in this repository. "Run on Windows by the hooks workflow" describes that workflow while it is enabled, and [the workflow table](../AGENTS.md#workflows) gives its state and the local command that runs the same tests.
+
+| Case | What breaks | Runtime here | Proof in this repository | agenv route | Gap | Pull request |
 | --- | --- | --- | --- | --- | --- | --- |
 | CASE-01 | UTF-8 BOM in hook files | `src/hooks/env.mjs`, `src/hooks/patch.mjs`, `src/hooks/verify.mjs` | 1 test in `test/hooks/run.mjs`, run on Windows by the hooks workflow | carried by the CLI agenv ships (`agenv hooks`) | none | #3 |
 | CASE-02 | CRLF line endings in hooks.json | `src/hooks/env.mjs` | 1 test in `test/hooks/run.mjs`, run on Windows by the hooks workflow | carried by the CLI agenv ships (`agenv hooks`) | none | #4 |

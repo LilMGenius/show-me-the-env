@@ -1,7 +1,9 @@
 name: capability
 
-# Runs on every pull request, including ones from forks, with read-only access and no secrets:
-# it checks catalog and adapter metadata as data and never runs a profile's or adapter's code.
+# Made for every pull request, including ones from forks, so it gets read-only access and no secrets.
+# It runs code from the pull request: the check is the pull request's own script, and it imports every
+# adapters/<id>/adapter.mjs to read its declarations. Never give this job a secret, a write permission or a
+# self-hosted runner that holds either. A profile is read as data, and no adapter operation is called.
 on:
   pull_request:
   workflow_dispatch:

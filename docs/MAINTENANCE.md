@@ -10,7 +10,7 @@ The repository kit (the CLAUDE link, ignore and line-ending rules, the commit ho
 
 From the checkout root, stage new Markdown files and run `node scripts/markdown-budget.mjs .` to check every tracked Markdown file. Keep reference pages and skills under 20,000 UTF-8 bytes and 500 lines. Instructions must stay under 200 lines; root instructions can use up to 20,000 bytes. When a file overflows, move a self-contained section to its owner and leave a link. This repository starts with no legacy allowances or exceptions.
 
-The [Markdown budget workflow](../.github/workflows/markdown-budget.yml) uses the same repokit checker on pushes and pull requests. It supplies the previous push tip or the PR base SHA; if a replaced base is no longer available, the checker reports the fallback to HEAD and its parent. To replay the workflow locally, pass the same SHA after the checkout path (`node scripts/markdown-budget.mjs . <base-commit-sha>`).
+The [Markdown budget workflow](../.github/workflows/markdown-budget.yml) uses the same repokit checker on pushes and pull requests while it is enabled, and [the workflow table](../AGENTS.md#workflows) says whether it is. It supplies the previous push tip or the PR base SHA; if a replaced base is no longer available, the checker reports the fallback to HEAD and its parent. To replay the workflow locally, pass the same SHA after the checkout path (`node scripts/markdown-budget.mjs . <base-commit-sha>`).
 
 ## Desktop launchers
 

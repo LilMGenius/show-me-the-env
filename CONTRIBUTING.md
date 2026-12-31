@@ -54,7 +54,7 @@ The happy variant has to pass, and the failure variant has to fail on the defect
 
 ## Checks to run
 
-As of 2026-12-31 the workflows that check pull requests are switched off, so nothing starts when you open one. Run these from the checkout and paste the results into the pull request.
+The workflows that check pull requests are switched off, so nothing starts when you open one ([their state and the command for each](./AGENTS.md#workflows)). Run these from the checkout and paste the results into the pull request.
 
 | Command | When | Measured time |
 | --- | --- | --- |
