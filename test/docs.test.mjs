@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { markdownBudget } from '../scripts/markdown-budget.mjs';
+import { strayLinks } from './cases/release-docs.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const HERE = /^https:\/\/github\.com\/LilMGenius\/show-me-the-env\/blob\/main\//;
@@ -57,6 +58,11 @@ test('every tracked document fits its size budget', () => {
 test('every link between documents opens the file and section it names', () => {
   const files = execFileSync('git', ['-C', ROOT, 'ls-files', '--', '*.md'], { encoding: 'utf8', windowsHide: true }).split('\n').filter(Boolean);
   assert.deepEqual(brokenLinks(files, (f) => readFileSync(path.join(ROOT, f), 'utf8'), (f) => existsSync(path.join(ROOT, f))), []);
+});
+
+test('public documents cite a public page and refuse what a stranger could not open', () => {
+  const text = ['https://example.com/licence#terms', 'install.md#install-routes', 'https://github.com/LilMGenius', 'https://github.com/someone/other-repo', 'https://raw.githubusercontent.com/someone/other/main/x.md', 'http://example.com/x', 'file:///srv/notes.md', '//host/share/x.md', '../../elsewhere/x.md', 'gone.md'].map((l) => '[x](' + l + ')').join('\n');
+  assert.deepEqual(strayLinks([{ rel: 'references/sample.md', text }], 'https://github.com/LilMGenius').map((b) => b.link), ['https://github.com/someone/other-repo', 'https://raw.githubusercontent.com/someone/other/main/x.md', 'http://example.com/x', 'file:///srv/notes.md', '//host/share/x.md', '../../elsewhere/x.md', 'gone.md']);
 });
 
 test('the link check names a missing file and a section that moved, and reads past code', () => {

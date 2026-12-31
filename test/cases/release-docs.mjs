@@ -1,8 +1,9 @@
 // Plan task 42: the product's public text claims only what was run and measured. happy reads
 // README.md and references/*.md and requires that every speed or timing claim sits beside the
 // measurement it came from (a packaging/*-decision.json), that no endorsement is claimed, that every
-// privacy claim names the case or test proving it, that every link stays inside this repository
-// (so a clean runner needs no private checkout, Arcadea f83c2bc), that the platform rows say Windows
+// privacy claim names the case or test proving it, that every link opens for a stranger: a file in this
+// repository or a public https page, never another GitHub repository, which may be private (so a clean
+// runner needs no private checkout, Arcadea f83c2bc), that the platform rows say Windows
 // and Linux verified and macOS unverified with its reason, that the milestones are gates without
 // forecast numbers or star counts, that the five adoption counts stay apart, and that
 // references/support.md is what scripts/support-doc.mjs renders. It then follows the README
@@ -91,22 +92,30 @@ function checkClaims(ctx, docs) {
   ctx.check("privacy-claims-backed", f.privacy.length === 0, f.privacy)
 }
 
-function checkStructure(ctx, docs) {
-  const readme = docs.find((d) => d.rel === "README.md").text
+// The links a stranger could not open, each with why.
+export function strayLinks(docs, authorUrl) {
   const bad = []
-  const author = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).author
-  const authorUrl = typeof author === "string" ? author.match(/\((https?:\/\/[^)]+)\)$/)?.[1] : author?.url
   for (const d of docs) for (const m of d.text.matchAll(/\]\(([^)\s]+)\)/g)) {
     const target = m[1].split("#")[0]
-    // The author's public profile is the one external link these documents cite.
     if (!target || target === authorUrl) continue
-    if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(target)) bad.push({ file: d.rel, link: m[1], why: "outside the repository" })
-    else {
+    if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(target)) {
+      const url = URL.canParse(target) ? new URL(target) : null
+      if (url?.protocol !== "https:") bad.push({ file: d.rel, link: m[1], why: "not a public https page" })
+      else if (/(^|\.)(github\.com|githubusercontent\.com)$/i.test(url.hostname)) bad.push({ file: d.rel, link: m[1], why: "a GitHub address, where a repository may be private; link this repository's own files by path" })
+    } else {
       const abs = path.resolve(ROOT, path.dirname(d.rel), target)
       if (!abs.startsWith(ROOT + path.sep) || !existsSync(abs)) bad.push({ file: d.rel, link: m[1], why: "missing or outside the repository" })
     }
   }
-  ctx.check("links-stay-inside-repository", bad.length === 0, bad)
+  return bad
+}
+
+function checkStructure(ctx, docs) {
+  const readme = docs.find((d) => d.rel === "README.md").text
+  const author = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).author
+  const authorUrl = typeof author === "string" ? author.match(/\((https?:\/\/[^)]+)\)$/)?.[1] : author?.url
+  const bad = strayLinks(docs, authorUrl)
+  ctx.check("links-open-for-a-stranger", bad.length === 0, bad)
   const { MACOS_REASON } = SUPPORT
   const row = (p) => readme.split(/\r?\n/).find((l) => l.startsWith("| " + p)) ?? ""
   ctx.check("platform-rows-honest", /\| verified/.test(row("Windows")) && /\| verified/.test(row("Linux")) && /\| unverified/.test(row("macOS")) && row("macOS").includes("Apple hardware") && readFileSync(path.join(ROOT, "references", "support.md"), "utf8").includes(MACOS_REASON), { windows: row("Windows"), linux: row("Linux"), macos: row("macOS") })
@@ -140,7 +149,7 @@ async function followQuickstart(ctx, steps, { run, ui, home, otherMachine }) {
     const args = raw.map((a) => a.replace(/^~(?=\/|$)/, home))
     const id = "quickstart-" + (i + 1) + "-" + args.slice(0, 1).join("") + (args.includes("--approve") ? "-approve" : "")
     // An approved adoption installs its creator's tools through this computer's own package managers, which a temp home does not contain.
-    if (args[0] === "follow" || (args[0] === "adopt" && args.includes("--approve"))) { ctx.notRun(id, "it would install the published environment on this computer; journey-follow-conflict adopts and follows a synthetic one"); continue }
+    if (args[0] === "follow" || (args[0] === "adopt" && args.includes("--approve"))) { ctx.notRun(id, "it would install the published environment on this computer; journey-adopt-published adopts and follows it with stand-in installers"); continue }
     if (args[0] === "ui") { const u = await ui(args); u === null ? null : ctx.check(id, Boolean(u?.url), u); continue }
     if (args.includes("<digest>")) {
       const digest = previous?.json?.plan?.digest ?? previous?.json?.preview?.digest
