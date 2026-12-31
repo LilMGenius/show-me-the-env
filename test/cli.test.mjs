@@ -209,14 +209,21 @@ test('catalog lists the founder profile, and adopt and follow change nothing wit
   const { home, cli } = world(t);
   const listed = await cli('catalog', '--json');
   assert.equal(listed.exit, 0);
-  assert.equal(listed.json.entries[0].id, 'lilmgenius-agent-setup');
-  const proposed = await cli('adopt', '--profile', 'lilmgenius-agent-setup', '--json');
-  assert.equal(proposed.exit, 3);
-  assert.match(proposed.json.plan.digest, /^[0-9a-f]{64}$/);
-  const refused = await cli('adopt', '--profile', 'lilmgenius-agent-setup', '--approve', '0'.repeat(64), '--json');
-  assert.equal(refused.exit, 3);
+  const [entry] = listed.json.entries;
+  assert.equal(entry.id, 'lilmgenius-agent-setup');
+  const proposed = await cli('adopt', '--profile', entry.id, '--json');
+  const refused = await cli('adopt', '--profile', entry.id, '--approve', '0'.repeat(64), '--json');
+  if (entry.runsHere) {
+    assert.match(proposed.json.plan.digest, /^[0-9a-f]{64}$/);
+    assert.deepEqual([proposed.exit, refused.exit], [3, 3]);
+    assert.equal((await cli('follow', '--profile', entry.id)).exit, 2, 'following needs an adoption first');
+  } else {
+    const followed = await cli('follow', '--profile', entry.id, '--json');
+    assert.deepEqual([proposed.exit, refused.exit, followed.exit], [5, 5, 5]);
+    assert.equal(proposed.json.plan, undefined);
+    for (const result of [proposed, refused, followed]) assert.equal(result.json.error, 'unsupported-platform');
+  }
   assert.equal(existsSync(path.join(home, 'state')), false, 'neither proposing nor a refused approval creates state');
-  assert.equal((await cli('follow', '--profile', 'lilmgenius-agent-setup')).exit, 2, 'following needs an adoption first');
   assert.equal((await cli('adopt', '--profile', 'no-such-profile')).exit, 2);
 });
 
