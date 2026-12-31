@@ -26,7 +26,7 @@ test('transfer commands are discoverable in help and usage errors', (t) => {
 function fixture(t) {
   const temp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'offline-transfer-'));
   // A Windows scanner can briefly hold a file after a transfer subprocess has exited.
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 }));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const home = path.join(temp, 'home');
   const source = path.join(home, 'Photos');
   const target = path.join(temp, 'target');
