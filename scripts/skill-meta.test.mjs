@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COMMANDS, OWN_WORDS } from '../bin/agenv.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SKILLS = path.join(ROOT, 'skills');
@@ -60,6 +61,48 @@ test('every skill has a matching frontmatter name and readable openai.yaml', () 
     const file = path.join(SKILLS, name, 'agents', 'openai.yaml');
     assert.deepEqual(openaiYamlProblems(existsSync(file) ? readFileSync(file, 'utf8') : null, name), [], name);
   }
+});
+
+// The commands and skills a skill sends an agent to, read from its code: a fenced line or an inline span that starts
+// with agenv names a command, and a span agenv:<name> names a skill. Prose around them may change freely.
+export function routes(markdown) {
+  const fenced = [...markdown.matchAll(/^```[^\n]*\n([\s\S]*?)^```/gm)].flatMap((m) => m[1].split('\n'));
+  const spans = [...markdown.replace(/^```[^\n]*\n[\s\S]*?^```/gm, '').matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
+  const code = [...fenced, ...spans].map((s) => s.trim());
+  return {
+    commands: new Set(code.map((s) => s.match(/^agenv ([a-z][a-z-]*)(?: |$)/)?.[1]).filter(Boolean)),
+    skills: new Set(code.map((s) => s.match(/^agenv:([a-z0-9-]+)$/)?.[1]).filter(Boolean)),
+  };
+}
+
+// What keeps a command from being found, starting where a person starts: the entry skill, then the skills it names.
+export function routingProblems(bodies, entry, commands) {
+  const of = Object.fromEntries(Object.entries(bodies).map(([name, body]) => [name, routes(body)]));
+  const reached = [entry, ...of[entry].skills].filter((name) => of[name]);
+  const found = new Set(reached.flatMap((name) => [...of[name].commands]));
+  return [
+    ...Object.keys(bodies).filter((name) => !reached.includes(name)).map((name) => entry + ' does not route to the skill ' + name),
+    ...commands.filter((c) => !found.has(c)).map((c) => 'no skill reaches agenv ' + c),
+    ...Object.entries(of).flatMap(([name, r]) => [
+      ...[...r.commands].filter((c) => !commands.includes(c)).map((c) => name + ' names agenv ' + c + ', which the CLI does not have'),
+      ...[...r.skills].filter((s) => !bodies[s]).map((s) => name + ' names the skill agenv:' + s + ', which does not exist'),
+    ]),
+  ];
+}
+
+test('every command of the CLI is reached from the entry skill, and every command a skill names exists', () => {
+  const bodies = Object.fromEntries(skills.map((name) => [name, read('skills/' + name + '/SKILL.md')]));
+  assert.deepEqual(routingProblems(bodies, 'agenv', [...COMMANDS.keys(), ...OWN_WORDS.keys()]), []);
+});
+
+test('the routing check names an orphan command, an orphan skill and a command that is gone', () => {
+  const bodies = { agenv: 'Use `agenv:save` or `agenv doctor --gaps`.', save: '```sh\nagenv save --data-root x\nagenv sync\n```\nThe agenv lists command.', load: '`agenv load`' };
+  assert.deepEqual(routingProblems(bodies, 'agenv', ['save', 'load', 'doctor', 'lists']), [
+    'agenv does not route to the skill load',
+    'no skill reaches agenv load',
+    'no skill reaches agenv lists',
+    'save names agenv sync, which the CLI does not have',
+  ]);
 });
 
 test('the check fails a missing file, a short blurb, a prompt naming another skill and an unquoted value', () => {

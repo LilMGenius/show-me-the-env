@@ -1,6 +1,6 @@
 ---
 name: load
-description: "Bring this machine to the person's own saved agenv profile (new machine, reinstall, catching up after the profile changed elsewhere), including a preview-only look at what loading would change and getting a missing agenv engine in place first. Also use when someone asks to undo or roll back an earlier agenv load. Not for saving this machine into a profile (save), starting one (init), catalog profiles (catalog, adopt, follow) or a health check with no intent to change anything (doctor)."
+description: "Bring this machine to the person's own saved agenv profile (new machine, reinstall, catching up after the profile changed elsewhere), including a preview-only look at what loading would change and getting a missing agenv engine in place first. Also use when someone asks to undo or roll back an earlier agenv load. Not for saving this machine into a profile (save), starting one (init), a published environment (adopt) or a health check with no intent to change anything (doctor)."
 metadata:
   short-description: Load an agenv profile onto this machine after review
 ---
@@ -65,7 +65,7 @@ If they only wanted a preview, or they decline, stop there and tell them nothing
 
 ## 4. Apply
 
-- Apply only after they accept that plan. Run `agenv load --data-root <dir> --approve <digest> --json` with the same `--data-root`, and the same `--scope`, `--pick`, `--defer`, `--include-secrets`, `--state-root` and `--tool-archive` if the preview used them. The line the engine prints ("to apply this plan run: agenv load --data-root ... --approve <digest>") and the `next` array in `--json` repeat the preview's `--data-root`, `--state-root`, `--scope`, `--include-secrets`, `--jobs` and every `--tool-archive`.
+- Apply only after they accept that plan. Run the preview's `next` array as it stands and add `--json`. It repeats every flag that shaped the plan, and the text preview prints the same command after "to apply this plan run:". Never retype the flags, since one left out names another plan.
 - Approval covers exactly the plan shown. When the person wants only some changes, or wants large installs later, preview again with `--pick <item>` or `--defer <item>` (both repeat), naming items as the preview prints them or by group, such as a tool, `packageLists.wingetPackages` or `configs/claude`. Show the changes brought in as needed by another and the ones not applied yet, and get a yes to that plan. Never choose or drop an item without saying so. The next `agenv load` offers the rest.
 - If the apply answers exit 3 with "approval does not name this plan; to apply the current plan run: ... --approve <new digest>", the machine or the profile changed and nothing was written. Preview again, show the new plan, and get a new yes. Never pass the new digest on your own.
 - Apply right after approval. A settings file whose owning tool is installed or updated in the same load is written without the changed-since-plan check, so local edits made after the preview would be replaced. If the person mentions editing files since the preview, preview again first.

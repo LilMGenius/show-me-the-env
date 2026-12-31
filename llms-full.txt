@@ -134,6 +134,7 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 | Skill | What it does |
 | --- | --- |
 | [`agenv:agenv`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/agenv/SKILL.md) | Start here if you are unsure which step comes next. |
+| [`agenv:adopt`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/adopt/SKILL.md) | Choose, adopt and follow a published environment. |
 | [`agenv:init`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/init/SKILL.md) | Start a profile or find gaps in this machine's setup. |
 | [`agenv:save`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/save/SKILL.md) | Preview and save this machine's environment. |
 | [`agenv:load`](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/load/SKILL.md) | Preview and restore an existing profile. |
@@ -774,26 +775,105 @@ Source: [agenv:agenv](https://raw.githubusercontent.com/LilMGenius/show-me-the-e
 
 ---
 name: agenv
-description: "Start here when you are new to agenv or are unsure which step comes next. agenv saves a coding-agent environment in a versioned profile and restores it on another machine. Routes to init, save, load, update, attach, patch, and contribute when the task is known."
+description: "Start here when you are new to agenv or are unsure which step comes next. agenv sets a computer up with an AI work environment somebody published, and saves and restores a person's own in a versioned profile. Names the agenv skill or command for each job, checking what is wrong on this computer included."
 ---
 
 # Agenv
 
-Agenv records a machine's agent tools and settings in a versioned profile directory you own. That directory is the input for setting up another working machine; the application checkout is not a profile.
+Agenv sets up a working machine from one of two sources. A published environment comes from the catalog inside `agenv`. A person's own environment comes from a profile, a versioned directory they own that holds their agent tools and settings. The application checkout is not a profile.
 
-For a first backup, start with `agenv:init`, then use `agenv:save` on the source machine. If you already have a profile and want to set up a working machine, start at `agenv:load`; there is no need to initialize a second profile.
+Someone with no setup to copy starts at `agenv:adopt`. For a first backup, start with `agenv:init`, then use `agenv:save` on the source machine. If a profile exists already, start at `agenv:load`, and do not initialize a second one.
+
+The rows run from getting an environment to looking after it. Take the first one that matches.
 
 | When | Skill | Result |
 | --- | --- | --- |
+| Someone wants an environment another person published, or a newer revision of it | `agenv:adopt` | A comparison, a plan and, after approval, the adopted environment |
 | No profile yet, or unsure what the source machine is missing | `agenv:init` | A gap report or a new profile manifest |
 | The source machine has an environment worth keeping | `agenv:save` | A preview and, when authorized, a saved profile |
 | Another working machine should match an existing profile | `agenv:load` | A restore preview and, after approval, the restored environment |
+| Files or agent session history should survive a machine move or a reinstall | `agenv:backup` | A verified offline bundle |
+| Such a bundle is here and its contents should go back | `agenv:restore` | The files and sessions in this account's own folders |
 | Installed tools or plugins are due for an upgrade | `agenv:update` | An audit or an update of the selected maintenance scope |
-| A spare machine should take jobs rather than inherit your environment | `agenv:attach` | A runner, not a copy of the working profile |
-| Plugin hooks fail on Windows | `agenv:patch` | Diagnosed and repaired Windows plugin hooks |
+| A spare machine should take jobs, or a job should run on one (`agenv machine`, `agenv run`) | `agenv:attach` | A runner that holds no sign-in, and a receipt for each job |
+| Plugin hooks fail on Windows (`agenv hooks`) | `agenv:patch` | Diagnosed and repaired Windows plugin hooks |
 | A product gap remains after local triage, or an adapter change is ready to propose | `agenv:contribute` | A local issue or pull request draft that stays local until approved |
 
-Choose the row that matches the person's goal and hand off to that skill, not the whole table. Each skill owns its procedure and approvals. If the selected skill is not installed, name it and point to [the install reference](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md) rather than improvising its procedure. For an unfamiliar request, state which machine and profile the chosen step acts on before proceeding.
+Hand off to the skill in that row. Each skill owns its procedure and approvals. If the selected skill is not installed, name it and point to [the install reference](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md) rather than improvising its procedure. For an unfamiliar request, state which machine and profile the chosen step acts on before proceeding.
+
+These jobs need one command and no skill of their own. The guide linked in a row owns what the command writes and how it is approved.
+
+| When | Command |
+| --- | --- |
+| Something on this computer does not work, or it is unclear what is installed | `agenv doctor`, which changes nothing. Add `--gaps` for tools outside the profile and `--readiness` for sign-ins. Settle what it finds here before `agenv:contribute`. |
+| The person wants to see and approve changes on a screen | `agenv ui` in the browser, or `agenv desktop` in its own window where that is installed. Both show the same page. |
+| A package, PATH folder or skill source should join or leave the profile | `agenv lists add <key> <item>` or `agenv lists remove <key> <item>` ([profile lists](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/LISTS.md)) |
+| Notes, ledgers and evidence Git ignores should travel with the profile | `agenv ignored` ([ignored files](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/IGNORED.md)) |
+| An earlier state of the person's profile is needed by date | `agenv tags list` ([profile tags](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/TAGS.md)) |
+| A queue of agent sessions should run | `agenv queue` only says where it went, the machinekit skill. |
+
+---
+
+Source: [agenv:adopt](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/adopt/SKILL.md)
+
+---
+name: adopt
+description: "Set this computer up with an AI work environment somebody else published in agenv's catalog, and keep it current. Use when someone wants to pick or compare published environments, copy a creator's agent setup, see what one would install and which permissions it asks for, take or decline a newer revision, keep one setting their own, or stop following. Not for the person's own saved profile (load) or for starting one (init)."
+metadata:
+  short-description: Adopt and follow a published environment
+---
+
+# Adopt
+
+A published environment is a list of tools, versions and settings its creator put in the catalog that ships inside `agenv`. The person chooses one, sees what it would do to this computer, and approves that exact plan.
+
+## 1. Engine
+
+Follow [Find the engine](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md#find-the-engine) and use the command prefix whose help check exited 0 for every command below. Stop if none succeeds. The catalog comes with the engine, so an older `agenv` offers older revisions.
+
+## 2. Choose
+
+Run `agenv catalog --json`, which changes nothing. For each entry in `entries`, tell the person these facts.
+
+- Who made it and for what work (`creator`, `label`, `intendedWorkflow`), and its license.
+- Whether it was made for this platform (`runsHere`). When that is false, say so and do not go on to a preview unless the person still asks for one.
+- Each tool with its version and its `support` on this platform. Only `verified` was proven on a clean machine. Name every tool that is `experimental`, `unverified` or `unsupported`.
+- What it asks for (`permissions`). `elevate` means a step can need administrator rights.
+
+The choice is the person's. Give the differences that matter for the work they described, and never pick by popularity.
+
+## 3. Preview
+
+Run `agenv adopt --profile <id> --json`. It changes nothing and exits 3 because it waits for approval. Show every line of `plan.actions`, the `permissions`, the resources in `preserved` that stay the person's own, and `plan.digest`. A line marked `blocked` will not run, so give its reason. Say that no rollback command exists and which existing settings the plan configures, so the person can back them up.
+
+Never install a tool by hand to clear a blocked line. When `agenv` names a missing package manager, getting it is the person's step.
+
+## 4. Apply
+
+Run `agenv adopt --profile <id> --approve <digest> --json` only after the person has seen that plan and said yes to it. If it exits 3 again, the plan changed and nothing was written. Show the new plan and ask again, and never pass a digest they have not seen.
+
+Report each entry in `results`. Exit 0 with an `adoption` record means the environment is adopted. Any other exit means part of the plan did not land. The parts marked `changed` stay in place, and with no earlier adoption `adoption` is null, so `agenv follow` answers that the environment is not adopted here.
+
+`lilmgenius-agent-setup` ends that way today. Its `hook-repair` line is always blocked, because hook repair ships inside `agenv`, so an approved run exits 5 after applying the other lines it can. Tell the person before they approve.
+
+## 5. Keep current
+
+A new revision arrives with a new release of `agenv`, so check that the engine is current first. Then run `agenv follow --profile <id>`.
+
+| What it answers | What to do |
+| --- | --- |
+| Exit 0, on the current revision | Nothing to do. |
+| Exit 3, a newer revision with what it adds, drops and asks for | Show the difference and the plan. After a yes, run `agenv follow --profile <id> --approve <digest>`. |
+| Exit 4 or a line blocked as a conflict | The person changed that setting after adopting it. Offer `agenv follow --profile <id> --keep <resource>` with the resource the line names, or setting it back themselves. |
+| Exit 2, not adopted here | Go back to the preview. |
+
+`--stop` ends following and leaves everything installed. `--policy compatible-auto` makes a later `agenv follow` apply an update by itself when it asks for no new tool or permission. Set it only when the person asks for that, and tell them what it does. The default is `review`.
+
+Catalog revisions carry no tags. When someone asks for the dated versions of a profile they keep in Git, that is `agenv tags list --data-root <dir>` ([profile tags](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/TAGS.md)).
+
+## Report
+
+Name the environment and its revision, what changed, what did not and why, which permissions were used, and whether it is being followed. If a tool still fails after `agenv doctor` finds nothing wrong on this computer, `agenv:contribute` drafts a report with `--profile <id>`.
 
 ---
 
@@ -811,7 +891,7 @@ metadata:
 1. Follow [Find the engine](https://github.com/LilMGenius/show-me-the-env/blob/main/references/install.md#find-the-engine). Use the command prefix whose help check exited 0 for every command below. Stop if none succeeds.
 2. Without a profile, run `agenv init --json`. It changes nothing and lists the prerequisites this machine lacks. Add `--role terminal,session` to get a suggestion per role for this platform. A role agenv cannot install here is explained, and nothing is substituted for it.
 3. To start a profile, run `agenv init --data-root <dir> --select <tool ids>`. It writes one manifest naming the selected tools at the versions this machine runs, and only when `<dir>` holds no manifest yet.
-4. To start from a creator's recipe instead, run `agenv catalog` and then `agenv adopt --profile <id>`. Adopting changes nothing until the person approves the printed digest.
+4. To start from an environment somebody published instead of a profile of their own, hand off to `agenv:adopt`.
 
 Report what agenv printed. Never install a tool by hand in place of a planned action.
 
@@ -870,7 +950,7 @@ Source: [agenv:load](https://raw.githubusercontent.com/LilMGenius/show-me-the-en
 
 ---
 name: load
-description: "Bring this machine to the person's own saved agenv profile (new machine, reinstall, catching up after the profile changed elsewhere), including a preview-only look at what loading would change and getting a missing agenv engine in place first. Also use when someone asks to undo or roll back an earlier agenv load. Not for saving this machine into a profile (save), starting one (init), catalog profiles (catalog, adopt, follow) or a health check with no intent to change anything (doctor)."
+description: "Bring this machine to the person's own saved agenv profile (new machine, reinstall, catching up after the profile changed elsewhere), including a preview-only look at what loading would change and getting a missing agenv engine in place first. Also use when someone asks to undo or roll back an earlier agenv load. Not for saving this machine into a profile (save), starting one (init), a published environment (adopt) or a health check with no intent to change anything (doctor)."
 metadata:
   short-description: Load an agenv profile onto this machine after review
 ---
@@ -935,7 +1015,7 @@ If they only wanted a preview, or they decline, stop there and tell them nothing
 
 ## 4. Apply
 
-- Apply only after they accept that plan. Run `agenv load --data-root <dir> --approve <digest> --json` with the same `--data-root`, and the same `--scope`, `--pick`, `--defer`, `--include-secrets`, `--state-root` and `--tool-archive` if the preview used them. The line the engine prints ("to apply this plan run: agenv load --data-root ... --approve <digest>") and the `next` array in `--json` repeat the preview's `--data-root`, `--state-root`, `--scope`, `--include-secrets`, `--jobs` and every `--tool-archive`.
+- Apply only after they accept that plan. Run the preview's `next` array as it stands and add `--json`. It repeats every flag that shaped the plan, and the text preview prints the same command after "to apply this plan run:". Never retype the flags, since one left out names another plan.
 - Approval covers exactly the plan shown. When the person wants only some changes, or wants large installs later, preview again with `--pick <item>` or `--defer <item>` (both repeat), naming items as the preview prints them or by group, such as a tool, `packageLists.wingetPackages` or `configs/claude`. Show the changes brought in as needed by another and the ones not applied yet, and get a yes to that plan. Never choose or drop an item without saying so. The next `agenv load` offers the rest.
 - If the apply answers exit 3 with "approval does not name this plan; to apply the current plan run: ... --approve <new digest>", the machine or the profile changed and nothing was written. Preview again, show the new plan, and get a new yes. Never pass the new digest on your own.
 - Apply right after approval. A settings file whose owning tool is installed or updated in the same load is written without the changed-since-plan check, so local edits made after the preview would be replaced. If the person mentions editing files since the preview, preview again first.
@@ -986,6 +1066,48 @@ Replaced files are recoverable. Each one has a copy under the state root, as des
 
 ---
 
+Source: [agenv:backup](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/backup/SKILL.md)
+
+---
+name: backup
+description: "Copy or move whole folders to another drive with FastCopy on Windows, or build and verify an offline SMTE bundle of selected files and coding-agent session history, for a machine move or reinstall."
+---
+
+# Backup
+
+When both drives are attached to one Windows PC, use the [bulk copy or move](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md#copy-or-move-whole-folders-on-windows). Preview `agenv machine transfer copy <destination> --root <folder>` for each folder that matters, or `move` when the source should be emptied. Go through the newer files it would replace, the folders left out and the entries not read with the person, then repeat the command with the printed `--approve` value. An `incomplete` result is not a backup yet. Report each file it names, and run it again once that file can be read. When FastCopy is missing, show the person its [licence terms](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md#fastcopy-and-its-licence) before installing it.
+
+For a bundle that travels or holds only selected personal files, start with [route selection and the pack plan](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md#choose-the-route-before-copying) for the selected home-relative roots. Ask for a physical handoff when the plan shows it is the faster available route and only the user can make it. Inventory requested data outside the home separately. For capturing settings into an environment profile, use the save skill.
+
+Both routes leave out [what can be had again](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md#what-can-be-had-again) and report it by reason. Pack the selected files and give the receiver the inventory digest, exclusion counts by reason and any unresolved paths. Keep required Git history separate from ordinary file payloads.
+
+For session history, inventory the agent stores by their configured paths and native formats. For Codex this covers active and archived JSONL and Zstandard rollouts, plus consistent SQLite backups of state and history. For Claude Code inventory project transcripts, child transcripts, and any legacy store found. For other agents use their store reader. Use the session reader documented by `mw:goal2goal` to verify known IDs. Keep session payloads and database snapshots private and record their format, counts and dates. Run `agenv machine transfer pack-sessions <separate-bundle> --root codex --root claude` with only the stores requested. It selects supported history files and uses a SQLite backup for versioned Codex state and history databases. Verify this bundle with the same `machine transfer verify` command. Codex SQLite snapshots require Node 22.16 or later. For custom store locations and other agents, follow their reader or export procedure and record the resolved roots separately.
+
+Use `paperthin:ssotize-local` for any subsequent source link conversion. A verified backup receipt, a file identity receipt and a client resume receipt each establish a different outcome.
+
+---
+
+Source: [agenv:restore](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/restore/SKILL.md)
+
+---
+name: restore
+description: "Bring whole folders back from an old or external drive with FastCopy on Windows, or restore selected files and coding-agent session history from a verified SMTE offline bundle into the destination account's original layout."
+---
+
+# Restore
+
+For whole folders on an old or external drive attached to this Windows PC, use the [bulk copy or move](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md#copy-or-move-whole-folders-on-windows). Preview `agenv machine transfer copy <destination> --root <folder>`, check the newer files it would replace, then repeat the command with the printed `--approve` value. Each folder lands below the destination under its own name, so name the parent of the place it belongs. Report every file an `incomplete` result names.
+
+For a bundle, start with the [offline restore preview](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md#verify-and-recover) on the receiving computer. Resolve the destination user's actual folders before reviewing the plan. Use the preview's missing byte count to decide what still needs copying, and keep conflicting live files available for comparison. Record the verified destination paths and use [retirement](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md#remove-verified-duplicate-payloads) for duplicate payload. For restoring an environment profile, use the load skill.
+
+Every route leaves out [what can be had again](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md#what-can-be-had-again). Report reinstall work separately from missing backup files.
+
+For a session bundle, use the same `machine transfer verify` and `machine transfer restore` commands with an isolated destination root first. Resolve the destination client's actual store before applying to a live profile. Codex uses the configured `CODEX_HOME` or defaults to `~/.codex`. Match active and archived rollouts, state metadata, history rows and workspace paths by thread ID. Verify an import or merge in isolation first, with known IDs and an existing destination thread as controls. For Codex, run the destination version’s app server against a separate Codex home first and use `thread/list` and `thread/read` with turns enabled. Check the release’s protocol before launching it. Use a supported client import if present. Otherwise require a tested version-compatible merge before touching live state or history databases, and close clients that write those stores for any live overwrite. Use the session move procedure for workspace paths that changed. Keep archive links and client paths distinct.
+
+Reconcile the full indexed ID set with the destination client before completing a session restore. Check normal and archived lists, traverse pagination, and use the installed protocol schema to check source-kind, workspace and account filters. Preserve the stored source kind and explain any filter that hides records. Open old, recent and existing destination samples, including compressed rollouts and paginated history. Record failures by format and exact path.
+
+---
+
 Source: [agenv:update](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/skills/update/SKILL.md)
 
 ---
@@ -1019,14 +1141,14 @@ Run `agenv --help` first. If it fails, use only the [install reference](https://
 
 1. **Choose the role before touching anything.**
    - *Runner*: the work is heavy (tests, builds, measurements) and needs nothing the person is signed into. This is the default for such work. It is never restored from the profile.
-   - *Working machine*: the person will sit at it or run sessions that need their sign-ins. Restore it from the profile with agenv load instead; attaching it as a runner would break the runner's rule the first time something needs a login.
+   - *Working machine*: the person will sit at it or run sessions that need their sign-ins. Restore it from the profile with `agenv:load` instead; attaching it as a runner would break the runner's rule the first time something needs a login.
 2. **Key.** The person makes a key pair for this one machine (ssh-keygen -t ed25519) and only the public half goes anywhere. Never use their personal or commit-signing key, and never read, print or paste a private key.
-3. **One line.** agenv machine serve --key-file <the .pub file> prints a line for the other computer; add --once when the person is at that computer and --open-firewall when this machine's own firewall blocks the port. They open PowerShell as Administrator there and paste it, and that elevation is theirs to give. The other computer must be on the same network; another network is another design, so say so rather than widening --also-allow to a public range.
+3. **One line.** `agenv machine serve --key-file <the .pub file>` prints a line for the other computer; add --once when the person is at that computer and --open-firewall when this machine's own firewall blocks the port. They open PowerShell as Administrator there and paste it, and that elevation is theirs to give. The other computer must be on the same network; another network is another design, so say so rather than widening --also-allow to a public range.
 4. **Name and record.** Once the SSH alias works, run `agenv machine register --host <name> --id <short name>` once. Registration takes its own reading and keeps the row in the private register. Preserve the existing ID and roles. Use `agenv machine specs --host <name>` for current capacity, port status and the selected network paths. Hand the registered ID to the work scheduler for placement review. Never infer a physical location or signing authority from the link.
-5. **Measure.** agenv machine lanes --host <name> --runner-root <folder> --counts 1,3,6 <worktree> -- <the repository's heavy command> reports how many jobs it carries. Give the figures and the count; a count above the largest measured is a guess.
-6. **Close.** agenv machine detach once the other computer has taken the line. It reads back that the server and the firewall rule are gone.
+5. **Measure.** `agenv machine lanes --host <name> --runner-root <folder> --counts 1,3,6 <worktree> -- <the repository's heavy command>` reports how many jobs it carries. Give the figures and the count; a count above the largest measured is a guess.
+6. **Close.** `agenv machine detach` once the other computer has taken the line. It reads back that the server and the firewall rule are gone.
 
-Work then goes through agenv run. Registering a CI runner on it, signing in on it or copying an auth file onto it is a separate decision for the person, never part of attaching.
+Work then goes through `agenv run --host <name> --runner-root <folder> <worktree> -- <command>`, which runs the worktree's commit in a free lane there. Its exit code is the command's, and [the receipt](https://github.com/LilMGenius/show-me-the-env/blob/main/docs/MACHINES.md#the-receipt) it names is the proof to read. `agenv run --show --host <name> --runner-root <folder>` lists the lanes. Registering a CI runner on it, signing in on it or copying an auth file onto it is a separate decision for the person, never part of attaching.
 
 Report what agenv printed: what the machine is, the line, the lane figures. Never a key.
 
@@ -1399,7 +1521,7 @@ Start at the entry point, then follow the implementation, packaging and checks:
 - `bin/agenv.mjs` dispatches CLI commands to `src/commands/`. `src/profiles/` owns profile capture, reconciliation, manifest edits, account checks and snapshot publication. `adapters/profile-files.json` owns live path mappings.
 - `src/machines/transfer/` owns the offline bundle format, pack and destination reconciliation, and the bulk copy and move that run FastCopy on Windows (`bulk.mjs`, `fastcopy.mjs`). `src/commands/transfer.mjs` maps CLI options and results to that engine. The [offline transfer reference](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/references/offline-transfer.md) owns the operator contract. `src/rebuildable.mjs` holds the one list of what a machine can download or build again, which the transfer and `src/ignored/` leave out. No other module names such folders for a backup.
 - `adapters/` owns tool discovery and per-tool behavior; `schemas/` validates profile and engine inputs. `ui/` and `desktop/` host the local interface.
-- `skills/<skill>/` is the shared skill tree, with `agenv` as its entry. Register each skill in the Claude manifest and README table; the Codex manifest discovers the same tree. The marketplace name is `show-me-the-env`; the installed plugin ID is `agenv@show-me-the-env`. Keep it distinct from the npm package name `show-me-the-env` and command `agenv`; the [plugin migration record](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/hook-cases/plugin-cache-recovery.md#case-38-the-plugin-moved-to-another-name-and-sessions-opened-under-the-earlier-one-lost-their-hooks) explains why. `src/hooks/` with `hook-dispatch/` owns Windows hook repair, and no folder, plugin, command or task carries another name for it. `src/hooks/window-guard.mjs` refuses a shell command an agent types that would open a console window (a WMI `Create` without `ShowWindow` 0, a `Start-Process` without `-WindowStyle Hidden`, a node one-liner that detaches a child without `windowsHide`), since repository checks never see a command typed by hand; Claude runs it as this plugin's PreToolUse hook, and Codex as a user hook in `~/.codex/hooks.json` that heal writes pointing at a copy under `~/.local/share/show-me-the-env/window-guard/` (`src/hooks/window-guard-install.mjs`), since Codex voids a plugin hook's approval with every release and keeps a user hook's for as long as its declaration is unchanged.
+- `skills/<skill>/` is the shared skill tree, with `agenv` as its entry. A job that takes judgment over several steps gets a skill, and a job one command settles gets a row in the entry skill that links the document owning it. Write a command in a skill as code, since the check reads code only. Register each skill in the Claude manifest and README table; the Codex manifest discovers the same tree. The marketplace name is `show-me-the-env`; the installed plugin ID is `agenv@show-me-the-env`. Keep it distinct from the npm package name `show-me-the-env` and command `agenv`; the [plugin migration record](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/hook-cases/plugin-cache-recovery.md#case-38-the-plugin-moved-to-another-name-and-sessions-opened-under-the-earlier-one-lost-their-hooks) explains why. `src/hooks/` with `hook-dispatch/` owns Windows hook repair, and no folder, plugin, command or task carries another name for it. `src/hooks/window-guard.mjs` refuses a shell command an agent types that would open a console window (a WMI `Create` without `ShowWindow` 0, a `Start-Process` without `-WindowStyle Hidden`, a node one-liner that detaches a child without `windowsHide`), since repository checks never see a command typed by hand; Claude runs it as this plugin's PreToolUse hook, and Codex as a user hook in `~/.codex/hooks.json` that heal writes pointing at a copy under `~/.local/share/show-me-the-env/window-guard/` (`src/hooks/window-guard-install.mjs`), since Codex voids a plugin hook's approval with every release and keeps a user hook's for as long as its declaration is unchanged.
 - `packaging/` owns the distributable payload, `tools/release/` its versioning and publication, `test/` the engine tests and QA cases, and `lab/` fresh-machine verification.
 - The product checkout is not a profile. Use `--data-root <profile-dir>` for the CLI, `-DataRoot <profile-dir>` for PowerShell, or `AGENV_DATA_ROOT`. PowerShell profile scripts require a named root; the CLI `save` can instead use the default snapshot repo described in the [contract](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md#snapshot-boundary). CI dry-runs against the synthetic profile in `test/fixtures/profile`, whose values are all invented.
 
@@ -1410,7 +1532,7 @@ Start at the entry point, then follow the implementation, packaging and checks:
 | `npm ci --ignore-scripts` | Installs the lockfile's dependencies before running checks. Use Node 22 or newer. |
 | `pwsh -NoProfile -File ./scripts/verify.ps1 -Mode Repo` | Product layout, package boundary, openness, support data and regression suites; also what the `verify` workflow runs. The [contract](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/CONTRACT.md#verification) distinguishes this from live verification. |
 | `pwsh -NoProfile -File ./scripts/bootstrap.ps1 -DryRun -DataRoot ./test/fixtures/profile` | Checks the bootstrap plan without applying it. |
-| `node --test scripts/skill-meta.test.mjs` | Verifies skill names, metadata, host registration and the README index. |
+| `node --test scripts/skill-meta.test.mjs` | Verifies skill names, metadata, host registration and the README index, that every command in the CLI's dispatch table is reached from the entry skill, and that no skill names a command or skill that does not exist. |
 | `node tools/llms-doc.mjs --check` | Confirms the web-chat index and full text match the sources. `test/llms-doc.test.mjs` enforces it in Repo verification; regenerate with `--write`. |
 | `node scripts/qa.mjs --case release-docs --variant happy --evidence-dir <output>` | Runs README's Quickstart in disposable homes, checks public claims and checks the screenshot against the running UI on the profile in `test/fixtures/readme-profile.json`. Use `--param rc=<candidate folder>` to test a built binary or `--param write-screenshot=1` to retake the image; a retake measures a new wall time, which README and `references/readme-runs.md` must then state. |
 | `node scripts/qa.mjs --case journey-<name> --live <guest> --evidence-dir <output>` | Checks the installed release candidate on a clean guest. A passing Repo check or dry run is not live evidence. |

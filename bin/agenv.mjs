@@ -91,7 +91,7 @@ const HELP = [
 
 // Marketplace caches do not install npm dependencies. Load a profile command
 // only after selecting it so hook repair can run directly from that cache.
-const COMMANDS = new Map(Object.entries({
+export const COMMANDS = new Map(Object.entries({
   init: () => import('../src/commands/init.mjs').then((m) => m.init),
   save: () => import('../src/commands/save.mjs').then((m) => m.save),
   load: () => import('../src/commands/load.mjs').then((m) => m.load),
@@ -110,6 +110,8 @@ const COMMANDS = new Map(Object.entries({
   machine: () => import('../src/commands/machine.mjs').then((m) => m.machineCommand),
   ignored: () => import('../src/commands/ignored.mjs').then((m) => m.ignoredCommand),
 }));
+// Commands that read their own words and flags, so main hands them over unparsed.
+export const OWN_WORDS = new Map(Object.entries({ hooks }));
 // Commands whose words after the command name are their own arguments (agenv run <worktree> -- <command>, agenv tags prune, agenv lists add <key> <item>).
 const TAKES_ARGUMENTS = new Set(['run', 'machine', 'queue', 'tags', 'lists']);
 const RUN_OPTIONS = { host: { type: 'string' }, 'runner-root': { type: 'string' }, lanes: { type: 'string' }, repo: { type: 'string' }, commit: { type: 'string' }, holder: { type: 'string' }, install: { type: 'string', multiple: true }, 'no-install': { type: 'boolean' }, timeout: { type: 'string' }, wait: { type: 'string' }, 'system-temp': { type: 'boolean' }, show: { type: 'boolean' }, queue: { type: 'string' }, fleet: { type: 'string' }, watch: { type: 'boolean' }, shadow: { type: 'boolean' }, skip: { type: 'string' }, hold: { type: 'string' }, release: { type: 'string' }, retry: { type: 'string' }, only: { type: 'string' }, cap: { type: 'string' }, effort: { type: 'string' }, session: { type: 'string' }, runner: { type: 'string' }, prompt: { type: 'string' }, write: { type: 'boolean' }, model: { type: 'string' }, inputs: { type: 'string' }, sessions: { type: 'boolean' }, fetch: { type: 'string' }, also: { type: 'string', multiple: true }, routes: { type: 'boolean' } };
@@ -182,8 +184,8 @@ function cancelOnInterrupt(controller) {
 }
 
 export async function main(argv, env = process.env, { interrupts = false } = {}) {
-  // hooks reads its own words and flags, so they reach its CLI unparsed.
-  if (argv[0] === 'hooks') return hooks(argv.slice(1), env);
+  const ownWords = OWN_WORDS.get(argv[0]);
+  if (ownWords) return ownWords(argv.slice(1), env);
   let parsed;
   try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...LOAD_OPTIONS, ...SAVE_OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS, ...ARCHIVE_OPTIONS, apply: { type: 'boolean' }, 'stop-holders': { type: 'boolean' } }, allowPositionals: true, strict: true }); }
   catch (e) { return { exitCode: EXIT.invalidInput, text: e.message + '\n\n' + HELP }; }

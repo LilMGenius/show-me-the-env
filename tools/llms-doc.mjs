@@ -15,9 +15,12 @@ const sections = [
   ]],
   ['Agent skills', [
     ['skills/agenv/SKILL.md', 'agenv:agenv', 'Start here to choose the next skill.'],
+    ['skills/adopt/SKILL.md', 'agenv:adopt', 'Choose, adopt and follow a published environment.'],
     ['skills/init/SKILL.md', 'agenv:init', 'Find gaps or start a profile on the source machine.'],
     ['skills/save/SKILL.md', 'agenv:save', 'Preview and save the source machine’s environment.'],
     ['skills/load/SKILL.md', 'agenv:load', 'Preview and restore an existing profile on a working machine.'],
+    ['skills/backup/SKILL.md', 'agenv:backup', 'Pack and verify files and session history for a machine move.'],
+    ['skills/restore/SKILL.md', 'agenv:restore', 'Put a verified offline bundle back on the destination.'],
     ['skills/update/SKILL.md', 'agenv:update', 'Audit and update an existing installation through profile maintenance.'],
     ['skills/attach/SKILL.md', 'agenv:attach', 'Set up a spare machine to take jobs, without restoring a profile to it.'],
     ['skills/patch/SKILL.md', 'agenv:patch', 'Diagnose and repair Windows plugin hooks.'],

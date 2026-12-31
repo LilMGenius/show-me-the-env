@@ -126,6 +126,7 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 | Skill | What it does |
 | --- | --- |
 | [`agenv:agenv`](skills/agenv/SKILL.md) | Start here if you are unsure which step comes next. |
+| [`agenv:adopt`](skills/adopt/SKILL.md) | Choose, adopt and follow a published environment. |
 | [`agenv:init`](skills/init/SKILL.md) | Start a profile or find gaps in this machine's setup. |
 | [`agenv:save`](skills/save/SKILL.md) | Preview and save this machine's environment. |
 | [`agenv:load`](skills/load/SKILL.md) | Preview and restore an existing profile. |

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Adopt a Published Environment"
+  short_description: "Choose, adopt and follow a published setup"
+  default_prompt: "Use $adopt to pick a published environment and show me what it would change."
