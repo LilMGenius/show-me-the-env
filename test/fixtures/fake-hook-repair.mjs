@@ -24,7 +24,7 @@ process.exit(9);
 `;
 
 // A host CLI logs each call, and switching the plugin on writes it where the real host does.
-const HOST = (name) => [
+export const HOST = (name) => [
   "const fs = require('fs'), path = require('path'); const a = process.argv.slice(2)",
   "fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(['" + name + "', ...a]) + '\\n')",
   name === 'claude'

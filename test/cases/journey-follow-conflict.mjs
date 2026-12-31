@@ -23,17 +23,22 @@ const FIXTURES = path.join(ROOT, "test", "helpers", "journey-follow")
 const json = (t) => { try { return JSON.parse(t) } catch { return null } }
 
 // The package source of the committed HEAD (never the shared working tree, which may hold another
-// member's unfinished edits), its installed dependencies, the fixture adapter and the publisher.
-async function stage(ctx) {
+// member's unfinished edits) and its installed dependencies.
+export async function stageSource(ctx, folders = []) {
   const app = path.join(ctx.tmp("stage"), "app")
   mkdirSync(app, { recursive: true })
   const tar = path.join(ctx.tmp("archive"), "head.tar")
   const head = (await ctx.run("git", ["-C", ROOT, "rev-parse", "HEAD"])).stdout.toString().trim()
   // manifest.json ships in the package, and the load path reads it at import (src/platform/keep-running.mjs).
-  await ctx.run("git", ["-C", ROOT, "archive", "--format=tar", "-o", tar, head, "bin", "src", "schemas", "adapters", "package.json", "manifest.json"])
+  await ctx.run("git", ["-C", ROOT, "archive", "--format=tar", "-o", tar, head, "bin", "src", "scripts", "schemas", "adapters", "package.json", "manifest.json", ...folders])
   await ctx.run(process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar", ["-xf", tar, "-C", app])
   cpSync(path.join(ROOT, "node_modules"), path.join(app, "node_modules"), { recursive: true })
   ctx.check("staged-committed-source", existsSync(path.join(app, "bin", "agenv.mjs")), { commit: head })
+  return app
+}
+
+async function stage(ctx) {
+  const app = await stageSource(ctx)
   mkdirSync(path.join(app, "adapters", "settingtool"), { recursive: true })
   cpSync(path.join(FIXTURES, "adapter.mjs.fixture"), path.join(app, "adapters", "settingtool", "adapter.mjs"))
   cpSync(path.join(FIXTURES, "publish.mjs.fixture"), path.join(app, "publish.mjs"))

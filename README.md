@@ -11,7 +11,7 @@ Pick a coding-agent environment its creator published, read how far each tool in
 | 3. Approve | `agenv adopt --profile <id> --approve <digest>` | Applies that plan. A plan that changed since the preview writes nothing and prints a new digest. |
 | 4. Keep current | `agenv follow --profile <id>` | Whether your `agenv` carries a newer revision than the one you adopted and what differs. By default an update waits for your approval. |
 
-The catalog ships one environment so far, for Windows x64. Coverage varies by tool and platform, so see [what has been verified](references/support.md) first. The [Quickstart](#quickstart) says where this environment stops short today.
+The catalog ships one environment so far, for Windows x64. Coverage varies by tool and platform, so see [what has been verified](references/support.md) first.
 
 `agenv` can also [back up a setup of your own to a Git profile and restore it on another computer](#back-up-and-restore-your-own-setup).
 
@@ -29,7 +29,7 @@ Read the [safe defaults](#safe-defaults) before changing a machine or profile. R
 
 ### Adopt a published environment
 
-A line ending in `not for this platform` is an environment its creator did not make for your computer. After each tool's version comes its support state on your platform. In `asks for`, `elevate` means a step may need administrator rights. The first `adopt` prints the plan and exits 3 because it waits for you.
+A line ending in `not for this platform` is an environment its creator did not make for your computer. After each tool's version comes its support state on your platform. In `asks for`, `elevate` means a step may need administrator rights and `service` that a background task is registered. The first `adopt` prints the plan and exits 3 because it waits for you.
 
 ```sh
 agenv catalog
@@ -42,7 +42,7 @@ Back up any settings the plan would change before you approve it, since there is
 
 `follow` compares the revision you adopted with the one your `agenv` carries, so update `agenv` first. Add `--keep <resource>` to keep one setting yours, or `--stop` to stop following.
 
-`lilmgenius-agent-setup` cannot be followed yet. Its `hook-repair` line is always blocked, because hook repair ships inside `agenv`, so the approved run applies the other lines it can, exits 5 and does not record the adoption. Run the `adopt` preview again to see what is still missing.
+The adoption is recorded only when every line lands. If one is blocked or fails, the run exits nonzero, what already changed stays, and `follow` answers that the environment is not adopted. Settle the reason it gives and run the preview again.
 
 ### Back up and restore your own setup
 
@@ -207,7 +207,7 @@ Verified means init, save, load, an update, a repeated load, a refused approval,
 - Most tool cells are unverified or experimental; [references/support.md](references/support.md) lists them per tool, operation and platform.
 - The browser screen does part of what the CLI does; [the gap list](docs/UI-GAPS.md) has a row for each command and flag, with what the screen does for it today.
 - `load` installs a missing tool only at the version the profile pins. Where `init --select` finds none to pin it says so, and `load` reports that install as unsupported (exit 5) until the profile's `manifest.json` names one.
-- Approving the one shipped environment ends with exit 5 and no recorded adoption, as [the Quickstart](#adopt-a-published-environment) explains.
+- The adoption of the shipped environment is proven with stand-in installers (`node scripts/qa.mjs --case journey-adopt-published`). No clean machine has run it with the real ones yet.
 - When you follow a catalog profile, conflict detection covers only the tool settings that profile sets.
 
 ## Source of truth

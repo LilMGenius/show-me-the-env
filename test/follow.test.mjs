@@ -4,12 +4,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import { createRegistry } from '../src/adapters.mjs';
+import { builtinRegistry, loadSupport } from '../src/inventory.mjs';
 import { lifecycleAdapter, route, unsupported } from '../src/lifecycle.mjs';
 import { openJournal } from '../src/journal.mjs';
-import { indexEntry, loadCatalog } from '../src/profiles/catalog.mjs';
+import { CATALOG_ROOT, indexEntry, loadCatalog } from '../src/profiles/catalog.mjs';
 import { profileBytes } from '../src/profiles/export.mjs';
 import { applyAdoption, followStatus, markStale, planAdoption, readAdoption, readRevision, setFollow } from '../src/profiles/follow.mjs';
 import { fakeAdapter, world } from './fixtures/fake-manager.mjs';
+import { standInTool } from './fixtures/standin-tools.mjs';
 
 const support = { schemaVersion: 1, os: ['windows', 'macos', 'linux'], arch: ['x64', 'arm64'], operations: ['detect', 'install', 'configure', 'update', 'repair', 'auth', 'service', 'uninstall'], default: { status: 'unverified', reason: 'test' }, cells: [] };
 const registry = createRegistry([fakeAdapter(), fakeAdapter({ id: 'second' })]);
@@ -58,6 +60,50 @@ test('adopting applies the approved plan once, and the same revision is a no-op'
   assert.equal(followStatus({ stateRoot: m.stateRoot, root: c.root, entry }).status, 'current');
   const again = await planAdoption({ root: c.root, entry, registry, support, ctx: m.onPath, stateRoot: m.stateRoot });
   assert.equal(again.planned.plan.actions.length, 0);
+});
+
+// The environment agenv ships, planned with its real hook repair on an empty home where every other tool is a stand-in.
+async function published(t, change = (p) => p) {
+  const home = mkdtempSync(path.join(os.tmpdir(), 'agenv-published-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const real = await builtinRegistry();
+  const cells = loadSupport();
+  const root = path.join(home, 'catalog');
+  const [shipped] = loadCatalog({ registry: real, support: cells, root: CATALOG_ROOT });
+  const p = change(structuredClone(shipped.profile));
+  mkdirSync(path.join(root, p.id), { recursive: true });
+  const bytes = Buffer.from(profileBytes(p));
+  writeFileSync(path.join(root, p.id, 'profile.json'), bytes);
+  writeFileSync(path.join(root, 'index.json'), JSON.stringify({ schemaVersion: 1, profiles: [indexEntry({ profile: p, bytes, rel: p.id + '/profile.json', creatorApproved: true, support: cells })] }));
+  const reg = createRegistry(p.tools.map(({ id }) => (id === 'hook-repair' ? real.get(id) : standInTool(id))));
+  const [entry] = loadCatalog({ registry: real, support: cells, root });
+  const own = new Set(['PATH', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME']);
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !own.has(k.toUpperCase()))), PATH: path.join(home, 'bin') + path.delimiter + path.dirname(process.execPath), HOME: home, USERPROFILE: home, FAKE_HOME: home, FAKE_LOG: path.join(home, 'calls.log') };
+  const ctx = { env, platform: 'win32', arch: 'x64', home, freshWhich: async () => null };
+  const stateRoot = path.join(home, 'state');
+  const plan = await planAdoption({ root, entry, registry: reg, support: cells, ctx, stateRoot });
+  const approve = () => applyAdoption({ entry, adoptionPlan: plan, approval: plan.consent, registry: reg, ctx, stateRoot, journal: openJournal({ stateRoot, home }) });
+  return { plan, approve, status: () => followStatus({ stateRoot, root, entry }).status };
+}
+const onlyWindows = { skip: process.platform !== 'win32' && 'the published environment and its hook repair are for Windows' };
+
+test('the environment agenv ships is adopted in full on an empty Windows home, and follow answers for it', onlyWindows, async (t) => {
+  const w = await published(t);
+  const actions = w.plan.planned.plan.actions;
+  assert.deepEqual(actions.filter((a) => a.blocked).map((a) => a.action.adapterId + ': ' + a.blocked.reason), []);
+  const { run, adoption } = await w.approve();
+  assert.deepEqual([run.exitCode, run.results.filter((r) => r.status !== 'changed')], [0, []]);
+  assert.equal(adoption.verification['hook-repair'], 'current');
+  assert.equal(w.status(), 'current');
+  const asked = new Set(actions.flatMap((a) => a.permissions));
+  assert.deepEqual([...asked].filter((x) => !w.plan.profile.permissions.includes(x)), [], 'the profile names every permission its plan uses');
+});
+
+test('a published environment that needs a newer hook repair than this agenv carries stays blocked and unrecorded', onlyWindows, async (t) => {
+  const w = await published(t, (p) => { p.tools.find((x) => x.id === 'hook-repair').version = '9999.0.0'; return p; });
+  assert.deepEqual(w.plan.planned.plan.actions.filter((a) => a.blocked).map((a) => a.action.adapterId), ['hook-repair']);
+  const { run, adoption } = await w.approve();
+  assert.deepEqual([run.exitCode, adoption, w.status()], [5, null, 'not-adopted']);
 });
 
 test('a newer revision waits for review, marks what it touches stale across restarts, and compatible-auto applies only what asks for nothing new', async (t) => {

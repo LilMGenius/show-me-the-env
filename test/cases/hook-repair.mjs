@@ -3,8 +3,8 @@
 // without hook repair plans no hook repair action; one that selects the release agenv carries plans
 // nothing either, since the CLI ships inside agenv, and detection reads that CLI; activation
 // registers the plugin with the one host named, and repair runs the CLI's patch until status
-// reports every host healthy. Failure asks for it on Linux and macOS, pins a release agenv does not
-// carry, declines activation by naming no host, and plants a repair that does not heal: each must
+// reports every host healthy. Failure asks for it on Linux and macOS, pins a release newer than
+// agenv carries, declines activation by naming no host, and plants a repair that does not heal: each must
 // be refused or reported, nothing may be fetched, and nothing may be registered.
 import path from "node:path"
 import { pathToFileURL } from "node:url"
@@ -43,7 +43,7 @@ const DRIVER = [
   "  const m = machine(home('failure'))",
   "  out.elsewhere = []",
   "  for (const platform of ['linux', 'darwin']) out.elsewhere.push((await preflight(wh, 'install', { ...m.ctx, platform }, { version: VERSION }, { installed: false })).blocked?.status ?? 'planned')",
-  "  out.otherRelease = (await planTools({ registry, profile: { tools: [{ id: 'hook-repair', version: '1.14.0' }] }, inventory: null, ctx: { ...m.ctx, platform: 'win32' } })).map((e) => e.operation + ':' + (e.preflight?.blocked?.code ?? 'planned'))",
+  "  out.otherRelease = (await planTools({ registry, profile: { tools: [{ id: 'hook-repair', version: '1.19.0' }] }, inventory: null, ctx: { ...m.ctx, platform: 'win32' } })).map((e) => e.operation + ':' + (e.preflight?.blocked?.code ?? 'planned'))",
   "  out.declined = (await applyOperation(wh, 'configure', { ...m.ctx, platform: 'win32' }, { version: VERSION }, { observation: { installed: true } })).status",
   "  if (win) {",
   "    const stuck = machine(home('stuck'), { FAKE_PATCH_FAILS: '1' })",

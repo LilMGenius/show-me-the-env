@@ -20,7 +20,7 @@ Run `agenv catalog --json`, which changes nothing. For each entry in `entries`, 
 - Who made it and for what work (`creator`, `label`, `intendedWorkflow`), and its license.
 - Whether it was made for this platform (`runsHere`). When that is false, say so and do not go on to a preview unless the person still asks for one.
 - Each tool with its version and its `support` on this platform. Only `verified` was proven on a clean machine. Name every tool that is `experimental`, `unverified` or `unsupported`.
-- What it asks for (`permissions`). `elevate` means a step can need administrator rights.
+- What it asks for (`permissions`). `elevate` means a step can need administrator rights, and `service` means a background task is registered.
 
 The choice is the person's. Give the differences that matter for the work they described, and never pick by popularity.
 
@@ -34,9 +34,9 @@ Never install a tool by hand to clear a blocked line. When `agenv` names a missi
 
 Run `agenv adopt --profile <id> --approve <digest> --json` only after the person has seen that plan and said yes to it. If it exits 3 again, the plan changed and nothing was written. Show the new plan and ask again, and never pass a digest they have not seen.
 
-Report each entry in `results`. Exit 0 with an `adoption` record means the environment is adopted. Any other exit means part of the plan did not land. The parts marked `changed` stay in place, and with no earlier adoption `adoption` is null, so `agenv follow` answers that the environment is not adopted here.
+Report each entry in `results`. Exit 0 with an `adoption` record means the environment is adopted. Any other exit means part of the plan did not land. The parts marked `changed` stay in place, and with no earlier adoption `adoption` is null, so `agenv follow` answers that the environment is not adopted here. Settle the reasons `results` gives and preview again.
 
-`lilmgenius-agent-setup` ends that way today. Its `hook-repair` line is always blocked, because hook repair ships inside `agenv`, so an approved run exits 5 after applying the other lines it can. Tell the person before they approve.
+A blocked `hook-repair` line means the environment was made with a newer `agenv` than this one. Update `agenv` itself, since hook repair ships inside it.
 
 ## 5. Keep current
 

@@ -61,7 +61,8 @@ export class LifecycleError extends Error {
 //                         after a package manager that has moved on)
 //   name                  how the plan names the route when it reports what it tried
 //   orderAfter            adapter ids this route runs after when the same load installs or updates
-//                         them; unlike requires, it never adds them to a load
+//                         them; unlike requires, it never adds them to a load. A configure route may give
+//                         (inputs) => ids, since its settings say which tools it calls
 //   npmPackage            the package an npm route installs, which a scoped load on Linux and macOS
 //                         installs with agenv's own node instead (src/own-copy.mjs)
 export function route({ os: oses, plan, permissions = [], requires = [], source, idempotent = false, manager = null, managerHint = null, managerFrom = null, satisfied = null, offers = null, name = null, owner = null, pin = 'exact', available = null, installRoot = null, integrity = null, apply = null, verify = null, absentReason = null, orderAfter = [], npmPackage = null }) {
@@ -71,7 +72,7 @@ export function route({ os: oses, plan, permissions = [], requires = [], source,
   if (!PIN_MODES.includes(pin)) throw new Error('pin is one of ' + PIN_MODES.join(', '));
   if (pin === 'prefix' && typeof available !== 'function') throw new Error('a prefix-pinned route reports the version its manager offers through available()');
   if (managerFrom && !requires.includes(managerFrom)) throw new Error('managerFrom must name an adapter the route requires');
-  return Object.freeze({ supported: true, kind: 'route', os: [...oses], plan, permissions: [...permissions], requires: [...requires], source, idempotent, manager, managerHint, managerFrom, satisfied, offers, name, owner, pin, available, installRoot, integrity, apply, verify, absentReason, orderAfter: [...orderAfter], npmPackage });
+  return Object.freeze({ supported: true, kind: 'route', os: [...oses], plan, permissions: [...permissions], requires: [...requires], source, idempotent, manager, managerHint, managerFrom, satisfied, offers, name, owner, pin, available, installRoot, integrity, apply, verify, absentReason, orderAfter: typeof orderAfter === 'function' ? orderAfter : [...orderAfter], npmPackage });
 }
 
 // os narrows the entry to the OSes it explains, so one operation can give each platform its own
@@ -593,7 +594,9 @@ export async function planTools({ registry, profile, inventory, ctx, scope = nul
     const seen = await detect(t.id);
     const tool = entries.get(t.id);
     if (!tool?.operation && seen?.installed && (await decl.satisfied(seen, { ...inputs, version: t.version }, ctx))) continue;
-    const entry = { id: t.id, key: t.id + ':configure', version: t.version, inputs, neededBy: [], after: tool?.operation ? [t.id] : [], state: toolState(seen), operation: 'configure', preflight: null };
+    // The settings may be written through another tool's command, so they wait for the one this load installs or updates.
+    const through = (typeof decl.orderAfter === 'function' ? decl.orderAfter(inputs) : decl.orderAfter).filter((id) => entries.get(id)?.operation && entries.get(id).preflight?.status !== 'blocked');
+    const entry = { id: t.id, key: t.id + ':configure', version: t.version, inputs, neededBy: [], after: [...(tool?.operation ? [t.id] : []), ...through], state: toolState(seen), operation: 'configure', preflight: null };
     entry.preflight = await preflight(adapter, 'configure', ctx, { ...inputs, version: t.version }, seen?.installed || tool?.operation ? { ...seen, installed: true } : seen);
     configures.push(entry);
   }

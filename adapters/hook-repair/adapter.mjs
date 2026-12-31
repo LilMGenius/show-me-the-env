@@ -185,7 +185,7 @@ async function activateApply(ctx, { hosts = [], watcherOnly }, { runSteps }) {
   return reconcile(ctx, hosts, records);
 }
 
-const activate = route({ os: ['windows'], requires: ['hook-repair'], permissions: ['network', 'write-home', 'service'], installRoot: 'each named host plugin directory and the account hook watcher', integrity: "each host fetches the marketplace from GitHub at this repository's main", source: SOURCES.readme, plan: () => [], apply: activateApply, satisfied: activated, verify: activated });
+const activate = route({ os: ['windows'], requires: ['hook-repair'], orderAfter: ({ hosts = [], watcherOnly }) => (watcherOnly ? [] : hosts.map((host) => HOSTS[host])), permissions: ['network', 'write-home', 'service'], installRoot: 'each named host plugin directory and the account hook watcher', integrity: "each host fetches the marketplace from GitHub at this repository's main", source: SOURCES.readme, plan: () => [], apply: activateApply, satisfied: activated, verify: activated });
 
 async function patchApply(ctx, { hosts }, { runSteps }) {
   const cli = cliOf(ctx);

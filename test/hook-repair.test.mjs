@@ -113,8 +113,10 @@ test('a profile without hook repair never plans it, and one that selects it inst
   assert.ok(!none.some((e) => e.id === 'hook-repair'));
   const carried = await planTools({ registry, profile: { tools: [{ id: 'hook-repair', version: VERSION }] }, inventory: null, ctx });
   assert.deepEqual(carried, [], 'the release agenv carries is the one pinned: nothing to install, update or activate');
+  const earlier = await planTools({ registry, profile: { tools: [{ id: 'hook-repair', version: '1.14.0' }] }, inventory: null, ctx });
+  assert.deepEqual(earlier, [], 'a profile made with an earlier agenv is met by the one that runs');
   const other = await planTools({ registry, profile: { tools: [{ id: 'hook-repair', version: '1.19.0' }] }, inventory: null, ctx });
-  assert.deepEqual(other.map((e) => [e.id, e.operation, e.preflight?.blocked?.code]), [['hook-repair', 'update', 'not-applicable']], 'a release agenv does not carry is reported, not fetched');
+  assert.deepEqual(other.map((e) => [e.id, e.operation, e.preflight?.blocked?.code]), [['hook-repair', 'update', 'not-applicable']], 'a release newer than this agenv carries is reported, not fetched');
   assert.equal(other[0].preflight.blocked.reason, SHIPPED);
 });
 
