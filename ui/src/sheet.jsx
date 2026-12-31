@@ -4,7 +4,7 @@
 // only the plan as the CLI prints it.
 import { commandLine } from "./plan.js"
 import { CliLine, clock, Confirm, Fold, useArrival } from "./ui.jsx"
-import { plural, stateWord } from "./vocab.js"
+import { plural, restartSentence, stateWord } from "./vocab.js"
 
 const VERB = { save: ["Save", "change", "changes"], load: ["Load", "step", "steps"] }
 const groupsOf = (digest) => digest.match(/.{1,8}/g) ?? []
@@ -54,6 +54,7 @@ function Receipt({ dir, outcome }) {
     <div class="receipt fade" role="status" tabIndex={-1} ref={ref}>
       <div class="seal-row"><Seal state="receipt" digest={outcome.digest} /><p><strong>{dir === "save" ? "Saved" : "Loaded"}</strong> <span class="mono">{outcome.digest.slice(0, 8)}</span></p></div>
       <ul class="plain">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+      {r.check?.restart?.length > 0 && <p>{restartSentence(r.check.restart)}</p>}
       {r.runId && <p class="dim">Run <span class="mono nowrap">{r.runId}</span>. Copies of the files it replaced are under rollback in the state folder.</p>}
     </div>
   )
@@ -100,7 +101,7 @@ export function Sheet({ session, dir, scope, read, plan, outcome }) {
   const state = outcome?.kind === "receipt" ? outcome.result.status : outcome?.kind === "failed" ? "failed" : plan ? plan.status : read.phase === "reading" ? null : "unavailable"
   const body = () => {
     if (!plan) return <p class="dim">{read.phase === "reading" ? "The approval appears when the read finishes." : "No plan to approve: it could not be read."}</p>
-    if (plan.status === "satisfied") return <p class="dim">Nothing to approve.</p>
+    if (plan.status === "satisfied" || plan.idle) return <p class="dim">Nothing to approve.</p>
     if (plan.undrawn.length) return (
       <div class="cannot">
         <p><strong>Cannot approve here.</strong> This plan holds a kind of change this screen cannot draw, so here it is as agenv {dir} prints it. Its last line is the command that approves it.</p>

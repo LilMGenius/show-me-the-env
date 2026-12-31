@@ -3,7 +3,7 @@
 // comes after the last line, so every line the digest covers is passed before it can be approved.
 import { groups, engineSentence } from "./plan.js"
 import { clock, useArrival, useElapsed } from "./ui.jsx"
-import { count, groupTitle, KIND_ORDER, plural, signingWord } from "./vocab.js"
+import { count, groupTitle, KIND_ORDER, plural, restartSentence, signingWord } from "./vocab.js"
 
 function Direction({ directions, dir, onChoose, locked }) {
   return (
@@ -74,10 +74,14 @@ function Body({ what, read, plan, unknown, stale, dir }) {
   const why = unknown ?? (plan ? null : what + " could not be read: " + (engineSentence(read.report) ?? "the engine sent no plan"))
   if (why) return <p class="note" role="alert">{why[0].toUpperCase() + why.slice(1).replace(/\.$/, "")}. Nothing is counted as matching; Read again tries once more.</p>
   const matches = plan.status === "satisfied"
+  const idle = plan.idle && !matches
+  const restart = plan.restart?.length ? restartSentence(plan.restart) : null
   return (
     <>
       {stale && <StaleNote stale={stale} digest={plan.digest} />}
       {matches && <p class="matches" role="status">{dir === "save" ? "Nothing to save: the profile matches this machine." : "Nothing to load: this machine matches the profile."} Read {clock(read.at)}.</p>}
+      {idle && <p class="note" role="status">{plan.status === "needs-restart" ? "Nothing to load." : "Nothing to load, but this machine is not known to match the profile."} Read {clock(read.at)}. {restart}</p>}
+      {!idle && restart && <p class="note">{restart}</p>}
       {!matches && plan.rows.length > 0 && <p class="sub">{summary(plan)} to {dir === "save" ? "write into the profile" : "apply on this machine"}.</p>}
       {(plan.rows.length > 0 || plan.outside.length > 0) && <Rows plan={plan} />}
     </>

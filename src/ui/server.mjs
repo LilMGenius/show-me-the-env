@@ -147,7 +147,7 @@ export async function startUiServer({ engine, distDir, logDir, host = "127.0.0.1
     const body = parseChange(await readBody(req), shapes)
     const out = await engine[change](body)
     if (out?.status === "needs-consent" && body.digest) { send(res, 409, out); return "conflict" }
-    return send(res, ["changed", "satisfied", "needs-consent"].includes(out?.status) ? 200 : 422, out)
+    return send(res, ["changed", "satisfied", "needs-consent", "needs-restart"].includes(out?.status) ? 200 : 422, out)
   }
 
   function send(res, status, body) {

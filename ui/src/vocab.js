@@ -8,6 +8,8 @@ const STATE = {
   unavailable: "Cannot be read",
   failed: "Failed",
   conflict: "Conflict",
+  unsupported: "Not possible here",
+  "needs-restart": "Waiting for a restart",
 }
 export const stateWord = (s) => STATE[s] ?? String(s)
 
@@ -47,7 +49,13 @@ export const OUTSIDE = {
   blocked: "blocked",
   derived: "made again here",
   left: "left to its tool",
+  missing: "missing from the profile",
+  unread: "could not be read",
+  unsupported: "not possible here",
 }
+
+// What is turned on and starts only after a restart, which is the person's to do.
+export const restartSentence = (names) => "Restart Windows to finish " + names.join(", ") + ". agenv does not restart it."
 
 // A tool as doctor found it on this machine.
 export function toolHere(t, failure) {

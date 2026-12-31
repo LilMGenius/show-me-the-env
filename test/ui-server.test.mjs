@@ -198,6 +198,15 @@ describe("origin and mutations", () => {
     assert.equal(r.status, 200)
     assert.equal(JSON.parse(r.text).status, "changed")
   })
+
+  test("a load that finds only a restart left is an answer, not a failure", async () => {
+    const usual = engine.loadApply
+    engine.loadApply = async () => ({ status: "needs-restart", exitCode: 3, check: { restart: ["Containers"] } })
+    try {
+      const r = await post("/api/load/apply", { digest: engine.digest })
+      assert.deepEqual([r.status, JSON.parse(r.text).status], [200, "needs-restart"])
+    } finally { engine.loadApply = usual }
+  })
 })
 
 describe("no CORS and side-effect-free reads", () => {

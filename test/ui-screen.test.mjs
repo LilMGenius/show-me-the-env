@@ -290,6 +290,58 @@ test("the first open selects Load and draws the load plan", { skip }, async (t) 
   })
 })
 
+// What a load found beside its changes (check, docs/LOAD-RESULT.md) is said in words, and none of it reads as a match.
+const findings = (parts) => ({ matches: false, differs: [], unread: [], missing: [], unsupported: [], restart: [], leftOut: [], ...parts })
+test("a load with nothing to change says what keeps the machine from matching", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers }) => {
+    const idle = (status, parts) => ({ status, plan: { digest: "9a8b7c6d" + "1".repeat(56), actions: [] }, check: findings(parts), lines: ["as the CLI prints it"] })
+    await t.test("only a restart left", async () => {
+      answers.loadPlan = idle("needs-restart", { restart: ["Containers", "VirtualMachinePlatform"] })
+      await open()
+      await settled(b)
+      const said = await ledger(b)
+      assert.match(said, /Nothing to load\. Read \d\d:\d\d:\d\d\./)
+      assert.match(said, /Restart Windows to finish Containers, VirtualMachinePlatform\. agenv does not restart it\./)
+      assert.doesNotMatch(said, /matches the profile/)
+      assert.equal(await b.evaluate("document.querySelector('.plan .badge.state')?.textContent"), "Waiting for a restart")
+      assert.match(await sheet(b), /Nothing to approve\./)
+      assert.doesNotMatch(await sheet(b), /cannot run/)
+    })
+    await t.test("missing, unread and not possible here", async () => {
+      answers.loadPlan = idle("failed", { missing: ["configs/gone.json"], unread: [{ target: "skillLinks", reason: "the root would not answer" }], unsupported: [{ target: "windowsSettings Containers", reason: "this Windows edition does not have it" }] })
+      await open()
+      await settled(b)
+      const said = await ledger(b)
+      assert.match(said, /Nothing to load, but this machine is not known to match the profile\. Read/)
+      assert.match(said, /configs\/gone\.json\s+missing from the profile/)
+      assert.match(said, /skillLinks\s+could not be read\s+the root would not answer/)
+      assert.match(said, /windowsSettings Containers\s+not possible here\s+this Windows edition does not have it/)
+      assert.match(await sheet(b), /Nothing to approve\./)
+    })
+  })
+})
+
+test("a plan and its receipt name the restart that finishes them, and a blocked change is listed once", { skip }, async (t) => {
+  await withScreen(t, async ({ b, open, answers }) => {
+    const actions = [
+      { actionId: "f1", adapterId: "files", operation: "configure", target: "configs/a.json", requires: "none" },
+      { actionId: "g1", adapterId: "lists", operation: "configure", target: "ghExtensions", requires: "blocked", blocked: { status: "unsupported", code: "missing-manager", reason: "gh is not on PATH" } },
+    ]
+    const waiting = findings({ unread: [{ target: "ghExtensions", reason: "gh is not on PATH" }], restart: ["Containers"] })
+    answers.loadPlan = { status: "needs-consent", plan: { digest: "5e6f7a8b" + "2".repeat(56), actions }, check: waiting, lines: [] }
+    answers.loadApply = { status: "changed", results: [{ actionId: "f1", operation: "configure", status: "changed", summary: "wrote configs/a.json" }], check: findings({ restart: ["Containers"] }) }
+    await open()
+    await settled(b)
+    const said = await ledger(b)
+    assert.match(said, /Restart Windows to finish Containers\./)
+    assert.equal(said.split("ghExtensions").length, 2, said)
+    await approve(b)
+    await b.waitFor("document.activeElement?.classList.contains('confirm-q')", 5000)
+    await click(b, "Load 1 step")
+    assert.ok(await b.waitFor("document.querySelector('.receipt')?.innerText.includes('Restart Windows to finish Containers.')"), await sheet(b))
+  })
+})
+
 // A confirm step belongs to the plan it was opened on (visual-qa review of 2026-12-11): checking another
 // scope reads another plan, so an open confirm step must close rather than send the new plan's digest.
 test("checking another scope drops an open confirm step", { skip }, async (t) => {
