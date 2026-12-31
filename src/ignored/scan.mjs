@@ -14,10 +14,10 @@ import { classOf, pathspecsOf } from './classes.mjs';
 // Chosen, not measured: a ledger, an evidence note or a memo is text far below this size, and a text file above it is almost always a dump.
 // It holds below a repository's root only: on 2026-12-15 the leader's two done ledgers (8.27 MiB and 5.51 MiB, in two repositories)
 // were in no profile and on no runner while every smaller ledger was, and a ledger is a record no machine can make again.
-export const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_BYTES = 2 * 1024 * 1024;
 // The most a file at the root is copied at: GitHub warns on a pushed file over 50 MiB and refuses one over 100 MiB
 // (docs.github.com, About large files on GitHub), and the profile is a GitHub repository. A ledger past it is refused by name.
-export const LEDGER_MAX_BYTES = 50 * 1024 * 1024;
+const LEDGER_MAX_BYTES = 50 * 1024 * 1024;
 // A copy lives at <profile>/ignored/<repository>/<file> and on a runner at <runner root>/ignored/<repository>/<file>, each prefix about
 // 30 characters, and a Windows tool held to the 260-character path limit (git without core.longpaths) fails past it; 200 characters of
 // <repository>/<file> leave room for either prefix and the temporary name a copy is first written under.
@@ -25,7 +25,7 @@ export const MAX_PATH = 200;
 // What one repository keeps below its root. Chosen 2026-12-11 from the .omo and .re0 text of the 28 repositories on one machine that
 // had any: at 1,000 files and 16 MiB, 20 of them fit whole and all of them come to about 10,000 files and 127 MiB, a profile far below
 // the 1 GB GitHub recommends for a repository and a manifest a runner hashes through in seconds. A file at the root (a ledger) is never cut.
-export const CAP = Object.freeze({ files: 1000, bytes: 16 * 1024 * 1024 });
+const CAP = Object.freeze({ files: 1000, bytes: 16 * 1024 * 1024 });
 // How deep under a root a repository is looked for (a root, a group of projects, a project, and one level more).
 const MAX_DEPTH = 4;
 // A folder whose name holds .local is this machine's own (a scratch clone, a landing copy): the names a profile's ignore file keeps out.

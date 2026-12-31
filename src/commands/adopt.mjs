@@ -6,7 +6,7 @@
 // <resourceKey> keeps that resource the person's own across updates.
 import { builtinRegistry, loadSupport } from '../inventory.mjs';
 import { CATALOG_ROOT, loadCatalog } from '../profiles/catalog.mjs';
-import { FollowError, applyAdoption, followStatus, markStale, planAdoption, readAdoption, setFollow } from '../profiles/follow.mjs';
+import { FollowError, applyAdoption, followStatus, markStale, planAdoption, setFollow } from '../profiles/follow.mjs';
 import { EXIT } from '../schema.mjs';
 import { UsageError } from './context.mjs';
 
@@ -60,5 +60,4 @@ export async function follow(values, m) {
   } catch (e) { if (e instanceof FollowError) return { status: 'failed', exitCode: e.exitCode, error: e.code, lines: [e.message] }; throw e; }
 }
 
-export { readAdoption };
 

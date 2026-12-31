@@ -10,7 +10,6 @@ const REMOTE_START = 'node --input-type=module -; exit $LASTEXITCODE';
 export const SSH_OPTIONS = Object.freeze(['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2']);
 // Bound control calls separately from bulk copies and checkouts that can make steady progress for longer.
 export const SSH_CALL_MS = 45_000;
-export const SSH_TRANSFER_MS = 120_000;
 export const sshCommand = (ssh) => '"' + ssh.replaceAll('\\', '/') + '" ' + SSH_OPTIONS.join(' ');
 
 // The ssh program to reach another machine with, or an error saying there is none: the one place that asks, for every command that needs it.
@@ -22,7 +21,7 @@ export async function sshProgram(env = process.env) {
 
 // Git for Windows ships its own OpenSSH, which reads ~/.ssh/config as it is while the Windows client may refuse a config whose
 // folder has inherited permissions, so the one beside git is preferred and any ssh on PATH is the fallback.
-export async function findSsh(git, env = process.env) {
+async function findSsh(git, env = process.env) {
   const exec = await gitIn(git, undefined, ['--exec-path'], env);
   if (exec.ok) {
     const bundled = path.resolve(exec.out.trim(), '..', '..', '..', 'usr', 'bin', process.platform === 'win32' ? 'ssh.exe' : 'ssh');
@@ -33,7 +32,7 @@ export async function findSsh(git, env = process.env) {
 }
 
 // Another machine reached over SSH: host is whatever the user's ssh config or the machine register names.
-export function sshTransport({ host, root, repo, ssh }) {
+function sshTransport({ host, root, repo, ssh }) {
   const slash = root.replaceAll('\\', '/').replace(/\/$/, '');
   return {
     label: host,

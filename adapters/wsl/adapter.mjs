@@ -14,7 +14,7 @@ import { windowsHost } from '../../src/platform/windows-settings.mjs';
 import { probeExists, probeFailed } from '../probes.mjs';
 import { settingsFiles } from '../settings-files.mjs';
 
-export const SOURCES = Object.freeze({ install: 'https://learn.microsoft.com/en-us/windows/wsl/install', config: 'https://learn.microsoft.com/en-us/windows/wsl/wsl-config' });
+const SOURCES = Object.freeze({ install: 'https://learn.microsoft.com/en-us/windows/wsl/install', config: 'https://learn.microsoft.com/en-us/windows/wsl/wsl-config' });
 export const FILES = Object.freeze([
   { repo: 'configs/wsl/.wslconfig', live: '{HOME}/.wslconfig', optional: true, secret: false, windowsOnly: true },
 ]);

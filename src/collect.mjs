@@ -44,7 +44,7 @@ export async function writePolicy(stateRoot, policy, io = nodeFs) {
 
 // Session files carry their identity somewhere in their lines, not always at the start, so
 // the whole file is read and the first identity found wins.
-export function recordIdentity(text) {
+function recordIdentity(text) {
   for (const line of text.split(/\r?\n/)) {
     if (!line.trim()) continue;
     let obj;

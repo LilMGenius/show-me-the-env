@@ -12,7 +12,7 @@ import { commandAdapter } from '../../src/adapters.mjs';
 import { LifecycleError, lifecycleAdapter, notApplicable, route, unsupported, userAuth } from '../../src/lifecycle.mjs';
 import { settingsFiles } from '../settings-files.mjs';
 
-export const SOURCES = Object.freeze({ sh: 'https://releases.aside.com/install.sh', ps1: 'https://releases.aside.com/install.ps1', skill: 'https://releases.aside.com' });
+const SOURCES = Object.freeze({ sh: 'https://releases.aside.com/install.sh', ps1: 'https://releases.aside.com/install.ps1', skill: 'https://releases.aside.com' });
 export const SCRIPTS = Object.freeze({
   '1.26.1028.2335': {
     sh: { url: SOURCES.sh, sha256: '4e1065f50852dd44e2156bd066eb44eef2c152b961ac0d815a09e61ef949cf90' },
@@ -45,7 +45,7 @@ export const FILES = Object.freeze([
   { live: '{HOME}/.aside/console-state-key', secret: true, reason: 'a local encryption key' },
 ]);
 
-export const parseVersion = (text) => String(text ?? '').match(/\b(\d+\.\d+\.\d+\.\d+)\b/)?.[1] ?? null;
+const parseVersion = (text) => String(text ?? '').match(/\b(\d+\.\d+\.\d+\.\d+)\b/)?.[1] ?? null;
 const base = commandAdapter({ id: 'aside', commands: ['aside'], parseVersion });
 
 export async function detect(ctx) {

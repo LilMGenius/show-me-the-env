@@ -44,7 +44,7 @@ export function cliProxyKey(home) {
 
 // The headers sent on: hop headers dropped, the host set to the proxy's, and with a key the placeholder replaced by it in whichever
 // header carried it.
-export function upstreamHeaders(headers, { token, key, host }) {
+function upstreamHeaders(headers, { token, key, host }) {
   const out = {};
   for (const [name, value] of Object.entries(headers)) if (!HOP_HEADERS.has(name.toLowerCase())) out[name.toLowerCase()] = value;
   if (key && out.authorization === 'Bearer ' + token) out.authorization = 'Bearer ' + key;
@@ -126,7 +126,7 @@ export function startRelay({ port, upstream, key = null, token = 'relay', logDir
   });
 }
 
-export const forwardOf = (t) => '127.0.0.1:' + t.remote + ':127.0.0.1:' + t.local;
+const forwardOf = (t) => '127.0.0.1:' + t.remote + ':127.0.0.1:' + t.local;
 export const tunnelArgs = (t) => ['-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '-o', 'ConnectTimeout=15', '-N', '-R', forwardOf(t), t.host];
 const tunnelName = (t) => t.runner + ' ' + t.remote + ' to ' + t.local;
 const onAbort = (signal) => new Promise((resolve) => {

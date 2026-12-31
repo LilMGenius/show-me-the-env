@@ -9,8 +9,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import path from "node:path"
 
 export const BLOCK_BEGIN = "# >>> agenv path >>>"
-export const BLOCK_END = "# <<< agenv path <<<"
-export const LAUNCH_AGENT_LABEL = "agenv-path"
+const BLOCK_END = "# <<< agenv path <<<"
+const LAUNCH_AGENT_LABEL = "agenv-path"
 
 const shellQuote = (s) => "'" + String(s).replaceAll("'", "'\\''") + "'"
 

@@ -15,7 +15,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-export const TASKS = 46
+const TASKS = 46
 const MACOS = /macOS|Apple hardware|darwin/i
 // A clean host is named outright, or as the QA line's live clause ("...; live supported-route launch",
 // "plus isolated live version check"); "missing live evidence" and "not a live PR" are not that clause.

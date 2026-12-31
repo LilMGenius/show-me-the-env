@@ -13,8 +13,8 @@ import { lifecycleAdapter, notApplicable, route, unsupported, userAuth } from '.
 import { runArgv } from '../../src/lifecycle-apply.mjs';
 import { npmRoute } from '../npm-global.mjs';
 
-export const PACKAGE = 'openclaw';
-export const SOURCES = Object.freeze({
+const PACKAGE = 'openclaw';
+const SOURCES = Object.freeze({
   installer: 'https://docs.openclaw.ai/install/installer',
   uninstall: 'https://docs.openclaw.ai/install/uninstall',
   uninstallCli: 'https://docs.openclaw.ai/cli/uninstall',
@@ -22,7 +22,7 @@ export const SOURCES = Object.freeze({
   npm: 'https://www.npmjs.com/package/openclaw',
 });
 
-export const parseVersion = (text) => String(text ?? '').match(/OpenClaw\s+(\d{4}\.\d{1,2}\.\d{1,2}(?:-[0-9A-Za-z.]+)?)/)?.[1] ?? null;
+const parseVersion = (text) => String(text ?? '').match(/OpenClaw\s+(\d{4}\.\d{1,2}\.\d{1,2}(?:-[0-9A-Za-z.]+)?)/)?.[1] ?? null;
 const base = commandAdapter({ id: 'openclaw', commands: ['openclaw'], parseVersion });
 
 // Gateway readiness, observed through openclaw's own health check.

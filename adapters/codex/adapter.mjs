@@ -23,7 +23,7 @@ import { freshLaunch } from '../../src/fresh-launch.mjs';
 import { lifecycleAdapter, notApplicable, route, unsupported, userAuth, versionMatches } from '../../src/lifecycle.mjs';
 import { probe, run } from '../../src/runtime.mjs';
 
-export const SOURCES = Object.freeze({
+const SOURCES = Object.freeze({
   readme: 'https://github.com/openai/codex/blob/main/README.md',
   install: 'https://github.com/openai/codex/blob/main/docs/install.md',
   auth: 'https://developers.openai.com/codex/auth',
@@ -138,7 +138,7 @@ async function npmApply(ctx, { version }, { runSteps, runArgv }) {
   return { records, detail: { npmBin: bin } };
 }
 
-export const STANDALONE_INSTALLER = 'https://chatgpt.com/codex/install.ps1';
+const STANDALONE_INSTALLER = 'https://chatgpt.com/codex/install.ps1';
 
 // The official Windows installer, run with the exact version. It checks each archive against the
 // release's sha256 digests, puts %LOCALAPPDATA%\Programs\OpenAI\Codex\bin first on the user PATH and,

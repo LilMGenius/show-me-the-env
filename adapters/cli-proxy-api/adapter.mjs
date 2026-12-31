@@ -15,16 +15,16 @@ import { runArgv, runSteps } from '../../src/lifecycle-apply.mjs';
 import { isOwnHome, underTemp } from '../../src/platform/own-user.mjs';
 import { powershellProbe, readIfPresent } from '../probes.mjs';
 
-export const ID = 'cli-proxy-api';
+const ID = 'cli-proxy-api';
 export const NAME = ownedName(ID);
-export const REPO = 'router-for-me/CLIProxyAPI';
-export const SOURCES = Object.freeze({
+const REPO = 'router-for-me/CLIProxyAPI';
+const SOURCES = Object.freeze({
   releases: 'https://github.com/router-for-me/CLIProxyAPI/releases',
   quickStart: 'https://help.router-for.me/introduction/quick-start',
   configExample: 'https://github.com/router-for-me/CLIProxyAPI/blob/main/config.example.yaml',
   readme: 'https://github.com/router-for-me/CLIProxyAPI/blob/main/README.md',
 });
-export const DEFAULT_PORT = 8317;
+const DEFAULT_PORT = 8317;
 
 const RELEASE_OS = { windows: 'windows', linux: 'linux', macos: 'darwin' };
 const RELEASE_ARCH = { x64: 'amd64', arm64: 'aarch64' };

@@ -32,7 +32,7 @@ export function findingsIn(text) {
   return out;
 }
 
-export function countsOf(files) {
+function countsOf(files) {
   const counts = {};
   for (const f of files) {
     for (const x of findingsIn(f.text)) {

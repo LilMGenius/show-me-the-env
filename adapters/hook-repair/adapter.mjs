@@ -22,11 +22,11 @@ import { isOwnHome } from '../../src/platform/own-user.mjs';
 import { installWatch } from '../../src/commands/hook-watch.mjs';
 import { watchCurrent } from '../../src/commands/hook-watch-state.mjs';
 
-export const REPO = 'LilMGenius/show-me-the-env';
+const REPO = 'LilMGenius/show-me-the-env';
 // Hook repair ships inside agenv's own plugin, agenv@show-me-the-env, so one plugin carries every agenv
 // skill and these hooks. A load removes an install made under an earlier name (src/retired-plugins.mjs).
-export const PLUGIN = CURRENT_PLUGIN;
-export const SOURCES = Object.freeze({ readme: 'https://github.com/LilMGenius/show-me-the-env/blob/main/docs/HOOKS.md' });
+const PLUGIN = CURRENT_PLUGIN;
+const SOURCES = Object.freeze({ readme: 'https://github.com/LilMGenius/show-me-the-env/blob/main/docs/HOOKS.md' });
 export const NOT_WINDOWS = 'hook repair fixes plugin hooks that cannot run on Windows; on macOS and Linux they run natively';
 export const SHIPPED = 'hook repair ships inside agenv (src/hooks), so installing or updating agenv installs or updates it, and agenv installs no npm package for it';
 const HOSTS = Object.freeze({ claude: 'claude-code', codex: 'codex' });

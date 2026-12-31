@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url"
 import { loadSupport } from "../src/inventory.mjs"
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-export const FILE = path.join(ROOT, "references", "support.md")
+const FILE = path.join(ROOT, "references", "support.md")
 const OS = [["windows", "Windows"], ["linux", "Linux"], ["macos", "macOS"]]
 export const MACOS_REASON = "macOS may only be virtualized on Apple hardware under Apple's license, and the validation lab is Hyper-V on a Windows host, so no macOS guest exists and no macOS cell has been run on a clean machine"
 

@@ -20,7 +20,7 @@ import { runArgv } from '../../src/lifecycle-apply.mjs';
 import { APT_HINT, asRoot } from '../../src/managers.mjs';
 import { powershellProbe, probeExists, probeFailed, readIfPresent } from '../probes.mjs';
 
-export const SOURCES = Object.freeze({
+const SOURCES = Object.freeze({
   claude: 'https://support.claude.com/en/articles/10065433-install-claude-desktop',
   claudeKey: 'https://downloads.claude.ai/claude-desktop/key.asc',
   chatgptWindows: 'https://learn.chatgpt.com/docs/windows/windows-app',

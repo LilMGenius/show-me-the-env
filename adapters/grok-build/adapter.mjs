@@ -12,7 +12,7 @@ import path from 'node:path';
 import { commandAdapter } from '../../src/adapters.mjs';
 import { LifecycleError, lifecycleAdapter, notApplicable, route, unsupported, userAuth } from '../../src/lifecycle.mjs';
 
-export const SOURCES = Object.freeze({
+const SOURCES = Object.freeze({
   overview: 'https://docs.x.ai/build/overview',
   cli: 'https://docs.x.ai/build/cli/reference',
   installSh: 'https://x.ai/cli/install.sh',
@@ -26,7 +26,7 @@ export const SCRIPTS = Object.freeze({
 });
 
 const SEMVER = /^\d+\.\d+\.\d+(-[A-Za-z0-9._]+)?$/;
-export const parseVersion = (text) => String(text ?? '').match(/\b(\d+\.\d+\.\d+(?:-[A-Za-z0-9._]+)?)\b/)?.[1] ?? null;
+const parseVersion = (text) => String(text ?? '').match(/\b(\d+\.\d+\.\d+(?:-[A-Za-z0-9._]+)?)\b/)?.[1] ?? null;
 
 const base = commandAdapter({ id: 'grok-build', commands: ['grok'], versionArgs: ['version'], parseVersion });
 // The scripts install into ~/.grok (bin links into downloads), which no package manager owns.

@@ -92,7 +92,7 @@ function desktopNotices() {
   }).join("\n\n")
 }
 
-export async function assemble({ out, targets, downloads, ref = "HEAD", desktop = null }) {
+async function assemble({ out, targets, downloads, ref = "HEAD", desktop = null }) {
   const sea = JSON.parse(readFileSync(path.join(ROOT, "packaging", "sea.json"), "utf8"))
   const work = path.join(out, ".work")
   const built = []
@@ -161,7 +161,7 @@ function launch(exe, args, env, untilMatch) {
   })
 }
 
-export async function smoke(dir) {
+async function smoke(dir) {
   const target = hostTarget()
   const art = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8")).artifacts.find((a) => a.target === target && !a.component)
   if (!art) return { status: "blocked", reason: "the candidate holds no binary for this host (" + target + ")" }

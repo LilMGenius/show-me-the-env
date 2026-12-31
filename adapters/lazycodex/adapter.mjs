@@ -20,17 +20,17 @@ import { isOwnHome } from '../../src/platform/own-user.mjs';
 import { readIfPresent } from '../probes.mjs';
 import { commentChecker, repairCommentChecker } from './comment-checker.mjs';
 
-export const REPO = 'code-yeongyu/lazycodex';
+const REPO = 'code-yeongyu/lazycodex';
 const MARKETPLACE = 'sisyphuslabs';
 const PLUGIN = 'omo@sisyphuslabs';
-export const SOURCES = Object.freeze({
+const SOURCES = Object.freeze({
   readme: 'https://github.com/code-yeongyu/lazycodex/blob/main/README.md',
   docs: 'https://lazycodex.ai/docs',
   marketplace: 'https://github.com/code-yeongyu/lazycodex/blob/main/.agents/plugins/marketplace.json',
 });
 
 export const codexHome = (ctx) => (ctx.env ?? process.env).CODEX_HOME || path.join(ctx.home, '.codex');
-export const binDir = (ctx) => (ctx.env ?? process.env).CODEX_LOCAL_BIN_DIR || path.join(ctx.home, '.local', 'bin');
+const binDir = (ctx) => (ctx.env ?? process.env).CODEX_LOCAL_BIN_DIR || path.join(ctx.home, '.local', 'bin');
 const cacheDir = (ctx) => path.join(codexHome(ctx), 'plugins', 'cache', MARKETPLACE, 'omo');
 
 const officialMarketplace = (market) => market?.source_type === 'git' &&

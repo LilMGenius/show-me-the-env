@@ -9,7 +9,7 @@ import { digest } from '../canonical.mjs';
 import { rebuildableBelow } from '../rebuildable.mjs';
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
-export const storeDir = (dataRoot) => path.join(dataRoot, 'ignored');
+const storeDir = (dataRoot) => path.join(dataRoot, 'ignored');
 const manifestFile = (dataRoot) => path.join(storeDir(dataRoot), 'manifest.json');
 const stored = (dataRoot, p) => path.join(storeDir(dataRoot), ...p.split('/'));
 const entryPath = (f) => f.repo + '/' + f.file;
@@ -18,7 +18,7 @@ const entryPath = (f) => f.repo + '/' + f.file;
 // another machine compares them with the manifest's hash and a checkout with core.autocrlf would change them.
 const STORE_RULES = Object.freeze({ '.gitignore': '!*\n', '.gitattributes': '* -text\n' });
 
-export function readManifest(dataRoot) {
+function readManifest(dataRoot) {
   if (!existsSync(manifestFile(dataRoot))) return { schemaVersion: 1, files: [] };
   const manifest = JSON.parse(readFileSync(manifestFile(dataRoot), 'utf8'));
   if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.files)) throw new Error(manifestFile(dataRoot) + ' is not a manifest of ignored copies this version reads.');

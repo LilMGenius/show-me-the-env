@@ -14,7 +14,7 @@ const part = (name) => readFileSync(path.join(DIR, name), 'utf8').replace(/\r\n/
 const KEY_LINE = /^(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/]+={0,3}(?: [A-Za-z0-9._@:+-]{1,64})?$/;
 const RULE_NAME = /^agenv-[A-Za-z0-9-]{1,48}$/;
 
-export function publicKeyLine(text) {
+function publicKeyLine(text) {
   const line = String(text ?? '').trim();
   if (looksSecret(line) || /[\r\n]/.test(line) || !KEY_LINE.test(line)) {
     throw new Error('The key must be one SSH public key line (ssh-ed25519 AAAA... comment), the contents of a .pub file. A private key, or anything else, is never put into the script.');

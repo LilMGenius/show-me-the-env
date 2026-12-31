@@ -11,7 +11,7 @@ import path from 'node:path';
 import { commandAdapter } from '../../src/adapters.mjs';
 import { LifecycleError, lifecycleAdapter, notApplicable, route, unsupported, userAction, userAuth } from '../../src/lifecycle.mjs';
 
-export const SOURCES = Object.freeze({
+const SOURCES = Object.freeze({
   cli: 'https://cursor.com/docs/cli/installation',
   downloads: 'https://cursor.com/download',
   cliConfig: 'https://cursor.com/docs/cli/reference/configuration',

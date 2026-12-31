@@ -59,7 +59,7 @@ function wingetPackage(decl, ctx, version) {
 const plural = (n, one, many) => (n === 1 ? one : many);
 
 // The route that reaches one detected copy, or why none does.
-export function classify(adapter, observation, ctx) {
+function classify(adapter, observation, ctx) {
   if (!adapter?.lifecycle) return { route: 'none', reason: adapter ? 'agenv only detects it; its adapter declares no update' : 'agenv has no adapter for it' };
   if (!observation?.installed) return { route: 'absent', reason: 'not installed here; agenv load installs it at its pin' };
   const where = osOf(ctx.platform);

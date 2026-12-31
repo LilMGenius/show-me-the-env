@@ -6,7 +6,7 @@
 import { canonical, digest, portable } from './canonical.mjs';
 import { EXIT, parse } from './schema.mjs';
 
-export class SelectionError extends Error {
+class SelectionError extends Error {
   constructor(message, exitCode = EXIT.invalidInput) { super(message); this.exitCode = exitCode; }
 }
 

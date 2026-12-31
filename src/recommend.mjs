@@ -11,10 +11,10 @@ import { declarationFor, osOf } from './lifecycle.mjs';
 import { run } from './runtime.mjs';
 
 const CATALOG = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'adapters', 'recommendations.json');
-export const loadRecommendations = () => JSON.parse(readFileSync(CATALOG, 'utf8'));
+const loadRecommendations = () => JSON.parse(readFileSync(CATALOG, 'utf8'));
 
 // wsl.exe -l -q prints one distribution per line in UTF-16LE; no wsl.exe or no line means none.
-export async function wslState(ctx) {
+async function wslState(ctx) {
   if (ctx.wsl) return ctx.wsl;
   const [exe] = await whichAll('wsl', { env: ctx.env ?? process.env, platform: 'win32' });
   if (!exe) return { present: false, distributions: [] };

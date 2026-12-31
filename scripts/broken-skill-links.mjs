@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const defaultRoots = (home = os.homedir()) => [path.join(home, '.agents', 'skills'), path.join(home, '.claude', 'skills'), path.join(home, '.codex', 'skills')];
+const defaultRoots = (home = os.homedir()) => [path.join(home, '.agents', 'skills'), path.join(home, '.claude', 'skills'), path.join(home, '.codex', 'skills')];
 
 // { root, link, target } for each entry of each existing root that is a link (symbolic link or junction) to something that is not there.
 export function brokenLinks(roots) {

@@ -8,7 +8,7 @@
 import { readProfileFiles } from './files.mjs';
 import { neverSaved } from './save-policy.mjs';
 
-export const EXCLUDED_NOTE = "kept in Q until the founder's migration session (task 46)";
+const EXCLUDED_NOTE = "kept in Q until the founder's migration session (task 46)";
 
 export function parityLedger({ personal, snapshot, registry, table = readProfileFiles() }) {
   const inS = new Set(snapshot);

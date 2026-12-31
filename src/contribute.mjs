@@ -22,13 +22,13 @@ export class ContributeError extends Error {
 
 // Who owns a capability: a registered adapter and a catalog profile both live in the product
 // repository; anything else has no known owner.
-export function ownerOf({ adapterId, profileId }, { registry, catalogIds = [] }) {
+function ownerOf({ adapterId, profileId }, { registry, catalogIds = [] }) {
   if (adapterId && registry.get(adapterId)) return PRODUCT_REPO;
   if (profileId && catalogIds.includes(profileId)) return PRODUCT_REPO;
   return null;
 }
 
-export const duplicateKey = ({ target, capability, os, operation }) => [target, capability, os, operation].join(' ');
+const duplicateKey = ({ target, capability, os, operation }) => [target, capability, os, operation].join(' ');
 
 const passing = (r) => r?.status === 'pass' && ['F', 'G'].includes(r.tier) && r.variant === 'happy';
 
@@ -76,7 +76,7 @@ export function draftContribution(finding, { registry, catalogIds = [], home, ex
 // the only way anything leaves, and a local stub stands in for it in tests.
 const dir = (stateRoot) => path.join(stateRoot, 'contributions');
 const fileOf = (stateRoot, id) => path.join(dir(stateRoot), id + '.json');
-export const draftId = (draft) => 'c-' + draft.preview.slice(0, 16);
+const draftId = (draft) => 'c-' + draft.preview.slice(0, 16);
 
 export function saveDraft(stateRoot, draft) {
   const id = draftId(draft);

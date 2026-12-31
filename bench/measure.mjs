@@ -18,7 +18,7 @@ const sha256 = (f) => createHash("sha256").update(readFileSync(f)).digest("hex")
 const rank = (v, p) => v[Math.min(v.length - 1, Math.ceil(p * v.length) - 1)]
 export const stat = (values) => { const v = [...values].sort((a, b) => a - b); return { n: v.length, median: rank(v, 0.5), p95: rank(v, 0.95), min: v[0], max: v.at(-1), samples: values } }
 
-export function bytesOf(p) {
+function bytesOf(p) {
   const s = statSync(p)
   if (!s.isDirectory()) return s.size
   return readdirSync(p, { withFileTypes: true }).reduce((sum, e) => sum + (e.isSymbolicLink() ? 0 : bytesOf(path.join(p, e.name))), 0)
@@ -33,7 +33,7 @@ function processTable() {
   return r.stdout.trim().split("\n").map((l) => l.trim().split(/\s+/).map(Number)).map(([pid, ppid, kb]) => ({ pid, ppid, bytes: kb * 1024 }))
 }
 
-export function treeBytes(rootPid, table = processTable()) {
+function treeBytes(rootPid, table = processTable()) {
   const seen = new Set([rootPid])
   let grew = true
   while (grew) { grew = false; for (const p of table) if (!seen.has(p.pid) && seen.has(p.ppid)) { seen.add(p.pid); grew = true } }

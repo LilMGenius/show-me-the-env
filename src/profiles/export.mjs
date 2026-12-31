@@ -7,10 +7,10 @@ import { declarationFor } from '../lifecycle.mjs';
 import { parse } from '../schema.mjs';
 
 // npm global package -> the adapter that owns that tool. A package not listed is not exported.
-export const NPM_TOOLS = Object.freeze({ '@openai/codex': 'codex', '@bitkyc08/opencodex': 'opencodex', 'omo-ai': 'lazycodex' });
+const NPM_TOOLS = Object.freeze({ '@openai/codex': 'codex', '@bitkyc08/opencodex': 'opencodex', 'omo-ai': 'lazycodex' });
 // Desktop apps a save names -> the adapters that own them; versions come from this machine's
 // inventory, since a save does not record them.
-export const APP_TOOLS = Object.freeze({ vscode: ['vscode', 'vscode-cli'], 'codex-app': ['codex'], 'claude-desktop': ['claude-code'] });
+const APP_TOOLS = Object.freeze({ vscode: ['vscode', 'vscode-cli'], 'codex-app': ['codex'], 'claude-desktop': ['claude-code'] });
 
 const splitPackage = (spec) => { const at = spec.lastIndexOf('@'); return at > 0 ? [spec.slice(0, at), spec.slice(at + 1)] : [spec, null]; };
 

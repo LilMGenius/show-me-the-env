@@ -31,7 +31,7 @@ export function localMarketplaces(codexConfig, claudeMarketplaces) {
 }
 
 // The highest plugin version a checkout's plugin manifests declare, searched three levels deep.
-export function checkoutVersion(dir, depth = 0) {
+function checkoutVersion(dir, depth = 0) {
   const versions = [];
   for (const host of ['.codex-plugin', '.claude-plugin']) {
     try { versions.push(JSON.parse(readFileSync(path.join(dir, host, 'plugin.json'), 'utf8')).version); } catch { /* no manifest for this host here */ }

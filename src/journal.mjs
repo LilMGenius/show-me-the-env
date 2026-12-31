@@ -9,7 +9,7 @@ import { appendFileSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, 
 import path from 'node:path';
 import { redact } from './redact.mjs';
 
-export const DEFAULT_DIAGNOSTIC_CAP = 50 * 1024 * 1024;
+const DEFAULT_DIAGNOSTIC_CAP = 50 * 1024 * 1024;
 
 function appendDurable(file, line) {
   const fd = openSync(file, 'a');

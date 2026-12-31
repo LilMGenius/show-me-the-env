@@ -22,7 +22,7 @@ export class CatalogError extends Error {
 
 // What a profile can do on each of its platforms, from the adapters' own cells: per tool, the
 // support of the install operation there.
-export function compatibilityOf(profile, support) {
+function compatibilityOf(profile, support) {
   const out = {};
   for (const p of profile.platforms) {
     const key = p.os + '-' + p.arch;
@@ -37,7 +37,7 @@ const RANK = { unsupported: 0, 'not-applicable': 0, unverified: 1, experimental:
 // Each recorded status that claims more than the adapter's support cells now give. A recorded
 // status below the current one is only out of date, which the next export refreshes; it never
 // promises more than the evidence.
-export function overstatements(recorded, actual) {
+function overstatements(recorded, actual) {
   const out = [];
   for (const [platform, tools] of Object.entries(actual)) for (const [tool, status] of Object.entries(tools)) {
     const claimed = recorded?.[platform]?.[tool];
@@ -48,7 +48,7 @@ export function overstatements(recorded, actual) {
   return out;
 }
 
-export function readIndex(root = CATALOG_ROOT) {
+function readIndex(root = CATALOG_ROOT) {
   return JSON.parse(readFileSync(path.join(root, 'index.json'), 'utf8'));
 }
 

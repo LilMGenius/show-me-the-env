@@ -10,8 +10,8 @@ import { WINGET_HINT, winget, wingetOffers } from '../../src/managers.mjs';
 import { powershellProbe, probeExists, probeFailed } from '../probes.mjs';
 import { settingsFiles } from '../settings-files.mjs';
 
-export const SOURCES = Object.freeze({ install: 'https://learn.microsoft.com/en-us/windows/terminal/install', releases: 'https://github.com/microsoft/terminal/releases' });
-export const PACKAGE = 'Microsoft.WindowsTerminal';
+const SOURCES = Object.freeze({ install: 'https://learn.microsoft.com/en-us/windows/terminal/install', releases: 'https://github.com/microsoft/terminal/releases' });
+const PACKAGE = 'Microsoft.WindowsTerminal';
 export const FILES = Object.freeze([
   { repo: 'configs/terminal/windows-terminal.json', live: '{LOCALAPPDATA}/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json', optional: true, secret: false, rewritePaths: true, windowsOnly: true },
   { live: '{LOCALAPPDATA}/Microsoft/Windows Terminal/settings.json', optional: true, secret: false, windowsOnly: true, reason: 'unpackaged installs (Scoop, Chocolatey)' },

@@ -13,9 +13,9 @@ import { lifecycleAdapter, route, unsupported, userAuth } from '../../src/lifecy
 import { npmRoute } from '../npm-global.mjs';
 import { readIfPresent } from '../probes.mjs';
 
-export const PACKAGE = '@bitkyc08/opencodex';
-export const DEFAULT_PORT = 10100;
-export const SOURCES = Object.freeze({
+const PACKAGE = '@bitkyc08/opencodex';
+const DEFAULT_PORT = 10100;
+const SOURCES = Object.freeze({
   readme: 'https://github.com/lidge-jun/opencodex/blob/main/README.md',
   installed: 'https://github.com/lidge-jun/opencodex/blob/main/AGENTS_INSTALL.md',
   npm: 'https://www.npmjs.com/package/@bitkyc08/opencodex',

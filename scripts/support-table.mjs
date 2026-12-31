@@ -60,7 +60,7 @@ export function problems(registry, product) {
 
 // One section per category, so a reader finds a program by kind; rows keep the
 // registry's order (most widely known first) and the icon carries the level.
-export function table(registry) {
+function table(registry) {
   const cell = (s) => s.replaceAll('|', '\\|');
   const sections = registry.categories.map((category) => {
     const rows = registry.programs.filter((p) => p.category === category);
@@ -82,7 +82,7 @@ export function progress(registry) {
 }
 
 // One row per category with its count at each level (blank for none), each category linked to its section of the matrix.
-export function summary(registry) {
+function summary(registry) {
   const anchor = (category) => category.toLowerCase().replace(/[^a-z0-9 -]/g, '').replaceAll(' ', '-');
   const rows = registry.categories.map((category) => {
     const counts = registry.levels.map((l) => registry.programs.filter((p) => p.category === category && p.level === l).length);
@@ -99,7 +99,7 @@ function fill(text, start, end, body, name) {
 }
 
 export const render = (doc, registry) => fill(doc, START, END, table(registry), 'docs/SUPPORT-MATRIX.md');
-export const renderProgress = (roadmap, registry) => fill(roadmap, PROGRESS_START, PROGRESS_END, progress(registry), 'docs/ROADMAP.md');
+const renderProgress = (roadmap, registry) => fill(roadmap, PROGRESS_START, PROGRESS_END, progress(registry), 'docs/ROADMAP.md');
 export const renderSummary = (readme, registry) => fill(readme, SUMMARY_START, SUMMARY_END, summary(registry), 'README.md');
 
 if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

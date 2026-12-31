@@ -18,8 +18,8 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 
-export const SCHEMA = "agenv-benchmark/1"
-export const PHASES = ["start", "init", "doctor", "load-plan", "consent", "load-apply", "noop", "save-preview", "save-apply", "auth"]
+const SCHEMA = "agenv-benchmark/1"
+const PHASES = ["start", "init", "doctor", "load-plan", "consent", "load-apply", "noop", "save-preview", "save-apply", "auth"]
 const sha256 = (b) => createHash("sha256").update(b).digest("hex")
 
 const rank = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)]
@@ -91,7 +91,7 @@ function treeDigest(root) {
 }
 
 // The pinned input: N small configuration files, and with --overlap two more that write one file.
-export function writeFixture(dataRoot, { files = 24, overlap = false } = {}) {
+function writeFixture(dataRoot, { files = 24, overlap = false } = {}) {
   const list = []
   for (let i = 0; i < files; i++) {
     const rel = "configs/tool" + i + "/settings.json"

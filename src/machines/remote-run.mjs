@@ -19,7 +19,7 @@ const WAIT_DEFAULT_MINUTES = 2 * TIMEOUT_DEFAULT_MINUTES;
 const jobText = (request) => 'globalThis.REQUEST = ' + JSON.stringify(request) + ';\n' + readFileSync(JOB, 'utf8');
 
 // A repository's name on the runner is the folder of its main checkout, so every worktree of one repository shares one bare copy.
-export async function repositoryName(git, root, env = process.env) {
+async function repositoryName(git, root, env = process.env) {
   const common = await gitIn(git, root, ['rev-parse', '--path-format=absolute', '--git-common-dir'], env);
   const dir = common.ok ? path.dirname(common.out.trim()) : root;
   return path.basename(dir).replace(/[^A-Za-z0-9._-]/g, '_') || 'repository';

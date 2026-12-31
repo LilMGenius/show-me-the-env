@@ -18,7 +18,7 @@ import { run } from '../../src/runtime.mjs';
 const SOURCES = ['https://code.visualstudio.com/docs/setup/windows', 'https://code.visualstudio.com/docs/setup/mac', 'https://code.visualstudio.com/docs/setup/linux'];
 
 // Where each platform's installers put the application, most specific first.
-export function appRoots(ctx) {
+function appRoots(ctx) {
   const env = ctx.env ?? process.env;
   if (ctx.vscodeRoots) return ctx.vscodeRoots;
   if (ctx.platform === 'win32') return [env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code'), path.join(env.ProgramFiles ?? 'C:\\Program Files', 'Microsoft VS Code'), ...archiveRoots(ctx)].filter(Boolean);
@@ -50,7 +50,7 @@ function appManager(root, platform) {
 
 // Detecting the application reads files only; it never starts the editor, so executable stays
 // unobserved.
-export async function detectApp(ctx) {
+async function detectApp(ctx) {
   const observation = { id: 'vscode', installed: false, executable: null, reachable: null, authenticated: null, inferenceVerified: null, route: null, candidates: [], ambiguities: [] };
   for (const root of appRoots(ctx)) {
     const pkg = appPackage(root);

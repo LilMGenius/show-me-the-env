@@ -46,7 +46,7 @@ function npmPack(root) {
 // The release tool owns which files carry the version (manifestsWith); a copy of the scripts without tools/ (an installed package) has no release to check.
 const releaseTool = new URL('../tools/release/release.mjs', import.meta.url);
 const release = existsSync(releaseTool) ? await import(releaseTool.href) : null;
-export function pluginVersionDrift(root, version) {
+function pluginVersionDrift(root, version) {
   if (!release) return [];
   const read = (rel) => (existsSync(path.join(root, rel)) ? readFileSync(path.join(root, rel), 'utf8') : null);
   return Object.keys(release.manifestsWith(read, version, git(root, ['ls-files']).split('\n').filter(Boolean))).sort();

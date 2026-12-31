@@ -11,7 +11,7 @@ import path from 'node:path';
 import { commandAdapter } from '../../src/adapters.mjs';
 import { LifecycleError, lifecycleAdapter, notApplicable, route, unsupported, userAuth } from '../../src/lifecycle.mjs';
 
-export const SOURCES = Object.freeze({
+const SOURCES = Object.freeze({
   readme: 'https://github.com/Yeachan-Heo/gajae-code/blob/main/README.md',
   install: 'https://github.com/Yeachan-Heo/gajae-code/blob/main/docs/install.md',
   releases: 'https://github.com/Yeachan-Heo/gajae-code/releases',
@@ -25,7 +25,7 @@ export const RELEASES = Object.freeze({
   },
 });
 
-export const parseVersion = (text) => String(text ?? '').match(/\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\b/)?.[1] ?? null;
+const parseVersion = (text) => String(text ?? '').match(/\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\b/)?.[1] ?? null;
 const base = commandAdapter({ id: 'gajae-code', commands: ['gjc'], parseVersion });
 
 // A gjc that does not answer as gajae-code is another program holding the name.

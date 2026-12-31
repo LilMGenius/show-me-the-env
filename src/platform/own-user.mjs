@@ -46,7 +46,7 @@ function registryTemp(home) {
 
 // The temp folders a PATH entry must never sit in: this process's, and on Windows the profile's own
 // AppData\Local\Temp and the registry's TEMP and TMP, which no environment variable can move.
-export function tempRoots() {
+function tempRoots() {
   if (process.platform !== 'win32') return [os.tmpdir()];
   const home = realHome();
   return [os.tmpdir(), path.join(home, 'AppData', 'Local', 'Temp'), path.join(process.env.SystemRoot ?? 'C:\\Windows', 'Temp'), ...registryTemp(home)];

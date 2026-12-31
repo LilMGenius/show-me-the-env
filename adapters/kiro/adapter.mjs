@@ -9,12 +9,12 @@ import { lifecycleAdapter, notApplicable, route, unsupported, userAction, userAu
 import { WINGET_HINT, winget, wingetOffers } from '../../src/managers.mjs';
 import { settingsFiles } from '../settings-files.mjs';
 
-export const SOURCES = Object.freeze({ downloads: 'https://kiro.dev/downloads/', mcp: 'https://kiro.dev/docs/mcp/configuration/', winget: 'https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/Amazon/Kiro' });
+const SOURCES = Object.freeze({ downloads: 'https://kiro.dev/downloads/', mcp: 'https://kiro.dev/docs/mcp/configuration/', winget: 'https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/Amazon/Kiro' });
 export const FILES = Object.freeze([
   { repo: 'configs/kiro/mcp.json', live: '{HOME}/.kiro/settings/mcp.json', optional: true, secret: false, rewritePaths: true },
 ]);
 
-export function appRoots(ctx) {
+function appRoots(ctx) {
   const env = ctx.env ?? process.env;
   if (ctx.kiroRoots) return ctx.kiroRoots;
   if (ctx.platform === 'win32') return [path.join(env.LOCALAPPDATA ?? path.join(ctx.home, 'AppData', 'Local'), 'Programs', 'Kiro')];

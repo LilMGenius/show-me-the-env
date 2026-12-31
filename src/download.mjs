@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Readable, Transform, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-export class DownloadError extends Error {
+class DownloadError extends Error {
   constructor(code, message, transient = false) {
     super(message);
     this.code = code;

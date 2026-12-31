@@ -11,8 +11,8 @@ import { lifecycleAdapter, notApplicable, unsupported, userAuth } from '../../sr
 import { npmRoute } from '../npm-global.mjs';
 import { settingsFiles } from '../settings-files.mjs';
 
-export const PACKAGE = '@google/gemini-cli';
-export const SOURCES = Object.freeze({ readme: 'https://github.com/google-gemini/gemini-cli/blob/main/README.md', npm: 'https://www.npmjs.com/package/@google/gemini-cli' });
+const PACKAGE = '@google/gemini-cli';
+const SOURCES = Object.freeze({ readme: 'https://github.com/google-gemini/gemini-cli/blob/main/README.md', npm: 'https://www.npmjs.com/package/@google/gemini-cli' });
 
 // What Gemini CLI keeps in the home, split into settings a profile carries and the person's own.
 export const FILES = Object.freeze([

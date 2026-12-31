@@ -41,7 +41,7 @@ function walk(dir, rel, out) {
 
 // The payload: what npm would publish from one commit (HEAD unless named), read from git so edits
 // other writers hold in the working tree never ship, plus the production dependencies.
-export function payloadFiles(root = ROOT, ref = "HEAD") {
+function payloadFiles(root = ROOT, ref = "HEAD") {
   const include = JSON.parse(execFileSync("git", ["-C", root, "show", ref + ":packaging/allowlist.json"]).toString()).include
   const tree = execFileSync("git", ["-C", root, "-c", "core.quotepath=false", "ls-tree", "-r", "-z", ref], { maxBuffer: 1 << 28 }).toString().split("\0").filter(Boolean)
   const modes = {}
@@ -59,7 +59,7 @@ export function payloadFiles(root = ROOT, ref = "HEAD") {
   return { files: [...new Set(files)].sort(), tracked, modes, missing }
 }
 
-export function describePayload(sourceOf, files, modes = {}) {
+function describePayload(sourceOf, files, modes = {}) {
   const entries = {}
   const prerequisites = new Set()
   for (const rel of files) {

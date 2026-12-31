@@ -10,8 +10,8 @@ import { lifecycleAdapter, notApplicable, unsupported, userAuth } from '../../sr
 import { npmRoute } from '../npm-global.mjs';
 import { settingsFiles } from '../settings-files.mjs';
 
-export const PACKAGE = 'opencode-ai';
-export const SOURCES = Object.freeze({ docs: 'https://opencode.ai/docs/', npm: 'https://www.npmjs.com/package/opencode-ai' });
+const PACKAGE = 'opencode-ai';
+const SOURCES = Object.freeze({ docs: 'https://opencode.ai/docs/', npm: 'https://www.npmjs.com/package/opencode-ai' });
 
 export const FILES = Object.freeze([
   { repo: 'configs/opencode/antigravity.json', live: '{HOME}/.config/opencode/antigravity.json', optional: true, secret: false },

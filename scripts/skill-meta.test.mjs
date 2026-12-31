@@ -14,7 +14,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SKILLS = path.join(ROOT, 'skills');
 const read = (file) => readFileSync(path.join(ROOT, file), 'utf8');
 
-export function openaiYamlProblems(src, name) {
+function openaiYamlProblems(src, name) {
   if (src == null) return ['agents/openai.yaml missing'];
   const values = {};
   let section = '';
@@ -73,7 +73,7 @@ test('every skill has a matching frontmatter name and readable openai.yaml', () 
 
 // The commands and skills a skill sends an agent to, read from its code: a fenced line or an inline span that starts
 // with agenv names a command, and a span agenv:<name> names a skill. Prose around them may change freely.
-export function routes(markdown) {
+function routes(markdown) {
   const fenced = [...markdown.matchAll(/^```[^\n]*\n([\s\S]*?)^```/gm)].flatMap((m) => m[1].split('\n'));
   const spans = [...markdown.replace(/^```[^\n]*\n[\s\S]*?^```/gm, '').matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
   const code = [...fenced, ...spans].map((s) => s.trim());
@@ -84,7 +84,7 @@ export function routes(markdown) {
 }
 
 // What keeps a command from being found, starting where a person starts: the entry skill, then the skills it names.
-export function routingProblems(bodies, entry, commands) {
+function routingProblems(bodies, entry, commands) {
   const of = Object.fromEntries(Object.entries(bodies).map(([name, body]) => [name, routes(body)]));
   const reached = [entry, ...of[entry].skills].filter((name) => of[name]);
   const found = new Set(reached.flatMap((name) => [...of[name].commands]));

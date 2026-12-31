@@ -5,7 +5,7 @@
 import { findGit, gitIn } from '../git.mjs';
 import { sshCommand, sshProgram } from './transport.mjs';
 
-export const FULL_SHA = /^[0-9a-f]{40}$/;
+const FULL_SHA = /^[0-9a-f]{40}$/;
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$/;
 
 // Where a handed-back commit is kept: one ref per commit, so two sessions never meet in one name.

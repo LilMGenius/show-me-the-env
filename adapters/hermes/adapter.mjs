@@ -17,21 +17,21 @@ import { LifecycleError, lifecycleAdapter, notApplicable, route, unsupported, us
 import { runArgv } from '../../src/lifecycle-apply.mjs';
 import { probeExists, probeFailed } from '../probes.mjs';
 
-export const SOURCES = Object.freeze({
+const SOURCES = Object.freeze({
   install: 'https://hermes-agent.nousresearch.com/docs/getting-started/installation',
   updating: 'https://hermes-agent.nousresearch.com/docs/getting-started/updating',
   wsl: 'https://hermes-agent.nousresearch.com/docs/user-guide/windows-wsl-quickstart',
   readme: 'https://github.com/NousResearch/hermes-agent/blob/main/README.md',
 });
 
-export const SCRIPTS = Object.freeze({
+const SCRIPTS = Object.freeze({
   sh: { url: 'https://hermes-agent.nousresearch.com/install.sh', sha256: 'abf338605dae6dd28d101673ac6aed7995c955745db46d47676bc591a7957209' },
   ps1: { url: 'https://hermes-agent.nousresearch.com/install.ps1', sha256: '44bb5b021498c0bba95f77ac30b6c4676f3ffb7aa92ea48c731cd0940e941cdc' },
 });
 // Release tag -> commit, read from the GitHub tag ref.
 export const RELEASES = Object.freeze({ '0.22.6': '49138a605822a48a0cc4824a7723f09276786861' });
 
-export const parseVersion = (text) => String(text ?? '').match(/\bv?(\d+\.\d+\.\d+)\b/)?.[1] ?? null;
+const parseVersion = (text) => String(text ?? '').match(/\bv?(\d+\.\d+\.\d+)\b/)?.[1] ?? null;
 const base = commandAdapter({ id: 'hermes', commands: ['hermes'], parseVersion });
 
 export async function detect(ctx) {

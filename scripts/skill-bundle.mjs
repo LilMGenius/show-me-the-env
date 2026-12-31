@@ -15,7 +15,7 @@ import { parseArgs } from 'node:util';
 import { sshProgram } from '../src/machines/transport.mjs';
 
 // The signature namespace: a signature made for anything else (a commit, a file) does not verify as a skill bundle.
-export const NAMESPACE = 'agenv-skill-bundle';
+const NAMESPACE = 'agenv-skill-bundle';
 const MAGIC = 'agenv-skill-bundle 1';
 const NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 // Every path in a bundle is relative and plain: no drive, no backslash, no colon, no control character, no . or .. segment.
@@ -63,7 +63,7 @@ function walk(root, rel = '') {
   return found;
 }
 
-export function manifestText(name, files) {
+function manifestText(name, files) {
   return [MAGIC, 'name ' + name, ...files.map((f) => 'file ' + f.sha256 + ' ' + f.size + ' ' + f.path)].join('\n') + '\n';
 }
 
@@ -146,7 +146,7 @@ function signerOf(allowedSigners) {
 }
 
 // Checks the signature and every hash in memory. Returns the files to write; throws with the reason when anything fails.
-export function verifyBundle({ bundle, allowedSigners, keygen: program }) {
+function verifyBundle({ bundle, allowedSigners, keygen: program }) {
   const principal = signerOf(path.resolve(allowedSigners));
   let bytes;
   try { bytes = readFileSync(path.resolve(bundle)); } catch (e) { throw new BundleError('The bundle ' + bundle + ' could not be read (' + (e.code ?? e.message) + ').'); }
@@ -195,7 +195,7 @@ export function installBundle({ bundle, allowedSigners, skillsRoot = defaultSkil
   return { name, principal, target, replaced, files: files.map(({ bytes, ...f }) => f) };
 }
 
-export const USAGE = [
+const USAGE = [
   'usage: node scripts/skill-bundle.mjs pack <skill folder> --key-file <signing key> [--out <bundle file>]',
   '       node scripts/skill-bundle.mjs install <bundle file> --allowed-signers <file> [--skills-root <folder>]',
 ].join('\n');

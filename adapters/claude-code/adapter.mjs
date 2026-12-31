@@ -21,13 +21,13 @@ import { freshLaunch } from '../../src/fresh-launch.mjs';
 import { lifecycleAdapter, notApplicable, route, unsupported, userAuth, versionMatches } from '../../src/lifecycle.mjs';
 import { run } from '../../src/runtime.mjs';
 
-export const SOURCES = Object.freeze({
+const SOURCES = Object.freeze({
   setup: 'https://code.claude.com/docs/en/setup',
   troubleshooting: 'https://code.claude.com/docs/en/troubleshooting',
   auth: 'https://code.claude.com/docs/en/authentication',
   settings: 'https://code.claude.com/docs/en/settings',
 });
-export const RELEASES = 'https://downloads.claude.ai/claude-code-releases';
+const RELEASES = 'https://downloads.claude.ai/claude-code-releases';
 
 // claude --version prints "2.1.317 (Claude Code)"; anything else is not Claude Code.
 export const parseVersion = (text) => String(text).match(/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?) \(Claude Code\)/)?.[1] ?? null;
