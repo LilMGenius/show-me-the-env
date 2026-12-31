@@ -632,12 +632,14 @@ if ($Mode -eq 'Live') {
     # Terminal shows it as an empty window whatever -WindowStyle says. Measured 2026-10-04: four
     # user tasks put windows on screen at logon and on their schedules; conhost.exe --headless or
     # wscript.exe start the same command with no window.
-    $consoleTasks = @(Get-ScheduledTask -TaskPath '\' -ErrorAction SilentlyContinue | Where-Object {
+    $tasksRead = $true
+    try { $rootTasks = @(Get-ScheduledTask -ErrorAction Stop | Where-Object TaskPath -eq '\') } catch { $tasksRead = $false; Write-Info $_.Exception.Message }
+    $consoleTasks = @($rootTasks | Where-Object {
         $_.State -ne 'Disabled' -and $_.Principal.LogonType -eq 'Interactive'
     } | Where-Object {
         @($_.Actions | Where-Object { $_.Execute -match '(?i)(^|[\\/])(powershell|pwsh|cmd|node|python|bash)(\.exe)?"?$|\.(cmd|bat|ps1)"?$' }).Count -gt 0
     } | ForEach-Object { $_.TaskName })
-    Test-Check ($consoleTasks.Count -eq 0) 'no user scheduled task opens a console window'
+    Test-Check ($tasksRead -and $consoleTasks.Count -eq 0) 'no user scheduled task opens a console window'
     $consoleTasks | ForEach-Object { Write-Info ('starts a console directly; run it under conhost.exe --headless: ' + $_) }
     }
 

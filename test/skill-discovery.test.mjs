@@ -392,8 +392,8 @@ function Get-ScheduledTask($TaskName, $TaskPath) {
 function New-ScheduledTaskPrincipal($UserId, $LogonType, $RunLevel) { @{ UserId = $UserId } }
 function New-ScheduledTaskTrigger {
     param([switch]$AtLogOn, [string]$User, [switch]$Once, [datetime]$At, [timespan]$RepetitionInterval)
-    if ($AtLogOn) { return @{ CimClass = @{ CimClassName = 'MSFT_TaskLogonTrigger' } } }
-    return @{ CimClass = @{ CimClassName = 'MSFT_TaskTimeTrigger' }; StartBoundary = $At.ToString('s'); Repetition = @{ Interval = 'PT1H' } }
+    if ($AtLogOn) { return @{ Enabled = $true; CimClass = @{ CimClassName = 'MSFT_TaskLogonTrigger' } } }
+    return @{ Enabled = $true; CimClass = @{ CimClassName = 'MSFT_TaskTimeTrigger' }; StartBoundary = $At.ToString('s'); Repetition = @{ Interval = 'PT1H' } }
 }
 function New-ScheduledTaskSettingsSet {
     param([switch]$Hidden, $MultipleInstances, [switch]$StartWhenAvailable, [switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, [timespan]$ExecutionTimeLimit)
@@ -402,7 +402,7 @@ function New-ScheduledTaskSettingsSet {
 function New-ScheduledTaskAction($Execute, $Argument) { @{ Execute = $Execute; Arguments = $Argument } }
 function Register-ScheduledTask {
     param($TaskName, $TaskPath, $Action, $Principal, $Trigger, $Settings, [switch]$Force)
-    @{ Actions = @($Action); Triggers = @($Trigger); Settings = $Settings } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $script:ApplicationRoot ($TaskName + '.json'))
+    @{ State = 'Ready'; Actions = @($Action); Triggers = @($Trigger); Settings = $Settings } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $script:ApplicationRoot ($TaskName + '.json'))
 }
 function Unregister-ScheduledTask {
     param($TaskName, $TaskPath, [switch]$Confirm)

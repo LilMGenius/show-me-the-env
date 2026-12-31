@@ -81,6 +81,8 @@ The npm release adds Windows launcher SHA-256 values from tagged versions to its
 
 The operator who registers a task records its expected result, due time, durable launcher path and the person who will check its receipt. At handoff the receiving operator takes that check. For a Windows one-shot, inspect the exact task with `Get-ScheduledTaskInfo -TaskName <name>` after its due time and compare the application receipt with the promised result. An exit code of 1 identifies a failure but does not contain its cause. Capture stderr to a durable file when registering the action. Before retiring a spent registration, export its XML, preserve its result and verify the task name is absent afterward. Recover a failed destructive action with a read-only preview and the original authorization condition.
 
+Every repair script tells a task that is not registered from a lookup Windows refused. A refused lookup stops the script with its reason before it writes, and it never prints PASS for it. A task that is switched off, or has a trigger switched off, fails its check, and the repair registers it again.
+
 ## Snapshot boundary
 
 Selecting Codex includes optional user instructions in `~/.codex/AGENTS.md` and hook registrations in `~/.codex/hooks.json`. For a profile created before those entries existed, preview `agenv save --select codex --data-root <dir>` to add them. Load adds missing commands by event and matcher, preserving an existing command's settings. A registration does not install the script it calls. Hook repair owns the generated window guard. The project and hook approval tables Codex writes in `config.toml` stay local, including when loading older snapshots. Review hooks in `/hooks` on the destination.

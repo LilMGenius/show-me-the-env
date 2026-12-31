@@ -52,6 +52,7 @@ $restartCount = [int]$spec.restartCount
 # What differs from the contract, one phrase each; an empty list means the task matches.
 function Get-PingAdminTaskDifferences($Task) {
     $found = @()
+    if (-not (Test-TaskEnabled $Task)) { $found += 'it, or one of its triggers, is switched off' }
     $actions = @($Task.Actions)
     if ($actions.Count -ne 1 -or $actions[0].Execute -ne $conhost -or $actions[0].Arguments -ne $arguments) { $found += 'its action is not the hidden watcher command for this profile' }
     $tail = { param($name) ([string]$name).Split('\')[-1] }
@@ -69,13 +70,13 @@ function Get-PingAdminTaskDifferences($Task) {
     return $found
 }
 
-$task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
+$task = Get-RegisteredTask $spec.taskName $spec.taskPath
 if (-not $Check -and (-not $task -or @(Get-PingAdminTaskDifferences $task).Count -gt 0)) {
     # Runners held the watcher hand-registered as \daedal\ping-admin-watch before it took the product prefix; one copy runs.
-    $legacy = Get-ScheduledTask -TaskName 'ping-admin-watch' -TaskPath '\daedal\' -ErrorAction SilentlyContinue
+    $legacy = Get-RegisteredTask 'ping-admin-watch' '\daedal\'
     if ($legacy) {
         Stop-ScheduledTask -TaskName 'ping-admin-watch' -TaskPath '\daedal\' -ErrorAction SilentlyContinue
-        Unregister-ScheduledTask -TaskName 'ping-admin-watch' -TaskPath '\daedal\' -Confirm:$false
+        Unregister-ScheduledTask -TaskName 'ping-admin-watch' -TaskPath '\daedal\' -Confirm:$false -ErrorAction Stop
     }
     New-Item -ItemType Directory -Path $state -Force | Out-Null
     $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Limited
@@ -87,7 +88,7 @@ if (-not $Check -and (-not $task -or @(Get-PingAdminTaskDifferences $task).Count
     Register-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Action $action -Principal $principal -Trigger $triggers -Settings $settings -Force | Out-Null
     Start-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath
 }
-$task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
+$task = Get-RegisteredTask $spec.taskName $spec.taskPath
 if (-not $task) { throw 'ping-admin watch task is not registered; run scripts/repair-ping-admin-watch-task.ps1' }
 $differences = @(Get-PingAdminTaskDifferences $task)
 if ($differences.Count -gt 0) { throw ('ping-admin watch task differs from its contract: ' + ($differences -join '; ') + '; run scripts/repair-ping-admin-watch-task.ps1') }

@@ -303,6 +303,22 @@ function Get-CpaOutputCapViolations {
         ForEach-Object { 'payload override max_tokens ' + $_ + ' does not exceed the matched default ' + $floor })
 }
 
+# The registered task, or nothing once Task Scheduler answers that it has none by that name. A refused or
+# failed read is thrown, since it says nothing about the task. The ScheduledTasks functions do not inherit
+# a script's error preference, so each call names Stop.
+function Get-RegisteredTask([string]$TaskName, [string]$TaskPath) {
+    try { return Get-ScheduledTask -TaskName $TaskName -TaskPath $TaskPath -ErrorAction Stop }
+    catch {
+        if ($_.FullyQualifiedErrorId -like 'CmdletizationQuery_NotFound*') { return }
+        throw ('Task Scheduler did not say whether ' + $TaskName + ' is registered: ' + $_.Exception.Message)
+    }
+}
+
+# A task that is switched off, or has a trigger that is, keeps its definition and does not start.
+function Test-TaskEnabled($Task) {
+    return [string]$Task.State -ne 'Disabled' -and -not @($Task.Triggers | Where-Object { $_.Enabled -eq $false }).Count
+}
+
 # A proxy every client routes through must survive unplugging and run without a time limit.
 function Test-ServicePower {
     param($Settings, $Service)

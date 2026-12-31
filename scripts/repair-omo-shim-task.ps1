@@ -30,10 +30,10 @@ function Test-OmoShimTask($Task) {
     $triggers = @($Task.Triggers)
     $logon = @($triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }).Count -eq 1
     $hourly = @($triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' -and $_.Repetition.Interval -eq 'PT1H' -and ([datetime]$_.StartBoundary).Minute -eq 0 }).Count -eq 1
-    return ($actions.Count -eq 1 -and $actions[0].Execute -eq $conhost -and $actions[0].Arguments -eq $arguments -and $logon -and $hourly -and $Task.Settings.Hidden)
+    return ((Test-TaskEnabled $Task) -and $actions.Count -eq 1 -and $actions[0].Execute -eq $conhost -and $actions[0].Arguments -eq $arguments -and $logon -and $hourly -and $Task.Settings.Hidden)
 }
 
-$task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
+$task = Get-RegisteredTask $spec.taskName $spec.taskPath
 if (-not $Check) {
     if (-not (Test-UserEnvWrite $runner)) { throw 'refusing to register a user task for another home or a temporary action' }
     New-Item -ItemType Directory -Path (Split-Path -Parent $runner) -Force | Out-Null
@@ -51,9 +51,9 @@ if (-not $Check) {
         Register-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Action $action -Principal $principal -Trigger $triggers -Settings $settings -Force | Out-Null
     }
 }
-$task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
+$task = Get-RegisteredTask $spec.taskName $spec.taskPath
 if (-not $task) { throw 'omo shim repair task is not registered; run scripts/repair-omo-shim-task.ps1' }
-if (-not (Test-OmoShimTask $task)) { throw 'omo shim repair task differs from its contract (hidden, logon and hourly at minute 0, installed runner)' }
+if (-not (Test-OmoShimTask $task)) { throw 'omo shim repair task differs from its contract (switched on, hidden, logon and hourly at minute 0, installed runner)' }
 if (-not (Test-Path -LiteralPath $runner)) { throw 'omo shim repair runner is not installed' }
 if ((Get-FileHash -LiteralPath $runner).Hash -ne (Get-FileHash -LiteralPath $source).Hash) { throw 'installed omo shim runner differs from scripts/omo-shims.ps1' }
 Write-Output 'PASS: omo shim repair task, triggers and installed runner'

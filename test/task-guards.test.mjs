@@ -20,8 +20,8 @@ function Get-ScheduledTask($TaskName, $TaskPath) {
 function New-ScheduledTaskPrincipal($UserId, $LogonType, $RunLevel) { @{ UserId = $UserId } }
 function New-ScheduledTaskTrigger {
     param([switch]$AtLogOn, [string]$User, [switch]$Once, [datetime]$At, [timespan]$RepetitionInterval)
-    if ($AtLogOn) { return @{ CimClass = @{ CimClassName = 'MSFT_TaskLogonTrigger' } } }
-    return @{ CimClass = @{ CimClassName = 'MSFT_TaskTimeTrigger' }; StartBoundary = $At.ToString('s'); Repetition = @{ Interval = 'PT1H' } }
+    if ($AtLogOn) { return @{ Enabled = $true; CimClass = @{ CimClassName = 'MSFT_TaskLogonTrigger' } } }
+    return @{ Enabled = $true; CimClass = @{ CimClassName = 'MSFT_TaskTimeTrigger' }; StartBoundary = $At.ToString('s'); Repetition = @{ Interval = 'PT1H' } }
 }
 function New-ScheduledTaskSettingsSet {
     param([switch]$Hidden, $MultipleInstances, [switch]$StartWhenAvailable, [switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, [timespan]$ExecutionTimeLimit)
@@ -31,7 +31,7 @@ function New-ScheduledTaskSettingsSet {
 function New-ScheduledTaskAction($Execute, $Argument) { @{ Execute = $Execute; Arguments = $Argument } }
 function Register-ScheduledTask {
     param($TaskName, $TaskPath, $Action, $Principal, $Trigger, $Settings, [switch]$Force)
-    @{ Actions = @($Action); Triggers = @($Trigger); Settings = $Settings } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $script:ApplicationRoot ($TaskName + '.json'))
+    @{ State = 'Ready'; Actions = @($Action); Triggers = @($Trigger); Settings = $Settings } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $script:ApplicationRoot ($TaskName + '.json'))
     Add-Content -LiteralPath (Join-Path $script:ApplicationRoot 'registrations.log') -Value $TaskName
 }
 function Unregister-ScheduledTask {
@@ -44,6 +44,7 @@ test('task repairs refuse a foreign home before any OS or filesystem write', { s
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-task-guard-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const common = `
+. (Join-Path $PSScriptRoot 'product-common.ps1')
 function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ cliProxyApi = [pscustomobject]@{ launcherSource='launcher'; launcher='runner'; taskName='agenv-test'; taskPath='\\' }; omoShims = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; skillLinks = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; runnerSkills = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\'; minute=5 }; ignoredSync = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\'; minute=10 }; retiredQuotaGuard = [pscustomobject]@{ taskName='agenv-test'; taskPath='\\'; replacedBy='machinekit-test'; installedUnder='home' }; pingAdminWatch = [pscustomobject]@{ taskName='agenv-test'; taskPath=''; every=60; restartCount=999 } } } }
 function Get-ProfileManifest { [pscustomobject]@{ skillLinks = [pscustomobject]@{ sources = @() } } }
 function Get-ApplicationRoot { $PSScriptRoot }
@@ -58,6 +59,7 @@ function Set-ScheduledTask { throw 'REGISTRATION WAS REACHED' }
 function Unregister-ScheduledTask { throw 'REMOVAL WAS REACHED' }
 `;
   writeFileSync(path.join(dir, 'common.ps1'), common);
+  copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(dir, 'product-common.ps1'));
   const failures = [];
   for (const name of ['repair-service.ps1', 'repair-omo-shim-task.ps1', 'repair-skill-links-task.ps1', 'repair-runner-skills-task.ps1', 'repair-ignored-sync-task.ps1', 'retire-quota-guard-task.ps1', 'repair-ping-admin-watch-task.ps1']) {
     copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(dir, name));
@@ -72,7 +74,9 @@ function retireRun(t, { old, replacement, check = false }) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-retire-guard-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const calls = path.join(dir, 'calls.txt');
+  copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(dir, 'product-common.ps1'));
   writeFileSync(path.join(dir, 'common.ps1'), `
+. (Join-Path $PSScriptRoot 'product-common.ps1')
 function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ retiredQuotaGuard = [pscustomobject]@{ taskName='agenv-quota-guard'; taskPath='\\'; replacedBy='machinekit-quota-guard'; installedUnder='home' } } } }
 function Get-ProfileManifest { [pscustomobject]@{} }
 function Expand-Token($value, $manifest) { $value }
@@ -256,7 +260,9 @@ test('Windows load registers the omo shim task for a profile that installs LazyC
 function ignoredSyncCheck(t, log) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-ignored-check-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
+  copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(dir, 'product-common.ps1'));
   writeFileSync(path.join(dir, 'common.ps1'), `
+. (Join-Path $PSScriptRoot 'product-common.ps1')
 function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ ignoredSync = [pscustomobject]@{ runner='ignored-sync.mjs'; log='sync.log'; taskName='agenv-ignored-sync'; taskPath='\\'; minute=10 } } } }
 function Get-ProfileManifest { [pscustomobject]@{ ignoredSync = [pscustomobject]@{ roots = @('ledgers') } } }
 function Get-ScheduledDataRoot { 'profile' }
@@ -266,8 +272,9 @@ function ConvertTo-PowerShellLiteral([string]$Value) { "'" + $Value + "'" }
 function New-HiddenPowerShellArguments([string]$Command) { 'hidden' }
 function Get-ScheduledTask {
   [pscustomobject]@{
+    State = 'Ready'
     Actions = @([pscustomobject]@{ Execute = (Join-Path $env:WINDIR 'System32\\wscript.exe'); Arguments = 'hidden' })
-    Triggers = @([pscustomobject]@{ CimClass = [pscustomobject]@{ CimClassName = 'MSFT_TaskTimeTrigger' }; Repetition = [pscustomobject]@{ Interval = 'PT1H' }; StartBoundary = '2026-12-17T10:10:00' })
+    Triggers = @([pscustomobject]@{ Enabled = $true; CimClass = [pscustomobject]@{ CimClassName = 'MSFT_TaskTimeTrigger' }; Repetition = [pscustomobject]@{ Interval = 'PT1H' }; StartBoundary = '2026-12-17T10:10:00' })
     Settings = [pscustomobject]@{ Hidden = $true }
   }
 }
@@ -286,3 +293,38 @@ test('the ignored sync check fails on a FAIL line in the last run log', { skip: 
   assert.match(clean.stdout, /PASS: ignored file sync task/);
 });
 
+// Each repair script against a scheduler that refuses the read: whether the task exists is unknown, so nothing is written or claimed.
+test('a repair script whose task lookup is refused stops with the reason and claims nothing', { skip: process.platform !== 'win32' }, (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-task-refused-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const scripts = path.join(dir, 'scripts');
+  const profile = path.join(dir, 'profile');
+  for (const d of [scripts, profile, path.join(dir, 'home')]) mkdirSync(d);
+  copyFileSync(path.resolve(import.meta.dirname, '../manifest.json'), path.join(dir, 'manifest.json'));
+  writeFileSync(path.join(profile, 'manifest.json'), '{}');
+  copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(scripts, 'product-common.ps1'));
+  writeFileSync(path.join(scripts, 'common.ps1'), `
+. (Join-Path $PSScriptRoot 'product-common.ps1')
+function Test-UserEnvWrite($value) { return $true }
+function Get-LocalHome { Join-Path $script:ApplicationRoot 'home' }
+function Get-ScheduledTask { [CmdletBinding()]param($TaskName, $TaskPath) Write-Error 'Access is denied.' -Category PermissionDenied }
+function Register-ScheduledTask { throw 'REGISTRATION WAS REACHED' }
+function Unregister-ScheduledTask { throw 'REMOVAL WAS REACHED' }
+`);
+  const wrong = [];
+  for (const name of ['repair-omo-shim-task', 'repair-skill-links-task', 'repair-runner-skills-task', 'repair-ignored-sync-task', 'retire-quota-guard-task']) {
+    copyFileSync(path.resolve(import.meta.dirname, '../scripts', name + '.ps1'), path.join(scripts, name + '.ps1'));
+    const args = name === 'repair-omo-shim-task' ? [] : ['-DataRoot', profile];
+    const r = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(scripts, name + '.ps1'), ...args], { encoding: 'utf8', windowsHide: true });
+    if (r.status === 0 || !/Access is denied/.test(r.stderr) || /WAS REACHED/.test(r.stderr) || /PASS/.test(r.stdout)) wrong.push(name + ': ' + r.status + ' ' + r.stdout + r.stderr.slice(0, 300));
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('a task that is switched off, or whose trigger is, is not enabled', { skip: process.platform !== 'win32' }, () => {
+  const common = path.resolve(import.meta.dirname, '../scripts/common.ps1').replaceAll("'", "''");
+  const task = (state, ...triggers) => "[pscustomobject]@{ State = '" + state + "'; Triggers = @(" + triggers.map((on) => '[pscustomobject]@{ Enabled = $' + on + ' }').join(', ') + ') }';
+  const script = ". '" + common + "'; " + [task('Ready', true, true), task('Disabled', true), task('Ready', true, false)].map((x) => 'Test-TaskEnabled (' + x + ')').join('; ');
+  const r = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true });
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), ['True', 'False', 'False'], r.stderr);
+});

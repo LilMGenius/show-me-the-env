@@ -8,11 +8,11 @@
 // one the profile lacks, and no other scheduled task is ever read as an entry.
 // This module is pure: it renders and compares; src/profiles/lists.mjs reads the machine through a host
 // (realHost below) and plans the load, the save and the check.
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expandCheckouts } from '../../scripts/checkouts.mjs';
-import { logonTaskXml, ownedName, PREFIX } from './startup.mjs';
+import { logonTaskXml, ownedName, PREFIX, windowsQuery } from './startup.mjs';
 
 export const KEY = 'keepRunning';
 export const MARK = 'agenv keepRunning ';
@@ -142,18 +142,29 @@ export function taskXml(want, user) {
 export function taskDifferences(have, want) {
   if (!have) return ['not registered'];
   const out = [];
+  if (have.state === 'Disabled') out.push('switched off');
   const eq = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
   if (have.actions !== 1 || !eq(have.execute, want.execute) || have.arguments !== want.arguments) out.push('action'); // its words may hold a secret
   if (have.description !== want.description) out.push('description');
   if (!have.hidden) out.push('not hidden');
-  if (!have.logon) out.push('no logon trigger');
+  if (!have.logon) out.push('no logon trigger that is on');
   if (Number(have.restartCount) !== want.restartCount || have.restartInterval !== want.restartInterval) out.push('restart ' + have.restartCount + '/' + have.restartInterval);
   if (Boolean(have.runOnBattery) !== want.runOnBattery || Boolean(have.stopOnBattery) === want.runOnBattery) out.push('battery settings');
   if (have.executionTimeLimit !== want.executionTimeLimit) out.push('time limit ' + have.executionTimeLimit);
   return out;
 }
 
-export const markedId = (task) => (typeof task?.description === 'string' && task.description.startsWith(MARK) && task.name === PREFIX + task.description.slice(MARK.length) ? task.description.slice(MARK.length) : null);
+// Whether the program behind a registered task runs, as far as Task Scheduler tells: its launcher stays
+// up as long as the program does and between restarts, and ends with 0 only once the program did.
+const NEVER_RAN = 267011;
+export function runState(task) {
+  if (task.state === 'Running' || task.state === 'Queued') return { ok: true, note: 'its task is running' };
+  if (task.lastResult === 0) return { ok: true, note: 'its program ended by itself with 0, so its task is not running' };
+  return { ok: false, why: task.name + ' is registered but not running; ' + (task.lastResult === NEVER_RAN ? 'it has never run' : 'its last run ended with ' + task.lastResult) };
+}
+
+// Another account's task is never this list's, whatever its description says.
+export const markedId = (task) => (!task?.otherAccount && typeof task?.description === 'string' && task.description.startsWith(MARK) && task.name === PREFIX + task.description.slice(MARK.length) ? task.description.slice(MARK.length) : null);
 
 // The registered tasks whose entry left the profile, or now names another owner (ownedBy): only
 // tasks this list registered. entries are every declared one: an entry that could not be resolved (a
@@ -193,15 +204,20 @@ export function capture({ declared, tasks, home }) {
 // exec(argv, opts) runs a command the way src/profiles/lists.mjs does, locate(command) finds a program's
 // absolute path, run(executable, args) starts one directly.
 const SCHTASKS = 'C:\\Windows\\System32\\schtasks.exe';
-const POWERSHELL = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
 const LIST_SCRIPT = [
-  "$ErrorActionPreference = 'SilentlyContinue'",
-  "@(Get-ScheduledTask -TaskPath '\\' | Where-Object { $_.TaskName -like 'agenv-*' -or $names -contains $_.TaskName } | ForEach-Object {",
-  "  $a = @($_.Actions); $s = $_.Settings",
-  "  [pscustomobject]@{ name = $_.TaskName; description = [string]$_.Description; actions = $a.Count; execute = [string]$a[0].Execute; arguments = [string]$a[0].Arguments;",
-  "    hidden = [bool]$s.Hidden; restartCount = [int]$s.RestartCount; restartInterval = [string]$s.RestartInterval; runOnBattery = -not $s.DisallowStartIfOnBatteries;",
-  "    stopOnBattery = [bool]$s.StopIfGoingOnBatteries; executionTimeLimit = [string]$s.ExecutionTimeLimit; state = [string]$_.State;",
-  "    logon = @($_.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }).Count -gt 0 } }) | ConvertTo-Json -Compress -Depth 3",
+  '$me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+  'function Test-OtherAccount($user) {',
+  '  if (-not $user) { return $false }',
+  "  if ($user -notmatch '^S-1-') { try { $user = ([Security.Principal.NTAccount]$user).Translate([Security.Principal.SecurityIdentifier]).Value } catch { return $true } }",
+  '  return $user -ne $me',
+  '}',
+  "@(Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\\' -and ($_.TaskName -like 'agenv-*' -or $names -contains $_.TaskName) } | ForEach-Object {",
+  '  $a = @($_.Actions); $s = $_.Settings; $i = $_ | Get-ScheduledTaskInfo',
+  '  [pscustomobject]@{ name = $_.TaskName; description = [string]$_.Description; actions = $a.Count; execute = [string]$a[0].Execute; arguments = [string]$a[0].Arguments;',
+  '    hidden = [bool]$s.Hidden; restartCount = [int]$s.RestartCount; restartInterval = [string]$s.RestartInterval; runOnBattery = -not $s.DisallowStartIfOnBatteries;',
+  '    stopOnBattery = [bool]$s.StopIfGoingOnBatteries; executionTimeLimit = [string]$s.ExecutionTimeLimit; state = [string]$_.State; lastResult = [long]$i.LastTaskResult;',
+  '    otherAccount = Test-OtherAccount $_.Principal.UserId;',
+  "    logon = @($_.Triggers | Where-Object { $_.Enabled -and $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }).Count -gt 0 } }) | ConvertTo-Json -Compress -Depth 3",
 ].join('\n');
 
 export function realHost(ctx, { exec, locate, run, writeTemp }) {
@@ -210,13 +226,15 @@ export function realHost(ctx, { exec, locate, run, writeTemp }) {
     user: env.USERDOMAIN && env.USERNAME ? env.USERDOMAIN + '\\' + env.USERNAME : null,
     async tasks(names = []) {
       const script = '$names = @(' + names.map((n) => "'" + n.replaceAll("'", "''") + "'").join(',') + ')\n' + LIST_SCRIPT;
-      const r = await run({ executable: POWERSHELL, args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], env, timeoutMs: 60_000 });
+      const [executable, ...args] = windowsQuery(script);
+      const r = await run({ executable, args, env, timeoutMs: 60_000 });
       if (r.status !== 'satisfied') throw new Error('Task Scheduler could not be read: ' + (r.stderr.text || r.stdout.text || r.error).trim().slice(-300));
       const text = r.stdout.text.trim();
       return text ? [].concat(JSON.parse(text)) : [];
     },
     async resolve(command) {
-      if (isAbsolute(command)) return command;
+      // lstat, since a Windows app execution alias answers no other file query.
+      if (isAbsolute(command)) return lstatSync(command, { throwIfNoEntry: false }) ? command : null;
       const at = await locate(command);
       return at?.file ?? null;
     },

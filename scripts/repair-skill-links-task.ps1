@@ -26,7 +26,7 @@ $spec = (Get-ProductManifest).tasks.skillLinks
 if (-not $IsWindows) { Write-Output 'skill links are Windows junctions here; on macOS and Linux run link-skills.mjs by hand'; return }
 $runner = Expand-Token $spec.runner $manifest
 if (-not $Check -and -not (Test-UserEnvWrite $runner)) { throw 'refusing to register a user task for another home or a temporary action' }
-$task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
+$task = Get-RegisteredTask $spec.taskName $spec.taskPath
 $links = $manifest.PSObject.Properties.Match('skillLinks') | Select-Object -ExpandProperty Value
 $discover = if ($links) { $links.PSObject.Properties.Match('discover') | Select-Object -ExpandProperty Value }
 # Each file the installed runner needs, by where it is installed, with the checkout file it must equal.
@@ -42,7 +42,7 @@ if ($discover) {
     if (-not $sources.Count) {
         if ($task) {
             if ($Check) { throw 'skill link task is registered but the profile has no available skill sources' }
-            Unregister-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Confirm:$false
+            Unregister-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Confirm:$false -ErrorAction Stop
         }
         Write-Output 'PASS: no available profile skill sources; no skill link task needed'
         return
@@ -68,7 +68,7 @@ function Test-SkillLinkTask($Task) {
     $triggers = @($Task.Triggers)
     $logon = @($triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' }).Count -eq 1
     $hourly = @($triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' -and $_.Repetition.Interval -eq 'PT1H' -and ([datetime]$_.StartBoundary).Minute -eq 0 }).Count -eq 1
-    return ($actions.Count -eq 1 -and $actions[0].Execute -eq $hostExe -and $actions[0].Arguments -eq $arguments -and $logon -and $hourly -and $Task.Settings.Hidden -and $Task.Settings.ExecutionTimeLimit -eq [System.Xml.XmlConvert]::ToString($timeLimit))
+    return ((Test-TaskEnabled $Task) -and $actions.Count -eq 1 -and $actions[0].Execute -eq $hostExe -and $actions[0].Arguments -eq $arguments -and $logon -and $hourly -and $Task.Settings.Hidden -and $Task.Settings.ExecutionTimeLimit -eq [System.Xml.XmlConvert]::ToString($timeLimit))
 }
 
 if (-not $Check) {
@@ -86,9 +86,9 @@ if (-not $Check) {
         Register-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Action $action -Principal $principal -Trigger $triggers -Settings $settings -Force | Out-Null
     }
 }
-$task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
+$task = Get-RegisteredTask $spec.taskName $spec.taskPath
 if (-not $task) { throw 'skill link task is not registered; run scripts/repair-skill-links-task.ps1' }
-if (-not (Test-SkillLinkTask $task)) { throw ('skill link task differs from its contract (hidden, logon and hourly at minute 0, a 15-minute limit, installed runner, ' + $what + ')') }
+if (-not (Test-SkillLinkTask $task)) { throw ('skill link task differs from its contract (switched on, hidden, logon and hourly at minute 0, a 15-minute limit, installed runner, ' + $what + ')') }
 foreach ($installed in $installs.Keys) {
     $from = Split-Path -Leaf $installs[$installed]
     if (-not (Test-Path -LiteralPath $installed)) { throw ('skill link runner is not installed: ' + $installed) }

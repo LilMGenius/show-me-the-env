@@ -19,12 +19,12 @@ $spec = (Get-ProductManifest).tasks.ignoredSync
 if (-not $IsWindows) { Write-Output 'the ignored file sync task is a Windows scheduled task here; on macOS and Linux run ignored-sync.mjs by hand'; return }
 $runner = Expand-Token $spec.runner $manifest
 if (-not $Check -and -not (Test-UserEnvWrite $runner)) { throw 'refusing to register a user task for another home or a temporary action' }
-$task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
+$task = Get-RegisteredTask $spec.taskName $spec.taskPath
 $sync = $manifest.PSObject.Properties.Match('ignoredSync') | Select-Object -ExpandProperty Value
 if (-not $sync) {
     if ($task) {
         if ($Check) { throw 'ignored file sync task is registered but the profile has no ignoredSync section' }
-        Unregister-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Confirm:$false
+        Unregister-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Confirm:$false -ErrorAction Stop
     }
     Write-Output 'PASS: the profile has no ignoredSync section, so no ignored file sync task is needed'
     return
@@ -39,7 +39,7 @@ $source = Join-Path $PSScriptRoot 'ignored-sync.mjs'
 function Test-IgnoredSyncTask($Task) {
     $actions = @($Task.Actions)
     $hourly = @(@($Task.Triggers) | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' -and $_.Repetition.Interval -eq 'PT1H' -and ([datetime]$_.StartBoundary).Minute -eq [int]$spec.minute }).Count -eq 1
-    return ($actions.Count -eq 1 -and $actions[0].Execute -eq $hostExe -and $actions[0].Arguments -eq $arguments -and $hourly -and $Task.Settings.Hidden)
+    return ((Test-TaskEnabled $Task) -and $actions.Count -eq 1 -and $actions[0].Execute -eq $hostExe -and $actions[0].Arguments -eq $arguments -and $hourly -and $Task.Settings.Hidden)
 }
 
 if (-not $Check) {
@@ -59,9 +59,9 @@ if (-not $Check) {
         Register-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Action $action -Principal $principal -Trigger $trigger -Settings $settings -Force | Out-Null
     }
 }
-$task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
+$task = Get-RegisteredTask $spec.taskName $spec.taskPath
 if (-not $task) { throw 'ignored file sync task is not registered; run scripts/repair-ignored-sync-task.ps1' }
-if (-not (Test-IgnoredSyncTask $task)) { throw 'ignored file sync task differs from its contract (hidden, hourly at minute ' + $spec.minute + ', the installed script, this profile)' }
+if (-not (Test-IgnoredSyncTask $task)) { throw 'ignored file sync task differs from its contract (switched on, hidden, hourly at minute ' + $spec.minute + ', the installed script, this profile)' }
 if (-not (Test-Path -LiteralPath $runner)) { throw 'ignored file sync script is not installed' }
 if ((Get-FileHash -LiteralPath $runner).Hash -ne (Get-FileHash -LiteralPath $source).Hash) { throw 'installed ignored file sync script differs from scripts/ignored-sync.mjs' }
 # Keep the detailed collect failure visible to a read-only check, including runs made by an older launcher.

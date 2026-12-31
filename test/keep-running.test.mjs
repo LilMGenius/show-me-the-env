@@ -7,7 +7,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkKeepRunning, listAdapter, planLists, readLists } from '../src/profiles/lists.mjs';
-import { commandLine, desiredTask, launcherPath, MARK, POLICY, readEntry, seconds, splitCommandLine, taskXml } from '../src/platform/keep-running.mjs';
+import { commandLine, desiredTask, launcherPath, MARK, POLICY, readEntry, realHost, seconds, splitCommandLine, taskXml } from '../src/platform/keep-running.mjs';
+import { run } from '../src/runtime.mjs';
 import { commitSave, preview } from '../src/profiles/save.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -308,4 +309,75 @@ test('an entry cannot take a task name the product registers itself', async () =
   assert.equal(plan.desired[0].block.code, 'entry-invalid');
   assert.deepEqual(tasks, []);
   assert.ok(!h.calls.some((c) => c[0] === 'register'));
+});
+
+test('a task that matches but is switched off is registered again and started', async () => {
+  const { h, tasks } = host({ answers: { sample: true } });
+  await loadAll({ keepRunning: [sample] }, ctxOf(h));
+  tasks[0].state = 'Disabled';
+  const { plan, results } = await loadAll({ keepRunning: [sample] }, ctxOf(h));
+  assert.deepEqual(plan.report, [{ key: 'keepRunning', declared: 1, present: 0, missing: 1 }]);
+  assert.equal(results[0].status, 'changed');
+  assert.notEqual(tasks[0].state, 'Disabled');
+});
+
+const quiet = { id: 'quiet', start: ['node', '{HOME}/quiet.mjs'] };
+
+test('without a health command a task that never ran or ended with an error is not running', async () => {
+  const { h, tasks } = host();
+  const profile = { keepRunning: [quiet] };
+  await loadAll(profile, ctxOf(h));
+  const row = async () => (await checkKeepRunning({ profile, ctx: ctxOf(h) }))[0];
+  assert.match((await row()).note, /names no health command/);
+  Object.assign(tasks[0], { state: 'Ready', lastResult: 267011 });
+  assert.match((await row()).why, /never run/);
+  Object.assign(tasks[0], { lastResult: 1 });
+  assert.match((await row()).why, /ended with 1/);
+  const { results } = await loadAll(profile, ctxOf(h));
+  assert.equal(results[0].status, 'changed');
+  assert.equal(tasks[0].state, 'Running');
+  // The launcher treats exit 0 as done, so load does not start the program again and the check says so.
+  Object.assign(tasks[0], { state: 'Ready', lastResult: 0 });
+  assert.deepEqual((await planLists({ profile, ctx: ctxOf(h) })).desired, []);
+  assert.match((await row()).note, /ended by itself/);
+});
+
+test('a task another account registered under the same name is reported and left alone', async () => {
+  const { h, tasks } = host();
+  const profile = { keepRunning: [quiet] };
+  await loadAll(profile, ctxOf(h));
+  tasks[0].otherAccount = true;
+  const { plan } = await loadAll(profile, ctxOf(h));
+  assert.match(plan.desired[0].block.reason, /another account/);
+  assert.deepEqual((await planLists({ profile: { keepRunning: [] }, ctx: ctxOf(h) })).desired, [], 'it is not removed either');
+  assert.equal(h.calls.filter((c) => c[0] === 'register').length, 1);
+});
+
+// The host's own script under Windows PowerShell, with only the ScheduledTasks functions replaced.
+const scheduled = (fakes) => realHost({ platform: 'win32', env: process.env }, { run: (o) => {
+  const at = o.args.indexOf('-EncodedCommand') + 1;
+  const script = fakes + '\n' + Buffer.from(o.args[at], 'base64').toString('utf16le');
+  return run({ ...o, args: [...o.args.slice(0, at), Buffer.from(script, 'utf16le').toString('base64')] });
+} });
+
+test('a scheduler that refuses the read is a failure, never an empty task list', { skip: process.platform !== 'win32' }, async () => {
+  const refused = scheduled("function Get-ScheduledTask { [CmdletBinding()]param($TaskPath) Write-Error 'Access is denied.' -Category PermissionDenied }");
+  await assert.rejects(refused.tasks([]), /Task Scheduler could not be read: Access is denied/);
+});
+
+test('the task read tells whose a task is, whether its logon trigger is on and how its last run ended', { skip: process.platform !== 'win32' }, async () => {
+  const h = scheduled(`
+function Get-ScheduledTask { [CmdletBinding()]param($TaskPath)
+  foreach ($t in @(@('agenv-mine', [Security.Principal.WindowsIdentity]::GetCurrent().Name, $true), @('agenv-theirs', 'S-1-5-21-1-2-3-1009', $false))) {
+    [pscustomobject]@{ TaskName = $t[0]; TaskPath = '\\'; State = 'Ready'; Actions = @(@{ Execute = 'x' }); Settings = @{}; Principal = @{ UserId = $t[1] }
+      Triggers = @([pscustomobject]@{ Enabled = $t[2]; CimClass = @{ CimClassName = 'MSFT_TaskLogonTrigger' } }) } }
+  [pscustomobject]@{ TaskName = 'agenv-elsewhere'; TaskPath = '\\other\\' } }
+function Get-ScheduledTaskInfo { [CmdletBinding()]param([Parameter(ValueFromPipeline)]$InputObject) process { [pscustomobject]@{ LastTaskResult = [uint32]267011 } } }`);
+  assert.deepEqual((await h.tasks([])).map((t) => [t.name, t.otherAccount, t.logon, t.lastResult]), [['agenv-mine', false, true, 267011], ['agenv-theirs', true, false, 267011]]);
+});
+
+test('a start command whose absolute program is not there is reported before a task is made for it', { skip: process.platform !== 'win32' }, async () => {
+  const h = realHost({ platform: 'win32', env: process.env }, { run });
+  assert.equal(await h.resolve(process.execPath), process.execPath);
+  assert.equal(await h.resolve(process.execPath + '.gone'), null);
 });

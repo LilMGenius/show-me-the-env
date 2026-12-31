@@ -23,14 +23,14 @@ $spec = (Get-ProductManifest).tasks.runnerSkills
 if (-not $IsWindows) { Write-Output 'runner skill links are Windows junctions here; on macOS and Linux run runner-skills.mjs by hand'; return }
 $runner = Expand-Token $spec.runner $manifest
 if (-not $Check -and -not (Test-UserEnvWrite $runner)) { throw 'refusing to register a user task for another home or a temporary action' }
-$task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
+$task = Get-RegisteredTask $spec.taskName $spec.taskPath
 $links = $manifest.PSObject.Properties.Match('skillLinks') | Select-Object -ExpandProperty Value
 $runners = if ($links) { $links.PSObject.Properties.Match('runners') | Select-Object -ExpandProperty Value }
 $hosts = @(if ($runners) { $runners.PSObject.Properties.Match('hosts') | Select-Object -ExpandProperty Value | Where-Object { $_ } })
 if (-not $hosts.Count) {
     if ($task) {
         if ($Check) { throw 'runner skill task is registered but the profile names no runner' }
-        Unregister-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Confirm:$false
+        Unregister-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Confirm:$false -ErrorAction Stop
     }
     Write-Output 'PASS: the profile names no runner under skillLinks.runners, so no runner skill task is needed'
     return
@@ -61,7 +61,7 @@ $installs = @('runner-skills.mjs', 'runner-roots.mjs', 'link-skills.mjs', 'plugi
 function Test-RunnerSkillTask($Task) {
     $actions = @($Task.Actions)
     $hourly = @(@($Task.Triggers) | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' -and $_.Repetition.Interval -eq 'PT1H' -and ([datetime]$_.StartBoundary).Minute -eq [int]$spec.minute }).Count -eq 1
-    return ($actions.Count -eq 1 -and $actions[0].Execute -eq $hostExe -and $actions[0].Arguments -eq $arguments -and $hourly -and $Task.Settings.Hidden)
+    return ((Test-TaskEnabled $Task) -and $actions.Count -eq 1 -and $actions[0].Execute -eq $hostExe -and $actions[0].Arguments -eq $arguments -and $hourly -and $Task.Settings.Hidden)
 }
 
 if (-not $Check) {
@@ -79,9 +79,9 @@ if (-not $Check) {
         Register-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Action $action -Principal $principal -Trigger $trigger -Settings $settings -Force | Out-Null
     }
 }
-$task = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
+$task = Get-RegisteredTask $spec.taskName $spec.taskPath
 if (-not $task) { throw 'runner skill task is not registered; run scripts/repair-runner-skills-task.ps1' }
-if (-not (Test-RunnerSkillTask $task)) { throw 'runner skill task differs from its contract (hidden, hourly at minute ' + $spec.minute + ', installed runner, the profile runners)' }
+if (-not (Test-RunnerSkillTask $task)) { throw 'runner skill task differs from its contract (switched on, hidden, hourly at minute ' + $spec.minute + ', installed runner, the profile runners)' }
 foreach ($name in $installs) {
     $installed = Join-Path (Split-Path -Parent $runner) $name
     if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) { throw ('runner skill script is not installed: ' + $installed) }

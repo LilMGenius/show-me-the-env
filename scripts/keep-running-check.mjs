@@ -21,7 +21,7 @@ let failed = 0;
 for (const r of rows) {
   if (r.unsupported) { console.log('SKIP ' + r.id + ': ' + r.why); continue; }
   if (!r.ok) failed++;
-  console.log((r.ok ? 'PASS ' : 'FAIL ') + r.id + (r.ok ? '' : ': ' + r.why));
+  console.log((r.ok ? 'PASS ' : 'FAIL ') + r.id + (r.ok ? (r.note ? ': ' + r.note : '') : ': ' + r.why));
 }
 if (!rows.length) console.log('PASS keepRunning: the list is empty and no task it registered is left');
 process.exit(failed ? 1 : 0);

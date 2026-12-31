@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { checkoutOf } from '../scripts/checkouts.mjs';
-import { capture, desiredTask, orphans, readEntry, realHost, taskDifferences, taskXml } from './platform/keep-running.mjs';
+import { capture, desiredTask, orphans, readEntry, realHost, runState, taskDifferences, taskXml } from './platform/keep-running.mjs';
 import { run } from './runtime.mjs';
 
 export function createKeepRunningList({ exec, locate, item }) {
@@ -35,20 +35,28 @@ export function createKeepRunningList({ exec, locate, item }) {
     return { ok: true, have: tasks, tasks, launcher, programs, answers };
   }
 
-  // Whether one entry is as the profile wants it, and why not.
+  const missingProgram = (e) => e.start[0] + (/[\\/]/.test(e.start[0]) ? ' is not on this machine' : ' is not on PATH');
+
+  // Whether one entry is as the profile wants it, and why not; note says what a passing entry without a
+  // health command was judged by.
   function keepState(e, r) {
     if (e.remove) return r.tasks.some((t) => t.name === e.remove) ? { ok: false, why: e.remove + ' is registered and its entry left the profile' } : { ok: true };
     const answer = e.health ? r.answers[e.id] : { ok: true };
+    if (e.ownedBy && !e.health) return { ok: true, note: e.ownedBy + ' keeps it running; it names no health command, so whether it runs was not checked' };
     if (e.ownedBy) return answer?.ok ? { ok: true } : { ok: false, owned: true, why: e.id + ' does not answer ' + e.health[0] + (answer?.reason ? ' (' + answer.reason + ')' : '') + '; ' + e.ownedBy + ' keeps it running, so agenv registers nothing for it' };
     const program = r.programs[e.id];
-    if (!program) return { ok: false, missing: true, why: e.start[0] + ' is not on PATH, so the task for ' + e.id + ' has no program to start' };
-    const diff = taskDifferences(r.tasks.find((t) => t.name === e.name), desiredTask(e, program, r.launcher.path));
+    if (!program) return { ok: false, missing: true, why: missingProgram(e) + ', so the task for ' + e.id + ' has no program to start' };
+    const task = r.tasks.find((t) => t.name === e.name);
+    if (task?.otherAccount) return { ok: false, foreign: true, why: e.name + ' is registered for another account, so agenv leaves it alone; give this entry another id' };
+    const diff = taskDifferences(task, desiredTask(e, program, r.launcher.path));
     if (diff.length) return { ok: false, why: e.name + ': ' + diff.join(', ') };
     if (!r.launcher.current) return { ok: false, why: 'the hidden launcher ' + r.launcher.path + ' is missing or differs from the product copy' };
     if (!answer?.ok) return { ok: false, why: e.id + ' does not answer ' + e.health[0] + (answer?.reason ? ' (' + answer.reason + ')' : '') };
     const left = e.replaces.filter((n) => r.tasks.some((t) => t.name === n));
     if (left.length) return { ok: false, why: e.name + ' replaces ' + left.join(', ') + ', still registered' };
-    return { ok: true };
+    if (e.health) return { ok: true };
+    const running = runState(task);
+    return running.ok ? { ok: true, note: running.note + '; it names no health command, so whether it answers was not checked' } : running;
   }
 
   async function applyKeepRunning(ctx, e) {
@@ -60,7 +68,7 @@ export function createKeepRunningList({ exec, locate, item }) {
       return r.ok ? { status: 'satisfied' } : { status: 'failed', reason: r.reason };
     }
     const program = await host.resolve(e.start[0]);
-    if (!program) return { status: 'failed', reason: e.start[0] + ' is not on PATH' };
+    if (!program) return { status: 'failed', reason: missingProgram(e) };
     const launcher = host.launcher(ctx.home);
     if (!launcher.current) host.installLauncher(ctx.home);
     const want = desiredTask(e, program, launcher.path);
@@ -79,6 +87,16 @@ export function createKeepRunningList({ exec, locate, item }) {
         await new Promise((res) => setTimeout(res, ctx.keepRunningPollMs ?? 2_000));
         answers = await host.health(e.health);
       }
+    }
+    if (!e.health) {
+      // Task Scheduler answers the start before the task's state changes.
+      const now = async () => runState((await host.tasks([])).find((t) => t.name === e.name));
+      let running = await now();
+      for (let waited = 0; !running.ok && waited < (ctx.keepRunningWaitMs ?? 30_000); waited += ctx.keepRunningPollMs ?? 2_000) {
+        await new Promise((res) => setTimeout(res, ctx.keepRunningPollMs ?? 2_000));
+        running = await now();
+      }
+      if (!running.ok) return { status: 'failed', reason: running.why };
     }
     if (e.health && !answers.ok) return { status: 'failed', reason: e.name + ' is registered and started, but its health command ' + e.health[0] + ' does not answer' + (answers.reason ? ': ' + answers.reason : '') };
     // A hand-made task this entry replaces goes only once the agenv- task is there and answering.
@@ -121,7 +139,7 @@ export function createKeepRunningList({ exec, locate, item }) {
     read: (ctx, p) => readKeepRunning(ctx, p),
     saveRead: (ctx, p) => readKeepRunning(ctx, p, { health: false }),
     present: (e, r) => keepState(e, r).ok,
-    problem: (e, r) => { if (e.block) return null; const s = keepState(e, r); return s.owned || s.missing ? s.why : null; },
+    problem: (e, r) => { if (e.block) return null; const s = keepState(e, r); return s.owned || s.missing || s.foreign ? s.why : null; },
     operation: 'configure', resource: (id) => 'config:keep-running/' + id, permissions: ['write-home'],
     apply: applyKeepRunning,
     save: (ctx, { declared, have }) => capture({ declared, tasks: have, home: ctx.home }),

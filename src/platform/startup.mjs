@@ -142,7 +142,7 @@ export function commands(platform, { name, file }) {
       stop: [schtasks, "/End", "/TN", name],
       query: [schtasks, "/Query", "/TN", name, "/XML"],
       unregister: [schtasks, "/Delete", "/TN", name, "/F"],
-      registered: windowsQuery("Get-ScheduledTask -TaskPath '\\' | Where-Object TaskName -eq '" + name + "' | ForEach-Object TaskName"),
+      registered: windowsQuery("Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\\' -and $_.TaskName -eq '" + name + "' } | ForEach-Object TaskName"),
     }
   }
   if (platform === "linux") {

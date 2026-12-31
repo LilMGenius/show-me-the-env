@@ -18,7 +18,7 @@ $executable = Join-Path $env:WINDIR 'System32/wscript.exe'
 $arguments = '/b /nologo "' + $launcher + '"'
 if (-not (Test-Path -LiteralPath (Join-Path $installHome 'cli-proxy-api.exe'))) { throw 'Manifest executable is missing' }
 if (-not (Test-Path -LiteralPath (Join-Path $installHome 'config.yaml'))) { throw 'Live config is missing; restore or supply it before service repair' }
-$task = Get-ScheduledTask -TaskName $service.taskName -TaskPath $service.taskPath -ErrorAction SilentlyContinue
+$task = Get-RegisteredTask $service.taskName $service.taskPath
 if (-not $Check) {
     if (-not (Test-UserEnvWrite $launcher) -or -not (Test-UserEnvWrite $installHome)) { throw 'refusing to register a user task for another home or a temporary action' }
     New-Item -ItemType Directory -Path (Split-Path -Parent $launcher) -Force | Out-Null
@@ -28,6 +28,7 @@ if (-not $Check) {
     # and a task whose one action already matches is not touched at all.
     $action = New-ScheduledTaskAction -Execute $executable -Argument $arguments
     if ($task) {
+        if ([string]$task.State -eq 'Disabled') { Enable-ScheduledTask -TaskName $service.taskName -TaskPath $service.taskPath -ErrorAction Stop | Out-Null }
         $current = @($task.Actions)
         if ($current.Count -ne 1 -or $current[0].Execute -ne $executable -or $current[0].Arguments -ne $arguments) {
             Set-ScheduledTask -TaskName $service.taskName -TaskPath $service.taskPath -Action $action | Out-Null
@@ -49,7 +50,9 @@ if (-not $Check) {
     Set-UserEnv -Name 'CLI_PROXY_API_HOME' -Value $installHome
     Add-PathEntries $manifest | Out-Null
 }
-$task = Get-ScheduledTask -TaskName $service.taskName -TaskPath $service.taskPath
+$task = Get-RegisteredTask $service.taskName $service.taskPath
+if (-not $task) { throw 'Scheduled task is not registered; run scripts/repair-service.ps1' }
+if (-not (Test-TaskEnabled $task)) { throw 'Scheduled task or its trigger is switched off' }
 if (@($task.Actions).Count -ne 1 -or $task.Actions[0].Execute -ne $executable -or $task.Actions[0].Arguments -ne $arguments) { throw 'Scheduled action does not match stable launcher' }
 if (-not (Test-ServicePower $task.Settings $service)) { throw 'Scheduled task stops on battery or after a time limit' }
 if (-not (Test-Path -LiteralPath $launcher)) { throw 'Scheduled launcher does not exist' }

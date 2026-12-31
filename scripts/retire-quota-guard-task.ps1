@@ -18,14 +18,14 @@ if ($DataRoot) { Set-DataRoot $DataRoot }
 $spec = (Get-ProductManifest).tasks.retiredQuotaGuard
 if (-not $IsWindows) { Write-Output 'PASS: this product registered no quota guard task off Windows'; return }
 if (-not $Check -and -not (Test-UserEnvWrite (Expand-Token $spec.installedUnder (Get-ProfileManifest)))) { throw 'refusing to remove a user task for another home or a temporary action' }
-$old = Get-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
+$old = Get-RegisteredTask $spec.taskName $spec.taskPath
 if (-not $old) { Write-Output ('PASS: no ' + $spec.taskName + ' task; ' + $spec.replacedBy + ' is the quota guard task'); return }
-$new = Get-ScheduledTask -TaskName $spec.replacedBy -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
+$new = Get-RegisteredTask $spec.replacedBy $spec.taskPath
 if ($Check) { throw ('the retired ' + $spec.taskName + ' task is still registered; run scripts/retire-quota-guard-task.ps1' + $(if (-not $new) { ' after the machinekit quota guard repair script has registered ' + $spec.replacedBy } else { '' })) }
 if (-not $new) {
     Write-Output ('KEPT: ' + $spec.taskName + ' stays until ' + $spec.replacedBy + ' is registered; run the machinekit quota guard repair script, then this one')
     return
 }
 Stop-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue
-Unregister-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Confirm:$false
+Unregister-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -Confirm:$false -ErrorAction Stop
 Write-Output ('PASS: removed the retired ' + $spec.taskName + ' task; ' + $spec.replacedBy + ' reads the accounts')
