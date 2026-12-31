@@ -51,7 +51,7 @@ The launchers are under `launchers/`. Windows invokes the scheduled task; macOS/
 
 One owner decides which program the `agenv-cli-proxy-api` startup entry runs, and a stop, update or uninstall counts as done only when agenv could read that it is. [CLIProxyAPI service](UPDATES.md#cliproxyapi-service) owns both rules.
 
-The Claude quota guard moved to the machinekit skill. [Retired quota guard task](MAINTENANCE.md#retired-quota-guard-task) removes what this product had installed for it.
+The Claude quota guard moved to the mckit skill. [Retired quota guard task](MAINTENANCE.md#retired-quota-guard-task) removes what this product had installed for it.
 
 `agenv load` does not register the `ignoredSync` task and names it with its command until it is there ([LOAD-RESULT.md](LOAD-RESULT.md)).
 

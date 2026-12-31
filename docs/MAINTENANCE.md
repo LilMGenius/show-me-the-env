@@ -47,7 +47,7 @@ An unattended host also needs restart protection outside Windows Update: check t
 
 ## Retired quota guard task
 
-The Claude quota guard is no longer a product task: its script, its scheduled task and its alerts moved to the machinekit skill, which registers `machinekit-quota-guard` with its own repair script. `scripts/retire-quota-guard-task.ps1` removes the `agenv-quota-guard` task and the guard copy this product installed (`tasks.retiredQuotaGuard` names both); run it by hand on a machine that still has that task (agenv load does not yet), and `verify.ps1 -Mode Live -HostChecks` fails while that task or copy remains. It leaves the guard's state folder, its log and `launchers/cli-proxy-api-quota.cmd`, which the new task reads.
+The Claude quota guard is no longer a product task: its script, its scheduled task and its alerts moved to the mckit skill, which registers `mckit-quota-guard` with its own repair script. `scripts/retire-quota-guard-task.ps1` removes the `agenv-quota-guard` task and the guard copy this product installed (`tasks.retiredQuotaGuard` names both); run it by hand on a machine that still has that task (agenv load does not yet), and `verify.ps1 -Mode Live -HostChecks` fails while that task or copy remains. It leaves the guard's state folder, its log and `launchers/cli-proxy-api-quota.cmd`, which the new task reads.
 
 ## Screen log
 

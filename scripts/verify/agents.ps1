@@ -52,7 +52,7 @@ function Test-SkillTasks($Manifest, [string]$Root, [string[]]$ToolIds) {
         Test-Check $ignoredOk 'the hidden ignored file sync task collects the profile ignoredSync files and sends them to its runners, hourly at minute 10; repair: scripts/repair-ignored-sync-task.ps1'
         $quotaOk = $true
         try { & (Join-Path $PSScriptRoot '../retire-quota-guard-task.ps1') -Check | ForEach-Object { Write-Info $_ } } catch { $quotaOk = $false; Write-Info $_.Exception.Message }
-        Test-Check $quotaOk 'the retired agenv-quota-guard task is gone and machinekit-quota-guard reads the proxy accounts; repair: scripts/retire-quota-guard-task.ps1'
+        Test-Check $quotaOk 'the retired agenv-quota-guard task is gone and mckit-quota-guard reads the proxy accounts; repair: scripts/retire-quota-guard-task.ps1'
     }
     # The skill link pass without --apply finds the sources as the hourly task does (skillLinks.discover, or the sources a profile
     # still lists) and fails on an alert or on a skill of a source that has no link; its status names the sources checked next.

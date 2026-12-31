@@ -1,7 +1,7 @@
 // BrowserSkill on a machine the kit sets up: the command line at one pinned version from the project's own installer, its daemon as a
 // per-user task that outlives the session that set it up, a desktop shortcut for the one step only the owner can do (the browser
 // extension), and a read-back. The pinned version, installer address, port and names are written once, in manifest.json
-// (machineKit.browserSkill); the steps are the PowerShell files in browserskill/, run on the machine over the same hop as a spec reading.
+// (mcKit.browserSkill); the steps are the PowerShell files in browserskill/, run on the machine over the same hop as a spec reading.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ const MARKER = '@@agenv-bsk ';
 const DAEMON_WAIT_TRIES = 20;
 
 export function browserSkillKit() {
-  return JSON.parse(readFileSync(path.join(HERE, '..', '..', 'manifest.json'), 'utf8')).machineKit.browserSkill;
+  return JSON.parse(readFileSync(path.join(HERE, '..', '..', 'manifest.json'), 'utf8')).mcKit.browserSkill;
 }
 
 const part = (name) => readFileSync(path.join(HERE, 'browserskill', name + '.ps1'), 'utf8').split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n');

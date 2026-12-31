@@ -1,5 +1,5 @@
 // The part of the fleet settings file that agenv run --routes reads: the runners' ssh hosts, the placeholder token, the relays on this
-// machine and the tunnels to the runners. The queue and the sessions that use the rest of the file belong to machinekit.
+// machine and the tunnels to the runners. The queue and the sessions that use the rest of the file belong to mckit.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

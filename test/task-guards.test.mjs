@@ -45,7 +45,7 @@ test('task repairs refuse a foreign home before any OS or filesystem write', { s
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const common = `
 . (Join-Path $PSScriptRoot 'product-common.ps1')
-function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ cliProxyApi = [pscustomobject]@{ launcherSource='launcher'; launcher='runner'; taskName='agenv-test'; taskPath='\\' }; omoShims = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; skillLinks = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; runnerSkills = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\'; minute=5 }; ignoredSync = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\'; minute=10 }; retiredQuotaGuard = [pscustomobject]@{ taskName='agenv-test'; taskPath='\\'; replacedBy='machinekit-test'; installedUnder='home' } } } }
+function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ cliProxyApi = [pscustomobject]@{ launcherSource='launcher'; launcher='runner'; taskName='agenv-test'; taskPath='\\' }; omoShims = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; skillLinks = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\' }; runnerSkills = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\'; minute=5 }; ignoredSync = [pscustomobject]@{ runner='runner'; log='log'; taskName='agenv-test'; taskPath='\\'; minute=10 }; retiredQuotaGuard = [pscustomobject]@{ taskName='agenv-test'; taskPath='\\'; replacedBy='mckit-test'; installedUnder='home' } } } }
 function Get-ProfileManifest { [pscustomobject]@{ skillLinks = [pscustomobject]@{ sources = @() } } }
 function Get-ApplicationRoot { $PSScriptRoot }
 function Get-CliProxyHome($manifest) { 'install' }
@@ -79,11 +79,11 @@ function retireRun(t, { old, replacement, check = false }) {
   copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(dir, 'product-common.ps1'));
   writeFileSync(path.join(dir, 'common.ps1'), `
 . (Join-Path $PSScriptRoot 'product-common.ps1')
-function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ retiredQuotaGuard = [pscustomobject]@{ taskName='agenv-quota-guard'; taskPath='\\'; replacedBy='machinekit-quota-guard'; installedUnder='home' } } } }
+function Get-ProductManifest { [pscustomobject]@{ tasks = [pscustomobject]@{ retiredQuotaGuard = [pscustomobject]@{ taskName='agenv-quota-guard'; taskPath='\\'; replacedBy='mckit-quota-guard'; installedUnder='home' } } } }
 function Get-ProfileManifest { [pscustomobject]@{} }
 function Expand-Token($value, $manifest) { $value }
 function Test-UserEnvWrite($value) { return $true }
-function Get-ScheduledTask { param($TaskName, $TaskPath) if (($TaskName -eq 'agenv-quota-guard' -and ${old ? '$true' : '$false'}) -or ($TaskName -eq 'machinekit-quota-guard' -and ${replacement ? '$true' : '$false'})) { return [pscustomobject]@{ TaskName = $TaskName } } }
+function Get-ScheduledTask { param($TaskName, $TaskPath) if (($TaskName -eq 'agenv-quota-guard' -and ${old ? '$true' : '$false'}) -or ($TaskName -eq 'mckit-quota-guard' -and ${replacement ? '$true' : '$false'})) { return [pscustomobject]@{ TaskName = $TaskName } } }
 function Stop-ScheduledTask { param($TaskName, $TaskPath) Add-Content -LiteralPath '${calls}' -Value ('stop ' + $TaskName) }
 function Unregister-ScheduledTask { param($TaskName, $TaskPath, $Confirm) Add-Content -LiteralPath '${calls}' -Value ('unregister ' + $TaskName) }
 `);
@@ -96,12 +96,12 @@ test('the retired quota guard task is removed only while its replacement is regi
   const both = retireRun(t, { old: true, replacement: true });
   assert.equal(both.result.status, 0, both.result.stderr);
   assert.deepEqual(both.calls, ['stop agenv-quota-guard', 'unregister agenv-quota-guard']);
-  assert.match(both.result.stdout, /machinekit-quota-guard reads the accounts/);
+  assert.match(both.result.stdout, /mckit-quota-guard reads the accounts/);
 
   const alone = retireRun(t, { old: true, replacement: false });
   assert.equal(alone.result.status, 0, alone.result.stderr);
   assert.deepEqual(alone.calls, [], 'the only guard task stays until another one reads the accounts');
-  assert.match(alone.result.stdout, /KEPT: agenv-quota-guard stays until machinekit-quota-guard is registered/);
+  assert.match(alone.result.stdout, /KEPT: agenv-quota-guard stays until mckit-quota-guard is registered/);
 
   const clean = retireRun(t, { old: false, replacement: true });
   assert.equal(clean.result.status, 0, clean.result.stderr);

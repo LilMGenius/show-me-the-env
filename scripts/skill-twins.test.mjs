@@ -32,7 +32,7 @@ function fakeHome() {
 
 test('a clean home with unrelated global skills has no twins', () => {
   const { home, catalog } = fakeHome();
-  skill(path.join(home, '.agents', 'skills', 'machinekit'));
+  skill(path.join(home, '.agents', 'skills', 'mckit'));
   skill(path.join(home, '.codex', 'skills', '.system', 'dev-visualizer'));
   assert.deepEqual(skillTwins(home, catalog), []);
 });

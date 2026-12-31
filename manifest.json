@@ -3,7 +3,7 @@
   "command": "agenv",
   "dataRootVariable": "AGENV_DATA_ROOT",
   "taskPrefix": "agenv-",
-  "machineKit": {
+  "mcKit": {
     "browserSkill": {
       "version": "0.7.1",
       "installerUrl": "https://raw.githubusercontent.com/Tencent/BrowserSkill/main/install.ps1",
@@ -81,9 +81,9 @@
     "retiredQuotaGuard": {
       "taskName": "agenv-quota-guard",
       "taskPath": "\\",
-      "replacedBy": "machinekit-quota-guard",
+      "replacedBy": "mckit-quota-guard",
       "installedUnder": "{HOME}/.local/share/show-me-the-env",
-      "note": "The quota guard moved to the machinekit skill. The name stays here so a keepRunning entry cannot take it and so scripts/retire-quota-guard-task.ps1 can remove the old task once replacedBy is registered."
+      "note": "The quota guard moved to the mckit skill. The name stays here so a keepRunning entry cannot take it and so scripts/retire-quota-guard-task.ps1 can remove the old task once replacedBy is registered."
     }
   },
   "desktopLaunchers": [

@@ -1,9 +1,9 @@
 #!/usr/bin/env pwsh
 <#
 .SYNOPSIS
-  Removes the hidden agenv-quota-guard task this product used to register, once machinekit's quota guard task has taken over.
+  Removes the hidden agenv-quota-guard task this product used to register, once mckit's quota guard task has taken over.
 .DESCRIPTION
-  The Claude quota guard moved to the machinekit skill, whose repair script registers machinekit-quota-guard. A machine upgraded from
+  The Claude quota guard moved to the mckit skill, whose repair script registers mckit-quota-guard. A machine upgraded from
   an earlier agenv still has the old task, and two tasks reading the same accounts would double every alert. This script stops and
   unregisters the old task, but only while its replacement is registered: removing it first would leave the queue without a reading.
   It leaves the guard's folder, its log and the quota launcher alone, since the new task reads them. -Check writes nothing and fails
@@ -21,9 +21,9 @@ if (-not $Check -and -not (Test-UserEnvWrite (Expand-Token $spec.installedUnder 
 $old = Get-RegisteredTask $spec.taskName $spec.taskPath
 if (-not $old) { Write-Output ('PASS: no ' + $spec.taskName + ' task; ' + $spec.replacedBy + ' is the quota guard task'); return }
 $new = Get-RegisteredTask $spec.replacedBy $spec.taskPath
-if ($Check) { throw ('the retired ' + $spec.taskName + ' task is still registered; run scripts/retire-quota-guard-task.ps1' + $(if (-not $new) { ' after the machinekit quota guard repair script has registered ' + $spec.replacedBy } else { '' })) }
+if ($Check) { throw ('the retired ' + $spec.taskName + ' task is still registered; run scripts/retire-quota-guard-task.ps1' + $(if (-not $new) { ' after the mckit quota guard repair script has registered ' + $spec.replacedBy } else { '' })) }
 if (-not $new) {
-    Write-Output ('KEPT: ' + $spec.taskName + ' stays until ' + $spec.replacedBy + ' is registered; run the machinekit quota guard repair script, then this one')
+    Write-Output ('KEPT: ' + $spec.taskName + ' stays until ' + $spec.replacedBy + ' is registered; run the mckit quota guard repair script, then this one')
     return
 }
 Stop-ScheduledTask -TaskName $spec.taskName -TaskPath $spec.taskPath -ErrorAction SilentlyContinue

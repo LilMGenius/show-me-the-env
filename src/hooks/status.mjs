@@ -99,5 +99,5 @@ export function slowReport({ shell, hooks, launchers, slow }) {
   const ms = (n) => n.toLocaleString('en-US');
   return head + '\n' + slow.map((h) => '    slow hook  ' + h.source + ' [' + h.event + ']  timeout ' + h.timeout + ' s, launcher start '
     + ms(h.ms) + ' ms (' + h.launcher + ')  ' + ADVICE[h.advice](h)).join('\n')
-    + '\n  a launcher this slow is the machine first: read its load (machinekit load) before changing a hook';
+    + '\n  a launcher this slow is the machine first: read its load (mckit load) before changing a hook';
 }

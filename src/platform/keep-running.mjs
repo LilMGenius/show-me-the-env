@@ -22,7 +22,7 @@ const PRODUCT = JSON.parse(readFileSync(path.join(APP, 'manifest.json'), 'utf8')
 export const POLICY = (({ restartCount, restartInterval, runOnBattery, executionTimeLimit }) => ({ restartCount, restartInterval, runOnBattery, executionTimeLimit }))(PRODUCT.tasks.cliProxyApi);
 // Task names the product registers itself (tasks.*.taskName, the BrowserSkill daemon): a keepRunning entry with a start
 // command never takes one, so a profile cannot register a second copy of what the product or a program's own task keeps.
-export const RESERVED = new Set([...Object.values(PRODUCT.tasks).map((t) => t?.taskName), PRODUCT.machineKit?.browserSkill?.taskName].filter(Boolean).map((n) => n.toLowerCase()));
+export const RESERVED = new Set([...Object.values(PRODUCT.tasks).map((t) => t?.taskName), PRODUCT.mcKit?.browserSkill?.taskName].filter(Boolean).map((n) => n.toLowerCase()));
 // The product's hidden launcher and where it is installed, so the task names a file no update moves.
 export const LAUNCHER_SOURCE = path.join(APP, PRODUCT.tasks.keepRunning.launcherSource);
 export const launcherPath = (home) => PRODUCT.tasks.keepRunning.launcher.replace('{HOME}', home).replaceAll('/', '\\');
