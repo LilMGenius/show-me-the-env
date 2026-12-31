@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.145.3",
+      "tag": "v0.145.3",
+      "at": "2026-12-31T15:33:12+09:00",
+      "through": "d6df1633af6b8548805ded53ffdb40b860dc0d21",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a deleted skill folder read as restored",
+          "breaking": false,
+          "sha": "d6df1633af6b8548805ded53ffdb40b860dc0d21"
+        }
+      ]
+    },
+    {
       "version": "0.145.2",
       "tag": "v0.145.2",
       "at": "2026-12-31T15:19:51+09:00",

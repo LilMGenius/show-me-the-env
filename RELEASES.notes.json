@@ -1,6 +1,65 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.145.3": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "load",
+          "subject": "a deleted skill folder read as restored",
+          "breaking": false,
+          "bullets": [
+            "skillPackages asked only the skills lock, which outlives a folder someone deleted; a source now counts only while every skill recorded under it has its SKILL.md in ~/.agents/skills, and the list names the ones that do not",
+            "Where the skills CLI writes copies into an agent's own folder (--copy, or one agent named alone) the lock is still all that is read",
+            "An install that brings a recorded skill back to no folder fails and names the skills remove command that clears it",
+            "A profile's ignoredSync and pingAdmin sections, which no load applies, are named under check.separate with what each script's read-only check found and the command that settles it",
+            "Such a machine no longer reads as matching: a preview with nothing else to do ends as needs-command with exit 3, and a load that did its own part still ends 0",
+            "The window lists them too, and both sections join the profile schema and the coverage table, which knew neither"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "skills",
+          "subject": "part planning, transfer and receipts of link tasks",
+          "breaking": false,
+          "bullets": [
+            "link-skills.mjs keeps its passes and reports, 685 lines to 210; skill-link-plan.mjs plans the links, skill-link-apply.mjs makes them, skill-link-plugins.mjs knows what the hosts' plugins ship and skill-link-status.mjs writes and reads the status",
+            "runner-skills.mjs keeps its arguments and the run, 420 lines to 119; runner-plan.mjs decides what is published, runner-deploy.mjs carries it to one host and runner-log.mjs reads the log back",
+            "The planner's one 180-line function is a step per question: the sources' skills, a junction, hard links, links to remove and former names; each kind of operation is applied by its own function",
+            "Both task repairs, the postinstall refresh and the files sent to a runner name the new modules, and the installed link script is started in a test, so a module left out fails",
+            "Every pass prints, links and exits as before from the checkout, from a fresh install and from copies upgraded over the last release; an uncaught error names another file and line in its stack trace"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "scope",
+          "subject": "part a scope's selection from its skill copies",
+          "breaking": false,
+          "bullets": [
+            "src/scope.mjs held what a scope names and how its skills are copied, in 422 lines; it keeps the reading, the check against the profile and the projection, in 216",
+            "src/skill-copies.mjs plans each skill, copies it and writes its receipt, moved verbatim",
+            "src/skill-folder.mjs holds a skill folder's digest and the removal of a link in its place, which the archive installer also uses and had a second copy of",
+            "The archive installer no longer reaches through scopes and lists, so skillPackages imports it directly",
+            "The archive test covers a link left where a skill goes: it is replaced and the checkout behind it keeps its files"
+          ]
+        },
+        {
+          "type": "refactor",
+          "scope": "lists",
+          "subject": "give every manifest list a module of its own",
+          "breaking": false,
+          "bullets": [
+            "src/profiles/lists.mjs held the engine and all 30 lists in 1,274 lines; it keeps the plan, fingerprint, apply and save in 240",
+            "Each list moves verbatim to a src/list-*.mjs named after what it reads: environment, git, npm, uv, rustup, go, winget, the other package managers, Claude, Codex, MCP servers, extensions, skill packages, skill links and repair tasks",
+            "src/list-program.mjs holds what they share: an entry, reading through the owner program and installing with it",
+            "COVERAGE and uncovered move to src/profiles/sections.mjs, since they answer for sections that are no list",
+            "pinConflicts joins package-owners.mjs, which decides between the same two declarations",
+            "keepRunning, windowsSettings and skillLinks.repositories were factories only to break an import cycle, and are plain exports now",
+            "load, save and scope previews print the same bytes before and after with every list declared"
+          ]
+        }
+      ]
+    },
     "0.145.2": {
       "commits": [
         {
