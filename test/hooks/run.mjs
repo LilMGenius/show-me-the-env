@@ -1041,6 +1041,11 @@ test('CASE-55: an agent that a session would take along is said to run inside it
   assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
 });
 
+test('CASE-56: a watcher whose command line Windows hides is known by the line it wrote after it started', () => {
+  const result = spawnSync(process.execPath, ['--test', join(REPO, 'test/hook-watch.test.mjs')], { encoding: 'utf8', windowsHide: true, timeout: 60_000 });
+  assert(result.status === 0, result.error?.message ?? result.stdout + result.stderr);
+});
+
 // Codex keeps no record of a hook that failed, so after the watcher has put a root back nothing but
 // its own log says a session's hooks failed in between (CASE-46).
 test('CASE-46: status lists the roots the watcher found vacant in the last 24 hours, and what a hook run from one exited with', (sb) => {
