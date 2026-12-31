@@ -1,15 +1,9 @@
-param([string]$Common = (Join-Path $PSScriptRoot 'common.ps1'))
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { exit 0 }
-$source = [IO.File]::ReadAllText($Common)
-$source = $source.Replace('Split-Path -Parent $PSScriptRoot', "'test-root'")
-# Rewrite the old implementation's static calls too, so the regression is safe while red.
-$source = $source.Replace("[Environment]::GetEnvironmentVariable('Path', 'User')", "(Get-UserEnvironmentValue 'Path')")
-$source = $source.Replace("[Environment]::SetEnvironmentVariable('Path', ((`$add + `$current) -join ';'), 'User')", "Set-UserEnvironmentValue 'Path' ((`$add + `$current) -join ';')")
-$source = $source.Replace("[Environment]::GetEnvironmentVariable(`$Name, 'User')", '(Get-UserEnvironmentValue $Name)')
-$source = $source.Replace("[Environment]::SetEnvironmentVariable(`$Name, `$Value, 'User')", 'Set-UserEnvironmentValue $Name $Value')
-if ($source -match "SetEnvironmentVariable\([^\r\n]*'User'") { throw 'unintercepted user environment writer' }
-. ([scriptblock]::Create($source))
+. (Join-Path $PSScriptRoot 'common.ps1')
+. (Join-Path $PSScriptRoot 'user-env.ps1')
+# The two functions below stand in for the registry, so a third way to write it would reach this machine.
+if ([regex]::Matches([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'user-env.ps1')), "SetEnvironmentVariable\([^\r\n]*'User'").Count -ne 1) { throw 'unintercepted user environment writer' }
 $proxy = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'CLIProxyAPI_1.0_windows_amd64'
 $script:values = @{ Path = $proxy; CLI_PROXY_API_HOME = $proxy }
 $script:writes = @()

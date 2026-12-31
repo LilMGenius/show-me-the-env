@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -49,6 +49,11 @@ for (const [scenario, activeConfig, destinationConfig] of [
   });
 }
 
+function copyMaintain(root) {
+  for (const file of ['manifest.json', 'scripts/maintain.ps1', 'scripts/common.ps1', 'scripts/npm-globals.ps1', 'scripts/cli-proxy-service.ps1']) copyFileSync(path.join(app, file), path.join(root, file));
+  cpSync(path.join(app, 'scripts/maintain'), path.join(root, 'scripts/maintain'), { recursive: true });
+}
+
 // The adapter's answers, one JSON object per action, and a log of what was asked.
 function adapterSays(root, answers) {
   writeFileSync(path.join(root, 'scripts/cli-proxy-service.mjs'), "import { appendFileSync } from 'node:fs';\nappendFileSync(new URL('./asked.log', import.meta.url), process.argv[2] + '\\n');\nconsole.log(JSON.stringify(" + JSON.stringify(answers) + "[process.argv[2]]));\n");
@@ -58,7 +63,7 @@ test('CPA maintenance leaves a service the adapter runs to the adapter and moves
   const root = mkdtempSync(path.join(os.tmpdir(), 'agenv CPA adapter '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const dir of ['scripts', 'profile', 'proxy']) mkdirSync(path.join(root, dir));
-  for (const file of ['manifest.json', 'scripts/maintain.ps1', 'scripts/common.ps1']) copyFileSync(path.join(app, file), path.join(root, file));
+  copyMaintain(root);
   writeFileSync(path.join(root, 'scripts/repair-service.ps1'), "Write-Output 'entry repaired'\n");
   writeFileSync(path.join(root, 'proxy/config.yaml'), 'port: 6123\n');
   adapterSays(root, { state: { owner: 'adapter', version: '8.1.8', problems: ['its startup entry is not registered'] }, latest: { version: '8.1.9' }, update: { status: 'changed', version: '8.1.9' } });
@@ -84,9 +89,7 @@ function checkUpgrade(t, activeConfig, destinationConfig) {
   const release = (version) => `CLIProxyAPI_${version}_${platform}_${arch}`;
   const old = release('8.1.8'), next = release('8.1.9');
   for (const dir of ['scripts', 'profile', 'stage', old]) mkdirSync(path.join(root, dir));
-  for (const file of ['manifest.json', 'scripts/maintain.ps1', 'scripts/common.ps1']) {
-    copyFileSync(path.join(app, file), path.join(root, file));
-  }
+  copyMaintain(root);
   // Keep the Windows task and persisted user environment outside the synthetic application.
   writeFileSync(path.join(root, 'scripts/repair-service.ps1'), 'New-Item (Join-Path $env:USERPROFILE repair-called) -ItemType File | Out-Null\n');
   adapterSays(root, { state: { owner: 'none', problems: [] } });

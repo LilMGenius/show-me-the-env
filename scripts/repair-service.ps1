@@ -4,6 +4,8 @@ param([switch]$Check, [switch]$Start, [string]$DataRoot)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
+. (Join-Path $PSScriptRoot 'cli-proxy-service.ps1')
+. (Join-Path $PSScriptRoot 'user-env.ps1')
 if ($DataRoot) { Set-DataRoot $DataRoot }
 $manifest = Get-ProfileManifest
 $service = (Get-ProductManifest).tasks.cliProxyApi

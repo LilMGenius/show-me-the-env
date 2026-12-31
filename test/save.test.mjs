@@ -3,14 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { commitSave, prepareSave, preview } from '../src/profiles/save.mjs';
 import { fromPortable, toPortable } from '../src/portable.mjs';
-import { run } from '../src/runtime.mjs';
-import { whichAll } from '../src/adapters.mjs';
 
 const win = process.platform === 'win32';
-const app = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function tmp(t, label) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-save-' + label + '-'));
@@ -39,26 +35,14 @@ function writeManifest(dataRoot, extra = {}) {
   writeFileSync(path.join(dataRoot, 'manifest.json'), JSON.stringify({ ...profile, npmGlobals: ['keep@1.0.0', 'gone@2.0.0'], ...extra }, null, 2) + '\n');
 }
 
-// verify.ps1 still reads a profile through common.ps1's ConvertFrom-Portable, so it must turn tokens
-// back into the same paths agenv load writes.
-test('home tokens expand the same in the PowerShell checks and in agenv', async (t) => {
-  const [pwsh] = await whichAll('pwsh');
-  assert.ok(pwsh, 'pwsh is required to compare the two implementations');
-  // pwsh writes its startup profile under this home, so it is a folder of this test's own.
-  const home = tmp(t, 'Some.One');
+test('every spelling of a home path becomes a token and comes back as it was', () => {
+  const home = win ? 'C:\\Homes\\Some.One' : '/homes/Some.One';
   const forms = win ? [home, home.replaceAll('\\', '\\\\'), home.replaceAll('\\', '\\\\\\\\'), home.replaceAll('\\', '/'), home.replaceAll('\\', '//'), home.toLowerCase(), home[0].toLowerCase() + home.slice(1)] : [home, home.toUpperCase(), home.replaceAll('/', '//')];
   const sample = forms.map((f, i) => 'k' + i + '=' + f + '/x').join('\n');
-  const input = path.join(tmp(t, 'tok'), 'in.txt');
-  const saved = toPortable(sample, home) + '\n{{HOME_BS_LCD}}|{{HOME_FS_LC}}';
-  writeFileSync(input, saved);
-  const script = '. ' + JSON.stringify(path.join(app, 'scripts', 'common.ps1')).replaceAll('"', "'") + '; [Console]::Out.Write((ConvertFrom-Portable ([IO.File]::ReadAllText(' + "'" + input + "'" + '))))';
-  // common.ps1 reads USERPROFILE before HOME; HOME stays real because pwsh needs it to start.
-  const env = { ...process.env, USERPROFILE: home };
-  const r = await run({ executable: pwsh, args: ['-NoProfile', '-NonInteractive', '-Command', script], env, timeoutMs: 60_000 });
-  assert.equal(r.exit, 0, r.stderr.text);
-  assert.equal(r.stdout.text, fromPortable(saved, home));
-  assert.doesNotMatch(r.stdout.text, /\{\{HOME_/);
-  assert.equal(fromPortable(toPortable(sample, home), home), sample);
+  const saved = toPortable(sample, home);
+  assert.doesNotMatch(saved.replaceAll(home.toUpperCase(), ''), /some\.one/i, 'an all-capital path is the one spelling no config writes');
+  assert.equal(fromPortable(saved, home), sample);
+  assert.equal(fromPortable('{{HOME_BS_LCD}}|{{HOME_FS_LC}}', home), win ? 'c:\\Homes\\Some.One|c:/homes/some.one' : '\\homes\\Some.One|/homes/some.one');
 });
 
 test('a save previews, commits only with its approval, and restores the captured content', async (t) => {

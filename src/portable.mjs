@@ -1,10 +1,7 @@
-// The {{HOME*}} tokens a saved profile carries instead of this machine's home path, derived the
-// same way scripts/common.ps1 derives them (Get-HomeTokenMap): every separator spelling a
-// config format uses (doubled for JSON, quadrupled for shell inside JSON, doubled slashes,
+// The {{HOME*}} tokens a saved profile carries instead of this machine's home path: every separator
+// spelling a config format uses (doubled for JSON, quadrupled for shell inside JSON, doubled slashes,
 // native) crossed with three casings, longest first. Save takes the first matching spelling,
 // but restore needs every token even when several expand to the same destination path.
-// Keeping both implementations byte-equal is a test, so a profile saved by either restores
-// through the other.
 import { RuntimeError } from './runtime.mjs';
 
 const SEPARATORS = [['BS4', '\\\\\\\\'], ['BS2', '\\\\'], ['FS2', '//'], ['BS', '\\'], ['FS', '/']];

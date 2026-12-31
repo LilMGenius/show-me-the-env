@@ -17,7 +17,9 @@ function rows() {
 }
 
 test('every PowerShell script under scripts/ has a row saying why it stays and when it leaves', () => {
-  const scripts = readdirSync(path.join(ROOT, 'scripts')).filter((f) => f.endsWith('.ps1') && !f.endsWith('.test.ps1')).map((f) => 'scripts/' + f);
+  const all = readdirSync(path.join(ROOT, 'scripts'), { recursive: true }).map((f) => 'scripts/' + f.replaceAll('\\', '/')).filter((f) => f.endsWith('.ps1') && !f.endsWith('.test.ps1'));
+  // The parts of scripts/maintain.ps1 stand in scripts/maintain/ and stay as long as it does, so its row covers them.
+  const scripts = [...new Set(all.map((f) => f.split('/').slice(0, 2).join('/').replace(/(\.ps1)?$/, '.ps1')))];
   const table = rows();
   assert.deepEqual(scripts.filter((s) => !table.get(s)?.why || !table.get(s)?.leaves), [], 'scripts without a reason and a leaving condition');
   assert.deepEqual([...table.keys()].filter((k) => !scripts.includes(k)), [], 'rows naming a script that is gone');

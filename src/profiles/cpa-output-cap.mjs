@@ -2,7 +2,7 @@
 // every client's output cap, and a leftover override of 24 once reached a profile this way as the
 // source of truth. agenv save refuses to capture such a config.yaml, so the person fixes the live
 // file first; verify.ps1 keeps the same rule for a profile and a machine (Get-CpaOutputCapViolations
-// in scripts/common.ps1), which the PowerShell snapshot script applied before agenv save was the one capture.
+// in scripts/cli-proxy-service.ps1), which the PowerShell snapshot script applied before agenv save was the one capture.
 export const CPA_CONFIG = /(^|\/)cli-proxy-api\/config\.yaml$/;
 
 // One message per override in the payload block whose max_tokens does not exceed the largest

@@ -23,6 +23,8 @@ param(
 )
 
 . (Join-Path $PSScriptRoot 'common.ps1')
+. (Join-Path $PSScriptRoot 'cli-proxy-service.ps1')
+. (Join-Path $PSScriptRoot 'npm-globals.ps1')
 if ($DataRoot) { Set-DataRoot $DataRoot }
 
 $product = Get-ProductManifest
@@ -531,7 +533,7 @@ if ($Mode -eq 'Live') {
         Test-Check ($shadowed.Count -eq 0) 'every command a global npm package declares runs that npm copy, or an install the same update keeps current; repair: keep one copy'
         $shadowed | ForEach-Object { Write-Info ('shadowed: ' + $_.Command + ' (' + $_.Package + ') runs ' + $_.Runs) }
         $modules = Join-Path (& npm prefix -g) 'node_modules'
-        $retired = @(Get-ChildItem -LiteralPath $modules -Directory -Force -Filter '.*-*') + @(Get-ChildItem -LiteralPath $modules -Directory -Filter '@*' | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Directory -Force -Filter '.*-*' })
+        $retired = @(Get-RetiredNpmFolders $modules)
         Test-Check ($retired.Count -eq 0) 'no retired npm folder holding a stopped update; repair: maintain.ps1 -Scope Npm -Mode Apply'
         $retired | ForEach-Object { Write-Info ('retired: ' + $_.FullName) }
         # Two packages can publish one command name; uninstalling either deletes the shared shim

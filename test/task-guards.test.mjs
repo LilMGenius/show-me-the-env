@@ -52,7 +52,6 @@ function Get-CliProxyHome($manifest) { 'install' }
 function Expand-Token($value, $manifest) { Join-Path $PSScriptRoot $value }
 function Test-UserEnvWrite($value) { return $false }
 function Get-ScheduledTask { return $null }
-function Invoke-CpaService { [pscustomobject]@{ owner = 'none' } }
 function Test-Path { return $true }
 function New-Item { throw 'WRITE WAS REACHED' }
 function Register-ScheduledTask { throw 'REGISTRATION WAS REACHED' }
@@ -61,6 +60,8 @@ function Unregister-ScheduledTask { throw 'REMOVAL WAS REACHED' }
 `;
   writeFileSync(path.join(dir, 'common.ps1'), common);
   copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(dir, 'product-common.ps1'));
+  copyFileSync(path.resolve(import.meta.dirname, '../scripts/user-env.ps1'), path.join(dir, 'user-env.ps1'));
+  writeFileSync(path.join(dir, 'cli-proxy-service.ps1'), "function Invoke-CpaService { [pscustomobject]@{ owner = 'none' } }\n");
   const failures = [];
   for (const name of ['repair-service.ps1', 'repair-omo-shim-task.ps1', 'repair-skill-links-task.ps1', 'repair-runner-skills-task.ps1', 'repair-ignored-sync-task.ps1', 'retire-quota-guard-task.ps1', 'repair-ping-admin-watch-task.ps1']) {
     copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(dir, name));
@@ -361,7 +362,7 @@ test('the service repair hands an entry of the adapter to the adapter and never 
   for (const d of [scripts, profile]) mkdirSync(d);
   copyFileSync(path.resolve(import.meta.dirname, '../manifest.json'), path.join(dir, 'manifest.json'));
   writeFileSync(path.join(profile, 'manifest.json'), JSON.stringify({ cliProxyApi: {}, env: { CLI_PROXY_API_HOME: '{HOME}/proxy' } }));
-  copyFileSync(path.resolve(import.meta.dirname, '../scripts/repair-service.ps1'), path.join(scripts, 'repair-service.ps1'));
+  for (const name of ['repair-service.ps1', 'cli-proxy-service.ps1', 'user-env.ps1']) copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(scripts, name));
   copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(scripts, 'product-common.ps1'));
   writeFileSync(path.join(scripts, 'common.ps1'), ". (Join-Path $PSScriptRoot 'product-common.ps1')\nfunction Test-UserEnvWrite($value) { return $true }\n"
     + ['Get-ScheduledTask', 'Set-ScheduledTask', 'Register-ScheduledTask'].map((n) => 'function ' + n + " { throw 'THE LAUNCHER TASK WAS REACHED' }\n").join(''));
