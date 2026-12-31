@@ -669,37 +669,23 @@ test('CASE-32: session start announces the run, and nothing else writes to stdou
   }
 });
 
-// Codex skips an untrusted hook in silence, so the tempting repair is to write
-// the trust hash back. A tool that can trust itself is a supply-chain hole, and
-// a sentence in docs/hook-cases/plugin-discovery-and-hosts.md does not survive the
-// next session that meets the symptom - so the ban is a gate over the shipped bytes.
-// The dispatcher holds a plugin hook to the approval Codex recorded, so two modules read approvals, and neither can write
-// anything. The switch turns hooks on and off through Codex's own writer, and cannot name an approval.
-const READS_APPROVALS = ['src/hooks/dispatch-trust.mjs', 'src/hooks/dispatch-plan.mjs', 'src/hooks/dispatch-waiting.mjs'];
-const SWITCHES_HOOKS = 'src/hooks/dispatch-switch.mjs';
-test('CASE-33: nothing shipped can grant hook repair its own Codex hook trust', () => {
-  const every = ['hook-dispatch/run.mjs', 'hook-dispatch/run-hook.cmd',
-    ...readdirSync(join(REPO, 'src/hooks')).map((f) => 'src/hooks/' + f)];
-  for (const rel of READS_APPROVALS) {
-    assert(!/write(?:File|Text|Json)|appendFile|batchWrite|rename(?:Sync)?\(|child_process/i.test(read(join(REPO, rel))), rel + ' reads approvals, so it must not be able to write');
+// Codex skips an untrusted hook in silence, so the tempting repair is to write the trust hash back. A tool that can trust itself is a
+// supply-chain hole, and a sentence in docs/hook-cases/plugin-discovery-and-hosts.md does not survive the next session that meets the
+// symptom. So every verb runs here on a Codex home with a hook nobody approved and one whose approval lapsed, and Codex's file must
+// come out as it went in. What the dispatcher asks Codex itself to write is held in test/hooks/dispatch-switch.test.mjs.
+test('CASE-33: no verb of hook repair changes what Codex records about trust', (sb) => {
+  const plugin = sb.install('shScript', 'case33', 'codex');
+  const toml = join(sb.home, '.codex/config.toml');
+  mkdirSync(dirname(toml), { recursive: true });
+  const body = ['[plugins."case33@test"]', 'enabled = true', '', '[hooks.state."case33@test:hooks/hooks.json:pre_tool_use:0:0"]', 'trusted_hash = "sha256:lapsed"', 'enabled = false', '',
+    '[hooks.state."case33@test:hooks/hooks.json:stop:0:0"]', 'enabled = true', ''].join('\n');
+  writeFileSync(toml, body);
+  for (const verb of [['status'], ['heal'], ['heal', '--changed-only'], ['heal', '--announce'], ['patch']]) {
+    sb.run(verb[0], 'codex', ...verb.slice(1));
+    sb.settle();
+    assert(read(toml) === body, verb.join(' ') + ' changed config.toml:\n' + read(toml));
   }
-  assert(!/trusted_|content_hash|declarationHash|contentHash/.test(read(join(REPO, SWITCHES_HOOKS))), SWITCHES_HOOKS + ' writes hook state, so it must not name an approval');
-  const shipped = every.filter((rel) => !READS_APPROVALS.includes(rel));
-  for (const rel of shipped) {
-    const body = read(join(REPO, rel));
-    assert(!body.includes('trusted_hash'), rel + ' must never write a Codex trust hash');
-    assert(rel === SWITCHES_HOOKS || !body.includes('hooks.state'), rel + ' must never touch Codex hook trust state');
-  }
-
-  // config.toml is named in one module, as a path whose mtime is watched
-  // (CASE-26) and a file whose inline hooks are read (CASE-31), and that module
-  // cannot write at all.
-  const named = shipped.filter((rel) => read(join(REPO, rel)).includes('config.toml'));
-  assert(named.length === 1 && named[0] === 'src/hooks/hosts.mjs',
-    'only the host descriptor may name config.toml, got: ' + named.join(', '));
-  const hosts = read(join(REPO, 'src/hooks/hosts.mjs'));
-  assert(!/writeText|writeJson|writeFileSync|appendFileSync/.test(hosts),
-    'src/hooks/hosts.mjs reads the Codex registry and must never write it');
+  assertContains(join(plugin, 'hooks/hooks.json'), '_codex_hooks');
 });
 
 // How many times the engine has run a repair: every heal appends one line.

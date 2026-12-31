@@ -247,8 +247,12 @@ test('winget takes tar and keeps every other key and comment', async (t) => {
   assert.match(without.report[0].note, /winget-tar \(winget has no settings folder for this user\)/);
 });
 
-test('the profile schema takes exactly the settings the list knows', () => {
-  assert.equal(validate('profile-manifest', { windowsSettings: [...WINDOWS_SETTINGS] }).ok, true);
+test('every setting the profile schema takes is one a load turns on and reads back, and save records no other', async (t) => {
+  const taken = JSON.parse(readFileSync(new URL('../schemas/profile-manifest.schema.json', import.meta.url), 'utf8')).properties.windowsSettings.items.enum;
+  const m = machine(t, { settings: taken });
+  const done = await m.load({ approve: (await m.load()).plan.digest });
+  assert.equal(done.exitCode, 0, done.lines.join('\n'));
+  assert.deepEqual(sorted((await m.read()).values.windowsSettings), sorted(taken));
   assert.equal(validate('profile-manifest', { windowsSettings: ['developer-mode'] }).ok, false);
 });
 

@@ -6,7 +6,7 @@ import test from 'node:test';
 import { codexDrift, watchCodex } from '../../src/hooks/codex-upkeep.mjs';
 import { declaredHooks } from '../../src/hooks/dispatch-plan.mjs';
 import { syncDispatch, turnOffDispatch } from '../../src/hooks/dispatch-switch.mjs';
-import { declarationHash } from '../../src/hooks/dispatch-trust.mjs';
+import { declarationHash, readApprovals } from '../../src/hooks/dispatch-trust.mjs';
 
 const PLUGIN = 'demo@market:hooks/a.json:pre_tool_use:0:0';
 const OFF_BY_PERSON = 'demo@market:hooks/a.json:stop:0:0';
@@ -207,12 +207,21 @@ test('off puts back every hook, the hooks file and the server entry', async (t) 
   assert.equal(existsSync(join(codexHome, 'agenv-hooks/dispatch.json')), false);
 });
 
+// A tool that could write an approval could approve itself (CASE-33), so the approvals Codex has stored are compared around every step.
 test('it writes nothing about another hook but on or off, and leaves an unreadable hooks file alone', async (t) => {
-  const { options, approve, writes, hooksFile } = setup(t);
-  await syncDispatch(options);
+  const { options, approve, writes, hooksFile, codexHome, state } = setup(t);
+  state[PLUGIN].ok = false;
+  const approvals = () => [...readApprovals(readFileSync(join(codexHome, 'config.toml'), 'utf8'))].flatMap(([key, { trusted_hash }]) => (trusted_hash ? [[key, trusted_hash]] : []));
+  const keepsApprovals = async (step) => {
+    approve(0);
+    const before = approvals();
+    await step(options);
+    assert.deepEqual(approvals(), before, step.name);
+  };
+  await keepsApprovals(syncDispatch);
   approve();
-  await syncDispatch(options);
-  await turnOffDispatch(options);
+  await keepsApprovals(syncDispatch);
+  await keepsApprovals(turnOffDispatch);
   for (const { keyPath, value } of writes.filter((w) => w.keyPath === 'hooks.state')) for (const entry of Object.values(value)) assert.deepEqual(Object.keys(entry), ['enabled'], keyPath);
   writeFileSync(hooksFile, '{ broken');
   await assert.rejects(syncDispatch(options), /hooks\.json/);

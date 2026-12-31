@@ -9,7 +9,7 @@ import { run } from '../src/runtime.mjs';
 import { browserSkillKit, browserSkillSteps, setUpBrowserSkill } from '../src/machines/browserskill.mjs';
 
 // BrowserSkill on a machine the kit sets up. Nothing here reaches a network or registers a task: the installer's address is a server on
-// this machine that serves a stand-in installer, and the task step is read as text and parsed as PowerShell.
+// this machine that serves a stand-in installer, and the task step runs with only its two calls to Task Scheduler replaced.
 const KIT = browserSkillKit();
 const powershell = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : null;
 const windowsOnly = { skip: !powershell && 'the steps are Windows PowerShell' };
@@ -152,30 +152,59 @@ test('a missing settings file or a path instead of a profile directory cannot pa
   assert.match(badPath.error, /chromeProfiles must contain directory names, not paths/);
 });
 
-test('the pinned version, the installer address and the port are written once, in the product manifest, and every step takes them from it', () => {
-  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
-  assert.deepEqual(KIT, manifest.machineKit.browserSkill);
-  assert.match(KIT.version, /^\d+\.\d+\.\d+$/);
-  const all = browserSkillSteps(KIT).map((s) => s.script).join('\n');
-  assert.ok(step('install').script.includes("'" + KIT.version + "'") && step('install').script.includes(KIT.installerUrl));
-  assert.ok(!/__[A-Z]+__/.test(all), 'every placeholder is filled');
-  for (const [file, text] of [['src', readFileSync(new URL('../src/machines/browserskill.mjs', import.meta.url), 'utf8')]]) {
-    assert.ok(!text.includes(KIT.version) && !text.includes(String(KIT.daemonPort)), file + ' does not type the pinned values again');
-  }
+// The steps with the kit's values swapped for invented ones, so a value a step types itself shows in what it leaves behind.
+const OTHER = { ...KIT, version: '9.8.7', daemonPort: 41999, taskName: 'agenv-invented-daemon' };
+
+test('the daemon step registers and starts one hidden logon task of this user that keeps the daemon up', windowsOnly, async (t) => {
+  const home = scratch(t);
+  const [registered, started] = ['registered.json', 'started.txt'].map((name) => path.join(home, name));
+  const quoted = (file) => "'" + file.replaceAll("'", "''") + "'";
+  // Only what would reach Task Scheduler is replaced: the action, trigger, principal and settings are the objects Windows makes. The
+  // stand-ins are aliases, which PowerShell takes before any function: a function of the same name gives way once the module loads,
+  // and the call then reaches the real Task Scheduler.
+  const fakes = [
+    "Import-Module ScheduledTasks -Function 'New-ScheduledTask*'",
+    'Set-Alias Register-ScheduledTask Save-Registration', 'Set-Alias Start-ScheduledTask Save-Start',
+    'function Save-Registration { param($TaskName, $Action, $Trigger, $Principal, $Settings, [switch]$Force)',
+    '  @{ name = $TaskName; execute = $Action.Execute; arguments = $Action.Arguments; trigger = $Trigger.CimClass.CimClassName; user = $Principal.UserId; logon = [string]$Principal.LogonType; level = [string]$Principal.RunLevel',
+    '     limit = $Settings.ExecutionTimeLimit; instances = [string]$Settings.MultipleInstances; late = $Settings.StartWhenAvailable; battery = -not $Settings.DisallowStartIfOnBatteries -and -not $Settings.StopIfGoingOnBatteries } | ConvertTo-Json | Set-Content -LiteralPath ' + quoted(registered) + ' }',
+    'function Save-Start { param($TaskName) Set-Content -LiteralPath ' + quoted(started) + ' -Value $TaskName }', '',
+  ].join('\n');
+  const powershellRun = (script, extra = {}) => run({ executable: powershell, timeoutMs: 60_000, env: { ...isolated(home), ...extra }, args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')] });
+  const r = await powershellRun(fakes + browserSkillSteps(OTHER).find((s) => s.name === 'daemon').script);
+  assert.equal(r.exit, 0, r.stdout.text + r.stderr.text);
+  const task = JSON.parse(readFileSync(registered, 'utf8').replace(/^\uFEFF/, ''));
+  assert.match(task.name, /^agenv-invented-daemon-[0-9a-f]{12}$/);
+  assert.equal(readFileSync(started, 'utf8').replace(/^\uFEFF/, '').trim(), task.name);
+  assert.match(task.user, new RegExp(os.userInfo().username + '$', 'i'));
+  assert.deepEqual({ trigger: task.trigger, logon: task.logon, level: task.level, limit: task.limit, instances: task.instances, late: task.late, battery: task.battery },
+    { trigger: 'MSFT_TaskLogonTrigger', logon: 'Interactive', level: 'Limited', limit: 'PT0S', instances: 'IgnoreNew', late: true, battery: true });
+  assert.match(task.execute, /\\conhost\.exe$/i);
+  const [, encoded] = task.arguments.match(/^--headless powershell\.exe -NoProfile -NonInteractive -EncodedCommand (\S+)$/);
+
+  // What the task starts, run with a stand-in bsk that writes down how it was called.
+  const bin = path.join(home, '.local', 'bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, 'bsk.cmd'), '@echo off\r\n(echo %*& echo %BSK_HOME%)>"%USERPROFILE%\\called.txt"\r\nexit /b 7\r\n');
+  const daemon = await powershellRun(Buffer.from(encoded, 'base64').toString('utf16le'));
+  assert.equal(daemon.exit, 7, 'Task Scheduler sees how the daemon ended: ' + daemon.stderr.text);
+  // A daemon no browser has reached yet outlives its idle limit.
+  assert.deepEqual(readFileSync(path.join(home, 'called.txt'), 'utf8').trim().split(/\r?\n/), ['daemon start --foreground --daemon-idle never', path.join(home, '.bsk')]);
 });
 
-test('the daemon task is a per-user logon task named with the product prefix, with no time limit and one instance', () => {
-  const text = step('daemon').script;
-  assert.match(text, /conhost\.exe/);
-  assert.match(text, /--headless powershell\.exe -NoProfile -NonInteractive -EncodedCommand/);
-  assert.match(text, /New-ScheduledTaskTrigger -AtLogOn/);
-  assert.match(text, /-LogonType Interactive -RunLevel Limited/);
-  assert.match(text, /-ExecutionTimeLimit \(\[TimeSpan\]::Zero\)/);
-  assert.match(text, /-MultipleInstances IgnoreNew/);
-  assert.match(text, /-StartWhenAvailable/);
-  assert.match(text, /bsk daemon start --foreground --daemon-idle never;/, 'a daemon no browser has reached yet outlives its idle limit');
-  assert.ok(text.includes("'" + KIT.taskName + "-'"));
-  assert.ok(KIT.taskName.startsWith(JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8')).taskPrefix));
+test('the read-back passes only a daemon of the installed version on the port the kit names', windowsOnly, async (t) => {
+  const home = scratch(t);
+  const bin = path.join(home, '.local', 'bin');
+  mkdirSync(bin, { recursive: true });
+  const check = async (port, version) => {
+    writeFileSync(path.join(bin, 'bsk.cmd'), ['@echo off', 'if "%1"=="--version" (echo bsk ' + OTHER.version + ' & exit /b 0)', 'echo ' + JSON.stringify({ daemon_version: version, ws_port: port, browsers: [] })].join('\r\n'));
+    return run({ executable: powershell, timeoutMs: 60_000, env: isolated(home), args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(browserSkillSteps(OTHER).find((s) => s.name === 'check').script, 'utf16le').toString('base64')] });
+  };
+  const good = await check(OTHER.daemonPort, OTHER.version);
+  assert.equal(good.exit, 0, good.stdout.text + good.stderr.text);
+  const otherPort = await check(KIT.daemonPort, OTHER.version);
+  assert.deepEqual([otherPort.exit, otherPort.stdout.text.trim()], [1, 'The daemon listens on ' + KIT.daemonPort + ', not ' + OTHER.daemonPort + '.']);
+  assert.equal((await check(OTHER.daemonPort, KIT.version)).exit, 1);
 });
 
 test('every step parses as PowerShell', windowsOnly, async () => {
@@ -202,14 +231,14 @@ test('the install step runs the installer it was pointed at with the pinned vers
   t.after(() => server.close());
   const home = path.join(dir, 'home');
   mkdirSync(home);
-  const script = browserSkillSteps({ ...KIT, installerUrl: 'http://127.0.0.1:' + server.address().port + '/install.ps1' }).find((s) => s.name === 'install').script;
+  const script = browserSkillSteps({ ...OTHER, installerUrl: 'http://127.0.0.1:' + server.address().port + '/install.ps1' }).find((s) => s.name === 'install').script;
   const ran = () => run({
     executable: powershell, timeoutMs: 60_000, env: isolated(home),
     args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
   });
   const first = await ran();
   assert.equal(first.exit, 0, first.stdout.text + first.stderr.text);
-  assert.match(first.stdout.text, new RegExp('@@agenv-bsk cli bsk ' + KIT.version.replaceAll('.', '\\.')));
+  assert.match(first.stdout.text, /@@agenv-bsk cli bsk 9\.8\.7/);
   assert.deepEqual(asked, ['/install.ps1'], first.stdout.text + first.stderr.text);
   assert.ok(existsSync(path.join(home, '.local', 'bin', 'bsk.cmd')));
   const second = await ran();
