@@ -14,7 +14,7 @@ import path from 'node:path';
 import { describeLauncher, planDesktopLaunchers } from '../desktop-launchers.mjs';
 import { applyLoad, LoadError, missingSources, planLoad, profileCoverage } from '../profiles/load.mjs';
 import { builtinRegistry, inspect, loadSupport, toolEnv } from '../inventory.mjs';
-import { checkLines, compare, endedBy, notRead } from '../load-check.mjs';
+import { checkLines, compare, endedBy, idle, notRead, restartLines } from '../load-check.mjs';
 import { executorAdapter, planTools } from '../lifecycle.mjs';
 import { listAdapter, planLists, toolOwnedPackages } from '../profiles/lists.mjs';
 import { localMachineRole } from '../machines/register.mjs';
@@ -135,7 +135,7 @@ async function checkAgain(job, m, { actions, deferred, results, restart, tools, 
   const part = await prepare(job, now);
   const { lists, inventory, plan } = await survey(job, part, [], now);
   const left = plan(new Set()).plan.actions.map((a) => ({ adapterId: a.action.adapterId, operation: a.action.operation, target: targetOf(a.action, m), ...(a.blocked ? { blocked: a.blocked } : {}) }));
-  return { ...compare({ actions: left, chosen: actions, deferred, picked: Boolean(job.values.pick?.length), ended, failures: inventory?.failures, unread: lists.unread, missing: part.missing, restart }), lists: lists.report };
+  return { ...compare({ actions: left, chosen: actions, deferred, picked: Boolean(job.values.pick?.length), ended, failures: inventory?.failures, lists, missing: part.missing, restart }), lists: lists.report };
 }
 
 export async function load(values, m) {
@@ -189,7 +189,7 @@ export async function load(values, m) {
   const login = requested ? { recoverLogin: [...recovery.map((check) => check.at(-1)), ...agents] } : {};
   const review = browsers.length ? { browserRecovery: { status: browserPlan.status, browsers } } : {};
   const picked = Boolean(values.pick?.length);
-  const found = compare({ actions: [...actions, ...deferred], chosen: actions, deferred, picked, failures: inventory?.failures, unread: lists.unread, missing: part.missing });
+  const found = compare({ actions: [...actions, ...deferred], chosen: actions, deferred, picked, failures: inventory?.failures, lists, missing: part.missing });
   const report = { plan: { digest: approvedPlan.digest, actions, ...login }, ...(deferred.length ? { deferred } : {}), coverage, check: found.check, lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}), ...scopeReport(planStatus), ...checks, ...review };
   const agent = scope ? null : signingAgent(profile);
   if (agent && (!agent.declared || !existsSync(path.join(dataRoot, agent.entry.repo)))) {
@@ -208,10 +208,10 @@ export async function load(values, m) {
   if (agents.length) listLines.push('Check sign-in status without model requests: ' + agents.join(', '));
   if (browsers.length) listLines.push(...browserPlan.lines);
   const wanted = scope ? 'scope ' + scope.name : 'profile';
-  listLines.push(...checkLines(found.check, new Set(actions.filter((a) => a.blocked).map((a) => a.target))));
+  listLines.push(...checkLines(found.check, new Set(actions.filter((a) => a.blocked).map((a) => a.target))), ...restartLines(found.check.restart));
   if (!actions.length && !recovery) {
     const said = !found.check.matches ? 'nothing to load, but this machine is not known to match the ' + wanted : agentLines.length ? 'nothing else to load' : 'nothing to load; this machine already matches the ' + wanted;
-    return { status: found.exitCode ? 'failed' : 'satisfied', exitCode: found.exitCode, ...report, lines: [...listLines, said] };
+    return { ...idle(found.check), ...report, lines: [...listLines, said] };
   }
   const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.archive ? describeArchive(a.archive) : '') + (a.neededBy ? ' (needed by ' + a.neededBy + ')' : '') + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : '')), ...deferred.map((d) => 'not applied yet: ' + d.operation + ' ' + d.target + (d.waitsFor ? ' (waits for ' + d.waitsFor + ')' : ''))];
   const next = approveCommand('load', { ...values, 'data-root': dataRoot, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'pick', 'defer', 'include-secrets', 'jobs', 'tool-archive', 'recover-login'], approvedPlan.digest);
@@ -239,8 +239,8 @@ export async function load(values, m) {
     const again = !results.length ? found : m.signal?.aborted ? notRead('the load was cancelled before it was read again', EXIT.cancelled)
       : await checkAgain(job, m, { actions, deferred, results, restart, tools, ctx }).catch((e) => notRead('reading it again failed: ' + e.message, EXIT.failure));
     const exitCode = worstExit([run.exitCode, again.exitCode]);
-    const { leftOut, matches } = again.check;
-    const restored = { status: exitCode === 0 ? 'changed' : 'failed', exitCode, ...report, check: again.check, lists: again.lists ?? lists.report, ...(restart.length ? { restartNeeded: restart } : {}), ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, ...(run.log ? { log: run.log } : {}), ...(run.logError ? { logError: run.logError } : {}), results, lines: [...agentLines, ...results.map((r) => r.status + ' ' + r.summary), ...checkLines(again.check), ...(leftOut.length ? [leftOut.length + ' not applied yet; agenv load shows them again'] : []), ...(matches ? ['read again: this machine matches the ' + wanted] : []), ...(run.log ? ['log: ' + run.log + (run.logError ? ' (incomplete: ' + run.logError + ')' : '')] : []), ...(restart.length ? ['restart Windows to finish ' + restart.join(', ') + '; agenv does not restart it'] : []), ...warnings] };
+    const { leftOut, matches, restart: waiting } = again.check;
+    const restored = { status: exitCode === 0 ? 'changed' : 'failed', exitCode, ...report, check: again.check, lists: again.lists ?? lists.report, ...(restart.length ? { restartNeeded: restart } : {}), ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, ...(run.log ? { log: run.log } : {}), ...(run.logError ? { logError: run.logError } : {}), results, lines: [...agentLines, ...results.map((r) => r.status + ' ' + r.summary), ...checkLines(again.check), ...(leftOut.length ? [leftOut.length + ' not applied yet; agenv load shows them again'] : []), ...(matches ? ['read again: this machine matches the ' + wanted] : []), ...(run.log ? ['log: ' + run.log + (run.logError ? ' (incomplete: ' + run.logError + ')' : '')] : []), ...restartLines(waiting.length ? waiting : restart), ...warnings] };
     if (!recovery || run.exitCode !== EXIT.ok) return restored;
     const loginRecovery = recovery.length ? await recoverProviders(recovery, ctx, m.signal) : [];
     if (agents.length && !m.signal?.aborted) loginRecovery.push(...await checkAgentAccounts(agents, m));

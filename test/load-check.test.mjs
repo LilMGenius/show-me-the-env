@@ -15,7 +15,7 @@ import { checkout, discoveryWorld, github } from './fixtures/skill-discovery.mjs
 
 const put = (root, rel, text) => { mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); writeFileSync(path.join(root, rel), text); };
 const file = (name, extra = {}) => ({ repo: 'configs/' + name, live: '{HOME}/' + name, ...extra });
-const EMPTY = { differs: [], unread: [], missing: [], restart: [], leftOut: [] };
+const EMPTY = { differs: [], unread: [], missing: [], unsupported: [], restart: [], leftOut: [] };
 const only = (part) => ({ matches: false, ...EMPTY, ...part });
 const FEATURES = ['Microsoft-Windows-Subsystem-Linux', 'VirtualMachinePlatform', 'Microsoft-Hyper-V-All', 'Containers-DisposableClientVM', 'Containers'];
 

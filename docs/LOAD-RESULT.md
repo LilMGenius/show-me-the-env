@@ -11,11 +11,12 @@ A preview reads the machine once. After an approved load that ran at least one c
 | `differs` | A change the profile still needs, with the reason when it is blocked. In a preview these are the plan's own changes. | After a load, how that change ended or why it is blocked, otherwise 5 |
 | `unread` | A list, tool or skill repository that could not be read, with the reason, so nothing is claimed of it | 5 |
 | `missing` | A file, folder or signing record the profile requires and its checkout does not hold. An `optional` entry is not named. | 5 |
-| `restart` | What this load turned on that Windows starts only after a restart, also in `restartNeeded` | none |
+| `unsupported` | A listed [Windows setting](LISTS.md#windows-settings) this machine cannot take, such as a feature its edition lacks, with the reason. It is no change, so no plan holds it. | 5 |
+| `restart` | What is turned on and starts only after a Windows restart. `restartNeeded` names the ones this load turned on. | none after a load, 3 for a preview with nothing to change |
 | `leftOut` | A change `--pick` or `--defer` left for a later load | none |
 
 - The command ends with the most severe code among its steps and these parts, in the order 130, 5, 4, 3, 0. A load whose steps all worked can therefore end with 5 and status `failed` when the second reading finds a difference.
-- An incomplete profile still restores what it holds. A preview with nothing to change and something missing or unread is `failed` with exit code 5 and never says the machine matches.
+- An incomplete profile still restores what it holds. A preview with nothing to change and something missing or unread is `failed` with exit code 5. One whose only gap is a setting this machine cannot take is `unsupported` with exit code 5, and one that only waits for a restart is `needs-restart` with exit code 3. None of them says the machine matches.
 - With `--pick`, only the picked changes decide the exit code. The rest is still named.
 - A cancelled load, or one whose second reading failed, names `this machine` under `unread`.
 - `coverage` counts the missing sources, optional ones included, and the entries left out as protected or by the machine's role. It holds no path.

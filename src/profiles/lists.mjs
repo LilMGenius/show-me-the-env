@@ -1055,11 +1055,14 @@ const ownerEntries = (profile, owner) => (profile.packageLists?.wingetPackages ?
 // action naming what is missing.
 // only: under a load scope, the items to plan per list key, spelled as items() spells them
 // (checkScope in src/scope.mjs); every other list and item is left out.
-// unread names what a list could not tell although it was read, which no action or count shows.
+// unread names what a list could not tell although it was read, unsupported what this machine cannot take, and restart
+// what is on only after a restart: none of them is an action.
 export async function planLists({ profile, ctx, installing = new Set(), only = null }) {
   const desired = [];
   const report = [];
   const unread = [];
+  const unsupported = [];
+  const restart = [];
   const taken = new Set();
   const reads = new Map();
   for (const spec of LISTS) {
@@ -1084,10 +1087,11 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       report.push(row);
       continue;
     }
+    restart.push(...(r.waiting ?? []));
     for (const e of entries) {
       if (r.ok && !e.block && (spec.present(e, r) || (await spec.confirm?.(ctx, e)))) { row.present++; continue; }
-      // What this machine cannot take is no action: the list's note names it with its reason.
-      if (r.ok && r.cannot?.[e.item]) { row.cannot = (row.cannot ?? 0) + 1; continue; }
+      // What this machine cannot take is no action, and it is not there either: it is named with its reason.
+      if (r.ok && r.cannot?.[e.item]) { row.cannot = (row.cannot ?? 0) + 1; unsupported.push({ target: spec.key + ' ' + e.item, reason: r.cannot[e.item] }); continue; }
       row.missing++;
       const key = spec.resource(e.item);
       if (taken.has(key)) continue;
@@ -1115,7 +1119,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       }
     }
   }
-  return { desired, report, unread };
+  return { desired, report, unread, unsupported, restart };
 }
 
 // The executor's adapter for list actions: each runs its owner program, then the list is read

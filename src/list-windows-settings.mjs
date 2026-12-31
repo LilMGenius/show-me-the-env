@@ -44,7 +44,7 @@ function setWingetTar(ctx) {
 }
 
 // What the machine holds: have names each setting that is on or waits only for a restart, cannot says why this machine
-// does not take one, and note tells both for the listed entries.
+// does not take one, waiting names the listed ones a restart finishes, and note tells both for the listed entries.
 async function read(ctx, profile, entries = []) {
   if (ctx.platform !== 'win32') return { ok: true, have: [] };
   const seen = await windowsHost(ctx).read(FEATURES);
@@ -71,7 +71,7 @@ async function read(ctx, profile, entries = []) {
   const waiting = listed.filter((n) => seen.pending.includes(n));
   const refused = listed.filter((n) => cannot[n]).map((n) => n + ' (' + cannot[n] + ')');
   const note = [waiting.length ? 'waiting for a restart: ' + waiting.join(', ') : '', refused.length ? 'not possible here: ' + refused.join(', ') : ''].filter(Boolean).join('; ');
-  return { ok: true, have, cannot, ...(note ? { note } : {}) };
+  return { ok: true, have, cannot, waiting, ...(note ? { note } : {}) };
 }
 
 export const createWindowsSettingsList = ({ item }) => ({

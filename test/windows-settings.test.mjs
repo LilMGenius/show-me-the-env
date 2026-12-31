@@ -127,11 +127,15 @@ test('one load turns on every missing setting behind one administrator prompt an
   assert.ok(done.lines.some((l) => /long-paths.*a program started before this may not see it/.test(l)));
 });
 
-test('a setting that waits for a restart is not planned again, stays in a save, and is named', async (t) => {
+test('a setting that waits for a restart is not planned again, stays in a save, and keeps the machine from matching', async (t) => {
   const m = machine(t);
   await m.load({ approve: (await m.load()).plan.digest });
   const second = await m.load();
-  assert.equal(second.status, 'satisfied');
+  assert.deepEqual([second.status, second.exitCode, second.plan.actions], ['needs-restart', 3, []]);
+  assert.deepEqual(sorted(second.check.restart), sorted(ELEVATED.filter((n) => n !== 'long-paths')));
+  assert.equal(second.check.matches, false);
+  assert.equal(second.lines.some((l) => /already matches/.test(l)), false);
+  assert.ok(second.lines.some((l) => /^restart Windows to finish .*VirtualMachinePlatform/.test(l)), second.lines.join('\n'));
   assert.match(second.lists.find((l) => l.key === 'windowsSettings').note, /^waiting for a restart: .*VirtualMachinePlatform/);
   assert.equal((await m.save()).status, 'satisfied');
 });
@@ -168,15 +172,33 @@ test('a setting Windows refuses fails alone', async (t) => {
   assert.equal(done.restartNeeded.includes('Containers'), false);
 });
 
-test('a feature the Windows edition lacks is a note, never an action', async (t) => {
+test('a feature the Windows edition lacks is no action and keeps the machine from matching', async (t) => {
   const { 'Microsoft-Hyper-V-All': none, ...features } = states(1);
   const m = machine(t, { seen: { ...ON, features: { ...features, 'Containers-DisposableClientVM': 3 } }, winget: TAR });
   const out = await m.load();
-  assert.equal(out.exitCode, 0);
-  assert.deepEqual(out.plan.actions, []);
+  assert.deepEqual([out.status, out.exitCode, out.plan.actions], ['unsupported', 5, []]);
+  assert.deepEqual(out.check.unsupported, [
+    { target: 'windowsSettings Microsoft-Hyper-V-All', reason: 'this Windows edition does not have it' },
+    { target: 'windowsSettings Containers-DisposableClientVM', reason: 'Windows reports it as absent here' },
+  ]);
+  assert.equal(out.check.matches, false);
+  assert.equal(out.lines.some((l) => /already matches/.test(l)), false);
   const row = out.lists.find((l) => l.key === 'windowsSettings');
   assert.equal(row.cannot, 2);
   assert.match(row.note, /not possible here: Microsoft-Hyper-V-All \(this Windows edition does not have it\), Containers-DisposableClientVM \(Windows reports it as absent here\)/);
+});
+
+test('a load that turned on all this Windows takes still names what it cannot have, and a pick of the rest ends well', async (t) => {
+  const { 'Microsoft-Hyper-V-All': none, ...features } = states(2);
+  const world = () => machine(t, { seen: { features }, settings: ['Microsoft-Hyper-V-All', 'long-paths'] });
+  const whole = world();
+  const done = await whole.load({ approve: (await whole.load()).plan.digest });
+  assert.deepEqual(done.results.map((r) => r.status), ['changed']);
+  assert.deepEqual([done.status, done.exitCode, done.check.unsupported.map((u) => u.target)], ['failed', 5, ['windowsSettings Microsoft-Hyper-V-All']]);
+  const some = world();
+  const pick = ['windowsSettings long-paths'];
+  const picked = await some.load({ pick, approve: (await some.load({ pick })).plan.digest });
+  assert.deepEqual([picked.status, picked.exitCode, picked.check.matches], ['changed', 0, false]);
 });
 
 test('virtualization turned off in the firmware keeps only the settings that need it out of the plan', async (t) => {
