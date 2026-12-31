@@ -11,6 +11,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expandCheckouts } from '../../scripts/checkouts.mjs';
 import { logonTaskXml, ownedName, PREFIX } from './startup.mjs';
 
 export const KEY = 'keepRunning';
@@ -30,17 +31,18 @@ export const launcherPath = (home) => PRODUCT.tasks.keepRunning.launcher.replace
 const isAbsolute = (s) => /^[A-Za-z]:[\\/]/.test(s) || s.startsWith('/') || s.startsWith('\\\\');
 const isBare = (s) => /^[A-Za-z0-9._-]+$/.test(s);
 
-function expand(argv, { home, windows }) {
+function expand(argv, { home, windows, checkout }) {
   return argv.map((a) => {
-    const s = String(a).replaceAll('{HOME}', home);
+    const s = expandCheckouts(a, checkout).replaceAll('{HOME}', home);
     return windows && s !== String(a) ? s.replaceAll('/', '\\') : s;
   });
 }
 
-// One entry as load reads it, or { id, error } when the profile wrote it wrong. A command's program
-// is a bare name (resolved to its absolute path when the task is written, so a logon PATH never
-// decides it), an absolute path or a {HOME} path; a relative path is refused.
-export function readEntry(raw, { home, platform }) {
+// One entry as load reads it, or { id, error } when the profile wrote it wrong or names a checkout this
+// machine does not have. A command's program is a bare name (resolved to its absolute path when the task
+// is written, so a logon PATH never decides it), an absolute path or a {HOME} or {CHECKOUT:<repository>}
+// path, which checkout(<repository>) answers; a relative path is refused.
+export function readEntry(raw, { home, platform, checkout }) {
   const windows = platform === 'win32';
   const id = String(raw?.id ?? '');
   try { ownedName(id); } catch (e) { return { id, error: e.message }; }
@@ -48,7 +50,7 @@ export function readEntry(raw, { home, platform }) {
     const v = raw[field];
     if (v === undefined || v === null) return null;
     if (!Array.isArray(v) || !v.length || v.some((a) => typeof a !== 'string' || !a)) throw new Error(field + ' is a list of words, the program first');
-    const out = expand(v, { home, windows });
+    const out = expand(v, { home, windows, checkout });
     if (!isBare(out[0]) && !isAbsolute(out[0])) throw new Error(field + ' names its program by a bare name, an absolute path or a {HOME} path, not ' + v[0]);
     return out;
   };

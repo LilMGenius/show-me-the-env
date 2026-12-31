@@ -278,7 +278,7 @@ const send = (host, from, to) => {
   } catch { return 1; }
 };
 // The files each runner runs from its own bin folder, sent when their bytes differ from the ones beside this script.
-const SENT = ['link-skills.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'task-alarms.mjs'].map((name) => {
+const SENT = ['link-skills.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'task-alarms.mjs', 'checkouts.mjs'].map((name) => {
   const from = path.join(import.meta.dirname, name);
   return { name, from, hash: createHash('sha256').update(fs.readFileSync(from)).digest('hex').toUpperCase() };
 });

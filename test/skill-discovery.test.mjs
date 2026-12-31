@@ -164,6 +164,45 @@ test('each skip, exclusion and alert is reported, and every other skill still li
   for (const name of ['shared-name', 'twin-skill', 'stranger', 'old', 'forked', 'plugged', 'blank', 'loose']) assert.deepEqual(w.resolved(name), [null, null], name + ' is not linked');
 });
 
+test('a profile names the roots of every machine: the first that holds a repository serves it, and one that is not here is no alert', (t) => {
+  const w = discoveryWorld(t);
+  const work = path.join(w.home, 'work');
+  const fresh = checkout(work, 'atlas', { origin: github('ExampleOrg', 'atlas'), skills: ['atlas-make'] });
+  checkout(w.desktop, 'atlas-dev', { origin: github('ExampleOrg', 'atlas'), skills: ['atlas-make'] });
+  w.gh({ 'ExampleOrg/atlas': {} });
+  const discover = { roots: ['{HOME}/elsewhere', '{HOME}/work', '{HOME}/Desktop'], owners: ['ExampleOrg'], prefer: { atlas: 'atlas-dev' } };
+  w.profile({ discover });
+  const r = w.pass(['--apply']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(w.resolved('atlas-make'), w.targets.map(() => w.real(path.join(fresh, 'skills', 'atlas-make'))), 'root order decides before prefer, which chooses inside one root');
+  assert.equal(w.status().skipped.find((s) => s.checkout === path.join(w.home, 'elsewhere')).cause, 'a discover root that is not on this machine');
+  w.profile({ discover: { ...discover, roots: ['{HOME}/elsewhere'] } });
+  assert.equal(w.pass().status, 1);
+  assert.deepEqual(w.status().alerts.map((a) => a.kind), ['root'], 'no root here at all is an alert');
+});
+
+test('{CHECKOUT:<repository>} in a kept program, a git value and the alarm folder is where this machine keeps the repository', async (t) => {
+  const w = discoveryWorld(t);
+  const board = checkout(path.join(w.home, 'work'), 'board', { origin: github('ExampleOrg', 'board'), skills: ['board-read'] });
+  w.gh({ 'ExampleOrg/board': {} });
+  const skillLinks = { discover: { roots: ['{HOME}/Desktop', '{HOME}/work'], owners: ['ExampleOrg'] }, alarms: '{CHECKOUT:board}/.state/alarms' };
+  const { LISTS } = await import('../src/profiles/lists.mjs');
+  const ctx = { home: w.home, platform: 'win32', env: w.env };
+  const items = (key, profile) => LISTS.find((l) => l.key === key).items(profile, ctx);
+  const script = '{CHECKOUT:board}/watch.mjs';
+  const profile = { skillLinks, keepRunning: [{ id: 'watch', start: ['node', script] }], git: { config: { 'board.list': '{CHECKOUT:board}/LIST.md', 'board.plain': '~/LIST.md' } } };
+  assert.deepEqual(items('keepRunning', profile)[0].start, ['node', path.join(board, 'watch.mjs')]);
+  assert.deepEqual(items('git', profile).map((e) => e.value), [board.replaceAll('\\', '/') + '/LIST.md', '~/LIST.md']);
+  const gone = JSON.parse(JSON.stringify(profile).replaceAll('CHECKOUT:board', 'CHECKOUT:lost'));
+  assert.match(items('keepRunning', gone)[0].block.reason, /no checkout of lost is under/);
+  assert.match(items('git', gone)[0].block.reason, /no checkout of lost is under/);
+  w.profile(skillLinks);
+  mkdirSync(path.join(board, '.state'));
+  const r = w.pass(['--apply']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(board, '.state', 'alarms', 'agenv-skill-links.json'), 'utf8')).open, []);
+});
+
 test('a GitHub read that fails is an alert: nothing new is linked and the links already there stay', (t) => {
   const w = discoveryWorld(t);
   const atlas = checkout(w.desktop, 'atlas', { origin: github('ExampleOrg', 'atlas'), skills: ['atlas-make', 'atlas-new'] });
@@ -341,7 +380,7 @@ function taskWorld(w) {
   const launcher = product.tasks.keepRunning.launcherSource;
   mkdirSync(path.dirname(path.join(app, launcher)), { recursive: true });
   copyFileSync(path.join(ROOT, launcher), path.join(app, launcher));
-  for (const name of ['repair-skill-links-task.ps1', 'repair-runner-skills-task.ps1', 'link-skills.mjs', 'skill-sources.mjs', 'runner-roots.mjs', 'runner-skills.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'task-alarms.mjs']) if (existsSync(path.join(ROOT, 'scripts', name))) copyFileSync(path.join(ROOT, 'scripts', name), path.join(scripts, name));
+  for (const name of ['repair-skill-links-task.ps1', 'repair-runner-skills-task.ps1', 'link-skills.mjs', 'skill-sources.mjs', 'runner-roots.mjs', 'runner-skills.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'checkouts.mjs', 'task-alarms.mjs']) if (existsSync(path.join(ROOT, 'scripts', name))) copyFileSync(path.join(ROOT, 'scripts', name), path.join(scripts, name));
   copyFileSync(path.join(ROOT, 'scripts', 'common.ps1'), path.join(scripts, 'product-common.ps1'));
   writeFileSync(path.join(scripts, 'common.ps1'), String.raw`
 . (Join-Path $PSScriptRoot 'product-common.ps1')
@@ -393,7 +432,7 @@ test('with discover, the skill link task runs the profile-mode pass from its dat
   assert.ok(local.includes("--status '" + tw.product.tasks.skillLinks.status + "'"), local);
   assert.match(local, /--apply/);
   assert.doesNotMatch(local, /--source/, 'no source is baked into the command line');
-  for (const name of ['link-skills.mjs', 'skill-sources.mjs', 'runner-roots.mjs', 'plugin-skills.mjs', 'task-alarms.mjs']) assert.equal(readFileSync(path.join(tw.installed, name), 'utf8'), readFileSync(path.join(ROOT, 'scripts', name), 'utf8'), name + ' is installed beside the runner');
+  for (const name of ['link-skills.mjs', 'skill-sources.mjs', 'runner-roots.mjs', 'plugin-skills.mjs', 'checkouts.mjs', 'task-alarms.mjs']) assert.equal(readFileSync(path.join(tw.installed, name), 'utf8'), readFileSync(path.join(ROOT, 'scripts', name), 'utf8'), name + ' is installed beside the runner');
   const checked = tw.repair('skill-links', '-Check');
   assert.equal(checked.status, 0, checked.stdout + checked.stderr);
   writeFileSync(path.join(tw.installed, 'skill-sources.mjs'), '// edited by hand\n');

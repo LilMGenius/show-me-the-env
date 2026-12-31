@@ -24,6 +24,7 @@ import { createKeepRunningList } from '../list-keep-running.mjs';
 import { isOwnHome } from '../platform/own-user.mjs';
 import { expandTokens, run } from '../runtime.mjs';
 import { locateManagedCommand, pathKey, runManagedCommand } from '../managed-command.mjs';
+import { checkoutOf, expandCheckouts } from '../../scripts/checkouts.mjs';
 import { discoverSync } from '../../scripts/skill-sources.mjs';
 
 const handled = (how) => ({ how });
@@ -679,7 +680,10 @@ export const LISTS = [
     // commit.gpgsign fails every commit while gpg cannot be started (bootstrap.ps1 step 4).
     items: (p, ctx) => {
       const config = Object.entries(p.git?.config ?? {}).filter(([key]) => !ctx.runner || !gitSigning.test(key));
-      const out = config.map(([k, v]) => item('git', k + '=' + v, { name: k, value: String(v) }));
+      const checkout = (name) => checkoutOf(name, { skillLinks: p.skillLinks, home: ctx.home, env: ctx.env }).replaceAll('\\', '/');
+      const out = config.map(([k, v]) => {
+        try { return item('git', k + '=' + v, { name: k, value: expandCheckouts(v, checkout) }); } catch (e) { return item('git', k + '=' + v, { block: { status: 'failed', code: 'checkout-missing', reason: k + ': ' + e.message } }); }
+      });
       const gpg = ctx.platform === 'win32' && !ctx.runner ? p.git?.gpgProgram?.windows : null;
       // The gpg is either here already or arrives with Git for Windows from the winget list of the
       // same load (agenv's own git is MinGit, which ships none); then both entries wait for it.

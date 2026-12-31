@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { checkoutOf, expandCheckouts, expandHome } from './checkouts.mjs';
 
 export const alarmId = (kind, ...parts) => [kind, ...parts].filter(Boolean).join('-').replace(/[^\w.-]+/g, '-').slice(0, 60);
 // An id for a fault known only by its words: the same words are the same fault.
@@ -16,7 +17,7 @@ export const wordsId = (kind, words) => kind + '-' + createHash('sha256').update
 export function writeAlarms({ manifest, home, source, log, faults, away = [], at = Date.now() }) {
   const named = manifest?.skillLinks?.alarms;
   if (typeof named !== 'string' || !named) return null;
-  const dir = path.resolve(named.replaceAll('{HOME}', home)), file = path.join(dir, source + '.json');
+  const dir = expandHome(expandCheckouts(named, (name) => checkoutOf(name, { skillLinks: manifest.skillLinks, home })), home), file = path.join(dir, source + '.json');
   // The folder belongs to a checkout; one that was removed is not brought back as an empty folder.
   if (!existsSync(path.dirname(path.dirname(dir)))) throw new Error('skillLinks.alarms names ' + dir + ', and the folder it belongs to is not here');
   let before = {};

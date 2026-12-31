@@ -45,6 +45,7 @@ function Test-IgnoredSyncTask($Task) {
 if (-not $Check) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $runner) -Force | Out-Null
     $null = Copy-FileIfChanged -Source (Join-Path $PSScriptRoot 'runner-roots.mjs') -Destination (Join-Path (Split-Path -Parent $runner) 'runner-roots.mjs')
+    $null = Copy-FileIfChanged -Source (Join-Path $PSScriptRoot 'checkouts.mjs') -Destination (Join-Path (Split-Path -Parent $runner) 'checkouts.mjs')
     $null = Copy-FileIfChanged -Source (Join-Path $PSScriptRoot 'task-alarms.mjs') -Destination (Join-Path (Split-Path -Parent $runner) 'task-alarms.mjs')
     $null = Copy-FileIfChanged -Source $source -Destination $runner
     if (-not $task -or -not (Test-IgnoredSyncTask $task)) {
@@ -69,7 +70,7 @@ if ($Check -and (Test-Path -LiteralPath $log)) {
     $failedLines = @(Get-Content -LiteralPath $log | Where-Object { $_ -match '^\S+ \S+ FAIL\b' })
     if ($failedLines.Count) { throw ('the last ignored file sync run failed: ' + ($failedLines -join ' | ')) }
 }
-foreach ($name in 'runner-roots.mjs', 'task-alarms.mjs') {
+foreach ($name in 'runner-roots.mjs', 'checkouts.mjs', 'task-alarms.mjs') {
     $installed = Join-Path (Split-Path -Parent $runner) $name
     if (-not (Test-Path -LiteralPath $installed -PathType Leaf) -or (Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $name)).Hash) { throw ('an installed module of the ignored file sync differs from scripts/' + $name) }
 }

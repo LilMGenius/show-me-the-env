@@ -2,6 +2,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { checkoutOf } from '../scripts/checkouts.mjs';
 import { capture, desiredTask, orphans, readEntry, realHost, taskDifferences, taskXml } from './platform/keep-running.mjs';
 import { run } from './runtime.mjs';
 
@@ -16,7 +17,7 @@ export function createKeepRunningList({ exec, locate, item }) {
       writeTemp: (name, bytes) => { const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-task-')); const f = path.join(dir, name); writeFileSync(f, bytes); return f; },
     }));
   }
-  const keepEntries = (p, ctx) => (Array.isArray(p.keepRunning) ? p.keepRunning : []).map((raw) => readEntry(raw, { home: ctx.home, platform: ctx.platform }));
+  const keepEntries = (p, ctx) => (Array.isArray(p.keepRunning) ? p.keepRunning : []).map((raw) => readEntry(raw, { home: ctx.home, platform: ctx.platform, checkout: (name) => checkoutOf(name, { skillLinks: p.skillLinks, home: ctx.home, env: ctx.env }) }));
   const registers = (e, ctx) => !e.error && !e.ownedBy && ctx.platform === 'win32';
   const REMOVE = 'remove ';
 

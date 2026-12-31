@@ -8,8 +8,9 @@
 // end in .local; its origin is a GitHub repository of one of the owners (any case); GitHub reports it neither archived nor a fork
 // (gh api repos/<owner>/<repo>); it ships a skill (a SKILL.md found as link-skills finds skills) in one of its skill folders (see
 // skillFolders); and skillLinks.exclude does not name its repository. One repository is one source: among several checkouts of one
-// origin, prefer[<repository>] names the folder that serves it, else the folder named as the repository, else the only one; otherwise
-// it is an alert and none serves. A checkout whose GitHub state cannot be read is not linked and is an alert. A skill name two sources
+// origin, serving() in scripts/checkouts.mjs names the one that serves it; when it names none, that is an alert and none serves. The
+// roots are those of every machine the profile reaches, so one that is not here is skipped, and an alert only when none is here. A
+// checkout whose GitHub state cannot be read is not linked and is an alert. A skill name two sources
 // ship is an alert, and neither links it. A profile with skillLinks.sources and no discover keeps its list, read as before and asked
 // nothing of GitHub.
 //
@@ -22,6 +23,7 @@
 import { execFile, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import { expandHome, gitHubRepo, here, originOf, serving } from './checkouts.mjs';
 import { findSkills } from './plugin-skills.mjs';
 import { localRunnerRoots } from './runner-roots.mjs';
 
@@ -34,13 +36,12 @@ export const CAUSES = Object.freeze({
   fork: 'fork',
   none: 'no skills',
   other: 'another checkout serves the repository',
+  root: 'a discover root that is not on this machine',
 });
 
 const lower = (s) => String(s).toLowerCase();
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-const here = (p) => { try { lstatSync(p); return true; } catch { return false; } };
 const within = (parent, child) => { const rel = path.relative(parent, child); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
-export const expandHome = (p, home) => path.resolve(String(p).replaceAll('{HOME}', home));
 
 // A JSON file a host reads, or null when it is not there; a file that is there and cannot be parsed is reported to problem.
 function hostJson(file, problem) {
@@ -68,17 +69,6 @@ export function skillFolders(checkout, problem = () => {}) {
     }
   }
   return folders;
-}
-
-// The owner and name of a GitHub remote in its https, ssh or scp form, or null for any other remote.
-export function gitHubRepo(url) {
-  const m = /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/(?:[^@/]+@)?|git:\/\/|[^@/:]+@)(?:www\.)?github\.com[:/]([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i.exec(String(url ?? '').trim());
-  return m ? { owner: m[1], name: m[2] } : null;
-}
-
-function originOf(dir, env) {
-  const r = spawnSync('git', ['-C', dir, 'config', '--get', 'remote.origin.url'], { encoding: 'utf8', windowsHide: true, env, timeout: 30_000 });
-  return r.status === 0 ? r.stdout.trim() : '';
 }
 
 // A live skill can have a published worktree beside an editable checkout, or the managed worktree of a receiver.
@@ -140,7 +130,6 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
   const localRoots = publishing ? [] : deployRoots;
   const roots = (d.roots ?? []).map((r) => expandHome(r, home));
   const owners = new Set((d.owners ?? []).map(lower));
-  const prefer = new Map(Object.entries(d.prefer ?? {}).map(([k, v]) => [lower(k), lower(v)]));
   const exclude = Object.entries(skillLinks.exclude ?? {});
   const alerts = [];
   const skipped = [];
@@ -160,7 +149,11 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
   const undecided = new Set();
   for (const root of roots) {
     let entries;
-    try { entries = readdirSync(root, { withFileTypes: true }); } catch { alerts.push({ kind: 'root', message: 'the discover root ' + root + ' is not here, so nothing under it is linked' }); continue; }
+    try { entries = readdirSync(root, { withFileTypes: true }); } catch (e) {
+      if (e.code === 'ENOENT' && roots.some(here)) skipped.push({ checkout: root, cause: CAUSES.root });
+      else alerts.push({ kind: 'root', message: 'the discover root ' + root + ' cannot be read (' + (e.code ?? e.message) + '), so nothing under it is linked' });
+      continue;
+    }
     for (const e of entries.filter((x) => x.isDirectory()).sort(byName)) {
       const editable = path.join(root, e.name);
       let checkout = editable;
@@ -176,7 +169,7 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
       if (!ships) { skipped.push({ checkout, cause: CAUSES.none, repository }); continue; }
       const key = lower(repository);
       if (!groups.has(key)) groups.set(key, { ...repo, repository, checkouts: [] });
-      groups.get(key).checkouts.push({ checkout, editable, folder: e.name, ...ships });
+      groups.get(key).checkouts.push({ root, checkout, editable, folder: e.name, ...ships });
     }
   }
   const served = new Set([...groups.values()].flatMap((g) => g.checkouts.map((c) => lower(path.basename(c.checkout)))));
@@ -209,8 +202,7 @@ export function scan({ skillLinks = {}, home, env = process.env, publishing = fa
   for (const g of groups.values()) {
     const named = excludedAs(g.owner, g.name);
     if (named) { excluded.push({ repository: g.repository, checkouts: g.checkouts.map((c) => c.checkout), reason: typeof named[1] === 'string' ? named[1] : '' }); continue; }
-    const wanted = prefer.get(lower(g.name));
-    const chosen = g.checkouts.find((c) => wanted && lower(c.folder) === wanted) ?? g.checkouts.find((c) => lower(c.folder) === lower(g.name)) ?? (g.checkouts.length === 1 ? g.checkouts[0] : null);
+    const chosen = serving(g.checkouts, g.name, d.prefer);
     if (!chosen) {
       alerts.push({ kind: 'ambiguous', repository: g.repository, checkouts: g.checkouts.map((c) => c.checkout), message: g.repository + ' has ' + g.checkouts.length + ' checkouts (' + g.checkouts.map((c) => c.folder).join(', ') + ') and none is named ' + g.name + ' or chosen by skillLinks.discover.prefer, so none is linked; name the one that serves it in prefer' });
       continue;

@@ -157,7 +157,7 @@ test('Windows load refreshes both skill task actions when the profile drops a so
   }
   writeFileSync(path.join(root, 'manifest.json'), JSON.stringify(product));
   for (const name of skillTasks) copyFileSync(path.resolve(import.meta.dirname, `../scripts/repair-${name}-task.ps1`), path.join(scripts, `repair-${name}-task.ps1`));
-  for (const name of ['runner-roots.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'task-alarms.mjs']) copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(scripts, name));
+  for (const name of ['runner-roots.mjs', 'plugin-skills.mjs', 'runner-sources.mjs', 'checkouts.mjs', 'task-alarms.mjs']) copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(scripts, name));
   copyFileSync(path.resolve(import.meta.dirname, '../scripts/common.ps1'), path.join(scripts, 'product-common.ps1'));
   writeFileSync(path.join(scripts, 'link-skills.mjs'), "console.log('0 repairs');\n");
   writeFileSync(path.join(scripts, 'runner-skills.mjs'), "console.log('설치 완료'); process.exitCode = 37;\n");
@@ -272,7 +272,7 @@ function Get-ScheduledTask {
   }
 }
 `);
-  for (const name of ['repair-ignored-sync-task.ps1', 'ignored-sync.mjs', 'runner-roots.mjs', 'task-alarms.mjs']) copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(dir, name));
+  for (const name of ['repair-ignored-sync-task.ps1', 'ignored-sync.mjs', 'runner-roots.mjs', 'checkouts.mjs', 'task-alarms.mjs']) copyFileSync(path.resolve(import.meta.dirname, '../scripts', name), path.join(dir, name));
   if (log) writeFileSync(path.join(dir, 'sync.log'), log);
   return spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(dir, 'repair-ignored-sync-task.ps1'), '-Check'], { encoding: 'utf8', windowsHide: true });
 }

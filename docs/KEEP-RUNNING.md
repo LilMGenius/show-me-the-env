@@ -7,7 +7,7 @@ The profile's `keepRunning` list names each background program the person keeps 
 | Field | Meaning |
 | --- | --- |
 | `id` | Lowercase words joined by hyphens; the program's task is `agenv-<id>`. |
-| `start` | The command that starts it, program first. The program is a bare name, an absolute path or a `{HOME}` path; a bare name is resolved to its absolute path when the task is written, so the logon PATH never decides it, and `{HOME}` expands like every other profile path. |
+| `start` | The command that starts it, program first. The program is a bare name, an absolute path, a `{HOME}` path or a [`{CHECKOUT:<repository>}` path](./SKILL-LINKS.md#a-path-into-a-checkout); a bare name is resolved to its absolute path when the task is written, so the logon PATH never decides it, and `{HOME}` expands like every other profile path. |
 | `health` | Optional command that exits 0 while the program answers. |
 | `ownedBy` | The service or task that already keeps the program running (a Windows service, the program's own restart task). Such an entry has no `start`: agenv never registers a second copy and only runs its `health`. |
 | `replaces` | Optional names of hand-made tasks the entry takes over; `agenv load` deletes each only after `agenv-<id>` is registered and its `health` answers. |
