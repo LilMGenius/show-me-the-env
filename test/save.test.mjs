@@ -4,9 +4,8 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import os from 'node:os';
 import path from 'node:path';
 import { commitSave, prepareSave, preview } from '../src/profiles/save.mjs';
-import { fromPortable, toPortable } from '../src/portable.mjs';
+import { fromPortable } from '../src/portable.mjs';
 
-const win = process.platform === 'win32';
 
 function tmp(t, label) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'agenv-save-' + label + '-'));
@@ -34,16 +33,6 @@ const profile = {
 function writeManifest(dataRoot, extra = {}) {
   writeFileSync(path.join(dataRoot, 'manifest.json'), JSON.stringify({ ...profile, npmGlobals: ['keep@1.0.0', 'gone@2.0.0'], ...extra }, null, 2) + '\n');
 }
-
-test('every spelling of a home path becomes a token and comes back as it was', () => {
-  const home = win ? 'C:\\Homes\\Some.One' : '/homes/Some.One';
-  const forms = win ? [home, home.replaceAll('\\', '\\\\'), home.replaceAll('\\', '\\\\\\\\'), home.replaceAll('\\', '/'), home.replaceAll('\\', '//'), home.toLowerCase(), home[0].toLowerCase() + home.slice(1)] : [home, home.toUpperCase(), home.replaceAll('/', '//')];
-  const sample = forms.map((f, i) => 'k' + i + '=' + f + '/x').join('\n');
-  const saved = toPortable(sample, home);
-  assert.doesNotMatch(saved.replaceAll(home.toUpperCase(), ''), /some\.one/i, 'an all-capital path is the one spelling no config writes');
-  assert.equal(fromPortable(saved, home), sample);
-  assert.equal(fromPortable('{{HOME_BS_LCD}}|{{HOME_FS_LC}}', home), win ? 'c:\\Homes\\Some.One|c:/homes/some.one' : '\\homes\\Some.One|/homes/some.one');
-});
 
 test('a save previews, commits only with its approval, and restores the captured content', async (t) => {
   const { home, dataRoot } = machine(t, { '.tool/settings.json': '{"path":"<HOME>/.tool/cache"}', '.tool/rules/a.rules': 'allow x', '.tool/rules/skip.txt': 'not included' });

@@ -147,7 +147,7 @@ A skill lets your coding agent drive `agenv` from a plain-language request. The 
 - A contribution draft stays local until `--send <id> --approve <preview>` names its exact preview (`node scripts/qa.mjs --case journey-contribution-preview`).
 - The UI listens only on 127.0.0.1, needs a secret made at each launch and refuses other origins. An approval sends only the digest the screen showed, so a plan that changed since writes nothing (`node scripts/qa.mjs --case desktop-ui`, `node --test test/ui-session.test.mjs`).
 - Without a root flag or `AGENV_DATA_ROOT`, `save` uses the [default snapshot repository](docs/CONTRACT.md#snapshot-boundary) (`~/.agenv` by default). An approved save there can commit and push; `save --create` can create the private repository even before a save preview exists.
-- A save puts no tag on that commit. The profile repository's push workflow tags every commit and keeps the newest 30 tags unless the profile sets another number ([profile tags](docs/TAGS.md), `node --test test/profile-tags.test.mjs`).
+- A save puts no tag on that commit. The profile repository's push workflow tags every commit and keeps the newest 30 tags unless the profile sets another number ([profile tags](docs/TAGS.md), `node --test test/profile-tags-sync.test.mjs`).
 - Not every command has a digest: `init --data-root` writes a new manifest, and the write modes of `ignored`, `machine`, `run` and `hooks` act without digest approval. Check the linked guides and use the read-only command or mode first where available.
 
 ## Plugin hooks on Windows

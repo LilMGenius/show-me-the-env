@@ -136,7 +136,7 @@ A tunnel is one `ssh -N -R` from this machine that brings the runner's port `rem
 
 When ssh exits, the keeper retries the same forward after 10 seconds. Each consecutive exit within a minute of starting adds 10 seconds to the delay, up to one minute. A refused bind can mean another coordinator holds the port. The keeper logs possible contention and leaves the runner's listener alone. Retries continue until the bind succeeds or the keeper stops. A stale listener can hold the port until SSH or the operating system times out.
 
-The keeper tests are in `test/machines-routes.test.mjs` and `test/run-once.test.mjs`.
+The keeper tests are in `test/machines-relay.test.mjs`, `test/machines-tunnels.test.mjs`, `test/machines-routes.test.mjs` and `test/run-once.test.mjs`.
 
 ### Diagnose a model request
 

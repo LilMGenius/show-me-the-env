@@ -1,6 +1,6 @@
 # Profile tags
 
-Owner of the profile tag rules the [contract](./CONTRACT.md#profile-tags) points to; `src/profile-tags.mjs` is their one implementation and `node --test test/profile-tags.test.mjs` holds them.
+Owner of the profile tag rules the [contract](./CONTRACT.md#profile-tags) points to; `src/profile-tags.mjs` is their one implementation and `node --test test/profile-tags.test.mjs test/profile-tags-sync.test.mjs test/profile-tags-workflow.test.mjs` holds them.
 
 Every commit on a profile repository's default branch gets a tag, whatever machine, program or person made it: `agenv save`, the hourly ignored-file sync, a commit by hand or on the web, a squashed history force-pushed. The push is the one owner, since every commit reaches the remote through a push and no hook on one machine sees them all: a [workflow](#adding-the-workflow-to-a-profile-repository) in the profile repository runs `agenv tags sync` on every push to its default branch. `agenv save` commits and pushes only; it neither tags nor deletes a tag. Tags are lightweight and never signed, so tagging never asks for a key. show-me-the-env's own release tags belong to this repository and are unrelated.
 

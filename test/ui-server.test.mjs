@@ -2,88 +2,20 @@
 // call the per-launch secret, every change the exact origin and the digest the engine computed;
 // anything else is refused and changes nothing.
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
-import http from "node:http"
+import { readFileSync, readdirSync, writeFileSync, mkdtempSync } from "node:fs"
 import net from "node:net"
 import os from "node:os"
 import path from "node:path"
-import { after, before, describe, test } from "node:test"
+import { describe, test } from "node:test"
 import { startUiServer } from "../src/ui/server.mjs"
 import { ui } from "../src/ui/command.mjs"
+import { auth, dist, engine, fakeEngine, logDir, mutations, origin, post, send, server, tmp } from "./helpers/ui-server.mjs"
 
 // Today in a zone, by the platform's own clock; no zone is this machine's. The log day is the
 // profile's (snapshotTags.timeZone), else this machine's. Two zones 25 hours apart never share a
 // date, so a log that ignored its zone fails one of them at any hour.
 const dayIn = (zone) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
 const ZONES = ["Pacific/Kiritimati", "Pacific/Pago_Pago"]
-
-const tmp = mkdtempSync(path.join(os.tmpdir(), "agenv-ui-"))
-const dist = path.join(tmp, "dist")
-mkdirSync(path.join(dist, "assets"), { recursive: true })
-writeFileSync(path.join(dist, "index.html"), "<!doctype html><title>agenv</title><script type=module src=/assets/app.js></script>")
-writeFileSync(path.join(dist, "assets", "app.js"), "export {}")
-writeFileSync(path.join(tmp, "outside.txt"), "outside-the-dist")
-
-function fakeEngine() {
-  const calls = []
-  const digest = "a".repeat(64)
-  const rec = (name, value) => async (arg) => { calls.push({ name, arg }); return typeof value === "function" ? value(arg) : value }
-  return {
-    calls,
-    digest,
-    session: rec("session", { status: "satisfied", session: { machine: "sample-desk" } }),
-    status: rec("status", { status: "satisfied", tools: [] }),
-    recommendations: rec("recommendations", { recommendations: [] }),
-    savePreview: rec("savePreview", { status: "needs-consent", preview: { digest, changes: [] } }),
-    saveApply: rec("saveApply", ({ digest: d }) => (d === digest ? { status: "changed", written: ["x"] } : { status: "needs-consent", stale: true, preview: { digest } })),
-    loadPlan: rec("loadPlan", { status: "needs-consent", plan: { digest, actions: [] } }),
-    loadApply: rec("loadApply", ({ digest: d }) => (d === digest ? { status: "changed", results: [] } : { status: "needs-consent", stale: true, plan: { digest } })),
-    loadScopes: rec("loadScopes", { status: "satisfied", scopes: [{ name: "build-image" }, { name: "broken", error: "scopes/broken.json is not JSON" }] }),
-    journal: rec("journal", { runs: [] }),
-    tags: rec("tags", { status: "satisfied", tags: [], retention: { prune: [], nextSync: [] }, others: [] }),
-    tagsCreatePlan: rec("tagsCreatePlan", { status: "needs-consent", preview: { digest, name: "20261211-101500" } }),
-    tagsCreateApply: rec("tagsCreateApply", ({ digest: d }) => (d === digest ? { status: "changed", tag: { name: "20261211-101500" } } : { status: "needs-consent", preview: { digest } })),
-    tagsPrunePlan: rec("tagsPrunePlan", { status: "needs-consent", preview: { digest, delete: [] } }),
-    tagsPruneApply: rec("tagsPruneApply", ({ digest: d }) => (d === digest ? { status: "changed", deleted: [] } : { status: "needs-consent", preview: { digest } })),
-    catalog: rec("catalog", { status: "satisfied", entries: [] }),
-    adoptPlan: rec("adoptPlan", { status: "needs-consent", plan: { digest, actions: [] } }),
-    adoptApply: rec("adoptApply", ({ digest: d }) => (d === digest ? { status: "changed" } : { status: "needs-consent", plan: { digest } })),
-    followCheck: rec("followCheck", { status: "satisfied", follow: { status: "current" } }),
-    followApply: rec("followApply", ({ digest: d }) => (d === digest ? { status: "changed" } : { status: "needs-consent", plan: { digest } })),
-    followSettings: rec("followSettings", { status: "changed" }),
-    contributions: rec("contributions", { drafts: [] }),
-    contributeSend: rec("contributeSend", ({ digest: d }) => (d === digest ? { status: "changed", ref: "https://example.invalid/1" } : { status: "needs-consent", reason: "stale" })),
-    contributeWithdraw: rec("contributeWithdraw", { status: "changed" }),
-  }
-}
-
-function send(port, { method = "GET", path: p = "/", headers = {}, body, host } = {}) {
-  return new Promise((resolve, reject) => {
-    const h = { Host: host ?? "127.0.0.1:" + port, ...headers }
-    if (body !== undefined && h["Content-Length"] === undefined) h["Content-Length"] = Buffer.byteLength(body)
-    const r = http.request({ host: "127.0.0.1", port, method, path: p, headers: h, setHost: false }, (res) => {
-      const chunks = []
-      res.on("data", (c) => chunks.push(c))
-      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString("utf8") }))
-    })
-    r.on("error", reject)
-    if (body !== undefined) r.write(body)
-    r.end()
-  })
-}
-
-let server, engine, logDir
-const auth = () => ({ Authorization: "Bearer " + server.secret })
-const origin = () => "http://127.0.0.1:" + server.port
-const post = (p, body, headers = {}) => send(server.port, { method: "POST", path: p, body: typeof body === "string" ? body : JSON.stringify(body), headers: { "Content-Type": "application/json", Origin: origin(), ...auth(), ...headers } })
-const mutations = () => engine.calls.filter((c) => /Apply$|^followCheck$|^followSettings$|^contribute(Send|Withdraw)$/.test(c.name))
-
-before(async () => {
-  engine = fakeEngine()
-  logDir = path.join(tmp, "logs")
-  server = await startUiServer({ engine, distDir: dist, logDir })
-})
-after(async () => { await server.close(); rmSync(tmp, { recursive: true, force: true }) })
 
 describe("binding and host", () => {
   test("listens on 127.0.0.1 with an OS-assigned port", () => {
@@ -376,116 +308,3 @@ describe("shutdown", () => {
     await assert.rejects(send(port, { path: "/" }))
   })
 })
-
-describe("profiles", () => {
-  test("an adoption plan is read for the one profile named", async () => {
-    const r = await send(server.port, { path: "/api/adopt/plan?profile=sample-setup", headers: auth() })
-    assert.equal(r.status, 200)
-    assert.deepEqual(engine.calls.at(-1), { name: "adoptPlan", arg: "sample-setup" })
-  })
-
-  for (const q of ["", "?profile=", "?profile=..%2Fx", "?profile=Sample", "?profile=a&profile=b", "?profile=a&x=1", "?id=a"]) {
-    test("adopt plan query " + JSON.stringify(q) + " is refused before the engine runs", async () => {
-      const before = engine.calls.length
-      const r = await send(server.port, { path: "/api/adopt/plan" + q, headers: auth() })
-      assert.equal(r.status, 400)
-      assert.equal(engine.calls.length, before)
-    })
-  }
-
-  test("a query on any other read is refused", async () => {
-    const r = await send(server.port, { path: "/api/status?profile=sample-setup", headers: auth() })
-    assert.equal(r.status, 400)
-  })
-
-  test("the profile's scopes are a read: the secret is required, a query and a POST are refused", async () => {
-    assert.equal((await send(server.port, { path: "/api/load/scopes" })).status, 401)
-    assert.equal((await send(server.port, { path: "/api/load/scopes?scope=build-image", headers: auth() })).status, 400)
-    assert.equal((await post("/api/load/scopes", { digest: engine.digest })).status, 405)
-    const before = engine.calls.length
-    const r = await send(server.port, { path: "/api/load/scopes", headers: auth() })
-    assert.equal(r.status, 200)
-    assert.deepEqual(JSON.parse(r.text).scopes.map((s) => s.name), ["build-image", "broken"])
-    assert.deepEqual(engine.calls.slice(before).map((c) => c.name), ["loadScopes"])
-  })
-
-  test("a load plan may name one scope, and its approval carries the same scope", async () => {
-    assert.equal((await send(server.port, { path: "/api/load/plan?scope=build-image", headers: auth() })).status, 200)
-    assert.deepEqual(engine.calls.at(-1), { name: "loadPlan", arg: "build-image" })
-    const before = engine.calls.length
-    for (const q of ["?scope=", "?scope=..%2Fx", "?scope=Build", "?scope=a&scope=b", "?profile=a"]) assert.equal((await send(server.port, { path: "/api/load/plan" + q, headers: auth() })).status, 400, q)
-    assert.equal(engine.calls.length, before)
-    assert.equal((await post("/api/load/apply", { scope: "build-image", digest: engine.digest })).status, 200)
-    assert.deepEqual(engine.calls.at(-1), { name: "loadApply", arg: { scope: "build-image", digest: engine.digest } })
-    const changes = mutations().length
-    for (const body of [{ scope: "build-image" }, { scope: "../x", digest: engine.digest }, { scope: "build-image", digest: engine.digest, jobs: 2 }]) assert.equal((await post("/api/load/apply", body)).status, 400, JSON.stringify(body))
-    assert.equal(mutations().length, changes)
-  })
-
-  test("adopt and follow apply take exactly a profile and the digest, and a stale one is a conflict", async () => {
-    assert.equal((await post("/api/adopt/apply", { profile: "sample-setup", digest: engine.digest })).status, 200)
-    assert.deepEqual(engine.calls.at(-1).arg, { profile: "sample-setup", digest: engine.digest })
-    assert.equal((await post("/api/follow/apply", { profile: "sample-setup", digest: "b".repeat(64) })).status, 409)
-  })
-
-  for (const body of [{ digest: "a".repeat(64) }, { profile: "sample-setup" }, { profile: "sample-setup", digest: "a".repeat(64), approve: true }, { profile: "../x", digest: "a".repeat(64) }]) {
-    test("adopt apply refuses " + JSON.stringify(body).slice(0, 50), async () => {
-      const before = mutations().length
-      assert.equal((await post("/api/adopt/apply", body)).status, 400)
-      assert.equal(mutations().length, before)
-    })
-  }
-
-  test("follow settings take stop or a known policy, one at a time", async () => {
-    assert.equal((await post("/api/follow/settings", { profile: "sample-setup", stop: true })).status, 200)
-    assert.deepEqual(engine.calls.at(-1).arg, { profile: "sample-setup", stop: true })
-    assert.equal((await post("/api/follow/settings", { profile: "sample-setup", policy: "compatible-auto" })).status, 200)
-    const before = mutations().length
-    for (const body of [{ profile: "sample-setup", policy: "always" }, { profile: "sample-setup", stop: false }, { profile: "sample-setup", stop: true, policy: "review" }, { profile: "sample-setup" }]) assert.equal((await post("/api/follow/settings", body)).status, 400, JSON.stringify(body))
-    assert.equal(mutations().length, before)
-  })
-
-  test("checking for an update is a change, so it needs the origin", async () => {
-    const before = mutations().length
-    const r = await send(server.port, { method: "POST", path: "/api/follow/check", body: JSON.stringify({ profile: "sample-setup" }), headers: { "Content-Type": "application/json", ...auth() } })
-    assert.equal(r.status, 403)
-    assert.equal(mutations().length, before)
-    assert.equal((await post("/api/follow/check", { profile: "sample-setup" })).status, 200)
-  })
-})
-
-
-describe("contributions", () => {
-  const id = "c-0123456789abcdef"
-  test("drafts are read without a query", async () => {
-    assert.equal((await send(server.port, { path: "/api/contributions", headers: auth() })).status, 200)
-    assert.equal(engine.calls.at(-1).name, "contributions")
-  })
-
-  test("send takes exactly a draft id and the preview digest, and a stale preview is a conflict", async () => {
-    assert.equal((await post("/api/contribute/send", { id, digest: engine.digest })).status, 200)
-    assert.deepEqual(engine.calls.at(-1), { name: "contributeSend", arg: { id, digest: engine.digest } })
-    assert.equal((await post("/api/contribute/send", { id, digest: "b".repeat(64) })).status, 409)
-  })
-
-  test("withdraw takes exactly a draft id", async () => {
-    assert.equal((await post("/api/contribute/withdraw", { id })).status, 200)
-    assert.deepEqual(engine.calls.at(-1), { name: "contributeWithdraw", arg: { id } })
-  })
-
-  for (const body of [{ id: "../c-0123456789abcdef", digest: "a".repeat(64) }, { id: "c-0123", digest: "a".repeat(64) }, { id, digest: "a".repeat(64), head: "main" }, { digest: "a".repeat(64) }]) {
-    test("send refuses " + JSON.stringify(body).slice(0, 60), async () => {
-      const before = mutations().length
-      assert.equal((await post("/api/contribute/send", body)).status, 400)
-      assert.equal(mutations().length, before)
-    })
-  }
-
-  test("a send without the page's origin never reaches the engine", async () => {
-    const before = mutations().length
-    const r = await send(server.port, { method: "POST", path: "/api/contribute/send", body: JSON.stringify({ id, digest: engine.digest }), headers: { "Content-Type": "application/json", ...auth(), Origin: "http://evil.example" } })
-    assert.equal(r.status, 403)
-    assert.equal(mutations().length, before)
-  })
-})
-
