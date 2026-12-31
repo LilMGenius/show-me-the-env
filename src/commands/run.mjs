@@ -20,14 +20,14 @@ function positive(label, value, fallback) {
   return n;
 }
 
-// The queue, the sessions it starts and the quota guard run from the machinekit skill now; one line says so.
-export const MOVED_TO_MACHINEKIT = 'agenv run no longer runs the queue or its sessions: use the machinekit skill (node scripts/queue/run.mjs --queue <file> [--watch], --session, --sessions, --fetch); agenv run --routes stays here.';
+// The queue, the sessions it starts and the quota guard run from the machinekit skill now. agenv queue says so in one line,
+// and bin/agenv.mjs sends every option they had here.
+const MOVED_TO_MACHINEKIT = 'agenv run no longer runs the queue or its sessions: use the machinekit skill (node scripts/queue/run.mjs --queue <file> [--watch], --session, --sessions, --fetch); agenv run --routes stays here.';
 
 export async function queueMoved() { throw new UsageError(MOVED_TO_MACHINEKIT); }
 
 export async function runCommand(values, m) {
   if (values.routes) return routesCommand(values, m);
-  if (values.queue || values.session || values.sessions || values.fetch) throw new UsageError(MOVED_TO_MACHINEKIT);
   const [worktree, ...command] = m.args ?? [];
   const host = values.host;
   const root = values['runner-root'];

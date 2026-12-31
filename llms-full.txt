@@ -1471,7 +1471,7 @@ When the same route returns an error and later succeeds, record each attempt sep
 
 ## The queue moved
 
-The queue, the sessions it starts, carry, model selection and the Claude quota guard run from the machinekit skill (`node scripts/queue/run.mjs --queue <file> [--watch]`, `--session`, `--sessions`, `--fetch`; its references hold the settings, decisions and model rules). `agenv run --queue`, `--session`, `--sessions`, `--fetch` and `agenv queue` print one line saying so and start nothing.
+The queue, the sessions it starts, carry, model selection and the Claude quota guard run from the machinekit skill (`node scripts/queue/run.mjs --queue <file> [--watch]`, `--session`, `--sessions`, `--fetch`; its references hold the settings, decisions and model rules). `agenv queue`, and any command given one of their old options such as `--queue`, `--watch` or `--effort`, prints one line saying so, exits 2 and starts nothing.
 
 ---
 

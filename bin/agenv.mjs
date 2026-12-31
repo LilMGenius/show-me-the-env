@@ -61,7 +61,7 @@ const HELP = [
   "  --no-open             ui: print the address instead of opening the default browser",
   "  --host, --runner-root, --lanes, --repo, --commit, --holder, --install, --no-install, --timeout, --wait, --system-temp, --show",
   "                        run: the machine and folder to run on (--host local uses a folder here), then `-- <command>`",
-  "  --queue, --session, --sessions, --fetch   run: moved to the machinekit skill; prints where",
+  "  --queue, --watch, --session, --sessions, --fetch and the other queue options   moved to the machinekit skill; each prints where",
   "  --routes, --fleet     run: keep the relays and runner tunnels the fleet settings name, until stopped",
   "  --key-file, --also-allow, --rule-name, --minutes, --once, --bind, --subnet, --port",
   "                        machine: the public key to accept, and how long and where to serve the setup script",
@@ -114,7 +114,9 @@ export const COMMANDS = new Map(Object.entries({
 export const OWN_WORDS = new Map(Object.entries({ hooks }));
 // Commands whose words after the command name are their own arguments (agenv run <worktree> -- <command>, agenv tags prune, agenv lists add <key> <item>).
 const TAKES_ARGUMENTS = new Set(['run', 'machine', 'queue', 'tags', 'lists']);
-const RUN_OPTIONS = { host: { type: 'string' }, 'runner-root': { type: 'string' }, lanes: { type: 'string' }, repo: { type: 'string' }, commit: { type: 'string' }, holder: { type: 'string' }, install: { type: 'string', multiple: true }, 'no-install': { type: 'boolean' }, timeout: { type: 'string' }, wait: { type: 'string' }, 'system-temp': { type: 'boolean' }, show: { type: 'boolean' }, queue: { type: 'string' }, fleet: { type: 'string' }, watch: { type: 'boolean' }, shadow: { type: 'boolean' }, skip: { type: 'string' }, hold: { type: 'string' }, release: { type: 'string' }, retry: { type: 'string' }, only: { type: 'string' }, cap: { type: 'string' }, effort: { type: 'string' }, session: { type: 'string' }, runner: { type: 'string' }, prompt: { type: 'string' }, write: { type: 'boolean' }, model: { type: 'string' }, inputs: { type: 'string' }, sessions: { type: 'boolean' }, fetch: { type: 'string' }, also: { type: 'string', multiple: true }, routes: { type: 'boolean' } };
+const RUN_OPTIONS = { host: { type: 'string' }, 'runner-root': { type: 'string' }, lanes: { type: 'string' }, repo: { type: 'string' }, commit: { type: 'string' }, holder: { type: 'string' }, install: { type: 'string', multiple: true }, 'no-install': { type: 'boolean' }, timeout: { type: 'string' }, wait: { type: 'string' }, 'system-temp': { type: 'boolean' }, show: { type: 'boolean' }, fleet: { type: 'string' }, routes: { type: 'boolean' } };
+// Options of the queue and the sessions it started. They still parse, so main can say where both went instead of running a command that ignores them.
+const MOVED_OPTIONS = { queue: { type: 'string' }, watch: { type: 'boolean' }, shadow: { type: 'boolean' }, skip: { type: 'string' }, hold: { type: 'string' }, release: { type: 'string' }, retry: { type: 'string' }, only: { type: 'string' }, cap: { type: 'string' }, effort: { type: 'string' }, session: { type: 'string' }, runner: { type: 'string' }, prompt: { type: 'string' }, write: { type: 'boolean' }, model: { type: 'string' }, inputs: { type: 'string' }, sessions: { type: 'boolean' }, fetch: { type: 'string' }, also: { type: 'string', multiple: true } };
 const MACHINE_OPTIONS = { 'key-file': { type: 'string' }, 'also-allow': { type: 'string', multiple: true }, 'rule-name': { type: 'string' }, minutes: { type: 'string' }, once: { type: 'boolean' }, bind: { type: 'string' }, subnet: { type: 'string' }, port: { type: 'string' }, id: { type: 'string' }, place: { type: 'string' }, reach: { type: 'string' }, state: { type: 'string' }, register: { type: 'string' }, 'open-firewall': { type: 'boolean' }, print: { type: 'boolean' }, from: { type: 'string' }, branch: { type: 'string' }, sha: { type: 'string' }, root: { type: 'string', multiple: true }, classes: { type: 'string' }, class: { type: 'string' }, restore: { type: 'boolean' }, 'settled-before': { type: 'string' }, counts: { type: 'string' }, out: { type: 'string' } };
 const OPTIONS = { 'data-root': { type: 'string' }, 'state-root': { type: 'string' }, approve: { type: 'string' }, jobs: { type: 'string' }, scope: { type: 'string' }, select: { type: 'string' }, role: { type: 'string' }, gaps: { type: 'boolean' }, readiness: { type: 'boolean' }, profile: { type: 'string' }, policy: { type: 'string' }, keep: { type: 'string' }, stop: { type: 'boolean' }, create: { type: 'boolean' }, adapter: { type: 'string' }, os: { type: 'string' }, operation: { type: 'string' }, kind: { type: 'string' }, receipt: { type: 'string', multiple: true }, summary: { type: 'string' }, revision: { type: 'string' }, send: { type: 'string' }, withdraw: { type: 'string' }, head: { type: 'string' }, 'no-open': { type: 'boolean' }, 'include-secrets': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' } };
 const LOAD_OPTIONS = { pick: { type: 'string', multiple: true }, defer: { type: 'string', multiple: true }, 'tool-archive': { type: 'string', multiple: true }, 'recover-login': { type: 'boolean' } };
@@ -187,13 +189,14 @@ export async function main(argv, env = process.env, { interrupts = false } = {})
   const ownWords = OWN_WORDS.get(argv[0]);
   if (ownWords) return ownWords(argv.slice(1), env);
   let parsed;
-  try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...LOAD_OPTIONS, ...SAVE_OPTIONS, ...RUN_OPTIONS, ...MACHINE_OPTIONS, ...ARCHIVE_OPTIONS, apply: { type: 'boolean' }, 'stop-holders': { type: 'boolean' } }, allowPositionals: true, strict: true }); }
+  try { parsed = parseArgs({ args: argv, options: { ...OPTIONS, ...LOAD_OPTIONS, ...SAVE_OPTIONS, ...RUN_OPTIONS, ...MOVED_OPTIONS, ...MACHINE_OPTIONS, ...ARCHIVE_OPTIONS, apply: { type: 'boolean' }, 'stop-holders': { type: 'boolean' } }, allowPositionals: true, strict: true }); }
   catch (e) { return { exitCode: EXIT.invalidInput, text: e.message + '\n\n' + HELP }; }
   const { values, positionals } = parsed;
   // The version is the published package's, read only when asked so no other command depends on the file.
   if (values.version) return { exitCode: EXIT.ok, text: JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version };
   if (values.help || positionals.length === 0) return { exitCode: values.help ? EXIT.ok : EXIT.invalidInput, text: HELP };
-  const [name, ...rest] = positionals;
+  const [asked, ...rest] = positionals;
+  const name = Object.keys(MOVED_OPTIONS).some((k) => Object.hasOwn(values, k)) ? 'queue' : asked;
   if (Object.keys(ARCHIVE_OPTIONS).some(k => Object.hasOwn(values, k)) && (name !== 'ignored' || !values.archive)) return { exitCode: EXIT.invalidInput, text: 'Archive options require ignored --archive <id>.' };
   if (values['recover-login'] && name !== 'load') return { exitCode: EXIT.invalidInput, text: '--recover-login requires load' };
   if ((values.pick || values.defer) && name !== 'load') return { exitCode: EXIT.invalidInput, text: '--pick and --defer require load' };

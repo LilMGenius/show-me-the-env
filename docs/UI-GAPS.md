@@ -92,6 +92,7 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `--system-temp` | run: uses the system temp folder | no | none |
 | `--show` | run: shows the lanes of a machine | no | none |
 | `--queue` | run: moved to the machinekit skill; prints where | no | none |
+| `--watch` | the queue: moved to the machinekit skill; prints where | no | none |
 | `--session` | run: moved to the machinekit skill; prints where | no | none |
 | `--sessions` | run: moved to the machinekit skill; prints where | no | none |
 | `--fetch` | run: moved to the machinekit skill; prints where | no | none |
