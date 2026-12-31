@@ -8,6 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const home = process.argv[2];
+// Only the hook suite supplies a disposable home. Node also discovers this helper by itself.
+if (!home && process.env.NODE_TEST_CONTEXT) process.exit(0);
 const base = join(home, '.codex/plugins/cache/test/example');
 const old = join(base, '1.0.0');
 const next = join(base, '1.1.0');
