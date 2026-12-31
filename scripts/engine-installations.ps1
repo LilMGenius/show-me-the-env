@@ -1,42 +1,6 @@
 # Read-only Windows inventory. Run pwsh -NoProfile -File scripts/engine-installations.ps1.
 # Report registration and file agreement, not activation, license or ability to build.
-function Get-EngineRegistrations {
-    foreach ($package in Get-AppxPackage -Name UnityTechnologies.UnityHub) {
-        $manifest = Get-AppxPackageManifest -Package $package.PackageFullName
-        $app = @($manifest.Package.Applications.Application | Where-Object Executable -Match '(^|[\\/])Unity Hub\.exe$')
-        if ($package.Status -ne 'Ok' -or $app.Count -ne 1) {
-            @{ DisplayName = 'Unity Hub'; Source = 'MSIX' }
-            continue
-        }
-        @{ DisplayName = 'Unity Hub'; Source = 'MSIX'; DisplayVersion = ([version]$package.Version).ToString(3)
-            DisplayIcon = Join-Path $package.InstallLocation $app[0].Executable }
-    }
-    foreach ($base in 'HKLM:\Software','HKLM:\Software\WOW6432Node','HKCU:\Software') {
-        $key = "$base\Microsoft\Windows\CurrentVersion\Uninstall"
-        if (Test-Path -LiteralPath $key) {
-            Get-ChildItem -LiteralPath $key | ForEach-Object {
-                if ($_.GetValue('DisplayName') -match '^(Epic Games Launcher|Unreal Engine|Unity|Blender)') {
-                    Get-ItemProperty -LiteralPath $_.PSPath |
-                        Select-Object DisplayName,DisplayVersion,InstallLocation,DisplayIcon,WindowsInstaller
-                }
-            }
-        }
-        $key = "$base\EpicGames\Unreal Engine"
-        if (Test-Path -LiteralPath $key) {
-            foreach ($item in Get-ChildItem -LiteralPath $key) {
-                $root = $item.GetValue('InstalledDirectory')
-                if ($root) { @{ DisplayName = 'Unreal Engine'; InstallLocation = $root; DisplayVersion = $item.PSChildName } }
-            }
-        }
-    }
-    $key = 'HKCU:\Software\Epic Games\Unreal Engine\Builds'
-    if (Test-Path -LiteralPath $key) {
-        $builds = Get-Item -LiteralPath $key
-        foreach ($id in $builds.GetValueNames()) {
-            @{ DisplayName = 'Unreal Engine'; InstallLocation = $builds.GetValue($id) }
-        }
-    }
-}
+. (Join-Path $PSScriptRoot 'engine-installations/vendor-records.ps1')
 
 function Get-EngineInventory {
     param([hashtable]$Roots, [array]$Registrations, [scriptblock]$ReadVersion = {
@@ -55,25 +19,7 @@ function Get-EngineInventory {
         Unity = @('^Unity(?: Editor)?(?: \d[\w.]*)?$', 'Editor/Unity.exe', 'Select the required editor version in Unity Hub.')
         Blender = @('^Blender(?: \d[\w.]*)?$', 'blender.exe', 'Use the Blender Foundation Windows installer.')
     }
-    $epic = Join-Path $Roots.Data 'Epic'
-    $userParent = Join-Path $Roots.Home 'Epic Games'
-    $settingsFile = Join-Path $Roots.Local 'com.epicgames.eglv2/settings/app-settings.json'
-    $proposal = $toolsDir = $null
-    $settingsState = 'absent'
-    try {
-        if (Test-Path -LiteralPath $settingsFile) {
-            $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -AsHashtable
-            $proposal = $settings.defaultInstallDir
-            $toolsDir = $settings.toolsInstallDir
-            foreach ($dir in $proposal,$toolsDir) {
-                if ($dir -and (![IO.Path]::IsPathFullyQualified($dir) -or $dir -match '^\\\\')) { throw 'Invalid install folder' }
-            }
-            $settingsState = 'read'
-        }
-    } catch {
-        $settingsState = 'unreadable'
-        $proposal = $toolsDir = $null
-    }
+    $epic = Get-EpicSettings $Roots
     foreach ($tool in $tools.Keys) {
         $pattern, $relative, $install = $tools[$tool]
         $paths = @{}
@@ -89,77 +35,9 @@ function Get-EngineInventory {
             if ($Source) { $paths[$path] += @{ source = $Source; version = $Version } }
         }
         try {
-            foreach ($base in $Roots.Programs) {
-                switch ($tool) {
-                    EpicLauncher {
-                        foreach ($arch in 'Win64','Win32') { Add-EngineRoot "$base/Epic Games/Launcher/Portal/Binaries/$arch" }
-                    }
-                    UnityHub { Add-EngineRoot "$base/Unity Hub" }
-                    Unity {
-                        $hub = "$base/Unity/Hub/Editor"
-                        if (Test-Path -LiteralPath $hub) {
-                            Get-ChildItem -LiteralPath $hub -Directory | ForEach-Object { Add-EngineRoot $_.FullName }
-                        }
-                        if (Test-Path -LiteralPath $base) {
-                            Get-ChildItem -LiteralPath $base -Directory -Filter 'Unity*' |
-                                Where-Object Name -Match '^Unity(?: \d.*)?$' | ForEach-Object { Add-EngineRoot $_.FullName }
-                        }
-                    }
-                    Blender {
-                        $dir = "$base/Blender Foundation"
-                        if (Test-Path -LiteralPath $dir) {
-                            Get-ChildItem -LiteralPath $dir -Directory -Filter 'Blender*' | ForEach-Object { Add-EngineRoot $_.FullName }
-                        }
-                    }
-                }
-            }
-            if ($tool -eq 'EpicLauncher') { Add-EngineRoot "$($Roots.Local)/Epic Games/Launcher" }
-            if ($tool -eq 'Unreal') {
-                if ($settingsState -eq 'unreadable') { $issues.Add('Cannot read Epic installation defaults') }
-                foreach ($dir in @($proposal,$toolsDir,$userParent) + @($Roots.Programs | ForEach-Object { "$_/Epic Games" })) {
-                    if (!$dir) { continue }
-                    if (Test-Path -LiteralPath $dir) {
-                        Get-ChildItem -LiteralPath $dir -Directory -Filter 'UE_*' | ForEach-Object { Add-EngineRoot $_.FullName }
-                    }
-                }
-                $dat = "$epic/UnrealEngineLauncher/LauncherInstalled.dat"
-                $manifests = "$epic/EpicGamesLauncher/Data/Manifests"
-                $items = @()
-                $journal = Join-Path $Roots.Local 'com.epicgames.eglv2/installations.jsonl'
-                if (Test-Path -LiteralPath $journal) {
-                    # A download and its later completion share one installation ID.
-                    $latest = @{}
-                    foreach ($entry in Get-Content -LiteralPath $journal | ConvertFrom-Json) {
-                        if ($entry.installationId) { $latest[$entry.installationId] = $entry }
-                    }
-                    foreach ($entry in $latest.Values) {
-                        if ($entry.artifactId -match '^UE_(\d+\.\d+(?:\.\d+)?)$') {
-                            if ($entry.complete -isnot [bool] -or !$entry.complete) {
-                                $issues.Add("Incomplete Epic install $($entry.artifactId)")
-                                continue
-                            }
-                            Add-EngineRoot $entry.dir 'installations.jsonl' $Matches[1]
-                        }
-                    }
-                }
-                if (Test-Path -LiteralPath $dat) {
-                    $data = Get-Content -LiteralPath $dat -Raw | ConvertFrom-Json
-                    if ($data.InstallationList -isnot [array]) { throw "Missing InstallationList in $dat" }
-                    $items += $data.InstallationList
-                }
-                if (Test-Path -LiteralPath $manifests) {
-                    foreach ($item in Get-ChildItem -LiteralPath $manifests -File -Filter '*.item') {
-                        $entry = Get-Content -LiteralPath $item.FullName -Raw | ConvertFrom-Json
-                        $entry | Add-Member -NotePropertyName ManifestName -NotePropertyValue $item.Name
-                        $items += $entry
-                    }
-                }
-                foreach ($item in $items) {
-                    if ($item.AppName -match '^UE_(\d+\.\d+(?:\.\d+)?)$') {
-                        Add-EngineRoot $item.InstallLocation ($item.ManifestName ?? 'LauncherInstalled.dat') $Matches[1]
-                        if ($item.bIsIncompleteInstall) { $issues.Add("Incomplete Epic install $($item.AppName)") }
-                    }
-                }
+            if ($tool -eq 'Unreal' -and $epic.State -eq 'unreadable') { $issues.Add('Cannot read Epic installation defaults') }
+            & { Get-EngineFolders $tool $Roots $epic; if ($tool -eq 'Unreal') { Get-UnrealRecords $Roots } } | ForEach-Object {
+                if ($_.Issue) { $issues.Add($_.Issue) } else { Add-EngineRoot $_.Root $_.Source $_.Version }
             }
         } catch { $issues.Add($_.Exception.Message) }
 
@@ -197,9 +75,9 @@ function Get-EngineInventory {
                 if (!(Get-Item -LiteralPath $path).Length) { throw 'Empty executable' }
                 $raw = & $ReadVersion $path
                 if ($tool -eq 'Unreal') {
-                    if ($proposal) {
+                    if ($epic.DefaultInstallDir) {
                         $actualParent = [IO.Path]::GetFullPath((Join-Path (Split-Path $path) '../../../..'))
-                        $matchesDefault = $actualParent -eq [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($proposal))
+                        $matchesDefault = $actualParent -eq [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($epic.DefaultInstallDir))
                     }
                     $build = Get-Content -LiteralPath (Join-Path (Split-Path $path) '../../Build/Build.version') -Raw | ConvertFrom-Json
                     $changelist = $build.Changelist
@@ -245,8 +123,8 @@ function Get-EngineInventory {
             elseif ($issues.Count) { 'Inspect registration and file conflicts with the vendor installer.' }
             elseif (!$records.Count) { "If required: $install" }
         [pscustomobject]@{ tool = $tool; status = $status; files = $records.ToArray(); duplicate = $duplicate; issues = $issues.ToArray(); action = $action
-            defaults = if ($tool -eq 'Unreal') { @{ settings = $settingsState; defaultInstallDir = $proposal
-                toolsInstallDir = $toolsDir; legacyManifest = Test-Path -LiteralPath $dat } } }
+            defaults = if ($tool -eq 'Unreal') { @{ settings = $epic.State; defaultInstallDir = $epic.DefaultInstallDir
+                toolsInstallDir = $epic.ToolsInstallDir; legacyManifest = Test-Path -LiteralPath (Get-EpicManifestFile $Roots) } } }
     }
 }
 
