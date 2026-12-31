@@ -88,12 +88,17 @@ test('CodexClaw uses the official marketplace once and verifies its MCP registra
 });
 
 test('disabled or unreadable CodexClaw needs review without reinstalling or approving hooks', async (t) => {
-  for (const opts of [{ enabled: false, mcp: ready }, { mcp: '[{"name":"codexclaw","enabled":false}]' }, { mcp: '[]' }, { mcp: 'invalid' }]) {
+  for (const opts of [{ enabled: false, mcp: ready }, { mcp: '[]' }, { mcp: 'invalid' }]) {
     const m = machine(t, { installed: [claw], ...opts });
     const { desired } = await planLists({ profile: selected, ctx: m.ctx });
     assert.match(desired[0].block.reason, /CodexClaw/);
     assert.deepEqual(m.changes(), []);
   }
+});
+
+test('a CodexClaw server the person switched off in Codex is restored as it is', async (t) => {
+  const m = machine(t, { installed: [claw], mcp: '[{"name":"codexclaw","enabled":false}]' });
+  assert.deepEqual((await planLists({ profile: selected, ctx: m.ctx })).desired, []);
 });
 
 test('an install without the CodexClaw MCP entry fails verification', async (t) => {

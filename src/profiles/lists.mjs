@@ -621,7 +621,8 @@ async function readMarketplacePlugins(ctx, _profile, entries) {
   if (mcp.status !== 'satisfied') return review('MCP registration could not be read with codex mcp list --json');
   let servers;
   try { servers = JSON.parse(mcp.text); } catch { return review('MCP listing returned invalid JSON'); }
-  if (!Array.isArray(servers) || !servers.some((s) => s?.name === 'codexclaw' && s.enabled === true)) return review('MCP server is absent or disabled');
+  // Codex registers a plugin's server switched on, so one it lists as off was switched off by the person.
+  if (!Array.isArray(servers) || !servers.some((s) => s?.name === 'codexclaw')) return review('MCP server is absent');
   return result;
 }
 
