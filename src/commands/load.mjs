@@ -12,12 +12,14 @@ import { checkAgentAccounts, providerChecks, recoverProviders } from '../profile
 import { digest } from '../canonical.mjs';
 import path from 'node:path';
 import { describeLauncher, planDesktopLaunchers } from '../desktop-launchers.mjs';
-import { applyLoad, LoadError, planLoad, profileCoverage } from '../profiles/load.mjs';
-import { builtinRegistry, inspect, loadSupport } from '../inventory.mjs';
+import { applyLoad, LoadError, missingSources, planLoad, profileCoverage } from '../profiles/load.mjs';
+import { builtinRegistry, inspect, loadSupport, toolEnv } from '../inventory.mjs';
+import { checkLines, compare, endedBy, notRead } from '../load-check.mjs';
 import { executorAdapter, planTools } from '../lifecycle.mjs';
 import { listAdapter, planLists, toolOwnedPackages } from '../profiles/lists.mjs';
 import { localMachineRole } from '../machines/register.mjs';
-import { EXIT } from '../schema.mjs';
+import { locateManagedCommand, managedEnv } from '../managed-command.mjs';
+import { EXIT, worstExit } from '../schema.mjs';
 import { selectPlan } from '../load-selection.mjs';
 import { launchesOf, ownCopies, ownGlobals, readCopies } from '../own-copy.mjs';
 import { findRetiredPlugins, retiredPluginsAdapter } from '../retired-plugins.mjs';
@@ -55,20 +57,11 @@ export async function loadScopes(values, m) {
   return { status: 'satisfied', scopes: listScopes({ dataRoot, profile, ctx: listCtx }) };
 }
 
-export async function load(values, m) {
-  const parallel = jobs(values);
-  const archives = parseToolArchives(values);
-  const fallback = !values['data-root'] && !m.env.AGENV_DATA_ROOT ? snapshotDefaults(m.home).localPath : null;
-  const useSnapshot = fallback && existsSync(path.join(fallback, 'manifest.json'));
-  const { dataRoot, profile: whole } = profileRoot(useSnapshot ? { ...values, 'data-root': fallback } : values, m.env);
-  let role;
-  try { role = await localMachineRole(dataRoot, { platform: m.platform, env: m.env }) ?? ''; }
-  catch (e) { throw new UsageError('could not read the machine register: ' + e.message); }
-  const runner = /\brunner\b/i.test(role) && !/\bleader\b/i.test(role);
-  // The load log is filed by the day in the profile's zone, the one its snapshot tags are named in.
-  const { timeZone } = tagSettings(whole);
+// The part of the profile a load covers here. job is what one load asks for: the whole profile, its data root, the command's
+// values, whether secrets are included and whether this machine is a runner. Everything is read from the machine as m
+// describes it, so a second call sees what an apply left.
+async function prepare({ whole, dataRoot, values, includeSecrets, runner }, m) {
   const { registry, ctx, cpaHome, listCtx } = await loadContext(whole, dataRoot, m);
-  const includeSecrets = Boolean(values['include-secrets']);
   // A scope is read and checked whole before anything is planned; under it the tool and file planners
   // see only the tools and files it names, and no secrets, held records or signing keys. On Linux and
   // macOS its node and npm tools are planned through their own copies' adapters.
@@ -91,13 +84,12 @@ export async function load(values, m) {
   const tools = own?.registry ?? registry;
   const selected = scope ? scopedProfile(whole, scope) : withProfileWatcher(whole, ctx);
   const profile = runner ? { ...selected, tools: selected.tools?.filter((t) => !writesCodexConfig(t.id)) } : selected;
-  const coverage = values['recover-login'] && !scope ? profileCoverage({ dataRoot, profile, includeSecrets, runner, scope, platform: m.platform, home: m.home, cliProxyApiHome: cpaHome }) : undefined;
-  if (coverage?.complete === false) {
-    const { files, directories, signing } = coverage.missing;
-    return { status: 'failed', exitCode: EXIT.failure, coverage, lines: [
-      'Incomplete profile. Missing files: ' + files + ', directories: ' + directories + ', signing records: ' + signing + '. Restore the missing data and preview again.',
-    ] };
-  }
+  const sources = { dataRoot, profile, includeSecrets, runner, scope, platform: m.platform, home: m.home, cliProxyApiHome: cpaHome };
+  return { ctx, cpaHome, itemCtx, scope, scopedLists, own, tools, profile, coverage: profileCoverage(sources), missing: missingSources(sources) };
+}
+
+// What the machine holds of that part, and plan(leftOut), which compiles the changes it needs.
+async function survey({ whole, dataRoot, includeSecrets, runner }, { ctx, cpaHome, itemCtx, scope, scopedLists, own, tools, profile }, archives, m) {
   // The list entries are the whole profile's, with a uv tool the scope names with fewer extras spelled as
   // the scope spells it: a scope only chooses which of them to plan, and how many of a uv tool's extras.
   const listed = scope ? listProfile(whole, scopedLists) : whole;
@@ -126,6 +118,48 @@ export async function load(values, m) {
   const documents = await profileDocuments(profile, m);
   const retired = scope ? [] : findRetiredPlugins(ctx);
   const plan = (leftOut) => planLoad({ dataRoot, profile, home: m.home, platform: m.platform, arch: m.arch, cliProxyApiHome: cpaHome, documents, includeSecrets, runner, inventory, toolPlan, support: loadSupport(), signing, lists: lists.desired, retired, launchers, skills, scope, leftOut });
+  return { listed, select, inventory, checked, signing, lists, checkedLists, skills, plan };
+}
+
+// The chosen scope read and planned again after the run, by the same readers and planner, in the environment a new
+// terminal gets: a tool this run installed is on that PATH before it is on this process's.
+async function checkAgain(job, m, { actions, deferred, results, restart, tools, ctx }) {
+  let env = await toolEnv({ ...ctx, env: m.env });
+  const ended = endedBy(actions, results);
+  const installed = results.filter((r) => r.status === 'changed' && ['install', 'update'].includes(r.operation)).map((r) => actions.find((a) => a.actionId === r.actionId).adapterId);
+  for (const command of installed.map((id) => tools.get(id)?.commands?.[0]).filter(Boolean)) {
+    const at = await locateManagedCommand({ ...ctx, env }, command, true);
+    if (at?.fresh) env = await managedEnv({ ...ctx, env }, at, false);
+  }
+  const now = { ...m, env };
+  const part = await prepare(job, now);
+  const { lists, inventory, plan } = await survey(job, part, [], now);
+  const left = plan(new Set()).plan.actions.map((a) => ({ adapterId: a.action.adapterId, operation: a.action.operation, target: targetOf(a.action, m), ...(a.blocked ? { blocked: a.blocked } : {}) }));
+  return { ...compare({ actions: left, chosen: actions, deferred, picked: Boolean(job.values.pick?.length), ended, failures: inventory?.failures, unread: lists.unread, missing: part.missing, restart }), lists: lists.report };
+}
+
+export async function load(values, m) {
+  const parallel = jobs(values);
+  const archives = parseToolArchives(values);
+  const fallback = !values['data-root'] && !m.env.AGENV_DATA_ROOT ? snapshotDefaults(m.home).localPath : null;
+  const useSnapshot = fallback && existsSync(path.join(fallback, 'manifest.json'));
+  const { dataRoot, profile: whole } = profileRoot(useSnapshot ? { ...values, 'data-root': fallback } : values, m.env);
+  let role;
+  try { role = await localMachineRole(dataRoot, { platform: m.platform, env: m.env }) ?? ''; }
+  catch (e) { throw new UsageError('could not read the machine register: ' + e.message); }
+  const runner = /\brunner\b/i.test(role) && !/\bleader\b/i.test(role);
+  // The load log is filed by the day in the profile's zone, the one its snapshot tags are named in.
+  const { timeZone } = tagSettings(whole);
+  const job = { whole, dataRoot, values, includeSecrets: Boolean(values['include-secrets']), runner };
+  const part = await prepare(job, m);
+  const { ctx, itemCtx, scope, scopedLists, own, tools, profile, coverage } = part;
+  if (values['recover-login'] && !scope && !coverage.complete) {
+    const { files, directories, signing } = coverage.missing;
+    return { status: 'failed', exitCode: EXIT.failure, coverage, lines: [
+      'Incomplete profile. Missing files: ' + files + ', directories: ' + directories + ', signing records: ' + signing + '. Restore the missing data and preview again.',
+    ] };
+  }
+  const { listed, select, inventory, checked, signing, lists, checkedLists, skills, plan } = await survey(job, part, archives, m);
   const { planned, deferred, neededBy } = selectPlan({ pick: values.pick, defer: values.defer, plan, target: (a) => targetOf(a, m), home: m.home });
   const actions = planned.plan.actions.map((a) => {
     const archive = archiveFor(checked, a.action) ?? listArchiveFor(checkedLists, a.action.inputs, m.home);
@@ -154,7 +188,9 @@ export async function load(values, m) {
   const approvedPlan = requested ? { ...planned, digest: digest({ plan: planned.digest, recovery, agents, browsers }) } : planned;
   const login = requested ? { recoverLogin: [...recovery.map((check) => check.at(-1)), ...agents] } : {};
   const review = browsers.length ? { browserRecovery: { status: browserPlan.status, browsers } } : {};
-  const report = { plan: { digest: approvedPlan.digest, actions, ...login }, ...(deferred.length ? { deferred } : {}), ...(coverage ? { coverage } : {}), lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}), ...scopeReport(planStatus), ...checks, ...review };
+  const picked = Boolean(values.pick?.length);
+  const found = compare({ actions: [...actions, ...deferred], chosen: actions, deferred, picked, failures: inventory?.failures, unread: lists.unread, missing: part.missing });
+  const report = { plan: { digest: approvedPlan.digest, actions, ...login }, ...(deferred.length ? { deferred } : {}), coverage, check: found.check, lists: lists.report, ...(planned.derived.length ? { derived: planned.derived } : {}), ...scopeReport(planStatus), ...checks, ...review };
   const agent = scope ? null : signingAgent(profile);
   if (agent && (!agent.declared || !existsSync(path.join(dataRoot, agent.entry.repo)))) {
     report.warnings = [agent.collision && !agent.declared
@@ -171,7 +207,12 @@ export async function load(values, m) {
   if (recovery?.length) listLines.push('After restore, check and open missing sign-ins on the Windows desktop for ' + recovery.map((check) => check.at(-1)).join(', '));
   if (agents.length) listLines.push('Check sign-in status without model requests: ' + agents.join(', '));
   if (browsers.length) listLines.push(...browserPlan.lines);
-  if (!actions.length && !recovery) return { status: 'satisfied', exitCode: EXIT.ok, ...report, lines: [...listLines, agentLines.length ? 'nothing else to load' : 'nothing to load; this machine already matches the ' + (scope ? 'scope ' + scope.name : 'profile')] };
+  const wanted = scope ? 'scope ' + scope.name : 'profile';
+  listLines.push(...checkLines(found.check, new Set(actions.filter((a) => a.blocked).map((a) => a.target))));
+  if (!actions.length && !recovery) {
+    const said = !found.check.matches ? 'nothing to load, but this machine is not known to match the ' + wanted : agentLines.length ? 'nothing else to load' : 'nothing to load; this machine already matches the ' + wanted;
+    return { status: found.exitCode ? 'failed' : 'satisfied', exitCode: found.exitCode, ...report, lines: [...listLines, said] };
+  }
   const lines = [...listLines, ...actions.map((a) => a.operation + ' ' + a.target + (a.archive ? describeArchive(a.archive) : '') + (a.neededBy ? ' (needed by ' + a.neededBy + ')' : '') + (a.blocked ? ' (blocked, ' + a.blocked.status + ': ' + a.blocked.reason + ')' : a.requires !== 'none' ? ' (' + a.requires + ')' : '')), ...deferred.map((d) => 'not applied yet: ' + d.operation + ' ' + d.target + (d.waitsFor ? ' (waits for ' + d.waitsFor + ')' : ''))];
   const next = approveCommand('load', { ...values, 'data-root': dataRoot, 'tool-archive': archiveValues(archives) }, ['data-root', 'state-root', 'scope', 'pick', 'defer', 'include-secrets', 'jobs', 'tool-archive', 'recover-login'], approvedPlan.digest);
   if (!values.approve) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [...lines, 'to apply this plan run: ' + next.line] };
@@ -195,15 +236,19 @@ export async function load(values, m) {
     const owned = after.map((c) => launched.get(c.id) ?? c);
     const warnings = owned.filter((c) => c.warning).map((c) => 'warning: ' + c.warning);
     const restart = [...ctx.restartNeeded];
-    const restored = { status: run.exitCode === 0 ? 'changed' : 'failed', exitCode: run.exitCode, ...report, ...(restart.length ? { restartNeeded: restart } : {}), ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, results, lines: [...agentLines, ...results.map((r) => r.status + ' ' + r.summary), ...(deferred.length ? [deferred.length + ' not applied yet; agenv load shows them again'] : []), ...(restart.length ? ['restart Windows to finish ' + restart.join(', ') + '; agenv does not restart it'] : []), ...warnings] };
+    const again = !results.length ? found : m.signal?.aborted ? notRead('the load was cancelled before it was read again', EXIT.cancelled)
+      : await checkAgain(job, m, { actions, deferred, results, restart, tools, ctx }).catch((e) => notRead('reading it again failed: ' + e.message, EXIT.failure));
+    const exitCode = worstExit([run.exitCode, again.exitCode]);
+    const { leftOut, matches } = again.check;
+    const restored = { status: exitCode === 0 ? 'changed' : 'failed', exitCode, ...report, check: again.check, lists: again.lists ?? lists.report, ...(restart.length ? { restartNeeded: restart } : {}), ...scopeReport((s, a) => (s.satisfied ? 'satisfied' : outcome.get(a?.action.actionId) ?? 'planned'), owned), runId: run.runId, ...(run.log ? { log: run.log } : {}), ...(run.logError ? { logError: run.logError } : {}), results, lines: [...agentLines, ...results.map((r) => r.status + ' ' + r.summary), ...checkLines(again.check), ...(leftOut.length ? [leftOut.length + ' not applied yet; agenv load shows them again'] : []), ...(matches ? ['read again: this machine matches the ' + wanted] : []), ...(run.log ? ['log: ' + run.log + (run.logError ? ' (incomplete: ' + run.logError + ')' : '')] : []), ...(restart.length ? ['restart Windows to finish ' + restart.join(', ') + '; agenv does not restart it'] : []), ...warnings] };
     if (!recovery || run.exitCode !== EXIT.ok) return restored;
     const loginRecovery = recovery.length ? await recoverProviders(recovery, ctx, m.signal) : [];
     if (agents.length && !m.signal?.aborted) loginRecovery.push(...await checkAgentAccounts(agents, m));
     const verified = loginRecovery.length === login.recoverLogin.length && loginRecovery.every((r) => r.verified);
-    const exitCode = m.signal?.aborted ? EXIT.cancelled : !verified ? EXIT.failure : browsers.length ? EXIT.userAction : EXIT.ok;
+    const loginExit = worstExit([exitCode, m.signal?.aborted ? EXIT.cancelled : !verified ? EXIT.failure : browsers.length ? EXIT.userAction : EXIT.ok]);
     const loginLines = loginRecovery.map(({ provider, verified, ...states }) => provider + (verified ? ' verified ' : ' unverified ') + Object.entries(states).map(([session, state]) => session + '=' + state).join(' '));
-    const status = exitCode === EXIT.userAction ? 'needs-consent' : exitCode ? 'failed' : actions.length ? 'changed' : 'satisfied';
-    return { ...restored, status, exitCode, loginRecovery, lines: [...restored.lines, ...loginLines, ...(browserPlan?.lines ?? [])] };
+    const status = loginExit === EXIT.userAction ? 'needs-consent' : loginExit ? 'failed' : actions.length ? 'changed' : 'satisfied';
+    return { ...restored, status, exitCode: loginExit, loginRecovery, lines: [...restored.lines, ...loginLines, ...(browserPlan?.lines ?? [])] };
   } catch (e) {
     if (e instanceof LoadError) return { status: 'needs-consent', exitCode: EXIT.userAction, ...report, next: next.argv, lines: [e.message + '; to apply the current plan run: ' + next.line] };
     throw e;

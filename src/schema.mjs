@@ -35,6 +35,9 @@ export const STATUS_EXIT = Object.freeze({
 // then conflict, then a required user action.
 const SEVERITY = [EXIT.ok, EXIT.userAction, EXIT.conflict, EXIT.failure, EXIT.cancelled];
 
+export const exitOf = (status) => STATUS_EXIT[status];
+export const worstExit = (codes) => codes.reduce((worst, code) => (SEVERITY.indexOf(code) > SEVERITY.indexOf(worst) ? code : worst), EXIT.ok);
+
 export class SchemaError extends Error {
   constructor(kind, errors) {
     super(kind + ' failed validation: ' + errors.map((e) => (e.path || '/') + ' ' + e.message).join('; '));
@@ -84,10 +87,5 @@ export function parse(kind, data) {
 
 export function exitCodeFor(results) {
   if (results.length === 0) return EXIT.invalidInput;
-  let worst = EXIT.ok;
-  for (const r of results) {
-    const code = STATUS_EXIT[parse('result', r).status];
-    if (SEVERITY.indexOf(code) > SEVERITY.indexOf(worst)) worst = code;
-  }
-  return worst;
+  return worstExit(results.map((r) => exitOf(parse('result', r).status)));
 }

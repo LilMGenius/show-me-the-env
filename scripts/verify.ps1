@@ -59,7 +59,8 @@ if ($Mode -eq 'Live') {
     # Use the restorer's selection, version checks and file comparisons. Without a digest it cannot apply.
     & (Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })) -NoProfile -File (Join-Path $PSScriptRoot 'bootstrap.ps1') -DataRoot (Get-DataRoot)
     $previewExit = $LASTEXITCODE
-    if ($previewExit -notin @(0, 3)) { exit $previewExit }
+    # 5 is a profile or a reading with a gap, which the snapshot check below names when a source is missing.
+    if ($previewExit -notin @(0, 3, 5)) { exit $previewExit }
     Test-ProfileSnapshots (Get-ProfileManifest) (Get-DataRoot) -Live
     if (-not $HostChecks -and -not $ProbeCodexApps) {
         if ($failures.Count) { exit 1 }

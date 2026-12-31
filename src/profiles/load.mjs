@@ -61,9 +61,20 @@ function runnerOwnsFile(repo, target, home, platform) {
 // A declaration is not a backup. A full recovery must also have the selected sources
 // on disk. Even optional items can be absent in sparse checkouts or manifest-only copies.
 // Count them without including any personal path, key ID or contents in reports.
-export function profileCoverage({ dataRoot, profile, includeSecrets = false, runner = false,
-  platform = process.platform, home, cliProxyApiHome, scope = null }) {
+export function profileCoverage(sources) {
+  const { gaps, excluded } = missingEntries(sources);
   const missing = { files: 0, directories: 0, signing: 0 };
+  for (const { kind } of gaps) missing[kind]++;
+  return { complete: gaps.length === 0, missing, excluded };
+}
+
+// The profile paths a load should restore and the profile lacks: a missing optional entry is no gap for the
+// machine, and a held record is never restored.
+export const missingSources = (sources) => missingEntries(sources).gaps.filter(({ entry }) => !entry.optional && !entry.held).map(({ entry }) => entry.repo);
+
+function missingEntries({ dataRoot, profile, includeSecrets = false, runner = false,
+  platform = process.platform, home, cliProxyApiHome, scope = null }) {
+  const gaps = [];
   const excluded = { protected: 0, role: 0 };
   const inspect = (entry, kind) => {
     if (entry.windowsOnly && platform !== 'win32') return;
@@ -84,14 +95,14 @@ export function profileCoverage({ dataRoot, profile, includeSecrets = false, run
     const info = within(dataRoot, source) && statSync(source, { throwIfNoEntry: false });
     const present = kind === 'files' ? info && info.isFile() : info && info.isDirectory();
     if (!present || (kind === 'signing' && ![PUBLIC, TRUST].every((name) =>
-      statSync(path.join(source, name), { throwIfNoEntry: false })?.isFile()))) missing[kind]++;
+      statSync(path.join(source, name), { throwIfNoEntry: false })?.isFile()))) gaps.push({ entry, kind });
   };
   for (const file of profile.files ?? []) inspect(file, 'files');
   for (const dir of profile.dirs ?? []) inspect(dir, 'directories');
   // Held entries stay in this profile. Check their presence without mapping them to the home.
-  if (!scope) for (const repo of profile.held ?? []) inspect({ repo }, 'files');
+  if (!scope) for (const repo of profile.held ?? []) inspect({ repo, held: true }, 'files');
   if (!scope && profile.signingKeys?.keys?.length) inspect(profile.signingKeys, 'signing');
-  return { complete: Object.values(missing).every((count) => count === 0), missing, excluded };
+  return { gaps, excluded };
 }
 
 function wanted({ dataRoot, profile, home, platform, includeSecrets, runner, skip }) {
@@ -307,24 +318,28 @@ export async function applyLoad({ planned, approval, stateRoot, journal, jobs = 
   const log = runLog(stateRoot, id, timeZone);
   const launchers = desktopLaunchersAdapter({ entries: planned.launchers ?? new Map(), journal, stateRoot, runId: id });
   const skillCopies = skillCopiesAdapter({ entries: planned.skills ?? new Map(), journal, stateRoot, runId: id });
-  const run = await execute({ plan: planned.plan, adapters: { ...adapters, files: filesAdapter, 'desktop-launchers': launchers, 'skill-copies': skillCopies }, jobs, lockRoot: path.join(stateRoot, 'locks'), signal, consented: true, ...(actionTimeoutMs ? { actionTimeoutMs } : {}), ...(heartbeatMs ? { heartbeatMs } : {}), onEvent: (e) => { log(e); onProgress(e); } });
-  return { ...run, runId: id };
+  const run = await execute({ plan: planned.plan, adapters: { ...adapters, files: filesAdapter, 'desktop-launchers': launchers, 'skill-copies': skillCopies }, jobs, lockRoot: path.join(stateRoot, 'locks'), signal, consented: true, ...(actionTimeoutMs ? { actionTimeoutMs } : {}), ...(heartbeatMs ? { heartbeatMs } : {}), onEvent: (e) => { log.write(e); onProgress(e); } });
+  return { ...run, runId: id, ...log.kept() };
 }
 
-// One JSON line per action start and end, and one per minute an action keeps running, in a file per
-// day in the profile's zone under <state root>/logs, so a load that stops or stalls names the step it
-// was on and how long each step took. It carries ids, adapters, operations, statuses, durations and the
+// One JSON line per action start and end, and one per minute an action keeps running, under <state root>/logs,
+// so a load that stops or stalls names the step it was on and how long each step took. A run writes one file,
+// named for the day it began in the profile's zone, which the result names. It carries ids, adapters, operations, statuses, durations and the
 // cause of an action that did not complete, never file contents or settings values.
 function runLog(stateRoot, runId, timeZone) {
-  const dir = path.join(stateRoot, 'logs');
-  return (e) => {
-    const day = dayIn(e.at, timeZone);
-    try {
-      mkdirSync(dir, { recursive: true });
-      appendFileSync(path.join(dir, 'load-' + day + '.jsonl'), JSON.stringify({ runId, ...e, at: new Date(e.at).toISOString() }) + '\n');
-    } catch {
-      // A log that cannot be written never stops the load it describes; the journal and the
-      // results still carry every change.
-    }
+  let file = null;
+  let failure = null;
+  return {
+    write(e) {
+      file ??= path.join(stateRoot, 'logs', 'load-' + dayIn(e.at, timeZone) + '.jsonl');
+      try {
+        mkdirSync(path.dirname(file), { recursive: true });
+        appendFileSync(file, JSON.stringify({ runId, ...e, at: new Date(e.at).toISOString() }) + '\n');
+      } catch (error) {
+        // A log that cannot be written never stops the load it describes; the result says it is incomplete.
+        failure ??= error.message;
+      }
+    },
+    kept: () => ({ ...(file ? { log: file } : {}), ...(failure ? { logError: failure } : {}) }),
   };
 }

@@ -105,6 +105,22 @@ test('load binds login to approval and verifies the caller after a successful re
   assert.equal(attempts, 2);
 });
 
+test('a sign-in is still offered when something else could not be read, and the load stays unfinished', async (t) => {
+  const session = desktop(t, 'gh', 'existing');
+  const dir = session.ctx.env.PATH;
+  let attempts = 0;
+  const m = { ...session.ctx, arch: 'x64', home: dir, stateRoot: path.join(dir, 'state'), journal: () => openJournal({ home: dir, stateRoot: path.join(dir, 'state') }),
+    ctx: { run: async () => { attempts++; return { exit: 0, status: 'satisfied', stdout: { text: 'gh ssh signed-in\ngh desktop signed-in' } }; } } };
+  // The discover root is a file, so what it holds cannot be read.
+  writeFileSync(path.join(dir, 'code'), '');
+  writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ tools: [{ id: 'gh', version: '2.101.0' }], skillLinks: { discover: { roots: ['{HOME}/code'], owners: ['ExampleOrg'] } } }));
+  const opt = { 'data-root': dir, 'recover-login': true };
+  const done = await load({ ...opt, approve: (await load(opt, m)).plan.digest }, m);
+  assert.equal(attempts, 1);
+  assert.equal(done.loginRecovery[0].verified, true);
+  assert.deepEqual([done.exitCode, done.check.unread.map((u) => u.target)], [5, ['skillLinks']]);
+});
+
 test('incomplete full loads refuse even an approved plan before restore or login', async (t) => {
   const session = desktop(t, 'gh', 'existing');
   const dir = session.ctx.env.PATH;

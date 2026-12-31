@@ -10,6 +10,7 @@ Use the owner table before changing a procedure or claim. This repository owns t
 | Product values: command, data-root variable, `agenv-` task identities, launchers, snapshot defaults, the profile layout a profile may carry | [`manifest.json`](./manifest.json) |
 | Which files the package may carry | [`packaging/allowlist.json`](./packaging/allowlist.json), enforced by `scripts/package-check.mjs` |
 | Restore, snapshot and verification procedure, failure gates, platform coverage | [`docs/CONTRACT.md`](./docs/CONTRACT.md) |
+| What a load reports of the machine: the `check` parts, the second reading after an apply and its exit code | [`docs/LOAD-RESULT.md`](./docs/LOAD-RESULT.md) |
 | The `keepRunning` list: the tasks load registers, what save adds, the live check | [`docs/KEEP-RUNNING.md`](./docs/KEEP-RUNNING.md) |
 | Which lists save fills and which a person writes, `agenv lists`, how each package list spells its items, and the `windowsSettings` and `skillLinks.repositories` lists | [`docs/LISTS.md`](./docs/LISTS.md) |
 | Profile tags: the push workflow that tags every commit (`templates/tag-commits.yml`), tag names, retention, the `snapshotTags` keys and `agenv tags` | [`docs/TAGS.md`](./docs/TAGS.md) |

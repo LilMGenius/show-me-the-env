@@ -873,6 +873,8 @@ export const LISTS = [
       const alerts = p?.skillLinks?.discover ? discovered(p, ctx).alerts : [];
       return alerts.length ? alerts.length + ' discovery alert' + (alerts.length === 1 ? '' : 's') + ': ' + alerts.map((a) => a.message).join('; ') : null;
     },
+    // A root this machine does not have is another machine's; a repository or a root that would not answer may hold skills.
+    unread: (ctx, p) => (p.skillLinks?.discover ? discovered(p, ctx).alerts : []).filter((a) => a.kind === 'github' || (a.kind === 'root' && a.code !== 'ENOENT')).map((a) => a.message),
     read: async (ctx, p) => {
       const values = {};
       for (const e of LISTS.find((l) => l.key === 'skillLinks').items(p, ctx).filter((x) => !x.block)) {
@@ -1053,9 +1055,11 @@ const ownerEntries = (profile, owner) => (profile.packageLists?.wingetPackages ?
 // action naming what is missing.
 // only: under a load scope, the items to plan per list key, spelled as items() spells them
 // (checkScope in src/scope.mjs); every other list and item is left out.
+// unread names what a list could not tell although it was read, which no action or count shows.
 export async function planLists({ profile, ctx, installing = new Set(), only = null }) {
   const desired = [];
   const report = [];
+  const unread = [];
   const taken = new Set();
   const reads = new Map();
   for (const spec of LISTS) {
@@ -1065,6 +1069,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
     const row = { key: spec.key, declared: entries.length, present: 0, missing: 0 };
     const note = spec.note?.(ctx, profile);
     if (note) row.note = note;
+    for (const reason of spec.unread?.(ctx, profile) ?? []) unread.push({ target: spec.key, reason });
     const skipped = spec.skipped?.(profile, ctx) ?? [];
     if (skipped.length) row.skipped = skipped;
     if (!entries.length) { report.push(row); continue; }
@@ -1110,7 +1115,7 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
       }
     }
   }
-  return { desired, report };
+  return { desired, report, unread };
 }
 
 // The executor's adapter for list actions: each runs its owner program, then the list is read
