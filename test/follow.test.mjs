@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import { createRegistry } from '../src/adapters.mjs';
+import { follow as followCommand } from '../src/commands/adopt.mjs';
 import { builtinRegistry, loadSupport } from '../src/inventory.mjs';
 import { lifecycleAdapter, route, unsupported } from '../src/lifecycle.mjs';
 import { openJournal } from '../src/journal.mjs';
@@ -70,6 +71,14 @@ test('adoption refuses to plan for an OS or architecture the profile does not su
     const ctx = { ...m.ctx, ...platform };
     await assert.rejects(planAdoption({ root: c.root, entry, registry, support, ctx, stateRoot: m.stateRoot }), { code: 'unsupported-platform', exitCode: 5 });
   }
+});
+
+test('follow reports the platform mismatch for an environment that cannot be adopted', async (t) => {
+  const c = catalog(t, await builtinRegistry());
+  const entry = c.publish({ ...profile([{ id: 'codex', version: '1.0.0' }]), platforms: [{ os: 'windows', arch: 'x64' }] });
+  const m = machine(t);
+  const result = await followCommand({ profile: entry.id }, { ...m.ctx, platform: 'linux', arch: 'x64', catalogRoot: c.root, stateRoot: m.stateRoot });
+  assert.deepEqual([result.exitCode, result.error], [5, 'unsupported-platform']);
 });
 
 // The environment agenv ships, planned with its real hook repair on an empty home where every other tool is a stand-in.

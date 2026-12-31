@@ -24,6 +24,13 @@ export class FollowError extends Error {
   constructor(code, message, exitCode = 2) { super(message); this.code = code; this.exitCode = exitCode; }
 }
 
+export function requireAdoptionPlatform(entry, ctx) {
+  if (!catalogCompatibility(entry, ctx)) {
+    const platforms = Object.keys(entry.compatibility).join(', ');
+    throw new FollowError('unsupported-platform', entry.id + ' is not for this platform. Supported: ' + platforms + '. Run agenv catalog to see which environments fit this machine.', EXIT.failure);
+  }
+}
+
 const fileOf = (stateRoot, id) => {
   if (!ID.test(id)) throw new FollowError('invalid-id', 'not a profile id: ' + id);
   return path.join(stateRoot, 'adoptions', id + '.json');
@@ -95,10 +102,7 @@ export function markStale(stateRoot, id, tools) {
 // approves another.
 export async function planAdoption({ root, entry, registry, support, ctx, stateRoot }) {
   const { profile } = readRevision(root, entry);
-  if (!catalogCompatibility(entry, ctx)) {
-    const platforms = Object.keys(entry.compatibility).join(', ');
-    throw new FollowError('unsupported-platform', entry.id + ' is not for this platform. Supported: ' + platforms + '. Run agenv catalog to see which environments fit this machine.', EXIT.failure);
-  }
+  requireAdoptionPlatform(entry, ctx);
   const adoption = readAdoption(stateRoot, entry.id);
   const overrides = adoption?.overrides ?? [];
   const full = { files: [], dirs: [], ...profile };
