@@ -65,9 +65,11 @@ function Get-OpenCodexDesktopLogin {
     }
 }
 
+# Every task is listed and filtered, so a missing task and a scheduler error are distinct: asked for one folder,
+# Get-ScheduledTask answers a root folder that holds no task with an error (src/commands/hook-watch-state.mjs).
 function Get-OpenCodexLegacyTask {
-    Get-ScheduledTask -TaskPath '\' | Where-Object {
-        $_.TaskName -eq 'opencodex-proxy' -and @($_.Actions | Where-Object {
+    Get-ScheduledTask -ErrorAction Stop | Where-Object {
+        $_.TaskPath -eq '\' -and $_.TaskName -eq 'opencodex-proxy' -and @($_.Actions | Where-Object {
             [IO.Path]::GetFileName([string]$_.Execute) -ieq 'wscript.exe' -and
                 ([string]$_.Arguments).IndexOf('opencodex-service-launcher.vbs', [StringComparison]::OrdinalIgnoreCase) -ge 0
         }).Count

@@ -37,8 +37,10 @@ function Update-CliProxyApi([string]$Mode, $Manifest) {
     if ($Mode -eq 'Audit') {
         $service = (Get-ProductManifest).tasks.cliProxyApi
         if ($IsWindows) {
-            $task = Get-ScheduledTask -TaskPath $service.taskPath | Where-Object TaskName -eq $service.taskName
-            if ($task) { $task.Actions | Select-Object Execute, Arguments }
+            # Every task is listed and filtered: asked for one folder, Get-ScheduledTask answers a folder that holds no task with
+            # an error, which would read as a scheduler that failed (src/commands/hook-watch-state.mjs).
+            $task = Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -eq $service.taskPath -and $_.TaskName -eq $service.taskName }
+            if ($task) { $task.Actions | ForEach-Object { Write-Output ('  ' + $service.taskName + ' starts ' + $_.Execute + ' ' + $_.Arguments) } }
             else { Write-Output ('CLIProxyAPI task is missing: ' + $service.taskName + '; Apply runs the service repair after updating.') }
         }
         return

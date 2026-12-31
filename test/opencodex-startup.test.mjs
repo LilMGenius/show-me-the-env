@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { fakeScheduler } from './helpers/scheduler.mjs';
 
 const script = fileURLToPath(new URL('../scripts/opencodex-startup.ps1', import.meta.url));
 const marker = '# Auto-injected by opencodex (undo: ocx restore)';
@@ -27,16 +28,29 @@ function repair(t, config, mode) {
 
 const unmarked = 'model = "m"\r\nopenai_base_url = "http://127.0.0.1:10100/v1"\r\n\r\n[mcp_servers.x]\r\nurl = "u"\r\n';
 
-test('Desktop ownership reports the old CLI service task even with a healthy login entry', { skip: process.platform !== 'win32' }, () => {
+// An audit of a machine whose desktop app starts at login, with these tasks in its scheduler.
+function desktopAudit(t, tasks) {
+  const home = mkdtempSync(path.join(os.tmpdir(), 'agenv ocx tasks '));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
   const command = [
+    "$ErrorActionPreference = 'Stop'",
     ". '" + script.replaceAll("'", "''") + "'",
     "function Get-OpenCodexDesktopLogin { @{ Registered = $true; TargetExists = $true; Enabled = $true; Command = 'Desktop' } }",
-    "function Get-ScheduledTask { @{ TaskName = 'opencodex-proxy'; Actions = @(@{ Execute = 'wscript.exe'; Arguments = 'opencodex-service-launcher.vbs' }) } }",
-    "Repair-OpenCodexStartup -Mode Audit -Port 10100 -DesktopExecutable x.exe -DesktopOwnsRuntime",
+    fakeScheduler(tasks),
+    'Repair-OpenCodexStartup -Mode Audit -Port 10100 -DesktopExecutable x.exe -DesktopOwnsRuntime',
   ].join('\n');
-  assert.throws(() => execFileSync('pwsh', ['-NoProfile', '-Command', command], {
-    encoding: 'utf8', windowsHide: true, stdio: 'pipe',
-  }), /still registered alongside Desktop startup/);
+  return execFileSync('pwsh', ['-NoProfile', '-Command', command], { encoding: 'utf8', windowsHide: true, stdio: 'pipe', env: { ...process.env, CODEX_HOME: home } });
+}
+const legacy = (folder) => "[pscustomobject]@{ TaskName = 'opencodex-proxy'; TaskPath = '" + folder + "'; Actions = @(@{ Execute = 'wscript.exe'; Arguments = 'opencodex-service-launcher.vbs' }) }";
+const windowsOnly = { skip: process.platform !== 'win32' };
+
+test('Desktop ownership reports the old CLI service task even with a healthy login entry', windowsOnly, (t) => {
+  assert.throws(() => desktopAudit(t, legacy('\\')), /still registered alongside Desktop startup/);
+});
+
+test('a root task folder that holds no task has no old CLI service task, and a refused read is a failure', windowsOnly, (t) => {
+  assert.match(desktopAudit(t, legacy('\\Vendor\\')), /opencodex desktop starts at login/);
+  assert.throws(() => desktopAudit(t, "(Write-Error 'Access is denied.' -Category PermissionDenied)"), /Access is denied/);
 });
 
 test('audit fails a route to the opencodex port that lost its marker and leaves the file', (t) => {

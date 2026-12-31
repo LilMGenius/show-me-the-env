@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { fakeScheduler } from './helpers/scheduler.mjs';
 
 const app = fileURLToPath(new URL('../', import.meta.url));
 const windows = process.platform === 'win32';
@@ -78,6 +79,33 @@ test('CPA maintenance leaves a service the adapter runs to the adapter and moves
   assert.equal(readFileSync(profile, 'utf8'), manifest.replace('8.1.8', '8.1.9'));
   assert.deepEqual(readFileSync(path.join(root, 'scripts/asked.log'), 'utf8').trim().split('\n'), ['state', 'latest', 'state', 'update']);
   assert.deepEqual(readdirSync(root).filter((name) => name.startsWith('CLIProxyAPI_')), []);
+});
+
+test('CPA Audit names a task that is not registered, and fails when the scheduler refuses the read', { skip: !windows }, (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'agenv CPA tasks '));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const dir of ['scripts', 'profile', 'proxy']) mkdirSync(path.join(root, dir));
+  copyMaintain(root);
+  adapterSays(root, { state: { owner: 'none', problems: [] } });
+  writeFileSync(path.join(root, 'proxy/config.yaml'), 'port: 6123\n');
+  writeFileSync(path.join(root, 'profile', 'manifest.json'), JSON.stringify({ cliProxyApi: { repo: 'https://example.net/example/proxy' }, tools: [{ id: 'cli-proxy-api', version: '8.1.8' }], env: { CLI_PROXY_API_HOME: '{HOME}/proxy' } }));
+  const audit = (tasks) => {
+    writeFileSync(path.join(root, 'run.ps1'), fakeScheduler(tasks) + `
+function Invoke-RestMethod { @{ tag_name = 'v8.1.9'; assets = @('amd64', 'aarch64' | ForEach-Object { @{ name = "CLIProxyAPI_8.1.9_windows_$_.zip"; digest = 'sha256:' + ('a' * 64) } }) } }
+& (Join-Path $PSScriptRoot 'scripts/maintain.ps1') -Scope CliProxyApi -Mode Audit -DataRoot (Join-Path $PSScriptRoot 'profile')
+exit $LASTEXITCODE
+`);
+    return spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(root, 'run.ps1')], { env: { ...process.env, USERPROFILE: root, HOME: root, GH_TOKEN: 'fixture-token' }, windowsHide: true, encoding: 'utf8' });
+  };
+  const task = (folder) => "[pscustomobject]@{ TaskName = 'agenv-cli-proxy-api'; TaskPath = '" + folder + "'; Actions = @([pscustomobject]@{ Execute = 'planted.exe'; Arguments = '/b' }) }";
+  const empty = audit(task('\\Vendor\\'));
+  assert.equal(empty.status, 0, empty.stdout + empty.stderr);
+  assert.match(empty.stdout, /CLIProxyAPI task is missing: agenv-cli-proxy-api/);
+  assert.equal(empty.stderr, '');
+  assert.match(audit(task('\\')).stdout, /agenv-cli-proxy-api starts planted\.exe \/b/);
+  const refused = audit("(Write-Error 'Access is denied.' -Category PermissionDenied)");
+  assert.equal(refused.status, 1);
+  assert.match(refused.stdout, /FAILED CliProxyApi: Access is denied/);
 });
 
 function checkUpgrade(t, activeConfig, destinationConfig) {
