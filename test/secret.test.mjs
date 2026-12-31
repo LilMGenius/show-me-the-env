@@ -289,6 +289,11 @@ test('save refuses the locked records whatever a profile calls them', () => {
     assert.match(neverSaved(record, 'secrets/agenv/x.json', { keyMaterial: true }), /locked to this computer/);
     assert.match(neverSaved(record, 'configs/x.json'), /locked to this computer/);
   }
+  for (const suffix of ['.json', '.json.new']) {
+    const custom = '/x/custom-state/secrets/' + 'b'.repeat(64) + suffix;
+    assert.match(neverSaved(custom, 'secrets/agenv/x.json', { keyMaterial: true }), /locked to this computer/);
+  }
+  assert.equal(neverSaved('/x/custom-state/secrets/example.json', 'secrets/example.json', { keyMaterial: true }), null);
   assert.equal(neverSaved('/x/show-me-the-env/keep-running.vbs', 'configs/x.vbs'), null);
 });
 

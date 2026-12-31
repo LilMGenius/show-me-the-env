@@ -24,7 +24,8 @@ const NEVER = [
   [/(^|[\\/])(secring|pubring|trustdb)\.[a-z]+$|(^|[\\/])private-keys-v1\.d([\\/]|$)/i, 'the GnuPG key store'],
 ];
 // The records src/secret/store.mjs writes under the state root. No declaration opens this one, since a copy is of use nowhere.
-const LOCKED_HERE = /(^|[\\/])show-me-the-env[\\/]secrets([\\/]|$)/i;
+// --state-root may move the directory. Its record names are SHA-256 digests, including while a replacement is being written.
+const LOCKED_HERE = /(^|[\\/])(?:show-me-the-env[\\/]secrets([\\/]|$)|secrets[\\/][a-f0-9]{64}\.json(?:\.new)?$)/i;
 const CREDENTIAL = /(^|[\\/])(\.?credentials(\.json)?|auth\.json|\.git-credentials|\.netrc|_netrc)$/i;
 
 export function neverSaved(live, repo = '', { keyMaterial = false, home } = {}) {
