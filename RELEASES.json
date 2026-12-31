@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.149.1",
+      "tag": "v0.149.1",
+      "at": "2027-01-01T03:49:00+09:00",
+      "through": "cec6f94759d43519afe96856a0a0539dc2244e10",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "names",
+          "subject": "callers still used the old name of the Machine Kit skill",
+          "breaking": false,
+          "sha": "cec6f94759d43519afe96856a0a0539dc2244e10"
+        }
+      ]
+    },
+    {
       "version": "0.149.0",
       "tag": "v0.149.0",
       "at": "2027-01-01T02:45:25+09:00",

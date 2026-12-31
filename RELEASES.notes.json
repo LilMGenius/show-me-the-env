@@ -1,6 +1,19 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.149.1": {
+      "commits": [
+        {
+          "type": "fix",
+          "scope": "names",
+          "subject": "callers still used the old name of the Machine Kit skill",
+          "breaking": false,
+          "bullets": [
+            "Calls, links and settings say mckit"
+          ]
+        }
+      ]
+    },
     "0.149.0": {
       "commits": [
         {
