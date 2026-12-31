@@ -1353,7 +1353,7 @@ test('CASE-36: a links-only root above the installed version that no record name
 // The engine shipped as the plugin show-me-the-env, and before that as a plugin of its own, until it
 // moved into agenv (CASE-38). A root of either earlier name is restored from the plugin that carries
 // it now.
-const EARLIER = [['show-me-the-env', 'show-me-the-env'], ...RETIRED_PLUGINS.map((p) => [p.marketplace, p.plugin])];
+const EARLIER = RETIRED_PLUGINS.map((p) => [p.marketplace, p.plugin]);
 for (const [host, [marketplace, earlier]] of ['codex', 'claude'].flatMap((h) => EARLIER.map((e) => [h, e]))) {
   test('CASE-38: a ' + host + ' root of the earlier plugin name ' + earlier + ' is restored from the plugin that carries the engine now', (sb) => {
     const hostArgs = host === 'codex' ? ['codex'] : [];

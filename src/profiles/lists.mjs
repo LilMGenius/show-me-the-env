@@ -24,6 +24,7 @@ import { createKeepRunningList } from '../list-keep-running.mjs';
 import { createSkillRepositoriesList } from '../list-skill-repositories.mjs';
 import { createWindowsSettingsList } from '../list-windows-settings.mjs';
 import { isOwnHome } from '../platform/own-user.mjs';
+import { retiredReason } from '../retired-plugins.mjs';
 import { expandTokens, run } from '../runtime.mjs';
 import { locateManagedCommand, managedEnv, pathKey, runManagedCommand } from '../managed-command.mjs';
 import { gpgProgram, NO_GPG } from '../signing.mjs';
@@ -1100,13 +1101,17 @@ export async function planLists({ profile, ctx, installing = new Set(), only = n
   const reads = new Map();
   for (const spec of LISTS) {
     if (get(profile, spec.profileKey ?? spec.key) === undefined || !spec.read || (only && !only.has(spec.key))) continue;
-    const listed = spec.items(profile, ctx).filter((e) => !only || only.get(spec.key).has(e.item)).map((e) => ({ ...e, profile }));
+    const skipped = [...(spec.skipped?.(profile, ctx) ?? [])];
+    const listed = spec.items(profile, ctx).filter((e) => !only || only.get(spec.key).has(e.item)).filter((e) => {
+      const why = retiredReason(profile, spec.key, e.item);
+      if (why) skipped.push(why);
+      return !why;
+    }).map((e) => ({ ...e, profile }));
     const entries = spec.refine ? await spec.refine(ctx, profile, listed) : listed;
     const row = { key: spec.key, declared: entries.length, present: 0, missing: 0 };
     const note = spec.note?.(ctx, profile);
     if (note) row.note = note;
     for (const reason of spec.unread?.(ctx, profile) ?? []) unread.push({ target: spec.key, reason });
-    const skipped = spec.skipped?.(profile, ctx) ?? [];
     if (skipped.length) row.skipped = skipped;
     if (!entries.length) { report.push(row); continue; }
     if (!reads.has(spec.key)) reads.set(spec.key, await spec.read(ctx, profile, entries).catch((e) => ({ ok: false, reason: e.message })));

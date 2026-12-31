@@ -16,17 +16,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runningAsSea, whichAll } from '../../src/adapters.mjs';
 import { lifecycleAdapter, notApplicable, route, unsupported } from '../../src/lifecycle.mjs';
-import { RETIRED_PLUGINS } from '../../src/hooks/retired.mjs';
+import { CURRENT_PLUGIN } from '../../src/hooks/retired.mjs';
 import { probe, run } from '../../src/runtime.mjs';
 import { isOwnHome } from '../../src/platform/own-user.mjs';
 import { installWatch, watchCurrent } from '../../src/commands/hook-watch.mjs';
 
 export const REPO = 'LilMGenius/show-me-the-env';
 // Hook repair ships inside agenv's own plugin, agenv@show-me-the-env, so one plugin carries every agenv
-// skill and these hooks; it shipped as show-me-the-env@show-me-the-env and before that as a plugin of its own.
-export const PLUGIN = 'agenv@show-me-the-env';
-// An install made under an earlier name runs the same hooks until its host removes it.
-const EARLIER_PLUGINS = ['show-me-the-env@show-me-the-env', ...RETIRED_PLUGINS.map((p) => p.plugin + '@' + p.marketplace)];
+// skill and these hooks. A load removes an install made under an earlier name (src/retired-plugins.mjs).
+export const PLUGIN = CURRENT_PLUGIN;
 export const SOURCES = Object.freeze({ readme: 'https://github.com/LilMGenius/show-me-the-env/blob/main/docs/HOOKS.md' });
 export const NOT_WINDOWS = 'hook repair fixes plugin hooks that cannot run on Windows; on macOS and Linux they run natively';
 export const SHIPPED = 'hook repair ships inside agenv (src/hooks), so installing or updating agenv installs or updates it, and agenv installs no npm package for it';
@@ -93,8 +91,8 @@ const ONLY_WINDOWS = () => unsupported(NOT_WINDOWS, SOURCES.readme, { os: ['maco
 
 // Whether each host has the plugin switched on, read from the files the host itself reads:
 // enabledPlugins in ~/.claude/settings.json and the [plugins."agenv@show-me-the-env"] table in
-// Codex config.toml, or the entries an install under an earlier name made, so a host that has any of
-// them never gets a second copy. Nothing else in either file is read.
+// Codex config.toml. An install under an earlier name does not count, since the load that finds one
+// removes it and would leave the host without the hooks. Nothing else in either file is read.
 export function activation(ctx) {
   const env = ctx.env ?? process.env;
   const home = ctx.home ?? '';
@@ -102,7 +100,7 @@ export function activation(ctx) {
   // cannot be read or parsed is an error with its cause, so detection never reports a silent "off".
   const present = (file) => { try { return readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
   const settings = present(path.join(env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), 'settings.json'));
-  const claude = settings !== null && [PLUGIN, ...EARLIER_PLUGINS].some((id) => JSON.parse(settings).enabledPlugins?.[id] === true);
+  const claude = settings !== null && JSON.parse(settings).enabledPlugins?.[PLUGIN] === true;
   let codex = false;
   const toml = present(path.join(env.CODEX_HOME || path.join(home, '.codex'), 'config.toml'));
   if (toml !== null) {
@@ -111,7 +109,7 @@ export function activation(ctx) {
       const line = raw.trim();
       const h = line.match(/^\[(.+)\]$/);
       if (h) { table = h[1]; continue; }
-      if ([PLUGIN, ...EARLIER_PLUGINS].some((id) => table === 'plugins."' + id + '"') && /^enabled\s*=\s*true\b/.test(line)) codex = true;
+      if (table === 'plugins."' + PLUGIN + '"' && /^enabled\s*=\s*true\b/.test(line)) codex = true;
     }
   }
   return { claude, codex };

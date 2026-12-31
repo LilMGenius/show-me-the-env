@@ -20,7 +20,7 @@ import { keepPaths, mergeAgentCache, profileLivePath, putPaths, readProfileFiles
 import { neverSaved } from './save-policy.mjs';
 import { fileDigest, ownedWrite } from '../rollback.mjs';
 import { dayIn } from '../profile-tags.mjs';
-import { retireKey } from '../retired-plugins.mjs';
+import { CLAUDE_SETTINGS, retireKey, withoutRetiredPlugins } from '../retired-plugins.mjs';
 import { expandTokens } from '../runtime.mjs';
 import { skillCopiesAdapter, skillKey } from '../scope.mjs';
 
@@ -191,6 +191,7 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
     const runnerDefaults = runner && w.repo === CODEX_CONFIG;
     const agentCache = agent?.declared && w.repo === agent.entry.repo && w.live === agent.entry.live;
     const codexMerge = w.repo === CODEX_CONFIG || w.repo === CODEX_HOOKS;
+    if (w.repo === CLAUDE_SETTINGS) w.bytes = Buffer.from(withoutRetiredPlugins(w.bytes.toString('utf8')));
     // What a load keeps of the live file is read again when the file is written, since an installer of the
     // same load may write it after planning (measured 2026-12-14: claude install wrote installMethod into
     // ~/.claude.json, and the mcpServers write planned before it dropped the field).
@@ -271,12 +272,14 @@ export function planLoad({ dataRoot, profile, home, platform = process.platform,
   }
   // The plugin an earlier release of the product installed is removed by every load that finds it,
   // whatever the profile says (retired are the installs src/retired-plugins.mjs found). Removing
-  // a retired Codex plugin also edits config.toml, which belongs to the runner.
+  // a retired Codex plugin also edits config.toml, which belongs to the runner. It runs after
+  // that host's settings file, which the host's own command rewrites, and after hook repair puts the current
+  // plugin there.
   for (const r of retired) {
     if (runner && r.host === 'codex') continue;
     const key = retireKey(r);
     observed[key] = { digest: 'present' };
-    desired.push({ id: key, adapterId: 'retired-plugins', operation: 'uninstall', inputs: { host: r.host, plugin: r.id }, writes: [key], permissions: ['write-home'] });
+    desired.push({ id: key, adapterId: 'retired-plugins', operation: 'uninstall', inputs: { host: r.host, plugin: r.id }, writes: [key], soft: desired.filter((d) => d.id === (r.host === 'claude' ? CLAUDE_SETTINGS : CODEX_CONFIG) || d.adapterId === 'hook-repair').map((d) => d.id), permissions: ['write-home'] });
   }
   const launcherEntries = new Map();
   for (const l of launchers) {

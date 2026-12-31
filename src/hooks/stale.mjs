@@ -46,7 +46,7 @@ const RETIRED = 'retired-roots.json';
 const GONE = 'gone-roots.json';
 
 // The file that marks a restored copy and names the installed version it copies.
-const COPY_MARK = '.agenv-restored';
+export const COPY_MARK = '.agenv-restored';
 
 
 // Plugins the engine shipped as under an earlier name, keyed <marketplace>/<plugin>: the plugin that
@@ -54,10 +54,7 @@ const COPY_MARK = '.agenv-restored';
 // the newest installed version of it once the host has removed the earlier plugin (CASE-38).
 const MARKETPLACE = 'show-me-the-env';
 const PLUGIN = 'agenv';
-const RENAMED = {
-  [MARKETPLACE + '/' + MARKETPLACE]: { plugin: PLUGIN },
-  ...Object.fromEntries(RETIRED_PLUGINS.map((p) => [p.marketplace + '/' + p.plugin, { plugin: PLUGIN, marketplace: MARKETPLACE }])),
-};
+const RENAMED = Object.fromEntries(RETIRED_PLUGINS.map((p) => [p.marketplace + '/' + p.plugin, { plugin: PLUGIN, marketplace: MARKETPLACE }]));
 
 const lstatOf = (path) => {
   try {

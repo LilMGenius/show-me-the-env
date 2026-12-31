@@ -162,14 +162,14 @@ test('activation registers the plugin only with the hosts named, from this repos
   assert.equal(still.status, 'failed', 'a repair that leaves a host unhealthy is not a success');
 });
 
-test('a host that enabled the plugin under either name counts as activated, so agenv never installs a second copy', (t) => {
+test('a host counts as activated only by the current plugin, since a load removes one enabled under an earlier name', (t) => {
   const home = tmp(t, 'activation');
   assert.deepEqual(activation({ home, env: {} }), { claude: false, codex: false }, 'no settings: nothing enabled');
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
   fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
   writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { [EARLIER_ID]: true } }));
   writeFileSync(path.join(home, '.codex', 'config.toml'), '[plugins."agenv@show-me-the-env"]\nenabled = true\n');
-  assert.deepEqual(activation({ home, env: {} }), { claude: true, codex: true });
+  assert.deepEqual(activation({ home, env: {} }), { claude: false, codex: true });
   writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'agenv@show-me-the-env': false, ['other@' + EARLIER.marketplace]: true } }));
   writeFileSync(path.join(home, '.codex', 'config.toml'), '[plugins."' + EARLIER_ID + '"]\nenabled = false\n');
   assert.deepEqual(activation({ home, env: {} }), { claude: false, codex: false }, 'a disabled entry or another plugin is not this one switched on');

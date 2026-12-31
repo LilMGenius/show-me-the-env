@@ -12,9 +12,12 @@ import { DISPATCHER_FILES, MAP_FILE } from './rules.mjs';
 const NAME = 'win-hooks';
 const pattern = (text) => text.replace(/[.\\-]/g, '\\$&');
 
-// The plugin the engine was installed as before it became part of agenv's plugin, as
-// <marketplace>/<plugin> in a host's plugin cache and <plugin>@<marketplace> in its registry.
-export const RETIRED_PLUGINS = Object.freeze([{ marketplace: NAME, plugin: NAME }]);
+// The plugin that carries the engine now, as a host's registry names it.
+export const CURRENT_PLUGIN = 'agenv@show-me-the-env';
+
+// The plugins the engine was installed as before that, each <marketplace>/<plugin> in a host's plugin
+// cache and <plugin>@<marketplace> in its registry. The second shares its marketplace with the current one.
+export const RETIRED_PLUGINS = Object.freeze([{ marketplace: NAME, plugin: NAME }, { marketplace: 'show-me-the-env', plugin: 'show-me-the-env' }]);
 
 // Every plugin id that is this product itself, under any name it has had: its hooks are never
 // patched by itself.

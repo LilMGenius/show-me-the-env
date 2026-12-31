@@ -2,6 +2,7 @@
 // the same filter on load so an older snapshot cannot supply either.
 import { digest } from '../canonical.mjs';
 import { isGuardHook } from '../hooks/window-guard-install.mjs';
+import { isRetiredMarketplace, isRetiredPlugin } from '../retired-plugins.mjs';
 
 export const CODEX_CONFIG = 'configs/codex/config.toml';
 export const CODEX_HOOKS = 'configs/codex/hooks.json';
@@ -33,6 +34,8 @@ export function* tomlLines(text) {
 
 const nodeReplTable = /^\s*\[\s*(?:"mcp_servers"|'mcp_servers'|mcp_servers)\s*\.\s*(?:"node_repl"|'node_repl'|node_repl)\s*([.\]])/;
 const desktopCommand = /^\s*(?:"command"|'command'|command)\s*=\s*(["'])[^"\r\n]*\/WindowsApps\/OpenAI\.Codex_[^"'\/\r\n]+\/app\/resources\/cua_node\/bin\/node_repl\.exe\1[ \t]*(?:#.*)?\s*$/i;
+const pluginTable = /^\s*\[\s*["']?(plugins|marketplaces)["']?\s*\.\s*(?:"([^"]+)"|'([^']+)'|([\w-]+))\s*[.\]]/;
+const pluginTableOf = (line) => { const m = pluginTable.exec(line); return m && { kind: m[1], name: m[2] ?? m[3] ?? m[4] }; };
 const notifyKey = /^\s*(?:"notify"|'notify'|notify)\s*=/;
 const desktopNotify = /^\s*(?:"notify"|'notify'|notify)\s*=\s*\[\s*(["'])[^"\r\n]*\/WindowsApps\/OpenAI\.Codex_[^"'\/\r\n]+\/app\/resources\/cua_node\/bin\/node_modules\/@oai\/sky\/bin\/windows\/codex-computer-use\.exe\1/i;
 
@@ -46,6 +49,9 @@ function tables(text) {
   const nextLine = tokens.findIndex(({ syntax }, i) => i > notifyStart && syntax);
   const notifyEnd = nextLine < 0 ? tokens.length : nextLine;
   const notifyText = notifyStart < 0 ? '' : tokens.slice(notifyStart, notifyEnd).map(({ line }) => line).join('');
+  const pluginIds = tokens.flatMap(({ line, header }) => { const t = header && pluginTableOf(line); return t?.kind === 'plugins' ? [t.name] : []; });
+  // A table that turns a retired plugin on, or names the marketplace only it came from, never travels.
+  const isRetired = (line) => { const t = pluginTableOf(line); return t !== null && (t.kind === 'plugins' ? isRetiredPlugin(t.name) : isRetiredMarketplace(t.name, pluginIds)); };
   const notify = desktopNotify.test(notifyText.replace(/[\\/]+/g, '/')) ? notifyText : '';
   let section = 'settings';
   let replBase = false;
@@ -57,7 +63,7 @@ function tables(text) {
       const repl = nodeReplTable.exec(line);
       replBase = repl?.[1] === ']';
       if (repl) hasNodeRepl = true;
-      section = repl ? 'repl'
+      section = repl ? 'repl' : isRetired(line) ? 'retired'
         : /^\s*\[\s*(?:["']?projects["']?|["']?hooks["']?\s*\.\s*["']?state["']?|["']?mcp_servers["']?\s*\.\s*["']?agenv_hooks["']?)\s*[.\]]/.test(line)
           ? 'local' : 'settings';
     } else if (syntax && replBase && desktopCommand.test(line.replace(/[\\/]+/g, '/'))) {
@@ -71,7 +77,7 @@ function tables(text) {
   for (const { line, section } of lines) {
     if (section === 'local') local += line;
     else if (section === 'repl' && isDesktop) desktop += line;
-    else if (section !== 'notify') settings += line;
+    else if (section !== 'notify' && section !== 'retired') settings += line;
   }
   if (/\b(?:trusted_hash|trust_level)["']?\s*=/.test(settings)) throw new Error('cannot safely separate local decisions in Codex config.toml');
   return { settings, local, desktop, notify, portableRepl: hasNodeRepl && !isDesktop, portableNotify: Boolean(notifyText && !notify) };
