@@ -25,7 +25,9 @@ export const specsScript = () => readFileSync(SCRIPT, 'utf8').split(/\r?\n/).fil
 export async function readSpecs(command, { timeoutMs = 90_000 } = {}) {
   const r = await run({ ...command, timeoutMs });
   if (r.exit !== 0 || r.error) {
-    const why = (r.stderr.text.trim().split(/\r?\n/)[0] || r.error || 'exit ' + r.exit).slice(0, 200);
+    // ssh puts its own advice ahead of the failure, each line starting with "**" (a key exchange warning among them).
+    const said = r.stderr.text.trim().split(/\r?\n/).find((line) => line && !line.startsWith('**'));
+    const why = (said || r.error || 'exit ' + r.exit).slice(0, 200);
     throw new Error('The machine could not be asked for its specification (' + why + ').');
   }
   return parseSpecs(r.stdout.text);

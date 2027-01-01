@@ -11,6 +11,12 @@ import { upsertMachine } from '../src/machines/register.mjs';
 // What a machine says about itself and the private register that keeps a row per machine. Every machine and register here is
 // invented; the one real read (this machine's own CIM data) asserts shapes only and never writes a value anywhere.
 const windowsOnly = { skip: process.platform !== 'win32' && 'the specification is read with Windows CIM classes' };
+
+test('a failed reading gives why ssh failed, never the advice ssh prints ahead of it', async () => {
+  const said = ['** WARNING: connection is not using a post-quantum key exchange algorithm.', '** This session may be vulnerable.', 'ssh: connect to host spare port 22: Connection timed out', ''].join('\n');
+  const command = { executable: process.execPath, args: ['-e', 'process.stderr.write(' + JSON.stringify(said) + '); process.exit(255)'] };
+  await assert.rejects(readSpecs(command), { message: 'The machine could not be asked for its specification (ssh: connect to host spare port 22: Connection timed out).' });
+});
 const SPECS = {
   maker: 'Acme', model: 'Laptop 15', family: 'Laptop', ramGB: 32, cpu: { name: 'Acme CPU 9', cores: 8, threads: 16 },
   os: { caption: 'Microsoft Windows 11 Pro', version: '10.0.26200' }, osInstalled: '2026-01-02', bios: { version: '1.2', date: '2025-12-01' },
