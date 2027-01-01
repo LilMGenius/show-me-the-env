@@ -1,6 +1,40 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.150.0": {
+      "commits": [
+        {
+          "type": "feat",
+          "scope": "machines",
+          "subject": "write the setup script as a file to double-click",
+          "breaking": false,
+          "bullets": [
+            "Agenv machine bootstrap --out <file>.cmd asks for elevation itself, so nothing is typed on the new computer"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "machines",
+          "subject": "SSH setup died when Windows could not fetch its server",
+          "breaking": false,
+          "bullets": [
+            "Install Microsoft's pinned OpenSSH release when the optional feature does not arrive",
+            "Turn off firewall rules that let any address reach port 22",
+            "Say it is done only once the port is listened on",
+            "Read a release tag such as 10.4.0.0p1 as a version in the openness check"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "machines",
+          "subject": "an ssh warning was reported as why a reading failed",
+          "breaking": false,
+          "bullets": [
+            "Agenv machine specs skips the advice lines ssh prints ahead of the failure"
+          ]
+        }
+      ]
+    },
     "0.149.1": {
       "commits": [
         {

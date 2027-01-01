@@ -2,6 +2,35 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.150.0",
+      "tag": "v0.150.0",
+      "at": "2027-01-01T19:27:26+09:00",
+      "through": "473b40c83fa8e69de9c13d105fdd3d4005dee0e7",
+      "entries": [
+        {
+          "type": "feat",
+          "scope": "machines",
+          "subject": "write the setup script as a file to double-click",
+          "breaking": false,
+          "sha": "473b40c83fa8e69de9c13d105fdd3d4005dee0e7"
+        },
+        {
+          "type": "fix",
+          "scope": "machines",
+          "subject": "SSH setup died when Windows could not fetch its server",
+          "breaking": false,
+          "sha": "dce2f61d6152f4f13782126b7fc26736b12721c2"
+        },
+        {
+          "type": "fix",
+          "scope": "machines",
+          "subject": "an ssh warning was reported as why a reading failed",
+          "breaking": false,
+          "sha": "7a3c55db3bf10ebda1221ab3139de186f1fb96be"
+        }
+      ]
+    },
+    {
       "version": "0.149.1",
       "tag": "v0.149.1",
       "at": "2027-01-01T03:49:00+09:00",
