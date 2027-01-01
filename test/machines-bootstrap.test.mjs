@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { whichAll } from '../src/adapters.mjs';
 import { run } from '../src/runtime.mjs';
-import { addKeySnippet, bootstrapScript, installServerSnippet, passwordsOffSnippet, serverRelease } from '../src/machines/bootstrap-script.mjs';
+import { addKeySnippet, bootstrapScript, doubleClickFile, installServerSnippet, passwordsOffSnippet, serverRelease } from '../src/machines/bootstrap-script.mjs';
 
 // The script a new machine runs is generated from arguments. Its text is checked here for what must never be in it, and its two
 // file-editing steps run in real PowerShell against temporary files, since a step that mangles sshd_config locks a person out.
@@ -138,4 +138,18 @@ test('a machine that already has the server downloads and installs nothing', win
   const out = await installRun(t, { digest: DIGEST, present: true });
   assert.match(out, /ran=\r?\n/);
   assert.match(out, /by=already on this computer/);
+});
+
+test('the file to double-click asks for elevation itself and carries the script after its marker', windowsOnly, async (t) => {
+  const script = bootstrapScript({ publicKey: KEY });
+  const cmd = doubleClickFile(script);
+  assert.ok(cmd.startsWith('@echo off\r\n') && !/[^\r]\n/.test(cmd), 'CRLF line ends, as cmd.exe reads them');
+  assert.match(cmd, /Start-Process -FilePath \$env:AGENV_SELF -Verb RunAs/);
+  assert.match(cmd, /set "PSModulePath="/);
+  const body = cmd.slice(cmd.indexOf('\r\n#BEGIN#\r\n') + 2);
+  assert.equal(body.replace(/\r\n/g, '\n').trimEnd(), '#BEGIN#\n' + script.trimEnd());
+  const file = path.join(scratch(t), 'body.ps1');
+  writeFileSync(file, body);
+  const out = await powershell("$e = $null; $t = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('" + file + "', [ref]$t, [ref]$e); 'errors=' + @($e).Count");
+  assert.match(out, /errors=0/);
 });

@@ -106,7 +106,7 @@ When a command or flag is added to the help or a screen or route is added, its r
 | `--subnet` | machine serve: the network allowed to fetch | no | none |
 | `--port` | machine serve: the port to listen on | no | none |
 | `--root` | Selects repository folders for ignored, home-relative folders for transfer pack or any folders for transfer copy and move | no | none |
-| `--out` | Selects the existing destination for transfer restore | no | none |
+| `--out` | Selects the existing destination for transfer restore, or names the file `machine bootstrap` writes | no | none |
 | `--class` | ignored: the classes of files to keep | no | none |
 | `--classes` | ignored: a classes file of the person's own | no | none |
 | `--restore` | ignored: puts kept copies back | no | none |

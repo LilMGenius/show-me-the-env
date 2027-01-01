@@ -57,3 +57,24 @@ export function bootstrapScript({ publicKey, ruleName = 'agenv-runner-ssh', also
   text = fill(text, '__REMOTE__', remote);
   return fill(text, '__KEY__', key);
 }
+
+// A file a person opens on the new computer instead of typing a line: it asks Windows for administrator rights itself, runs the
+// script that follows the marker and stays open so what it printed can be read.
+export function doubleClickFile(script) {
+  const head = [
+    '@echo off',
+    'chcp 65001 >nul',
+    'set "AGENV_SELF=%~f0"',
+    'set "PSModulePath="',
+    'fltmc >nul 2>&1',
+    'if errorlevel 1 (',
+    '  powershell -NoProfile -Command "Start-Process -FilePath $env:AGENV_SELF -Verb RunAs"',
+    '  exit /b',
+    ')',
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllText($env:AGENV_SELF,[Text.Encoding]::UTF8); Invoke-Expression $t.Substring($t.IndexOf(\'#BE\'+\'GIN#\'))"',
+    'pause',
+    'exit /b',
+    '#BEGIN#',
+  ];
+  return [...head, script.trimEnd(), ''].join('\n').replace(/\r?\n/g, '\r\n');
+}

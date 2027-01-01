@@ -4,7 +4,7 @@
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { browserSkillKit, browserSkillSteps, ownerStep, setUpBrowserSkill } from '../machines/browserskill.mjs';
-import { bootstrapScript } from '../machines/bootstrap-script.mjs';
+import { bootstrapScript, doubleClickFile } from '../machines/bootstrap-script.mjs';
 import { startBootstrapServer } from '../machines/bootstrap-server.mjs';
 import { detach } from '../machines/detach.mjs';
 import { closeServePort, openServePort, serveRuleExists } from '../machines/firewall.mjs';
@@ -18,7 +18,7 @@ import { dataRootOf, UsageError } from './context.mjs';
 import { transferUsage } from './transfer-usage.mjs';
 
 const USAGE = [
-  'usage: agenv machine bootstrap --key-file <public key file> [--also-allow <a.b.c.d/n>]... [--rule-name agenv-<name>]',
+  'usage: agenv machine bootstrap --key-file <public key file> [--also-allow <a.b.c.d/n>]... [--rule-name agenv-<name>] [--out <file>.cmd]',
   '       agenv machine serve --key-file <public key file> [--minutes <n>] [--once] [--bind <address>] [--subnet <a.b.c.d/n>] [--port <n>] [--also-allow <a.b.c.d/n>]... [--open-firewall]',
   '       agenv machine detach',
   ...transferUsage.map(line => '       ' + line),
@@ -59,7 +59,12 @@ function pickNetwork(values) {
 }
 
 function bootstrap(values) {
-  return { status: 'satisfied', exitCode: EXIT.ok, lines: [scriptFor(values).trimEnd()] };
+  const script = scriptFor(values);
+  if (!values.out) return { status: 'satisfied', exitCode: EXIT.ok, lines: [script.trimEnd()] };
+  const file = path.resolve(values.out);
+  if (!/\.cmd$/i.test(file)) throw new UsageError('--out names a file to double-click on the other computer, so it ends in .cmd: ' + values.out);
+  try { writeFileSync(file, doubleClickFile(script)); } catch (e) { throw new UsageError('The file ' + values.out + ' could not be written (' + (e.code ?? e.message) + ').', EXIT.failure); }
+  return { status: 'changed', exitCode: EXIT.ok, lines: ['Wrote ' + file + '.', 'Copy it to the other computer and open it there. It asks for administrator rights itself and says when SSH is listening.'] };
 }
 
 // Asks the machine for its specification: this one, or another over ssh.
