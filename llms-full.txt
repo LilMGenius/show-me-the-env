@@ -1408,7 +1408,7 @@ Each job is weighed from the lightest rung up, and the verdict names what the ru
 | `agenv run` | Sends the commit, runs a command in a free lane, keeps a receipt | shipped |
 | `agenv run --routes` | Keeps the model relays on this machine and the tunnels that bring them to the runners, until stopped; see [The model routes](https://raw.githubusercontent.com/LilMGenius/show-me-the-env/main/docs/MACHINES.md#the-model-routes) | shipped |
 | `agenv machine serve` | Serves the one-line bootstrap on the local subnet for a bounded time, to that subnet only | shipped |
-| `agenv machine bootstrap` | Writes the script the new machine runs: SSH server, a firewall rule limited to the subnet, one public key | shipped |
+| `agenv machine bootstrap` | Writes the script the new machine runs: SSH server, a firewall rule for the named networks, one public key. | shipped |
 | `agenv machine specs` and `register` | A single local or SSH reading supplies board, GPU memory, volume-to-disk mapping, physical ports including disconnected ones and the selected IPv4 and IPv6 paths. Registration keeps capabilities and route names in `hardware`. Free space and negotiated rates stay in the live reading. A nonphysical route is `other`, a missing or unreadable selection is `unknown`. Attaching grants no workload or signing role. | shipped |
 | `agenv machine lanes` | Runs one command in 1, 3, 6 ... lanes at once while sampling the machine, and reports the largest count measured with every job passing | shipped |
 | `agenv machine browser-skill` | Sets up the pinned BrowserSkill CLI, per-user `agenv-bsk-daemon-<hash>` task and store shortcut; checks the daemon and the extension in each configured agent Chrome profile. `--print` shows the steps and runs nothing | shipped |
@@ -1480,7 +1480,7 @@ Keep the row IDs when changing the primary machine. Update the role assignments 
 ### Setting up the other machine, step by step
 
 1. On the other Windows computer nothing needs installing first. On this one, make a key pair for it (`ssh-keygen -t ed25519 -f <file>`) and give the public half to `agenv machine serve --key-file <file>.pub`.
-2. It prints one line. On the other computer, open PowerShell as Administrator, on the same network, and paste it. That turns on the OpenSSH server, opens its port to the local network only, accepts that one key and turns password sign-in off.
+2. It prints one line. On the other computer, open PowerShell as Administrator, on the same network, and paste it. That turns on the OpenSSH server, opens its port to the local network only, accepts that one key and turns password sign-in off. The server is the Windows optional feature; when Windows cannot supply it (a trimmed installation image, an update server policy, a blocked update service), the script installs Microsoft's release pinned in `manifest.json` after checking its SHA-256. It turns off any firewall rule that lets every address reach port 22, and says it is done only once the port is listened on.
 3. Name the machine in your ssh configuration (`Host <name>`, `HostName <its address>`, `User <its user>`, `IdentityFile <the private half>`), then `agenv machine specs --host <name>` reads it and `agenv machine register --host <name> --id <short name>` keeps its row.
 4. Choose a runner folder on it and send work: `agenv run --host <name> --runner-root <folder> <worktree> -- <command>`.
 5. `agenv machine detach` removes the temporary server and, with `--open-firewall`, its firewall rule.

@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { whichAll } from '../src/adapters.mjs';
 import { run } from '../src/runtime.mjs';
-import { addKeySnippet, bootstrapScript, passwordsOffSnippet } from '../src/machines/bootstrap-script.mjs';
+import { addKeySnippet, bootstrapScript, installServerSnippet, passwordsOffSnippet, serverRelease } from '../src/machines/bootstrap-script.mjs';
 
 // The script a new machine runs is generated from arguments. Its text is checked here for what must never be in it, and its two
 // file-editing steps run in real PowerShell against temporary files, since a step that mangles sshd_config locks a person out.
@@ -30,7 +31,8 @@ test('the script limits the SSH rule to the local subnet, names it with the agen
   assert.ok(text.includes(KEY));
   assert.match(text, /OpenSSH\.Server/);
   assert.match(text, /standby-timeout-ac 0/);
-  assert.ok(!/(?:^|[^\d.])(?:10|172|192)\.\d+\.\d+\.\d+/.test(text), 'no address of anyone is written into the script');
+  // A release's version number in its download address reads like an address, so the release addresses are set aside first.
+  assert.ok(!/(?:^|[^\d.])(?:10|172|192)\.\d+\.\d+\.\d+/.test(text.replace(/https:\/\/github\.com\/[^'\s]+/g, '')), 'no address of anyone is written into the script');
   assert.ok(!/PRIVATE KEY/i.test(text));
   const more = bootstrapScript({ publicKey: KEY, alsoAllow: ['100.64.0.0/10'], ruleName: 'agenv-box-ssh' });
   assert.match(more, /-Name 'agenv-box-ssh'.*-RemoteAddress LocalSubnet,100\.64\.0\.0\/10/);
@@ -49,6 +51,11 @@ test('a private key, a key line that could break out of its quotes, a rule witho
 });
 
 test('the generated script parses as PowerShell', windowsOnly, async (t) => {
+  assert.ok(bootstrapScript({ publicKey: KEY }).includes(serverRelease().windows.AMD64.sha256));
+  for (const file of Object.values(serverRelease().windows)) {
+    assert.match(file.url, /^https:\/\/github\.com\/PowerShell\/Win32-OpenSSH\/releases\/download\/[^']+\.msi$/);
+    assert.match(file.sha256, /^[0-9a-f]{64}$/);
+  }
   const dir = scratch(t);
   const file = path.join(dir, 'bootstrap.ps1');
   writeFileSync(file, bootstrapScript({ publicKey: KEY, alsoAllow: ['100.64.0.0/10'] }));
@@ -84,4 +91,51 @@ test('adding the key keeps the keys already there and adds nothing the second ti
   assert.deepEqual(readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean), [other, KEY]);
   assert.match(await powershell(script), /changed=False/);
   assert.equal(readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).length, 2);
+});
+
+// The install step run in PowerShell with the machine's cmdlets replaced by stand-ins: Windows refuses its optional feature, and
+// the download and the installer only record that they were called.
+const installRun = async (t, { digest, present = false }) => {
+  const dir = scratch(t);
+  const file = path.join(dir, 'install.ps1');
+  writeFileSync(file, [
+    "$ErrorActionPreference = 'Stop'",
+    "$env:TEMP = '" + dir + "'",
+    "$env:PROCESSOR_ARCHITECTURE = 'AMD64'",
+    "$release = @{ AMD64 = @{ url = 'https://example.invalid/server.msi'; sha256 = '" + digest + "' } }",
+    "$global:ran = @()",
+    "function Get-Service { if (" + (present ? '$true' : "$global:ran -contains 'installer'") + ") { 'sshd' } }",
+    "function Add-WindowsCapability { throw 'the source files could not be found' }",
+    "function Invoke-WebRequest { param($Uri, $OutFile, [switch]$UseBasicParsing) [IO.File]::WriteAllText($OutFile, 'stand-in installer'); $global:ran += 'download' }",
+    "function Start-Process { param($FilePath, $ArgumentList, $WindowStyle, [switch]$Wait, [switch]$PassThru) $global:ran += 'installer'; [pscustomobject]@{ ExitCode = 0 } }",
+    "try {",
+    installServerSnippet(),
+    "} catch { 'error=' + $_.Exception.Message }",
+    "'ran=' + ($global:ran -join ',')",
+    "'by=' + $installedBy",
+  ].join('\n'));
+  const r = await run({ executable: POWERSHELL, args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file], timeoutMs: 60_000 });
+  assert.equal(r.exit, 0, r.stderr.text);
+  return r.stdout.text;
+};
+const DIGEST = createHash('sha256').update('stand-in installer').digest('hex');
+
+test('when Windows cannot supply its SSH server the pinned release is installed', windowsOnly, async (t) => {
+  const out = await installRun(t, { digest: DIGEST });
+  assert.match(out, /Windows could not supply its OpenSSH server: the source files could not be found/);
+  assert.match(out, /ran=download,installer/);
+  assert.match(out, /by=the Microsoft release/);
+  assert.doesNotMatch(out, /error=/);
+});
+
+test('a downloaded installer with another digest is never run', windowsOnly, async (t) => {
+  const out = await installRun(t, { digest: '0'.repeat(64) });
+  assert.match(out, /error=The downloaded OpenSSH installer is not the file this script names/);
+  assert.match(out, /ran=download\r?\n/);
+});
+
+test('a machine that already has the server downloads and installs nothing', windowsOnly, async (t) => {
+  const out = await installRun(t, { digest: DIGEST, present: true });
+  assert.match(out, /ran=\r?\n/);
+  assert.match(out, /by=already on this computer/);
 });

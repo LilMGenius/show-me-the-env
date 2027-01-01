@@ -4,6 +4,18 @@
   "dataRootVariable": "AGENV_DATA_ROOT",
   "taskPrefix": "agenv-",
   "mcKit": {
+    "openSshServer": {
+      "windows": {
+        "AMD64": {
+          "url": "https://github.com/PowerShell/Win32-OpenSSH/releases/download/10.4.0.0p1-Preview/OpenSSH-Win64-v10.4.0.0.msi",
+          "sha256": "788d8643464a01eb63640a2fd746f9ed23d106b5a901a35f88dc8cd40e446ac9"
+        },
+        "ARM64": {
+          "url": "https://github.com/PowerShell/Win32-OpenSSH/releases/download/10.4.0.0p1-Preview/OpenSSH-ARM64-v10.4.0.0.msi",
+          "sha256": "75fa139d8975eedb706d9180f454e2148af09d417692825f383fe00610b00e21"
+        }
+      }
+    },
     "browserSkill": {
       "version": "0.7.1",
       "installerUrl": "https://raw.githubusercontent.com/Tencent/BrowserSkill/main/install.ps1",
