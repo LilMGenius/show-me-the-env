@@ -2,6 +2,7 @@
 // and how the runner half (runner-job.mjs) is started. A transport is plain data so a test can aim a run at a folder of its own.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { whichAll } from '../adapters.mjs';
 import { findGit, gitIn } from '../git.mjs';
 
@@ -53,21 +54,31 @@ export async function transportFactory({ host, root, env = process.env }) {
   return { root, ssh, transportFor: (repo) => sshTransport({ host, root, repo, ssh }) };
 }
 
+// The longest command cmd.exe accepts, which is a Windows SSH server's default shell until someone changes it. A longer one
+// arrives cut off.
+const CMD_LINE_MAX = 8191;
+
+const encodedArgs = (script) => ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')];
+
+// A script too long for that travels compressed inside the command, never on standard input: Windows OpenSSH stalls when more
+// than a few kilobytes are sent to a PowerShell that reads them (seen on a local network and over a relay, with both ssh clients).
+function remoteCommand(script) {
+  const plain = 'powershell ' + encodedArgs(script).join(' ');
+  if (plain.length <= CMD_LINE_MAX) return plain;
+  const packed = gzipSync(Buffer.from(script, 'utf8'), { level: 9 }).toString('base64');
+  const unpack = "& ([scriptblock]::Create((New-Object IO.StreamReader((New-Object IO.Compression.GzipStream((New-Object IO.MemoryStream(,[Convert]::FromBase64String('" + packed + "'))), [IO.Compression.CompressionMode]::Decompress)), [Text.Encoding]::UTF8)).ReadToEnd()))";
+  return 'powershell ' + encodedArgs(unpack).join(' ');
+}
+
 // A PowerShell run of a script, on another machine over ssh or on this one. The script travels as -EncodedCommand: a multi-line script
 // read from standard input is parsed line by line and was seen to end silently with no output when started from a run's lane.
-export async function powershellCommand({ host, ssh, script, env = process.env, stream = false }) {
-  // Windows SSH can truncate a long command before PowerShell parses it. Keep the launcher constant.
-  if (host !== 'local' && stream) {
-    const read = '& ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd()))))';
-    return { executable: ssh, args: [...SSH_OPTIONS, host, 'powershell -NoProfile -NonInteractive -EncodedCommand ' + Buffer.from(read, 'utf16le').toString('base64')], input: Buffer.from(script, 'utf8').toString('base64') };
-  }
-  const args = ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')];
-  if (host !== 'local') return { executable: ssh, args: [...SSH_OPTIONS, host, 'powershell ' + args.join(' ')] };
+export async function powershellCommand({ host, ssh, script, env = process.env }) {
+  if (host !== 'local') return { executable: ssh, args: [...SSH_OPTIONS, host, remoteCommand(script)] };
   const system = env.SystemRoot ?? process.env.SystemRoot;
   const [onPath] = process.platform === 'win32' ? await whichAll('powershell', { env }) : [];
   const found = onPath ?? (system ? path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : null);
   if (!found || !existsSync(found)) throw new Error('Reading this machine needs Windows PowerShell, which was not found here.');
-  return { executable: found, args };
+  return { executable: found, args: encodedArgs(script) };
 }
 
 // This machine, in a runner root of its own: the same lanes and checkouts without a second computer.

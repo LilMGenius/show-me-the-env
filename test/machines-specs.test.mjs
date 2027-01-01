@@ -7,6 +7,7 @@ import { main } from '../bin/agenv.mjs';
 import { powershellCommand } from '../src/machines/transport.mjs';
 import { parseSpecs, readSpecs, registerRow, SPECS_MARKER, specsScript } from '../src/machines/specs.mjs';
 import { upsertMachine } from '../src/machines/register.mjs';
+import { run } from '../src/runtime.mjs';
 
 // What a machine says about itself and the private register that keeps a row per machine. Every machine and register here is
 // invented; the one real read (this machine's own CIM data) asserts shapes only and never writes a value anywhere.
@@ -30,12 +31,25 @@ const scratch = (t) => {
   return dir;
 };
 
-test('remote inventory sends the full read over stdin even when the command line would be truncated', async () => {
-  const opts = { host: 'lab', ssh: 'ssh', stream: true };
-  const script = specsScript();
-  const actual = await powershellCommand({ ...opts, script });
-  assert.deepEqual(actual.args, (await powershellCommand({ ...opts, script: 'short' })).args);
-  assert.equal(Buffer.from(actual.input, 'base64').toString('utf8'), script);
+const sentCommand = async (script) => {
+  const command = await powershellCommand({ host: 'lab', ssh: 'ssh', script });
+  const remote = command.args.at(-1);
+  return { command, remote, launcher: Buffer.from(remote.split(' ').at(-1), 'base64').toString('utf16le') };
+};
+
+test('the full read reaches another machine inside a command cmd.exe accepts, and nothing waits on standard input', async () => {
+  const { command, remote } = await sentCommand(specsScript());
+  assert.equal(command.input, undefined);
+  assert.ok(remote.length <= 8191, 'the command is ' + remote.length + ' characters');
+});
+
+test('a script too long for the command line runs on Windows PowerShell as it was written', windowsOnly, async () => {
+  const script = "$ErrorActionPreference = 'Stop'\n" + '# padding\n'.repeat(900) + "'한글 ' + \"$(1 + 1)\" + ' quoted'";
+  const { launcher } = await sentCommand(script);
+  assert.ok(!launcher.includes('# padding'), 'the script travels packed');
+  const local = await powershellCommand({ host: 'local', script: '[Console]::OutputEncoding = [Text.Encoding]::UTF8; ' + launcher });
+  const ran = await run({ ...local, timeoutMs: 60_000 });
+  assert.equal(ran.stdout.text.trim(), '한글 2 quoted');
 });
 
 test('the specification line is read from output that carries other text around it, and a missing or broken line is an error', () => {
