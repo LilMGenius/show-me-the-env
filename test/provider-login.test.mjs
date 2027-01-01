@@ -53,7 +53,10 @@ function desktop(t, id, scenario) {
   return { ctx: { env, platform: 'win32' }, opened: () => existsSync(prompt) };
 }
 
-test('load binds login to approval and verifies the caller after a successful restore', async (t) => {
+// The login is opened by a Windows task, and the load under test writes Windows paths, so a Windows host is needed.
+const windowsOnly = { skip: process.platform !== 'win32' && 'provider login runs on Windows only' };
+
+test('load binds login to approval and verifies the caller after a successful restore', windowsOnly, async (t) => {
   const session = desktop(t, 'gh', 'approve');
   const dir = session.ctx.env.PATH;
   const stateRoot = path.join(dir, 'state');
@@ -121,7 +124,7 @@ test('a sign-in is still offered when something else could not be read, and the 
   assert.deepEqual([done.exitCode, done.check.unread.map((u) => u.target)], [5, ['skillLinks']]);
 });
 
-test('incomplete full loads refuse even an approved plan before restore or login', async (t) => {
+test('incomplete full loads refuse even an approved plan before restore or login', windowsOnly, async (t) => {
   const session = desktop(t, 'gh', 'existing');
   const dir = session.ctx.env.PATH;
   const m = { ...session.ctx, arch: 'x64', home: dir, stateRoot: path.join(dir, 'state'),

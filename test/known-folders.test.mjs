@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, symlinkSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, symlinkSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { load } from '../src/commands/load.mjs';
 import { openJournal } from '../src/journal.mjs';
@@ -260,7 +260,7 @@ test('hourly maintenance logs a deleted junction being recreated until Windows r
     assert.match(flags, /H/);
   }
 
-  rmdirSync(f.legacy.Documents);
+  unlinkSync(f.legacy.Documents); // removes the link itself, a Windows junction or a symbolic link
   assert.equal(exists(f.legacy.Documents), undefined);
   assert.equal(readFileSync(note, 'utf8'), 'keep me');
   const next = await maintainKnownFolders(ctx, true);
@@ -276,7 +276,7 @@ test('hourly maintenance logs a deleted junction being recreated until Windows r
   assert.match(kept.alerts[0]?.message ?? '', /Windows names the old path, which links/);
   assert.deepEqual(kept.updates, []);
   assert.equal(exists(f.legacy.Documents).ino, linkBefore);
-  rmdirSync(f.legacy.Documents);
+  unlinkSync(f.legacy.Documents);
   const absent = await maintainKnownFolders(ctx, true);
   assert.match(absent.alerts[0]?.message ?? '', /Windows now names the old path/);
   assert.deepEqual(absent.updates, []);
