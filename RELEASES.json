@@ -2,6 +2,21 @@
   "schema": "coggs/releases@1",
   "releases": [
     {
+      "version": "0.150.1",
+      "tag": "v0.150.1",
+      "at": "2027-01-02T00:20:27+09:00",
+      "through": "2b2fc2908aad6efb814ec3262a3955cc850474e5",
+      "entries": [
+        {
+          "type": "fix",
+          "scope": "machines",
+          "subject": "reading another computer could hang for good",
+          "breaking": false,
+          "sha": "e1adaadcf17bf66d050831d937c0a2265cdaa379"
+        }
+      ]
+    },
+    {
       "version": "0.150.0",
       "tag": "v0.150.0",
       "at": "2027-01-01T19:27:26+09:00",

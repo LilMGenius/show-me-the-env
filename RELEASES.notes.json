@@ -1,6 +1,30 @@
 {
   "schema": "coggs/release-notes@1",
   "versions": {
+    "0.150.1": {
+      "commits": [
+        {
+          "type": "test",
+          "scope": "",
+          "subject": "three tests failed on Linux",
+          "breaking": false,
+          "bullets": [
+            "Provider login is opened by a Windows task, so its two load tests run on Windows only",
+            "The known-folder test removes its junction with unlink, which also removes a symbolic link"
+          ]
+        },
+        {
+          "type": "fix",
+          "scope": "machines",
+          "subject": "reading another computer could hang for good",
+          "breaking": false,
+          "bullets": [
+            "A script too long for the command line now travels compressed inside it, never on standard input: Windows OpenSSH stalled once more than a few kilobytes were sent to a PowerShell reading them",
+            "Seen on a computer behind a Tailscale relay, where the spec reading never answered, and reproduced on a computer on the same network by starting its reader late"
+          ]
+        }
+      ]
+    },
     "0.150.0": {
       "commits": [
         {
